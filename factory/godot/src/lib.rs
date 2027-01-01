@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, World, layout::Layout, parts::*};
+use factory_rules::{Command, World, parts::*};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -97,7 +97,7 @@ impl GoblinFactory {
     /// An empty world, as saved.
     #[func]
     fn fresh() -> VarDictionary {
-        save_dict(&Default::default(), &Layout::default(), &Keys::default())
+        save_dict(&Default::default(), &Keys::default())
     }
 
     /// The size of a part, placed or not. Needs only k, len and wid.
@@ -151,14 +151,14 @@ impl GoblinFactory {
     /// Replaces the whole state. False, with nothing changed, if it is damaged.
     #[func]
     fn restore(&mut self, data: VarDictionary) -> bool {
-        let Some(save) = read_save(&data, self.world.layout(), &self.keys) else {
+        let Some(save) = read_save(&data, &self.keys) else {
             return false;
         };
         if self.world.restore(save) {
             self.mirror_all();
         } else {
             self.nothing_lent();
-            self.mirror_extras(true, true);
+            self.mirror_extras(true);
         }
         true
     }
@@ -284,18 +284,6 @@ impl GoblinFactory {
     }
 
     #[func]
-    fn patch_cell_solid(&self, site: GString, cell: Vector3i) -> bool {
-        let cell = [cell.x.into(), cell.y.into(), cell.z.into()];
-        self.site(&site).is_some_and(|site| self.world.cell_solid(site, cell))
-    }
-
-    #[func]
-    fn solid_cells(&self, site: GString) -> Array<Vector3i> {
-        let cells = self.site(&site).map_or(Vec::new(), |site| self.world.solid_cells(site));
-        cells.into_iter().map(|[x, y, z]| Vector3i::new(x as i32, y as i32, z as i32)).collect()
-    }
-
-    #[func]
     fn harvested(&self, web: i64) -> bool {
         self.world.save().webs.contains(&web)
     }
@@ -309,12 +297,11 @@ impl GoblinFactory {
         let Some(command) = read_command(&command) else {
             return if is_place { "Unknown part." } else { "Unknown command." }.into();
         };
-        let terrain = matches!(command, Command::Dig { .. } | Command::Fill { .. });
         let extras = matches!(command, Command::Harvest { .. } | Command::Blueprint { .. });
         self.take_back();
         let outcome = self.world.execute(command);
         self.mirror_build();
-        self.mirror_extras(terrain, extras);
+        self.mirror_extras(extras);
         outcome.err().unwrap_or_default()
     }
 
@@ -327,10 +314,6 @@ impl GoblinFactory {
 }
 
 impl GoblinFactory {
-    fn site(&self, name: &GString) -> Option<usize> {
-        self.world.layout().site_named(&name.to_string())
-    }
-
     /// Brings one machine's state dictionary up to date.
     fn refresh(&mut self, at: usize) {
         let mirror = &mut self.mirrors[at];
@@ -364,7 +347,7 @@ impl GoblinFactory {
 
     /// Builds every dictionary anew.
     fn mirror_all(&mut self) {
-        self.data = save_dict(self.world.save(), self.world.layout(), &self.keys);
+        self.data = save_dict(self.world.save(), &self.keys);
         self.parts = self.data.at("parts").to();
         self.states = self.data.at("state").to();
         self.nothing_lent();
@@ -427,13 +410,10 @@ impl GoblinFactory {
         }
     }
 
-    /// Matches the changed terrain, and the webs and blueprints.
-    fn mirror_extras(&mut self, terrain: bool, extras: bool) {
+    /// Matches the parts without footing, and the webs and blueprints.
+    fn mirror_extras(&mut self, extras: bool) {
         let save = self.world.save();
-        if terrain {
-            self.data.set("dug", &cells_dict(&save.dug, self.world.layout()));
-            self.data.set("filled", &cells_dict(&save.filled, self.world.layout()));
-        }
+        self.data.set("loose", &loose_array(&save.loose));
         if extras {
             self.data.set("webs", &webs_dict(&save.webs));
             self.data.set("blueprints", &blueprints_dict(&save.blueprints, &self.keys));

@@ -8,6 +8,7 @@ const BuildHud := preload("res://build_hud.gd")
 const REACH := 10.0
 const GRID := 0.25
 const TURN := 15
+const DIG_EVERY := 0.25  # Seconds between scoops while X is held.
 const PART_KEYS := {KEY_1: "beam", KEY_2: "deck", KEY_3: "hinge", KEY_4: "ram", KEY_5: "winch",
 		KEY_6: "wheel", KEY_7: "miner", KEY_8: "crusher", KEY_9: "smelter", KEY_0: "chest", KEY_B: "bin"}
 const MESSAGE_TIME := 5.0
@@ -31,12 +32,15 @@ var hit_normal := Vector3.UP
 var selected: Array = []
 var link_from := 0
 var blueprint := ""
+var dig_size := 1.25  # Radius in metres.
+var ramp_from := Vector3.INF
 var message := "":
 	set(value):
 		message = value
 		_message_left = MESSAGE_TIME
 
 var _ghosts := Node3D.new()
+var _next_dig := 0.0
 var _hud := BuildHud.new()
 var _message_left := 0.0
 var _partners: Array[int] = []  # What the part being connected could go to.
@@ -165,6 +169,23 @@ func _do(command: Dictionary, done := "") -> void:
 	message = result if result != "" else done
 
 
+func _on_land() -> bool:
+	if aimed_tag != "land":
+		message = "Aim at the ground."
+	return aimed_tag == "land"
+
+
+## Worn ground lies a little below the level it was made at.
+func _floor_height() -> float:
+	return snappedf(player.global_position.y, 0.5)
+
+
+func _dig() -> void:
+	if _on_land():
+		_next_dig = DIG_EVERY
+		_do({"c": "dig", "p": hit_point, "size": dig_size})
+
+
 func _draw_preview() -> void:
 	for child in _ghosts.get_children():
 		_ghosts.remove_child(child)
@@ -274,6 +295,9 @@ func _physics_process(delta: float) -> void:
 		link_from = 0
 	aim()
 	_draw_preview()
+	_next_dig -= delta
+	if _next_dig <= 0.0 and Input.is_physical_key_pressed(KEY_X) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_dig()
 	_message_left -= delta
 	_hud.stock.text = stock_text() + "        Tab: all controls"
 	_hud.show_part(kind, shape_text())
@@ -282,8 +306,8 @@ func _physics_process(delta: float) -> void:
 
 func stock_text() -> String:
 	var d := world.stock()
-	return "Timber %d    Stone %d    Silk %d    Iron %d        Ore left %d    Charcoal %d    Power %s" % [
-			world.timber_left(), d.stone, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF (P)"]
+	return "Timber %d    Stone %.1f m³    Silk %d    Iron %d        Ore left %d    Charcoal %d    Power %s" % [
+			world.timber_left(), d.stone / 1000.0, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF (P)"]
 
 
 ## The size and turn of the part about to be placed.
@@ -402,15 +426,26 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "unlock"}, "Silk cable unlocked!")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
-		KEY_X:
-			if aimed_tag.begins_with("cell:"):
-				var at := aimed_tag.get_slice(":", 1).split(",")
-				_do({"c": "dig", "site": Geo.site_at(hit_point), "cell": Vector3i(int(at[0]), int(at[1]), int(at[2]))})
+		KEY_X: _dig()
 		KEY_C:
-			var site := Geo.site_at(hit_point)
-			if Geo.PATCHES.has(site) and aimed_tag != "":
-				var local: Vector3 = hit_point + hit_normal * 0.5 - Geo.origin(site) - Geo.PATCHES[site].origin
-				_do({"c": "fill", "site": site, "cell": Vector3i(local.floor())})
+			if _on_land():
+				_do({"c": "fill", "p": hit_point, "size": dig_size})
+		KEY_M:
+			if _on_land():
+				# At the height you stand on, so it also cuts a level way into a slope.
+				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
+		KEY_Q:
+			if not _on_land():
+				pass
+			elif ramp_from == Vector3.INF:
+				ramp_from = hit_point
+				message = "Ramp starts here. Aim at its other end and press Q."
+			else:
+				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
+				ramp_from = Vector3.INF
+		KEY_COMMA, KEY_PERIOD:
+			dig_size = clampf(dig_size + (-0.25 if code == KEY_COMMA else 0.25), 0.5, 2.5)
+			message = "Digging %.1f m wide." % (dig_size * 2.0)
 		KEY_F1, KEY_F2, KEY_F3:
 			player.position = Geo.SPAWNS[code - KEY_F1]
 			player.velocity = Vector3.ZERO

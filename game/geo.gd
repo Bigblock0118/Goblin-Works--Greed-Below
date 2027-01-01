@@ -6,11 +6,8 @@ const SITES := ["yard", "quarry", "grove"]
 const SPAWNS := [Vector3(0, 0.1, 2), Vector3(200, 0.1, 12), Vector3(400, 0.1, 10)]
 ## Quarry floor area where a miner finds ore (local x/z).
 const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
-## Diggable patches: local origin and size in 1 m cells. Fill may add two extra layers.
-const PATCHES := {
-	"yard": {"origin": Vector3(-14, 0, 2), "size": Vector3i(4, 2, 4)},
-	"quarry": {"origin": Vector3(-15, 0, -2), "size": Vector3i(5, 3, 4)},
-}
+## What the land is made of, for the vertex colors that land.gdshader reads.
+enum Soil { GRASS, ROCK, GRAVEL, EARTH }
 const WEBS := 12
 
 
@@ -26,9 +23,10 @@ static func _box(at: Vector3, size: Vector3, tag := "", basis := Basis.IDENTITY)
 	return {"xf": Transform3D(basis, at), "half": size / 2.0, "tag": tag}
 
 
+## What people built into the site. The land itself comes from land().
 static func static_boxes(site: String) -> Array[Dictionary]:
 	var o := origin(site)
-	var out: Array[Dictionary] = [_box(o + Vector3(0, -0.5, 0), Vector3(60, 1, 60), "ground")]
+	var out: Array[Dictionary] = []
 	if site == "yard":
 		out.append(_box(o + Vector3(-7, 1, -8), Vector3(6, 2, 4), "ledge"))
 		out.append(_box(o + Vector3(3, 1, -8), Vector3(6, 2, 4), "ledge"))
@@ -36,12 +34,6 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 		var slope := atan(2.0 / 4.0)
 		out.append(_box(o + Vector3(-7, 0.91, -4.05), Vector3(2, 0.2, 4.5), "steps", Basis(Vector3.RIGHT, slope)))
 	elif site == "quarry":
-		out.append(_box(o + Vector3(0, 6, -20), Vector3(32, 12, 20), "cliff"))
-		# Shoulders on either side of the face.
-		out.append(_box(o + Vector3(23.5, 4.5, -22), Vector3(15, 9, 16), "cliff"))
-		out.append(_box(o + Vector3(25, 2, -11), Vector3(10, 4, 8), "cliff"))
-		out.append(_box(o + Vector3(-23.5, 5, -21), Vector3(15, 10, 18), "cliff"))
-		out.append(_box(o + Vector3(-25, 2.25, -9), Vector3(10, 4.5, 8), "cliff"))
 		var slope := atan(12.0 / 18.0)
 		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), "ramp", Basis(Vector3.RIGHT, slope)))
 	else:
@@ -49,6 +41,31 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 		for i in WEBS:
 			var at := Vector3(-11 + (i % 6) * 4.4, 0.6, -6 - (i / 6) * 5.0)
 			out.append(_box(o + at, Vector3(0.8, 1.2, 0.8), "web:%d" % i))
+	return out
+
+
+static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_by: float) -> Dictionary:
+	return {"at": (from + to) / 2.0, "half": (to - from) / 2.0, "kind": kind, "rough": rough, "round": round_by}
+
+
+## The land before anyone digs, as solid blocks that Rust melts into one worn surface.
+## Let blocks overlap, and carry on well underground, or a crack opens between them.
+static func land(site: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = [_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2)]
+	if site == "yard":
+		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
+		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
+	elif site == "quarry":
+		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))
+		# Shoulders on either side of the face.
+		out.append(_block(Vector3(13, -10, -31.5), Vector3(31.5, 9, -14), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(20, -10, -17), Vector3(30, 4, -7), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-31.5, -10, -31.5), Vector3(-13, 10, -12), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-30, -10, -15), Vector3(-20, 4.5, -5), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
+		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
+	for block in out:
+		block.at += origin(site)
 	return out
 
 

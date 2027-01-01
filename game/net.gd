@@ -12,6 +12,7 @@ var is_guest := false
 var online := false
 var _ticks := 0
 var _sent := 0
+var _epoch := 0
 
 
 func host(port := PORT) -> Error:
@@ -21,7 +22,8 @@ func host(port := PORT) -> Error:
 		return error
 	multiplayer.multiplayer_peer = peer
 	online = true
-	multiplayer.peer_connected.connect(func(id: int) -> void: _state.rpc_id(id, main.world.data))
+	_epoch = main.world.land_epoch
+	multiplayer.peer_connected.connect(_welcome)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	return OK
 
@@ -63,12 +65,45 @@ func send_position(at: Vector3, yaw: float) -> void:
 
 func _physics_process(_delta: float) -> void:
 	_ticks += 1
+	if not is_guest:
+		_share_digs()
 	if is_guest or _ticks % 3 != 0 or not connected() or multiplayer.get_peers().is_empty():
 		return
 	var now: int = main.world.data.hash()
 	if now != _sent:
 		_sent = now
 		_state.rpc(main.world.data)
+
+
+## Guests get the whole land once. After that, the same digs on both give the same land.
+func _welcome(id: int) -> void:
+	_share_digs()
+	_land.rpc_id(id, main.world.pack_land(), main.world.land_checksum())
+	_state.rpc_id(id, main.world.data)
+
+
+func _share_digs() -> void:
+	var digs: Array[PackedByteArray] = main.world.take_digs()
+	if not connected() or multiplayer.get_peers().is_empty():
+		_epoch = main.world.land_epoch
+		return
+	if _epoch != main.world.land_epoch:
+		_epoch = main.world.land_epoch
+		_land.rpc(main.world.pack_land(), main.world.land_checksum())
+	elif not digs.is_empty():
+		_digs.rpc(digs)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _land(packed: PackedByteArray, checksum: String) -> void:
+	if not main.world.unpack_land(packed) or main.world.land_checksum() != checksum:
+		refused.emit("Your land differs from the host's. Both games need the same version.")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _digs(digs: Array[PackedByteArray]) -> void:
+	for dig in digs:
+		main.world.follow_dig(dig)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -80,6 +115,7 @@ func _command(command: Dictionary) -> void:
 	var reason: String = "Only the host can load." if command.get("c") == "load" else main.run(command)
 	if reason != "":
 		_refuse.rpc_id(sender, reason)
+	_share_digs()  # First, so that the state never speaks of digs the guest hasn't made.
 	_state.rpc(main.world.data)
 
 

@@ -2,10 +2,11 @@
 //! The dictionary layout is the save format, so its keys must not change.
 use factory_rules::{
     Command, Machine, Place, Save, Stock,
-    layout::{Cell, Layout, Patch, Site, Solid},
+    layout::{Block, Layout, Site, Solid},
     maths::{self, Pose, Vec3, vec3},
     parts::*,
 };
+use factory_land::Tool;
 use godot::prelude::*;
 use std::collections::BTreeSet;
 
@@ -105,9 +106,8 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("power", stock.power);
 }
 
-pub fn cells_dict(cells: &BTreeSet<(usize, Cell)>, layout: &Layout) -> VarDictionary {
-    let key = |&(site, [x, y, z]): &(usize, Cell)| format!("{}:{x},{y},{z}", layout.sites[site].name);
-    cells.iter().map(|cell| (key(cell).to_variant(), true.to_variant())).collect()
+pub fn loose_array(loose: &BTreeSet<Id>) -> Array<i64> {
+    loose.iter().copied().collect()
 }
 
 pub fn webs_dict(webs: &BTreeSet<i64>) -> VarDictionary {
@@ -121,12 +121,11 @@ pub fn blueprints_dict(blueprints: &[(String, Vec<Part>)], keys: &Keys) -> VarDi
 }
 
 /// A whole save, except its parts and their states, in the order the keys are saved.
-pub fn save_dict(save: &Save, layout: &Layout, keys: &Keys) -> VarDictionary {
+pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     let mut dict =
         vdict! { "version" => VERSION, "parts" => &VarDictionary::new(), "state" => &VarDictionary::new() };
     write_stock(&mut dict, &save.stock);
-    dict.set("dug", &cells_dict(&save.dug, layout));
-    dict.set("filled", &cells_dict(&save.filled, layout));
+    dict.set("loose", &loose_array(&save.loose));
     dict.set("webs", &webs_dict(&save.webs));
     dict.set("blueprints", &blueprints_dict(&save.blueprints, keys));
     dict
@@ -231,7 +230,8 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         salvage: get_whole(dict, "salvage")?,
         iron: get_whole(dict, "iron")?,
         silk: get_whole(dict, "silk")?,
-        stone: get_whole(dict, "stone")?,
+        // Saves from before smooth land counted whole blocks of a cubic metre.
+        stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
         spent: get_whole(dict, "spent")?,
         unlocked: get(dict, "unlocked")?,
         power: get(dict, "power")?,
@@ -239,7 +239,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
 }
 
 /// Reads a whole save. Nothing if any of it is missing or damaged.
-pub fn read_save(dict: &VarDictionary, layout: &Layout, keys: &Keys) -> Option<Save> {
+pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
     if get_whole(dict, "version")? != VERSION {
         return None;
     }
@@ -262,24 +262,14 @@ pub fn read_save(dict: &VarDictionary, layout: &Layout, keys: &Keys) -> Option<S
     Some(Save {
         machines: parts.iter_shared().map(machine).collect::<Option<_>>()?,
         stock: read_stock(dict)?,
-        dug: read_cells(&get(dict, "dug")?, layout)?,
-        filled: read_cells(&get(dict, "filled")?, layout)?,
+        loose: get::<AnyArray>(dict, "loose")
+            .map_or(Some(BTreeSet::new()), |ids| ids.iter_shared().map(|id| whole(&id)).collect())?,
         webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
         blueprints: get::<VarDictionary>(dict, "blueprints")?
             .iter_shared()
             .map(blueprint)
             .collect::<Option<_>>()?,
     })
-}
-
-fn read_cells(dict: &VarDictionary, layout: &Layout) -> Option<BTreeSet<(usize, Cell)>> {
-    let cell = |key: Variant| {
-        let key = text(&key)?;
-        let (site, cell) = key.split_once(':')?;
-        let cell: Vec<i64> = cell.split(',').map(|n| n.parse().ok()).collect::<Option<_>>()?;
-        Some((layout.site_named(site)?, cell.try_into().ok()?))
-    };
-    dict.keys_shared().map(cell).collect()
 }
 
 /// Reads a box as geo.gd describes it. Anything after ":" in its tag only matters for drawing.
@@ -293,15 +283,23 @@ fn read_solid(value: Variant) -> Option<Solid> {
 
 fn read_site(value: Variant) -> Option<Site> {
     let dict: VarDictionary = value.try_to().ok()?;
-    let patch = |patch: VarDictionary| {
-        let size: Vector3i = get(&patch, "size")?;
-        Some(Patch { origin: from_vector(get(&patch, "origin")?), size: cell(size) })
-    };
     Some(Site {
         name: text(&dict.get("name")?)?,
         origin: from_vector(get(&dict, "origin")?),
         solids: get::<AnyArray>(&dict, "boxes")?.iter_shared().map(read_solid).collect::<Option<_>>()?,
-        patch: get::<VarDictionary>(&dict, "patch").and_then(patch),
+    })
+}
+
+/// Reads a piece of land as geo.gd describes it.
+fn read_block(value: Variant) -> Option<Block> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    let point = |key| get::<Vector3>(&dict, key).map(|v| [v.x, v.y, v.z]);
+    Some(Block {
+        at: point("at")?,
+        half: point("half")?,
+        kind: get_whole(&dict, "kind")?.clamp(0, 3) as usize,
+        rough: number(&dict.get("rough")?)? as f32,
+        round: number(&dict.get("round")?)? as f32,
     })
 }
 
@@ -314,14 +312,11 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
         spacing: number(&dict.get("spacing")?)?,
         ore_site: sites.iter().position(|site| site.name == ore_site)?,
         sites,
+        land: get::<AnyArray>(dict, "land")?.iter_shared().map(read_block).collect::<Option<_>>()?,
         ore_from: [zone.position.x, zone.position.y],
         ore_to: [zone.position.x + zone.size.x, zone.position.y + zone.size.y],
         webs: get_whole(dict, "webs")?,
     })
-}
-
-fn cell(at: Vector3i) -> Cell {
-    [at.x.into(), at.y.into(), at.z.into()]
 }
 
 pub fn read_place(c: &VarDictionary) -> Option<Place> {
@@ -341,6 +336,12 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
     let id = || get_whole(c, "id");
     let ids = || get::<AnyArray>(c, "ids")?.iter_shared().map(|id| whole(&id)).collect::<Option<Vec<Id>>>();
     let word = |key| text(&c.get(key)?);
+    // The land works in whole millimetres, so that it is the same on every computer.
+    let place = |key| {
+        let at: Vector3 = get(c, key)?;
+        Some([at.x, at.y, at.z].map(|v| (v * 1000.0).round() as i32))
+    };
+    let size = || Some((number(&c.get("size")?)? * 1000.0).round() as i32);
     Some(match word("c")?.as_str() {
         "place" => Command::Place(read_place(c)?),
         "remove" => Command::Remove(ids()?),
@@ -362,8 +363,10 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "stamp" => {
             Command::Stamp { name: word("name")?, at: from_vector(get(c, "p")?), yaw: get_whole(c, "yaw")? }
         }
-        "dig" => Command::Dig { site: word("site")?, cell: cell(get(c, "cell")?) },
-        "fill" => Command::Fill { site: word("site")?, cell: cell(get(c, "cell")?) },
+        "dig" => Command::Dig(Tool::Carve { at: place("p")?, radius: size()? }),
+        "fill" => Command::Dig(Tool::Fill { at: place("p")?, radius: size()? }),
+        "level" => Command::Dig(Tool::Flatten { at: place("p")?, radius: size()? }),
+        "grade" => Command::Dig(Tool::Grade { from: place("from")?, to: place("to")?, width: size()? }),
         "harvest" => Command::Harvest { web: get_whole(c, "web")? },
         "collect" => Command::Collect(id()?),
         "unlock" => Command::Unlock,

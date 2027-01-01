@@ -1,7 +1,7 @@
 # Decision 004: Dig anywhere
 
 **Decision date:** 2027-01-01
-**Status:** The goal is decided. The method passed every `GW-003` check that runs without a graphics card, and still needs a playtest and a run on the reference PC.
+**Status:** The goal is decided. The method passed every `GW-003` check that runs without a graphics card, and the game's three sites now use it. It still needs a playtest and a run on the reference PC.
 **Replaces:** the bounded digging areas in [Decision 001](001-engine-and-physics.md) section 3, and "shrink terrain first" in [Decision 003](003-quarry-and-network.md) section 2
 **Related:** [ROADMAP](../../ROADMAP.md) · [M3 Quarry](../roadmap/m3-quarry-vertical-slice.md) · [M4 Shared World](../roadmap/m4-shared-world-and-coop.md)
 
@@ -17,7 +17,9 @@ Players can dig anywhere in the world, not only in marked quarries. The world is
 - **Saves and joining grow with digging.** In the trial below, 100 m of tunnel added 21 KB to a save.
 - **Four players can be in four places.** The host must keep the land around each of them loaded.
 
-## Why the prototype's digging can't be stretched to fit
+## Why the prototype's first digging couldn't be stretched to fit
+
+This was measured on the blocks that the game used until 2027-01-01.
 
 Today, only two small patches can be dug: 60 blocks in the quarry and 32 in the yard. The cliffs and floor are separate fixed boxes. Four things stop this from growing:
 
