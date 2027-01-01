@@ -15,7 +15,10 @@ var player := Player.new()
 var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
+var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
+var _looks: Dictionary = {}
+var _creator: GoblinCreator
 
 
 func _ready() -> void:
@@ -34,6 +37,8 @@ func _ready() -> void:
 	net.refused.connect(func(reason: String) -> void: builder.message = reason)
 	net.peer_moved.connect(_on_peer_moved)
 	net.peer_left.connect(_on_peer_left)
+	net.peer_dressed.connect(_on_peer_dressed)
+	net.look = GoblinLook.load_saved(look_path)
 	add_child(net)
 	for arg in OS.get_cmdline_user_args():
 		var error := OK
@@ -45,6 +50,43 @@ func _ready() -> void:
 			builder.message = "Joining..."
 		if error != OK:
 			builder.message = "Could not start co-op (error %d)." % error
+
+
+	if get_tree().current_scene == self and not FileAccess.file_exists(look_path):
+		open_creator()  # The first time anyone plays.
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_F7:
+		open_creator()
+
+
+## The world keeps running behind the creator, so a friend can carry on.
+func open_creator() -> void:
+	if _creator != null:
+		return
+	_creator = GoblinCreator.new()
+	_creator.look = net.look.duplicate()
+	_creator.closed.connect(_on_creator_closed)
+	_pause_player(true)
+	add_child(_creator)
+
+
+func _on_creator_closed(look: Dictionary) -> void:
+	_creator.queue_free()
+	_creator = null
+	_pause_player(false)
+	if not GoblinLook.save(look, look_path):
+		builder.message = "Could not save your goblin."
+	net.wear(look)
+
+
+func _pause_player(paused: bool) -> void:
+	player.frozen = paused
+	player.set_process_unhandled_input(not paused)
+	builder.set_process_unhandled_input(not paused)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 ## Used by the local player's tools.
@@ -84,10 +126,18 @@ func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
 		var avatar := Goblin.new()
 		add_child(avatar)
 		_avatars[id] = avatar
+		GoblinLook.dress(avatar, _looks.get(id, GoblinLook.plain()))
 	_avatars[id].go(at, yaw)
 
 
+func _on_peer_dressed(id: int, look: Dictionary) -> void:
+	_looks[id] = GoblinLook.checked(look)
+	if _avatars.has(id):
+		GoblinLook.dress(_avatars[id], _looks[id])
+
+
 func _on_peer_left(id: int) -> void:
+	_looks.erase(id)
 	if _avatars.has(id):
 		_avatars[id].queue_free()
 		_avatars.erase(id)

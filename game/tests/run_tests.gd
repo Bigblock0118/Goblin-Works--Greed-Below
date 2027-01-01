@@ -6,6 +6,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Examples := preload("res://examples.gd")
 const PATH := "user://test_save.json"
+const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
 
 var failures := 0
@@ -76,6 +77,7 @@ func aim_from(player: CharacterBody3D, feet: Vector3, target: Vector3) -> void:
 
 func _run() -> void:
 	art()
+	goblin_looks()
 	m1_building()
 	m2_machines()
 	m3_quarry()
@@ -84,6 +86,7 @@ func _run() -> void:
 	await scene_checks()
 	await coop()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(LOOK_PATH)
 	check(script_errors.count == 0, "no script errors")
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	quit(0 if failures == 0 else 1)
@@ -130,6 +133,36 @@ func art() -> void:
 				look_over.call(box.tag, mesh, box.half * 2.0, 0.15)
 	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
 	check(bare.is_empty(), "everything has a real material %s" % [bare])
+
+
+func goblin_looks() -> void:
+	print("-- Goblin looks")
+	var odd := GoblinLook.checked({"skin": 999, "hair": "red", "shirt": NAN, "ears": INF, "nose": 50.0, "hat": "crown", "extra": 1})
+	check(odd == GoblinLook.plain().merged({"nose": 1.0}, true) and GoblinLook.checked("nonsense") == GoblinLook.plain(), "a broken look becomes a plain goblin")
+	var fancy := GoblinLook.random()
+	check(GoblinLook.save(fancy, LOOK_PATH) and GoblinLook.load_saved(LOOK_PATH) == fancy, "a saved goblin comes back the same")
+	DirAccess.remove_absolute(LOOK_PATH)
+	var bad: Array = []
+	for slot: String in GoblinGear.SLOTS:
+		for kind: String in GoblinGear.SLOTS[slot]:
+			if kind == "none":
+				continue
+			var mesh := GoblinGear.model(kind)
+			if mesh.get_surface_count() == 0 or not AABB(Vector3(-0.35, 0.65, -0.35), Vector3(0.7, 1.15, 0.85)).encloses(mesh.get_aabb()):
+				bad.append("%s %s" % [kind, mesh.get_aabb()])
+	check(bad.is_empty(), "every hat, eyewear and beard fits the head %s" % [bad])
+	var goblin := Goblin.new()
+	root.add_child(goblin)
+	var still := true
+	for amount: float in [-1.0, 1.0]:
+		var look := GoblinLook.plain()
+		for shape in GoblinLook.SHAPES:
+			look[shape] = amount
+		GoblinLook.dress(goblin, look)
+		goblin.pose(0, 0, 0, 0)
+		still = still and absf(goblin.sole()) < 0.01 and is_equal_approx(goblin.body.get_blend_shape_value(0), amount)
+	check(still, "the smallest and biggest goblins stand on the ground")
+	goblin.free()
 
 
 func m1_building() -> void:
@@ -307,6 +340,7 @@ func scene_checks() -> void:
 	print("-- In the 3D scene")
 	var yard: Node3D = load("res://main.tscn").instantiate()
 	yard.world.save_path = PATH
+	yard.look_path = LOOK_PATH
 	root.add_child(yard)
 	var player: CharacterBody3D = yard.player
 	var builder = yard.builder
@@ -379,6 +413,24 @@ func scene_checks() -> void:
 	await frames(30)
 	check(yard.view.nodes.size() == yard.world.data.parts.size() and yard.world.iron_total() == 30, "machines and cargo intact on return")
 
+	# Make a goblin. Leveling the ground is on M, so the creator must not be.
+	for code: Key in [KEY_M, KEY_F7]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.pressed = true
+		yard._unhandled_input(key)
+		check((yard._creator != null) == (code == KEY_F7), "%s %s the goblin creator" % [OS.get_keycode_string(code), "opens" if code == KEY_F7 else "does not open"])
+	await frames(3)
+	check(player.frozen and not builder.is_processing_unhandled_input(), "the goblin creator takes over the controls")
+	yard._creator._set_one("hat", "pot")
+	yard._creator._set_one("ears", 1.0)
+	yard._creator.closed.emit(yard._creator.look)
+	await frames(3)
+	check(not player.frozen and yard._creator == null and GoblinLook.load_saved(LOOK_PATH).hat == "pot", "Done saves the goblin and gives the controls back")
+	yard.open_creator()
+	yard._creator._set_one("hat", "helmet")
+	yard._creator.closed.emit(yard._creator._before)
+	check(GoblinLook.load_saved(LOOK_PATH).hat == "pot" and yard.net.look.ears == 1.0, "Cancel keeps the goblin as it was")
 	# Dig down where you stand, then bury yourself.
 	var quarry := Geo.origin("quarry")
 	yard.world.data.stone = 0
@@ -440,6 +492,7 @@ func coop() -> void:
 		set_multiplayer(SceneMultiplayer.new(), holder.get_path())
 		var game: Node3D = load("res://main.tscn").instantiate()
 		game.world.save_path = PATH
+		game.look_path = LOOK_PATH
 		holder.add_child(game)
 		games.append(game)
 	var host = games[0]
@@ -448,6 +501,12 @@ func coop() -> void:
 	check(host.net.host(24599) == OK and guest.net.join("127.0.0.1", 24599) == OK, "host and guest start")
 	await frames(60)
 	check(guest.net.connected() and guest.world.data.parts.size() == host.world.data.parts.size(), "guest receives the world")
+	var guest_id: int = guest.multiplayer.get_unique_id()
+	check(guest._looks.has(1) and host._looks.has(guest_id), "each player gets the other's goblin on joining")
+	guest.net.wear(GoblinLook.plain().merged({"skin": 4, "hat": "top_hat", "height": 1.0}, true))
+	await frames(10)
+	var seen: Goblin = host._avatars[guest_id]
+	check(host._looks[guest_id].skin == 4 and seen.scale.y > 1.1 and seen.skeleton.get_node("Gear/Rack/hat").mesh != null, "a change of goblin shows on a friend's screen")
 	guest.send({"c": "dig", "p": Geo.origin("quarry") + Vector3(-12, 1, 2.3), "size": 1.25})
 	guest.send({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
 	await frames(30)
@@ -464,6 +523,7 @@ func coop() -> void:
 	guest.queue_free()
 	set_multiplayer(SceneMultiplayer.new(), holder.get_path())
 	guest = load("res://main.tscn").instantiate()
+	guest.look_path = LOOK_PATH
 	holder.add_child(guest)
 	check(guest.net.join("127.0.0.1", 24599) == OK, "guest reconnects after save and reload")
 	await frames(90)
