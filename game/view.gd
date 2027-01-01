@@ -94,7 +94,7 @@ func refresh() -> void:
 	for child in _scenery.get_children():
 		var tag: String = child.get_meta("tag", "")
 		if tag.begins_with("web:"):
-			var gone: bool = world.data.webs.has(tag.get_slice(":", 1))
+			var gone: bool = world.harvested(int(tag.get_slice(":", 1)))
 			child.visible = not gone
 			child.get_child(0).disabled = gone
 

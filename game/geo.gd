@@ -65,9 +65,3 @@ static func overlap(a: Transform3D, ah: Vector3, b: Transform3D, bh: Vector3, sl
 		if absf(between.dot(axis)) >= ra + rb:
 			return false
 	return true
-
-
-static func segment_hits(from: Vector3, to: Vector3, box: Dictionary) -> bool:
-	var inverse: Transform3D = box.xf.affine_inverse()
-	var half: Vector3 = box.half
-	return AABB(-half, half * 2.0).intersects_segment(inverse * from, inverse * to) != null

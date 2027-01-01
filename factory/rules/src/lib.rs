@@ -1,0 +1,14 @@
+//! The factory's rules, with no game engine in them.
+//!
+//! A [`World`] is a list of machines with ids, and the links between them. Players change
+//! it only through [`World::execute`]; time passes only through [`World::step`].
+mod commands;
+pub mod layout;
+pub mod maths;
+pub mod parts;
+mod simulate;
+mod wiring;
+mod world;
+
+pub use commands::{Command, Place};
+pub use world::{Machine, Save, Stock, World};

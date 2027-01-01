@@ -1,0 +1,34 @@
+# The factory's rules
+
+Everything the factory does, in Rust: machines, power, belts, lifts, collisions, digging, blueprints, undo and the player's commands. `game/world.gd` uses it. Why it is in Rust: [Decision 001](../docs/decisions/001-engine-and-physics.md).
+
+## Build it before you open the game
+
+The game needs the built library in `game/bin/`, which is not in the repo. Without it, Godot says it cannot find `GoblinFactory`.
+
+On Windows, install Rust from [rustup.rs](https://rustup.rs) with the Visual Studio C++ build tools it asks for. Then, from the repo folder:
+
+```
+powershell -ExecutionPolicy Bypass -File factory/build.ps1
+```
+
+On Linux, run `factory/build.sh`. The first build takes a few minutes and later ones a few seconds. Then open `game/` in Godot 4.8.
+
+## What is where
+
+- `rules/` holds the rules, with no Godot code in them. Start at `world.rs` (the list of machines), then `commands.rs` (what players can do) and `simulate.rs` (what happens as time passes). Sizes, costs and settings are in `parts.rs`.
+- `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
+- `godot/` is the thin layer that turns Godot's dictionaries into the rules' types and back.
+
+The map itself stays in `game/geo.gd`, and the game hands it to the rules when it starts.
+
+## Test it
+
+In this folder:
+
+```
+cargo test -p factory-rules
+godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
+```
+
+The first needs no Godot and takes seconds. The second is the game's own full test.

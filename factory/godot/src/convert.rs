@@ -1,0 +1,372 @@
+//! Turns Godot's dictionaries into the rules' own types and back.
+//! The dictionary layout is the save format, so its keys must not change.
+use factory_rules::{
+    Command, Machine, Place, Save, Stock,
+    layout::{Cell, Layout, Patch, Site, Solid},
+    maths::{self, Pose, Vec3, vec3},
+    parts::*,
+};
+use godot::prelude::*;
+use std::collections::BTreeSet;
+
+const VERSION: i64 = 2;
+
+/// Key names, kept ready because making them anew for every part is slow.
+pub struct Keys {
+    part: [Variant; 11],
+    state: [Variant; 9],
+}
+
+impl Default for Keys {
+    fn default() -> Keys {
+        Keys {
+            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk"]
+                .map(|key| key.to_variant()),
+            state: ["in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status"]
+                .map(|key| key.to_variant()),
+        }
+    }
+}
+
+pub fn vector(v: Vec3) -> Vector3 {
+    Vector3::new(v.x, v.y, v.z)
+}
+
+pub fn from_vector(v: Vector3) -> Vec3 {
+    vec3(v.x, v.y, v.z)
+}
+
+pub fn transform(pose: Pose) -> Transform3D {
+    let [a, b, c] = pose.basis.0.map(vector);
+    Transform3D::new(Basis::from_rows(a, b, c), vector(pose.origin))
+}
+
+pub fn from_transform(xf: Transform3D) -> Pose {
+    Pose { basis: maths::Basis(xf.basis.rows.map(from_vector)), origin: from_vector(xf.origin) }
+}
+
+// ---------------------------------------------------------------- To Godot
+
+pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
+    let values = [
+        part.kind.name().to_variant(),
+        numbers(&part.at).to_variant(),
+        part.yaw.to_variant(),
+        part.up.to_variant(),
+        part.len.to_variant(),
+        part.wid.to_variant(),
+        part.group.to_variant(),
+        part.on.to_variant(),
+        part.to.to_variant(),
+        part.set.to_variant(),
+        part.silk.to_variant(),
+    ];
+    let mut dict = VarDictionary::new();
+    for (key, value) in keys.part.iter().zip(&values) {
+        dict.set(key, value);
+    }
+    dict
+}
+
+fn numbers(values: &[f64]) -> VarArray {
+    values.iter().map(|value| value.to_variant()).collect()
+}
+
+/// Writes only what differs from `seen`, which then matches `state`. With nothing seen, writes all.
+pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>, keys: &Keys) {
+    let mut put = |key: usize, changed: bool, value: &dyn Fn() -> Variant| {
+        if seen.is_none() || changed {
+            dict.set(&keys.state[key], &value());
+        }
+    };
+    let blank = State::default();
+    let old = seen.unwrap_or(&blank);
+    put(0, old.input != state.input, &|| state.input.to_variant());
+    put(1, old.output != state.output, &|| state.output.to_variant());
+    put(2, old.job != state.job, &|| state.job.to_variant());
+    put(3, old.wait != state.wait, &|| state.wait.to_variant());
+    put(4, old.belt != state.belt, &|| numbers(&state.belt).to_variant());
+    put(5, old.progress != state.progress, &|| state.progress.to_variant());
+    put(6, old.goal != state.goal, &|| state.goal.to_variant());
+    put(7, old.cycles != state.cycles, &|| state.cycles.to_variant());
+    put(8, old.status != state.status, &|| state.status.to_string().to_variant());
+}
+
+pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
+    dict.set("next", stock.next);
+    dict.set("ore", stock.ore);
+    dict.set("charcoal", stock.charcoal);
+    dict.set("salvage", stock.salvage);
+    dict.set("iron", stock.iron);
+    dict.set("silk", stock.silk);
+    dict.set("stone", stock.stone);
+    dict.set("spent", stock.spent);
+    dict.set("unlocked", stock.unlocked);
+    dict.set("power", stock.power);
+}
+
+pub fn cells_dict(cells: &BTreeSet<(usize, Cell)>, layout: &Layout) -> VarDictionary {
+    let key = |&(site, [x, y, z]): &(usize, Cell)| format!("{}:{x},{y},{z}", layout.sites[site].name);
+    cells.iter().map(|cell| (key(cell).to_variant(), true.to_variant())).collect()
+}
+
+pub fn webs_dict(webs: &BTreeSet<i64>) -> VarDictionary {
+    webs.iter().map(|web| (web.to_string().to_variant(), true.to_variant())).collect()
+}
+
+pub fn blueprints_dict(blueprints: &[(String, Vec<Part>)], keys: &Keys) -> VarDictionary {
+    let parts =
+        |parts: &[Part]| -> VarArray { parts.iter().map(|p| part_dict(p, keys).to_variant()).collect() };
+    blueprints.iter().map(|(name, list)| (name.to_variant(), parts(list).to_variant())).collect()
+}
+
+/// A whole save, except its parts and their states, in the order the keys are saved.
+pub fn save_dict(save: &Save, layout: &Layout, keys: &Keys) -> VarDictionary {
+    let mut dict =
+        vdict! { "version" => VERSION, "parts" => &VarDictionary::new(), "state" => &VarDictionary::new() };
+    write_stock(&mut dict, &save.stock);
+    dict.set("dug", &cells_dict(&save.dug, layout));
+    dict.set("filled", &cells_dict(&save.filled, layout));
+    dict.set("webs", &webs_dict(&save.webs));
+    dict.set("blueprints", &blueprints_dict(&save.blueprints, keys));
+    dict
+}
+
+// ---------------------------------------------------------------- From Godot
+
+// JSON turns every number into a float, so both kinds are accepted everywhere.
+fn number(value: &Variant) -> Option<f64> {
+    match value.get_type() {
+        VariantType::INT => Some(value.to::<i64>() as f64),
+        VariantType::FLOAT => Some(value.to()),
+        _ => None,
+    }
+}
+
+fn whole(value: &Variant) -> Option<i64> {
+    match value.get_type() {
+        VariantType::INT => Some(value.to()),
+        VariantType::FLOAT => Some(value.to::<f64>() as i64),
+        _ => None,
+    }
+}
+
+fn get<T: FromGodot>(dict: &VarDictionary, key: &str) -> Option<T> {
+    dict.get(key)?.try_to().ok()
+}
+
+fn get_whole(dict: &VarDictionary, key: &str) -> Option<i64> {
+    whole(&dict.get(key)?)
+}
+
+fn text(value: &Variant) -> Option<String> {
+    Some(value.try_to::<GString>().ok()?.to_string())
+}
+
+pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
+    let [k, p, yaw, up, len, wid, group, on, to, set, silk] = &keys.part;
+    let at: VarArray = dict.get(p)?.try_to().ok()?;
+    if at.len() != 3 {
+        return None;
+    }
+    Some(Part {
+        kind: Kind::named(&text(&dict.get(k)?)?)?,
+        at: [number(&at.at(0))?, number(&at.at(1))?, number(&at.at(2))?],
+        yaw: whole(&dict.get(yaw)?)?,
+        up: dict.get(up)?.try_to().ok()?,
+        len: number(&dict.get(len)?)?,
+        wid: number(&dict.get(wid)?)?,
+        group: whole(&dict.get(group)?)?,
+        on: whole(&dict.get(on)?)?,
+        to: whole(&dict.get(to)?)?,
+        set: number(&dict.get(set)?)?,
+        silk: dict.get(silk)?.try_to().ok()?,
+    })
+}
+
+/// The size of a part, which may not be placed yet.
+pub fn read_size(dict: &VarDictionary) -> Option<Vec3> {
+    let length = |key: &str| dict.get(key).and_then(|value| number(&value));
+    Some(
+        Kind::named(&text(&dict.get("k")?)?)?.cut(length("len").unwrap_or(0.0), length("wid").unwrap_or(0.0)),
+    )
+}
+
+/// Where a part was built, which may not be placed yet.
+pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
+    let at: VarArray = get(dict, "p")?;
+    let at = |axis: usize| number(&at.get(axis)?);
+    let origin = vec3(at(0)? as f32, at(1)? as f32, at(2)? as f32);
+    Some(stand(origin, get_whole(dict, "yaw")?, get(dict, "up")?))
+}
+
+/// Reads everything but the status line, which only the rules write.
+pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
+    let [input, output, job, wait, belt, progress, goal, cycles, _] = &keys.state;
+    let belt: VarArray = dict.get(belt)?.try_to().ok()?;
+    Some(State {
+        input: whole(&dict.get(input)?)?,
+        output: whole(&dict.get(output)?)?,
+        job: number(&dict.get(job)?)?,
+        wait: number(&dict.get(wait)?)?,
+        belt: belt.iter_shared().map(|item| number(&item)).collect::<Option<_>>()?,
+        progress: number(&dict.get(progress)?)?,
+        goal: whole(&dict.get(goal)?)?,
+        cycles: whole(&dict.get(cycles)?)?,
+        status: Status::Blank,
+    })
+}
+
+fn read_status(dict: &VarDictionary, keys: &Keys) -> Option<Status> {
+    let status = text(&dict.get(&keys.state[8])?)?;
+    Some(if status.is_empty() { Status::Blank } else { Status::Saved(status.into()) })
+}
+
+pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
+    Some(Stock {
+        next: get_whole(dict, "next")?,
+        ore: get_whole(dict, "ore")?,
+        charcoal: get_whole(dict, "charcoal")?,
+        salvage: get_whole(dict, "salvage")?,
+        iron: get_whole(dict, "iron")?,
+        silk: get_whole(dict, "silk")?,
+        stone: get_whole(dict, "stone")?,
+        spent: get_whole(dict, "spent")?,
+        unlocked: get(dict, "unlocked")?,
+        power: get(dict, "power")?,
+    })
+}
+
+/// Reads a whole save. Nothing if any of it is missing or damaged.
+pub fn read_save(dict: &VarDictionary, layout: &Layout, keys: &Keys) -> Option<Save> {
+    if get_whole(dict, "version")? != VERSION {
+        return None;
+    }
+    let states: VarDictionary = get(dict, "state")?;
+    let parts: VarDictionary = get(dict, "parts")?;
+    let machine = |(key, part): (Variant, Variant)| {
+        let state: VarDictionary = states.get(&key)?.try_to().ok()?;
+        Some(Machine {
+            id: text(&key)?.parse().ok()?,
+            part: read_part(&part.try_to().ok()?, keys)?,
+            state: State { status: read_status(&state, keys)?, ..read_state(&state, keys)? },
+        })
+    };
+    let blueprint = |(name, parts): (Variant, Variant)| {
+        let parts: VarArray = parts.try_to().ok()?;
+        let read = |part: Variant| read_part(&part.try_to().ok()?, keys);
+        Some((text(&name)?, parts.iter_shared().map(read).collect::<Option<_>>()?))
+    };
+    let web = |key: Variant| text(&key)?.parse().ok();
+    Some(Save {
+        machines: parts.iter_shared().map(machine).collect::<Option<_>>()?,
+        stock: read_stock(dict)?,
+        dug: read_cells(&get(dict, "dug")?, layout)?,
+        filled: read_cells(&get(dict, "filled")?, layout)?,
+        webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
+        blueprints: get::<VarDictionary>(dict, "blueprints")?
+            .iter_shared()
+            .map(blueprint)
+            .collect::<Option<_>>()?,
+    })
+}
+
+fn read_cells(dict: &VarDictionary, layout: &Layout) -> Option<BTreeSet<(usize, Cell)>> {
+    let cell = |key: Variant| {
+        let key = text(&key)?;
+        let (site, cell) = key.split_once(':')?;
+        let cell: Vec<i64> = cell.split(',').map(|n| n.parse().ok()).collect::<Option<_>>()?;
+        Some((layout.site_named(site)?, cell.try_into().ok()?))
+    };
+    dict.keys_shared().map(cell).collect()
+}
+
+/// Reads a box as geo.gd describes it. Anything after ":" in its tag only matters for drawing.
+fn read_solid(value: Variant) -> Option<Solid> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    let tag = text(&dict.get("tag")?)?;
+    let name = tag.split(':').next()?;
+    let pose = from_transform(get(&dict, "xf")?);
+    Some(Solid::new(pose, from_vector(get(&dict, "half")?), name.into()))
+}
+
+fn read_site(value: Variant) -> Option<Site> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    let patch = |patch: VarDictionary| {
+        let size: Vector3i = get(&patch, "size")?;
+        Some(Patch { origin: from_vector(get(&patch, "origin")?), size: cell(size) })
+    };
+    Some(Site {
+        name: text(&dict.get("name")?)?,
+        origin: from_vector(get(&dict, "origin")?),
+        solids: get::<AnyArray>(&dict, "boxes")?.iter_shared().map(read_solid).collect::<Option<_>>()?,
+        patch: get::<VarDictionary>(&dict, "patch").and_then(patch),
+    })
+}
+
+pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
+    let sites: Vec<Site> =
+        get::<AnyArray>(dict, "sites")?.iter_shared().map(read_site).collect::<Option<_>>()?;
+    let zone: Rect2 = get(dict, "ore_zone")?;
+    let ore_site = text(&dict.get("ore_site")?)?;
+    Some(Layout {
+        spacing: number(&dict.get("spacing")?)?,
+        ore_site: sites.iter().position(|site| site.name == ore_site)?,
+        sites,
+        ore_from: [zone.position.x, zone.position.y],
+        ore_to: [zone.position.x + zone.size.x, zone.position.y + zone.size.y],
+        webs: get_whole(dict, "webs")?,
+    })
+}
+
+fn cell(at: Vector3i) -> Cell {
+    [at.x.into(), at.y.into(), at.z.into()]
+}
+
+pub fn read_place(c: &VarDictionary) -> Option<Place> {
+    Some(Place {
+        kind: Kind::named(&text(&c.get("k")?)?)?,
+        at: from_vector(get(c, "p")?),
+        yaw: get_whole(c, "yaw").unwrap_or(0),
+        up: get(c, "up").unwrap_or(false),
+        len: c.get("len").and_then(|len| number(&len)),
+        wid: c.get("wid").and_then(|wid| number(&wid)),
+        on: get_whole(c, "on").unwrap_or(0),
+    })
+}
+
+/// Reads a player's command. Nothing if it is unknown or incomplete.
+pub fn read_command(c: &VarDictionary) -> Option<Command> {
+    let id = || get_whole(c, "id");
+    let ids = || get::<AnyArray>(c, "ids")?.iter_shared().map(|id| whole(&id)).collect::<Option<Vec<Id>>>();
+    let word = |key| text(&c.get(key)?);
+    Some(match word("c")?.as_str() {
+        "place" => Command::Place(read_place(c)?),
+        "remove" => Command::Remove(ids()?),
+        "link" => Command::Link { from: get_whole(c, "from")?, to: get_whole(c, "to")? },
+        "unlink" => Command::Unlink(id()?),
+        "group" => Command::Group(ids()?),
+        "ungroup" => Command::Ungroup(ids()?),
+        "adjust" => Command::Adjust {
+            id: id()?,
+            direction: get_whole(c, "dir")?,
+            wide: get(c, "wide").unwrap_or(false),
+        },
+        "toggle" => Command::Toggle(id()?),
+        "power" => Command::Power,
+        "silk" => Command::Silk(id()?),
+        "undo" => Command::Undo,
+        "redo" => Command::Redo,
+        "blueprint" => Command::Blueprint { name: word("name")?, ids: ids()? },
+        "stamp" => {
+            Command::Stamp { name: word("name")?, at: from_vector(get(c, "p")?), yaw: get_whole(c, "yaw")? }
+        }
+        "dig" => Command::Dig { site: word("site")?, cell: cell(get(c, "cell")?) },
+        "fill" => Command::Fill { site: word("site")?, cell: cell(get(c, "cell")?) },
+        "harvest" => Command::Harvest { web: get_whole(c, "web")? },
+        "collect" => Command::Collect(id()?),
+        "unlock" => Command::Unlock,
+        "reset_test" => Command::ResetTest,
+        _ => return None,
+    })
+}

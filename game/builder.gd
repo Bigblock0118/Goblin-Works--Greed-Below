@@ -157,7 +157,7 @@ func _physics_process(_delta: float) -> void:
 	selected = selected.filter(func(id: int) -> bool: return not world.part(id).is_empty())
 	aim()
 	_draw_preview()
-	var d := world.data
+	var d := world.stock()
 	var lines: Array[String] = [
 		"Timber %d   Stone %d   Silk %d   Iron ingots %d   |   Seam %d   Charcoal %d   Power %s" % [
 				world.timber_left(), d.stone, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF"],

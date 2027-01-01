@@ -1,0 +1,266 @@
+//! The state of the whole game, and questions about it.
+use crate::{
+    commands::Change,
+    layout::{Cell, Layout},
+    maths::{Bounds, Pose, Vec3, overlap, vec3},
+    parts::*,
+    wiring::{Wiring, ram_swing},
+};
+use std::collections::{BTreeSet, HashMap};
+
+#[derive(Clone, Debug)]
+pub struct Machine {
+    pub id: Id,
+    pub part: Part,
+    pub state: State,
+}
+
+/// Everything that is counted once for the whole world.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stock {
+    /// The id the next part gets.
+    pub next: Id,
+    pub ore: i64,
+    pub charcoal: i64,
+    pub salvage: i64,
+    pub iron: i64,
+    pub silk: i64,
+    pub stone: i64,
+    pub spent: i64,
+    pub unlocked: bool,
+    pub power: bool,
+}
+
+/// Everything that is saved, and sent to co-op players.
+#[derive(Clone, Debug)]
+pub struct Save {
+    /// In the order they were built, which is also the order they run in.
+    pub machines: Vec<Machine>,
+    pub stock: Stock,
+    /// Changed terrain: the site's index and the cell.
+    pub dug: BTreeSet<(usize, Cell)>,
+    pub filled: BTreeSet<(usize, Cell)>,
+    pub webs: BTreeSet<i64>,
+    /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
+    pub blueprints: Vec<(String, Vec<Part>)>,
+}
+
+impl Default for Save {
+    fn default() -> Save {
+        Save {
+            machines: Vec::new(),
+            stock: Stock {
+                next: 1,
+                ore: ORE,
+                charcoal: CHARCOAL,
+                salvage: 0,
+                iron: 0,
+                silk: 0,
+                stone: 0,
+                spent: 0,
+                unlocked: false,
+                power: true,
+            },
+            dug: BTreeSet::new(),
+            filled: BTreeSet::new(),
+            webs: BTreeSet::new(),
+            blueprints: Vec::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct World {
+    pub(crate) save: Save,
+    pub(crate) layout: Layout,
+    /// Goes up whenever the build or the terrain changes.
+    pub revision: i64,
+    pub last_id: Id,
+    pub(crate) undo: Vec<Vec<Change>>,
+    pub(crate) redo: Vec<Vec<Change>>,
+    pub(crate) index: HashMap<Id, usize>,
+    pub(crate) wiring: Wiring,
+}
+
+impl World {
+    pub fn new(layout: Layout) -> World {
+        let mut world = World { layout, ..World::default() };
+        world.rewire();
+        world
+    }
+
+    pub fn save(&self) -> &Save {
+        &self.save
+    }
+
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// Replaces the whole state, as loading and co-op updates do. True if the build differs.
+    pub fn restore(&mut self, save: Save) -> bool {
+        let (new, old) = (&save.machines, &self.save.machines);
+        let same = new.len() == old.len()
+            && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part)
+            && (&save.dug, &save.filled) == (&self.save.dug, &self.save.filled);
+        self.save = save;
+        self.revision += 1;
+        if same {
+            self.repose_all();
+        } else {
+            self.rewire();
+        }
+        !same
+    }
+
+    pub fn set_stock(&mut self, stock: Stock) {
+        self.save.stock = stock;
+    }
+
+    /// Replaces one machine's state, for tools and tests.
+    pub fn set_state(&mut self, at: usize, state: State) {
+        self.save.machines[at].state = state;
+        self.repose(at);
+    }
+
+    pub fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+
+    /// Where a machine is in the list.
+    pub fn find(&self, id: Id) -> Option<usize> {
+        self.index.get(&id).copied()
+    }
+
+    pub fn part(&self, id: Id) -> Option<&Part> {
+        self.find(id).map(|at| &self.save.machines[at].part)
+    }
+
+    pub(crate) fn part_at(&self, at: usize) -> &Part {
+        &self.save.machines[at].part
+    }
+
+    pub(crate) fn state_at(&self, at: usize) -> &State {
+        &self.save.machines[at].state
+    }
+
+    pub(crate) fn state_mut(&mut self, at: usize) -> &mut State {
+        &mut self.save.machines[at].state
+    }
+
+    /// Where a part is right now, including the movement of whatever drives it.
+    pub fn pose(&self, id: Id) -> Option<Pose> {
+        self.find(id).map(|at| self.wiring.nodes[at].pose)
+    }
+
+    /// The winch or hinge that moves this part, or 0.
+    pub fn driver_of(&self, id: Id) -> Id {
+        let driver = self.find(id).and_then(|at| self.wiring.nodes[at].driver);
+        driver.map_or(0, |at| self.save.machines[at].id)
+    }
+
+    /// A part's group, or the part plus everything built on top of it.
+    pub fn assembly(&self, id: Id) -> Vec<Id> {
+        let Some(at) = self.find(id) else { return Vec::new() };
+        self.wiring
+            .assembly(&self.save.machines, at)
+            .into_iter()
+            .map(|at| self.save.machines[at].id)
+            .collect()
+    }
+
+    /// The ram that powers a hinge, or 0.
+    pub fn ram_of(&self, hinge: Id) -> Id {
+        let ram = self.save.machines.iter().find(|m| m.part.kind == Kind::Ram && m.part.to == hinge);
+        ram.map_or(0, |m| m.id)
+    }
+
+    pub fn swing_angle(&self, hinge: Id) -> f64 {
+        self.part(self.ram_of(hinge)).map_or(0.0, |ram| ram_swing(ram.set))
+    }
+
+    /// Movement applied to a driver's members at progress 0 to 1.
+    pub fn motion(&self, driver: Id, progress: f64) -> Pose {
+        let drive = self.find(driver).and_then(|at| self.wiring.nodes[at].drive.as_ref());
+        drive.map_or(Pose::IDENTITY, |drive| drive.motion(progress))
+    }
+
+    /// Weight on a winch or hinge. Ore in a bin counts.
+    pub(crate) fn weigh(&self, members: &[usize]) -> i64 {
+        let weight = |&at: &usize| {
+            let Machine { part, state, .. } = &self.save.machines[at];
+            part.cost().max(1) + if part.kind == Kind::Bin { state.input } else { 0 }
+        };
+        members.iter().map(weight).sum()
+    }
+
+    pub fn capacity_of(&self, winch: Id) -> i64 {
+        if self.part(winch).is_some_and(|part| part.silk) { 18 } else { 12 }
+    }
+
+    pub fn timber_left(&self) -> i64 {
+        TIMBER - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+    }
+
+    /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.
+    pub fn iron_total(&self) -> i64 {
+        let stock = &self.save.stock;
+        let held: i64 = self.save.machines.iter().map(|m| iron_in(m.part.kind, &m.state)).sum();
+        stock.ore + stock.salvage + 2 * (stock.iron + stock.spent) + held
+    }
+
+    pub fn cell_solid(&self, site: usize, cell: Cell) -> bool {
+        let Some(patch) = self.layout.sites[site].patch else { return false };
+        self.save.filled.contains(&(site, cell))
+            || cell[1] < patch.size[1] && !self.save.dug.contains(&(site, cell))
+    }
+
+    /// The solid cells of a site's diggable patch.
+    pub fn solid_cells(&self, site: usize) -> Vec<Cell> {
+        let Some(patch) = self.layout.sites[site].patch else { return Vec::new() };
+        let mut cells = Vec::new();
+        for x in 0..patch.size[0] {
+            for y in 0..patch.size[1] + 2 {
+                for z in 0..patch.size[2] {
+                    if self.cell_solid(site, [x, y, z]) {
+                        cells.push([x, y, z]);
+                    }
+                }
+            }
+        }
+        cells
+    }
+
+    pub(crate) fn cell_centre(&self, site: usize, cell: Cell) -> Option<Vec3> {
+        let site = &self.layout.sites[site];
+        let corner = vec3(cell[0] as f32 + 0.5, cell[1] as f32 + 0.5, cell[2] as f32 + 0.5);
+        site.patch.map(|patch| site.origin + patch.origin + corner)
+    }
+
+    /// Whatever a box would collide with, or nothing if the space is free.
+    pub fn blocker(&self, pose: &Pose, half: Vec3, ignore: &[Id]) -> Option<Blocker> {
+        let bounds = Bounds::around(pose.origin, Vec3::ONE * half.length());
+        let site = self.layout.site_at(pose.origin);
+        let solid = self.wiring.solids[site]
+            .iter()
+            .find(|solid| solid.bounds.near(&bounds) && overlap(pose, half, &solid.pose, solid.half));
+        if let Some(solid) = solid {
+            return Some(Blocker::Ground(solid.name.clone()));
+        }
+        let part = (0..self.save.machines.len()).find(|&at| {
+            self.wiring.touches(at, pose, half, &bounds) && !ignore.contains(&self.save.machines[at].id)
+        });
+        part.map(|at| Blocker::Part(self.part_at(at).kind))
+    }
+}
+
+pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
+    let belt = state.belt.len() as i64;
+    match kind {
+        Kind::Miner | Kind::Crusher | Kind::Bin => state.input + state.output + belt,
+        Kind::Smelter => state.input + 2 * (state.output + belt),
+        Kind::Chest => 2 * state.input,
+        _ => 0,
+    }
+}
