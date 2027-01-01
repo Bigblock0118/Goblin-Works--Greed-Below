@@ -3,18 +3,14 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const BuildHud := preload("res://build_hud.gd")
 
 const REACH := 10.0
 const GRID := 0.25
 const TURN := 15
 const PART_KEYS := {KEY_1: "beam", KEY_2: "deck", KEY_3: "hinge", KEY_4: "ram", KEY_5: "winch",
 		KEY_6: "wheel", KEY_7: "miner", KEY_8: "crusher", KEY_9: "smelter", KEY_0: "chest", KEY_B: "bin"}
-const HELP := """1 beam  2 deck  3 hinge  4 ram  5 winch  6 waterwheel  7 miner  8 crusher  9 smelter  0 chest  B bin
-Left place  Right remove  Wheel/R turn  V upright  G snap  [ ] length or setting  ; ' deck width
-L link (source, then target)  O unlink  T run/reverse  P power  I fit silk cable
-F select  N group  U ungroup  K copy to blueprint  J stamp  H next blueprint  Ctrl+Z/Y undo/redo
-E harvest / collect / unlock   X dig   C fill   F1 yard  F2 quarry  F3 grove
-F4 reset quarry test  F6 build example here  F5 save  F9 load  WASD Space  Esc mouse  Tab help"""
+const MESSAGE_TIME := 5.0
 
 var world: World
 var player: CharacterBody3D
@@ -35,11 +31,16 @@ var hit_normal := Vector3.UP
 var selected: Array = []
 var link_from := 0
 var blueprint := ""
-var message := ""
-var show_help := true
+var message := "":
+	set(value):
+		message = value
+		_message_left = MESSAGE_TIME
 
 var _ghosts := Node3D.new()
-var _hud := Label.new()
+var _hud := BuildHud.new()
+var _message_left := 0.0
+var _partners: Array[int] = []  # What the part being connected could go to.
+var _partners_for := [0, 0]
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
@@ -51,16 +52,7 @@ func _ready() -> void:
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	_hud.position = Vector2(12, 12)
-	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	_hud.add_theme_constant_override("outline_size", 5)
-	layer.add_child(_hud)
-	var crosshair := Label.new()
-	crosshair.text = "+"
-	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	layer.add_child(crosshair)
+	add_child(_hud)
 
 
 func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> void:
@@ -92,22 +84,42 @@ func aim() -> void:
 	var spec := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
 	var size := World.size_of(spec)
 	var turned := World.base_of(spec).basis
-	# Push the part out along the surface so that it rests flush against it.
-	var extent := (absf(hit_normal.dot(turned.x)) * size.x + absf(hit_normal.dot(turned.y)) * size.y
-			+ absf(hit_normal.dot(turned.z)) * size.z) / 2.0
-	var at := hit_point + hit_normal * extent
-	if snap:
-		# Line up with the part being built on. Parts are rarely on the world's own grid.
-		var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
-		for axis in 3:
-			if absf(hit_normal[axis]) < 0.5:
-				at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], GRID)
-	command.p = at
-	candidate = command
-	problem = world.place_problem(command)
-	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
-	if problem == "" and Geo.overlap(Transform3D(turned, at), size / 2.0, body, Vector3(0.3, 0.65, 0.3)):
-		problem = "You are standing there."
+	var sides := _sides()
+	for normal: Vector3 in sides:
+		# Push the part out along the surface so that it rests flush against it.
+		var extent := (absf(normal.dot(turned.x)) * size.x + absf(normal.dot(turned.y)) * size.y
+				+ absf(normal.dot(turned.z)) * size.z) / 2.0
+		var at: Vector3 = sides[normal] + normal * extent
+		if snap:
+			# Line up with the part being built on. Parts are rarely on the world's own grid.
+			var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
+			for axis in 3:
+				if absf(normal[axis]) < 0.5:
+					at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], GRID)
+		command.p = at
+		candidate = command
+		problem = world.place_problem(command)
+		var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
+		if problem == "" and Geo.overlap(Transform3D(turned, at), size / 2.0, body, Vector3(0.3, 0.65, 0.3)):
+			problem = "You are standing there."
+		if problem == "":
+			return
+
+
+## Ways to face the new part, best first, each with the point it should touch. Usually only
+## the surface aimed at. What a hinge swings goes against its side, wherever the hinge is hit.
+func _sides() -> Dictionary:
+	var spec := world.part(aimed_id)
+	if spec.get("k") != "hinge" or spec.to != 0 or not kind in ["beam", "deck"]:
+		return {hit_normal: hit_point}
+	var hinge := world.pose(aimed_id)
+	var side := hinge.basis.x.normalized()
+	if absf(hit_normal.dot(side)) > 0.9:
+		side = hit_normal  # Looking right at a side picks it. Otherwise, build away from the player.
+	elif side.dot(hinge.origin - player.camera.global_position) < 0.0:
+		side = -side
+	var reach := World.size_of(spec).x / 2.0
+	return {side: hinge.origin + side * reach, -side: hinge.origin - side * reach}
 
 
 func try_place() -> void:
@@ -116,6 +128,30 @@ func try_place() -> void:
 		message = problem
 		return
 	message = send.call(candidate)
+	if message == "":
+		message = _joined(world.last_id)
+
+
+## Says what a part just placed was connected to.
+func _joined(id: int) -> String:
+	var spec := world.part(id)
+	if spec.get("k") != kind:
+		return ""  # A guest hears back from the host later.
+	var driver := world.driver_of(id)
+	if driver != 0 and world.part(driver).to == id:
+		return "Connected: the %s moves it. Aim at it and press T to try." % _name(driver)
+	if spec.to != 0:
+		return "Connected to the %s." % _name(spec.to)
+	return ""
+
+
+## Is a message on screen? The next part's problems can wait until it has been read.
+func _just_told() -> bool:
+	return message != "" and _message_left > 0.0
+
+
+func _name(id: int) -> String:
+	return BuildHud.title(world.part(id).get("k", ""))
 
 
 func _targets() -> Array:
@@ -135,51 +171,146 @@ func _draw_preview() -> void:
 		child.queue_free()
 	if not candidate.is_empty():
 		var spec := {"k": kind, "len": length, "wid": width, "p": [candidate.p.x, candidate.p.y, candidate.p.z], "yaw": yaw, "up": upright}
-		_ghost(World.base_of(spec), spec, _good if problem == "" else _bad)
+		if problem == "" or not _just_told():
+			_ghost(World.base_of(spec), spec, _good if problem == "" else _bad)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
-	# Travel preview: where an aimed hinge or winch would carry its load.
-	var driver := aimed_id
+	if link_from != 0:
+		for id in _find_partners():
+			_ghost(world.pose(id), world.part(id), _good, 1.04)
+		return
+	# Travel preview: where an aimed hinge, winch or ram would carry its load.
+	var driver := _mover(aimed_id)
+	if driver != 0 and world.part(aimed_id).k in ["hinge", "winch", "ram"]:
+		var moves := world.moves(driver)
+		var ignore := Array(moves) + [driver, world.motor_of(driver)]
+		for id in moves:
+			var xf := world.pose_if(id, driver, 1.0)
+			var clear := world.blocker(xf, World.size_of(world.part(id)) / 2.0, ignore) == ""
+			_ghost(xf, world.part(id), _mark if clear else _bad)
+
+
+## The hinge, winch or ram that moves when T is pressed on this part, or 0.
+func _mover(id: int) -> int:
+	var spec := world.part(id)
+	if spec.is_empty():
+		return 0
+	if spec.k in ["ram", "winch"] and world.part(spec.to).get("k") == "hinge":
+		return spec.to if world.part(spec.to).to != 0 else 0
+	if spec.k in ["ram", "winch", "hinge"] and spec.to != 0:
+		return id
+	return world.driver_of(id)
+
+
+## Parts that the one being connected can go to. Worked out again only when the build changes.
+func _find_partners() -> Array[int]:
+	var now := [link_from, world.revision]
+	if _partners_for != now:
+		_partners_for = now
+		_partners.clear()
+		var from := world.pose(link_from).origin
+		for id in world.ids():
+			if id != link_from and from.distance_to(world.pose(id).origin) < 30.0 and world.link_problem(link_from, id) == "":
+				_partners.append(id)
+	return _partners
+
+
+## What can be done with whatever is under the crosshair.
+func aim_text() -> String:
+	var lines: Array[String] = []
 	var spec := world.part(aimed_id)
-	if spec.get("k") == "ram":
-		driver = spec.to
-	if world.part(driver).get("k", "") in ["hinge", "winch"] and world.part(driver).to != 0:
-		var shift := world.motion(driver, 1.0)
-		for member in world.assembly(world.part(driver).to):
-			var xf := shift * World.base_of(world.part(member))
-			var size := World.size_of(world.part(member))
-			var clear := world.blocker(xf, size / 2.0, world.assembly(world.part(driver).to) + [driver]) == ""
-			_ghost(xf, world.part(member), _mark if clear else _bad)
+	if link_from != 0:
+		if aimed_id == 0 or aimed_id == link_from:
+			lines.append("Connecting the %s. Aim at a green part and press L." % _name(link_from))
+			lines.append("None in range yet." if _find_partners().is_empty() else "Press L on the %s again to cancel." % _name(link_from))
+		else:
+			var why := world.link_problem(link_from, aimed_id)
+			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
+		return "\n".join(lines)
+	if spec.is_empty():
+		if aimed_tag.begins_with("web:"):
+			lines.append("E   gather silk")
+		elif aimed_tag == "bench":
+			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
+		elif aimed_tag.begins_with("cell:"):
+			lines.append("X   dig")
+		return "\n".join(lines)
+
+	var status: String = world.state(aimed_id).status
+	var mover := _mover(aimed_id)
+	var power: bool = world.stock().power
+	lines.append(BuildHud.PARTS[spec.k][1] + ("" if status == "" else ": " + status))
+	if spec.k in ["hinge", "ram"] and spec.to == 0:
+		lines.append("Place a part against it to make it move, or press L to choose one.")
+	elif spec.k == "winch" and spec.to == 0:
+		lines.append("Place a deck below it, or press L to choose what it lifts.")
+	elif spec.k in World.FEEDS and spec.to == 0:
+		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
+	elif spec.to != 0:
+		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(spec.to)])
+	elif mover != 0:
+		lines.append("Moved by the %s" % _name(mover))
+	if status == "no power":
+		lines.append("Press P to turn the power on." if not power else "Place a waterwheel within 30 m.")
+	var keys: Array[String] = []
+	if mover != 0:
+		keys.append("T   move it")
+	keys.append("L   connect")
+	if spec.to != 0:
+		keys.append("O   disconnect")
+	if spec.k == "chest":
+		keys.append("E   collect")
+	if spec.k in World.SETTINGS:
+		keys.append("[ ]   %s %s" % [{"winch": "lift", "ram": "push"}.get(spec.k, "holds"),
+				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else str(int(spec.set))])
+	lines.append("      ".join(keys))
+	return "\n".join(lines)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	selected = selected.filter(func(id: int) -> bool: return not world.part(id).is_empty())
+	if world.part(link_from).is_empty():
+		link_from = 0
 	aim()
 	_draw_preview()
+	_message_left -= delta
+	_hud.stock.text = stock_text() + "        Tab: all controls"
+	_hud.show_part(kind, shape_text())
+	_hud.show_prompt("\n".join([aim_text(), hint_text(), "", message_text()]))
+
+
+func stock_text() -> String:
 	var d := world.stock()
-	var lines: Array[String] = [
-		"Timber %d   Stone %d   Silk %d   Iron ingots %d   |   Seam %d   Charcoal %d   Power %s" % [
-				world.timber_left(), d.stone, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF"],
-		"Holding %s   angle %d   %s   snap %s   size %.1f x %.1f" % [
-				kind, yaw, "upright" if upright else "flat", "on" if snap else "off", length, width],
-		"Next unlock: silk cable (silk %d/%d, iron %d/%d)" % [d.silk, World.SILK_COST, d.iron, World.IRON_COST]
-				if not d.unlocked else "Silk cable unlocked: aim at a winch and press I (faster, lifts more).",
-	]
-	var spec := world.part(aimed_id)
-	if not spec.is_empty():
-		var info := "Aiming at %s #%d  %s" % [spec.k, aimed_id, world.state(aimed_id).status]
-		if spec.k in World.SETTINGS:
-			info += "   setting %.2f" % spec.set
-		if spec.to != 0:
-			info += "   -> %s #%d" % [world.part(spec.to).get("k", "?"), spec.to]
-		lines.append(info)
-	if link_from != 0:
-		lines.append("Linking from #%d: aim at the target and press L." % link_from)
-	if show_help:
-		lines.append(HELP)
-	lines.append(message if message != "" else problem)
-	_hud.text = "\n".join(lines)
+	return "Timber %d    Stone %d    Silk %d    Iron %d        Ore left %d    Charcoal %d    Power %s" % [
+			world.timber_left(), d.stone, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF (P)"]
+
+
+## The size and turn of the part about to be placed.
+func shape_text() -> String:
+	var size := ""
+	if kind == "beam":
+		size = "%.1f m   " % length
+	elif kind == "deck":
+		size = "%.1f x %.1f m   " % [length, width]
+	return "%s%s   turned %d°   snapping %s" % [size, "upright" if upright else "flat", yaw, "on" if snap else "off"]
+
+
+## What a click would do here, or why it can't.
+func hint_text() -> String:
+	if link_from != 0 or candidate.is_empty() or _just_told():
+		return ""
+	if problem != "":
+		return "Can't place here: " + problem
+	var onto := world.part(aimed_id)
+	if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
+		return "Click: this %s will %s" % [BuildHud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
+	return ""
+
+
+## The result of the last thing done, for a few seconds.
+func message_text() -> String:
+	return message if _just_told() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -210,7 +341,7 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_R: yaw = posmod(yaw + TURN, 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
-		KEY_TAB: show_help = not show_help
+		KEY_TAB: _hud.toggle_controls()
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_SEMICOLON, KEY_APOSTROPHE:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
@@ -224,14 +355,15 @@ func press(code: Key, ctrl := false) -> void:
 			if link_from == 0:
 				link_from = aimed_id
 			elif aimed_id == 0:
-				message = "No part there. Still linking: aim at the first part and press L to cancel."
+				message = "No part there. Aim at a green part."
 			elif aimed_id == link_from:
 				link_from = 0
-				message = "Link cancelled."
+				message = "Cancelled."
 			else:
-				_do({"c": "link", "from": link_from, "to": aimed_id}, "Linked.")
-				link_from = 0
-		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Unlinked.")
+				_do({"c": "link", "from": link_from, "to": aimed_id}, "Connected the %s and the %s." % [_name(link_from), _name(aimed_id)])
+				if world.link_problem(link_from, aimed_id) == "":
+					link_from = 0
+		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T: _do({"c": "toggle", "id": aimed_id})
 		KEY_P: _do({"c": "power"})
 		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")

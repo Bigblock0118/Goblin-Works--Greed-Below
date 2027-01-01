@@ -19,15 +19,16 @@ impl World {
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
-        // Taken out while it runs, and put back below.
-        let Some(drive) = self.wiring.nodes[at].drive.take() else {
-            self.state_mut(at).status = Status::Says("not linked");
+        let Part { kind, silk, .. } = *self.part_at(at);
+        let Some(drive) = &self.wiring.nodes[at].drive else {
+            let on_hinge = self.wiring.nodes[at].to.is_some();
+            self.state_mut(at).status = Status::Says(if on_hinge { "moves a hinge" } else { "not linked" });
             return;
         };
-        let (is_winch, silk) = (self.part_at(at).kind == Kind::Winch, self.part_at(at).silk);
         let State { progress, mut goal, .. } = *self.state_at(at);
-        if is_winch {
-            for &member in &drive.members {
+        let by_hand = kind == Kind::Hinge && !drive.has_motor;
+        if !by_hand {
+            for &member in &drive.carried {
                 let bin = self.part_at(member);
                 if bin.kind == Kind::Bin {
                     let held = self.state_at(member).input;
@@ -40,36 +41,34 @@ impl World {
                 }
             }
         }
+        let (rate, capacity) = match kind {
+            Kind::Winch if silk => (2.5, Some(18)),
+            Kind::Winch => (1.5, Some(12)),
+            Kind::Ram => (0.5, None),
+            _ if by_hand => (45.0, Some(12)),
+            _ => (20.0, None),
+        };
         let mut moved = None;
         let status = if progress == goal as f64 {
             Status::Says("ready")
-        } else if !self.powered_at(at) {
+        } else if !by_hand && !self.powered_at(at) {
             Status::Says("no power")
-        } else if !is_winch && !drive.has_ram {
-            Status::Says("needs a ram")
         } else {
-            let (load, capacity) = (self.weigh(&drive.members), if silk { 18 } else { 12 });
-            if is_winch && load > capacity {
-                Status::Overloaded { load, capacity }
-            } else {
-                let rate = if !is_winch {
-                    20.0
-                } else if silk {
-                    2.5
-                } else {
-                    1.5
-                };
-                let next = move_toward(progress, goal as f64, delta * rate / drive.travel().max(0.01));
-                match self.jam(&drive, next) {
-                    Some(blocker) => Status::Jammed(blocker),
-                    None => {
-                        moved = Some(next);
-                        Status::Says("moving")
+            let load = self.weigh(&drive.moves);
+            match capacity {
+                Some(capacity) if load > capacity => Status::Overloaded { load, capacity },
+                _ => {
+                    let next = move_toward(progress, goal as f64, delta * rate / drive.travel().max(0.01));
+                    match self.jam(at, drive, next) {
+                        Some(blocker) => Status::Jammed(blocker),
+                        None => {
+                            moved = Some(next);
+                            Status::Says("moving")
+                        }
                     }
                 }
             }
         };
-        self.wiring.nodes[at].drive = Some(drive);
         let state = self.state_mut(at);
         state.goal = goal;
         state.status = status;
