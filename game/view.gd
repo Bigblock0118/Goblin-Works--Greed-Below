@@ -1,7 +1,7 @@
 extends Node3D
-## Draws the world state and gives it collision. Collision is plain boxes, as in the rules,
-## and what you see is modelled to fit them. Only the site near the player exists
-## as nodes; the simulation keeps running for all of them.
+## Draws the world state and gives it collision. Parts collide as plain boxes, as in the
+## rules, and what you see is modelled to fit them. The land collides as the surface you see.
+## Only the site near the player exists as nodes; the simulation keeps running for all of them.
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
@@ -11,9 +11,8 @@ var player: Node3D
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
-var _terrain := Node3D.new()
+var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
 var _scenery := Node3D.new()
-var _soil := MeshInstance3D.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _built_revision := -1
@@ -21,9 +20,7 @@ var _built_revision := -1
 
 func _ready() -> void:
 	add_child(_scenery)
-	add_child(_terrain)
 	add_child(_moving)
-	add_child(_soil)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -60,15 +57,10 @@ func refresh() -> void:
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
-		_scenery.add_child(Land.site(site))
+		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:
 		_built_revision = world.revision
-		_clear(_terrain)
-		var cells := world.terrain_boxes(site)
-		for box in cells:
-			_static(_terrain, box)
-		_soil.mesh = Land.soil(cells)
 		_sync_parts()
 	for child in _scenery.get_children():
 		var tag: String = child.get_meta("tag", "")
@@ -76,6 +68,14 @@ func refresh() -> void:
 			var gone: bool = world.harvested(int(tag.get_slice(":", 1)))
 			child.visible = not gone
 			child.get_child(0).disabled = gone
+
+
+func _show_ground() -> void:
+	for other: String in _grounds:
+		_grounds[other].visible = other == site
+	if not _grounds.has(site):
+		_grounds[site] = Ground.new(world, site)
+		add_child(_grounds[site])
 
 
 func _sync_parts() -> void:
@@ -114,6 +114,9 @@ func _sync_parts() -> void:
 
 func _physics_process(_delta: float) -> void:
 	refresh()
+	var remade := world.take_remade()
+	for ground: Ground in _grounds.values():
+		ground.remake(remade, player.position)
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)

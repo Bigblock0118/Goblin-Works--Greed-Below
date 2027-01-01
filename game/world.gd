@@ -7,6 +7,8 @@ extends GoblinFactory
 
 const Geo := preload("res://geo.gd")
 
+const LAND_LIMIT := 32 * 1024 * 1024  # Bytes. More than every site dug through.
+
 static var KINDS := _kinds()  # Size of each kind.
 static var FEEDS: Dictionary = GoblinFactory.rules().feeds
 static var SETTINGS: Dictionary = GoblinFactory.rules().settings  # Default, minimum, maximum, step.
@@ -18,14 +20,18 @@ var data: Dictionary:
 	set(value):
 		if not restore(value):
 			push_error("The factory was given a state it cannot read.")
+## Goes up when all digging is replaced at once, so that guests get the new land.
+var land_epoch := 0
 var save_path := "user://goblinworks.json"
 
 
 func _init() -> void:
 	var sites: Array[Dictionary] = []
+	var land: Array[Dictionary] = []
 	for site: String in Geo.SITES:
-		sites.append({"name": site, "origin": Geo.origin(site), "boxes": Geo.static_boxes(site), "patch": Geo.PATCHES.get(site)})
-	set_up({"spacing": Geo.SITE_SPACING, "sites": sites, "ore_site": "quarry", "ore_zone": Geo.ORE_ZONE, "webs": Geo.WEBS})
+		land.append_array(Geo.land(site))
+		sites.append({"name": site, "origin": Geo.origin(site), "boxes": Geo.static_boxes(site)})
+	set_up({"spacing": Geo.SITE_SPACING, "sites": sites, "land": land, "ore_site": "quarry", "ore_zone": Geo.ORE_ZONE, "webs": Geo.WEBS})
 
 
 static func _kinds() -> Dictionary:
@@ -33,15 +39,6 @@ static func _kinds() -> Dictionary:
 	var sizes: Dictionary = GoblinFactory.rules().sizes
 	for kind: String in sizes:
 		out[kind] = {"size": sizes[kind]}
-	return out
-
-
-func terrain_boxes(site: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for cell in solid_cells(site):
-		var at: Vector3 = Geo.origin(site) + Geo.PATCHES[site].origin + Vector3(cell) + Vector3.ONE * 0.5
-		out.append({"xf": Transform3D(Basis.IDENTITY, at), "half": Vector3.ONE * 0.5,
-				"tag": "cell:%d,%d,%d" % [cell.x, cell.y, cell.z]})
 	return out
 
 
@@ -57,7 +54,9 @@ func save_game() -> bool:
 	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(data, "\t", false, true))
+	var save := data.duplicate()
+	save.land = Marshalls.raw_to_base64(pack_land())
+	file.store_string(JSON.stringify(save, "\t", false, true))
 	file.close()
 	return DirAccess.rename_absolute(save_path + ".tmp", save_path) == OK
 
@@ -69,7 +68,29 @@ func load_game() -> bool:
 	var json := JSON.new()
 	if json.parse(FileAccess.get_file_as_string(save_path)) != OK:
 		return false
-	if not json.data is Dictionary or not restore(json.data):
+	if not json.data is Dictionary:
 		return false
+	var dug: Variant = json.data.get("land", "")  # Saves from before the land could be dug have none.
+	var before := land_save()
+	if not dug is String or not unpack_land(Marshalls.base64_to_raw(dug)):
+		return false
+	if not restore(json.data):
+		land_restore(before)
+		return false
+	land_epoch += 1
 	forget_history()
 	return true
+
+
+## Everything that was dug, small enough to save and send. Empty if nothing was.
+func pack_land() -> PackedByteArray:
+	var all := land_save()
+	return all if all.is_empty() else all.compress(FileAccess.COMPRESSION_GZIP)
+
+
+## False, with nothing changed, if it is damaged.
+func unpack_land(packed: PackedByteArray) -> bool:
+	if packed.is_empty():
+		return land_restore(packed)
+	var all := packed.decompress_dynamic(LAND_LIMIT, FileAccess.COMPRESSION_GZIP)
+	return not all.is_empty() and land_restore(all)
