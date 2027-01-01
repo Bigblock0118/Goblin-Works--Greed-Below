@@ -97,9 +97,11 @@ func aim() -> void:
 			+ absf(hit_normal.dot(turned.z)) * size.z) / 2.0
 	var at := hit_point + hit_normal * extent
 	if snap:
+		# Line up with the part being built on. Parts are rarely on the world's own grid.
+		var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
 		for axis in 3:
 			if absf(hit_normal[axis]) < 0.5:
-				at[axis] = snappedf(at[axis], GRID)
+				at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], GRID)
 	command.p = at
 	candidate = command
 	problem = world.place_problem(command)
@@ -221,6 +223,11 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_L:
 			if link_from == 0:
 				link_from = aimed_id
+			elif aimed_id == 0:
+				message = "No part there. Still linking: aim at the first part and press L to cancel."
+			elif aimed_id == link_from:
+				link_from = 0
+				message = "Link cancelled."
 			else:
 				_do({"c": "link", "from": link_from, "to": aimed_id}, "Linked.")
 				link_from = 0

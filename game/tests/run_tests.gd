@@ -11,7 +11,20 @@ const TICK := 1.0 / 60.0
 var failures := 0
 
 
+## A script error skips the rest of its function, checks included, so it must fail the run.
+class ScriptErrors extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_SCRIPT:
+			count += 1
+
+
+var script_errors := ScriptErrors.new()
+
+
 func _initialize() -> void:
+	OS.add_logger(script_errors)
 	# In a visible window, real input would turn the camera in the middle of a test.
 	root.gui_disable_input = true
 	root.unfocusable = true
@@ -50,6 +63,17 @@ func frames(count: int) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Each player captures the mouse as it starts.
 
 
+## Stands the player at one point and points the camera at another.
+func aim_from(player: CharacterBody3D, feet: Vector3, target: Vector3) -> void:
+	player.position = feet
+	player.velocity = Vector3.ZERO
+	await frames(10)
+	var way: Vector3 = target - player.camera.global_position
+	player.rotation.y = atan2(-way.x, -way.z)
+	player.camera.rotation.x = atan2(way.y, Vector2(way.x, way.z).length())
+	await frames(3)
+
+
 func _run() -> void:
 	art()
 	m1_building()
@@ -60,6 +84,7 @@ func _run() -> void:
 	await scene_checks()
 	await coop()
 	DirAccess.remove_absolute(PATH)
+	check(script_errors.count == 0, "no script errors")
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	quit(0 if failures == 0 else 1)
 
@@ -257,6 +282,26 @@ func scene_checks() -> void:
 	builder.press(KEY_Z, true)
 	builder.press(KEY_Z, true)
 	check(yard.world.data.parts.is_empty(), "Ctrl+Z from the keyboard handler")
+
+	# Hinge a deck to the edge of the ledge by hand, with snapping on.
+	builder.press(KEY_3)
+	await aim_from(player, Vector3(-6.5, 2.05, -8), Vector3(-4.08, 2, -8))
+	builder.try_place()
+	builder.press(KEY_2)
+	builder.length = 4.5
+	await aim_from(player, Vector3(-2, 0.05, -6), Vector3(-3.925, 2.06, -8))
+	builder.try_place()
+	check(yard.world.data.parts.size() == 2, "a snapped deck lines up with the hinge it meets")
+	builder.press(KEY_L)
+	player.camera.rotation.x = 1.5
+	await frames(3)
+	builder.press(KEY_L)
+	check(builder.link_from != 0, "a link survives a press that misses")
+	await aim_from(player, Vector3(-6.5, 2.05, -8), Vector3(-2, 2.1, -8))
+	builder.press(KEY_L)
+	check(yard.world.part(yard.world.last_id - 1).to == yard.world.last_id, "hinge linked to the deck by hand")
+	while not yard.world.data.parts.is_empty():
+		builder.press(KEY_Z, true)
 
 	# Ride the quarry lift with the ore cycle switched off.
 	var lift := Examples.lift(yard.world)
