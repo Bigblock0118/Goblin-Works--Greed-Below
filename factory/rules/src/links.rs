@@ -74,7 +74,15 @@ impl World {
             self.part(source).is_some_and(|part| part.kind.gives_power())
                 && self.part(user).is_some_and(|part| part.kind.takes_power())
         };
+        let from = |id: Id| self.part(id).map_or(0, |part| part.from);
+        let is_wheel = |id: Id| self.part(id).is_some_and(|part| part.kind == Kind::Wheel);
+        // Another waterwheel adds its strength to what already turns, and takes nothing over.
+        let adds = |wheel: Id, other: Id| is_wheel(wheel) && from(wheel) == 0 && from(other) != 0;
         match (turns(a, b), turns(b, a)) {
+            (true, true) if from(a) == b => Some((b, a)),
+            (true, true) if from(b) == a => Some((a, b)),
+            (true, true) if adds(a, b) => Some((b, a)),
+            (true, true) if adds(b, a) => Some((a, b)),
             (true, true) if !self.fed(a) && self.fed(b) => Some((b, a)),
             (true, _) => Some((a, b)),
             (_, true) => Some((b, a)),

@@ -206,9 +206,9 @@ impl Kind {
         matches!(self, Wheel | Pulley | Clutch | Shaft)
     }
 
-    /// These can be turned by a belt.
+    /// These can be turned by a belt. Two waterwheels joined by one share their strength.
     pub fn takes_power(self) -> bool {
-        matches!(self, Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft)
+        matches!(self, Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft)
     }
 
     /// These do nothing without one, so they get it as they are placed.

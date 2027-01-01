@@ -333,7 +333,7 @@ func aim_text() -> String:
 	if status.begins_with("stuck"):
 		lines.append("Two paths turn it at different speeds or ways. Let out a clutch or take a gear away.")
 	elif status.begins_with("slowed"):
-		lines.append("It turns more than it can. Add a waterwheel, or take some machines off.")
+		lines.append("It turns more than it can. Put another waterwheel beside it, or join one with L.")
 	if status == "no belt" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
 		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":

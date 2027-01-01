@@ -204,6 +204,43 @@ fn an_overloaded_waterwheel_slows_down() {
     speed(&world, crushers[0], 1.0);
 }
 
+#[test]
+fn chained_waterwheels_add_up() {
+    let mut world = yard();
+    let first = put(&mut world, Kind::Wheel, [0.0, 5.0, 0.0], 0, 1.0);
+    let crushers: Vec<Id> =
+        (0..15).map(|i| put(&mut world, Kind::Crusher, [i as f32 - 7.0, 0.5, 6.0], 0, 1.0)).collect();
+    speed(&world, crushers[0], 1.0 / 3.0);
+    let beside = mount(&mut world, Kind::Wheel, 1.0, first, vec3(0.3, 5.0, 0.25), Vec3::BACK);
+    near(at(&world, beside), vec3(0.0, 5.0, 0.5), "side by side on one axle");
+    speed(&world, crushers[0], 2.0 / 3.0);
+    let apart = put(&mut world, Kind::Wheel, [-8.0, 5.0, 0.0], 0, 1.0);
+    speed(&world, crushers[0], 2.0 / 3.0);
+    for _ in 0..2 {
+        link(&mut world, apart, first); // A second time changes nothing.
+        speed(&world, crushers[0], 1.0);
+    }
+    run(&mut world, 0.1);
+    assert_eq!(status(&world, apart), "turning, load 30 of 30");
+}
+
+#[test]
+fn a_waterwheel_can_join_a_belt_that_already_runs() {
+    for swap in [false, true] {
+        let mut world = yard();
+        let first = put(&mut world, Kind::Wheel, [0.0, 5.0, 0.0], 0, 1.0);
+        let pulley = put(&mut world, Kind::Pulley, [5.0, 5.0, 0.0], 0, 1.0);
+        let second = put(&mut world, Kind::Wheel, [10.0, 5.0, 0.0], 0, 1.0);
+        assert_eq!(world.part(pulley).unwrap().from, first);
+        let (from, to) = if swap { (second, pulley) } else { (pulley, second) };
+        link(&mut world, from, to);
+        link(&mut world, pulley, first); // Already joined, whichever is named first.
+        run(&mut world, 0.1);
+        assert_eq!(status(&world, first), "turning, load 0 of 20");
+        assert_eq!(world.part(pulley).unwrap().from, first);
+    }
+}
+
 /// Two speeds from one shaft: each pair of gears has a clutch, and a lever lets one out at a time.
 fn gearbox(world: &mut World) -> [Id; 2] {
     driven_shaft(world);

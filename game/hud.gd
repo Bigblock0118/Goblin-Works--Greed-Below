@@ -14,7 +14,7 @@ const PARTS := {
 	"hinge": ["Hinge", "Put it at an edge, then a part against it. Locked until you press E. Then it swings freely. V stands it up like a door."],
 	"ram": ["Ram", "Pushes the part you place against its end, or swings a hinge within 4 m. Needs a belt."],
 	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt."],
-	"wheel": ["Waterwheel", "Turns machines through belts of up to 15 m. Belts attach by themselves when they can reach."],
+	"wheel": ["Waterwheel", "Runs about five machines through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power."],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
 	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],
 	"sheave": ["Rope pulley", "Hang it above what you want to lift, and lead a winch's rope over it."],

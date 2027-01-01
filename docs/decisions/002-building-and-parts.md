@@ -84,6 +84,7 @@ Block asked for gears that carry power and change its direction, driveshafts, si
 - A belt runs across a driveshaft, never along it.
 - Two paths that would turn a part at different speeds stop everything they join. The screen says so. That is why a gearbox needs clutches.
 - **One waterwheel has a strength of 10.** At normal speed a miner, crusher or winch takes 2, and a ram, hinge or smelter's conveyor takes 1, whether busy or not. Twice the speed takes twice as much. An overloaded wheel slows everything down. That limit is Block's choice, so that speed costs power.
+- **Waterwheels chain together** and add up their strength: side by side on one axle, by a belt, or through shafts and gears. They must all turn the same way at the same speed.
 
 **Logic**
 

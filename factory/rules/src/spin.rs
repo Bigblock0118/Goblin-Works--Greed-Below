@@ -112,6 +112,11 @@ fn agreed(axis: Vec3) -> Vec3 {
     if axis.x + axis.z * 0.6 + axis.y * 0.3 >= 0.0 { axis } else { -axis }
 }
 
+/// These look for what they touch and turn with it. A waterwheel does that only with another.
+fn couples(kind: Kind) -> bool {
+    kind.is_gearing() || kind == Kind::Wheel
+}
+
 fn is_gear(kind: Kind) -> bool {
     matches!(kind, Kind::Gear | Kind::Bevel)
 }
@@ -230,11 +235,11 @@ impl World {
         // Which ends of each clutch have something in line with them.
         let mut clutch_ends = vec![[false; 2]; count];
         for (at, axle) in axles.iter().enumerate() {
-            let Some(a) = axle.as_ref().filter(|axle| axle.kind.is_gearing()) else { continue };
+            let Some(a) = axle.as_ref().filter(|axle| couples(axle.kind)) else { continue };
             for other in 0..count {
                 let Some((ratio, fit)) = self.coupling(at, a, other, axles[other].as_ref()) else { continue };
                 // Two pieces of gearing find each other twice.
-                if other == at || machines[other].part.kind.is_gearing() && other < at {
+                if other == at || couples(machines[other].part.kind) && other < at {
                     continue;
                 }
                 let mut end = other * 2;
@@ -294,6 +299,9 @@ impl World {
             };
             return (fits && (enters(1.0) || enters(-1.0))).then_some((1.0, None));
         };
+        if !a.kind.is_gearing() && !couples(b.kind) {
+            return None;
+        }
         if let Some(meet) = a.meets(b) {
             let (ratio, fit) = mesh(a, b, (&self.wiring.nodes[at].base, &node.base), meet);
             return Some((ratio, Some(fit)));
@@ -419,7 +427,7 @@ impl World {
     /// Why something that could turn does not, or how it turns.
     pub(crate) fn turning_status(&self, at: usize) -> Status {
         self.stopped(at).unwrap_or_else(|| match (self.part_at(at).kind, self.net_at(at)) {
-            (Kind::Wheel, Some(Net { load, strength, .. })) if load > 0.0 => {
+            (Kind::Wheel, Some(Net { load, strength, .. })) => {
                 Status::Driving { load: (load - 0.001).ceil() as i64, strength: strength as i64 }
             }
             _ => Status::Turning(self.spin_at(at)),
@@ -578,12 +586,13 @@ impl World {
             let out = local[0] * node.half.x + local[1] * node.half.y + local[2] * node.half.z;
             return vec![set(node.pose.origin + normal * (out + new.half), normal)];
         };
-        if !old.kind.is_gearing() && !new.kind.is_gearing() {
-            return Vec::new();
-        }
         let (along, rest) = old.split(hit);
         let facing = normal.dot(old.own);
         let on_end = facing.abs() > 0.5;
+        let wheels = old.kind == Kind::Wheel && new.kind == Kind::Wheel && on_end;
+        if !old.kind.is_gearing() && !new.kind.is_gearing() && !wheels {
+            return Vec::new();
+        }
         let side = if on_end { facing.signum() } else { 1f32.copysign(along) };
         let outward = set(old.at + old.own * (side * (old.half + new.half)), old.own);
         if is_gear(new.kind) && new.kind == old.kind {
