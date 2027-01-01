@@ -105,6 +105,8 @@ func art() -> void:
 				bare.append(name)
 	for kind: String in World.KINDS:
 		look_over.call(kind, Models.part(kind, World.KINDS[kind].size), World.KINDS[kind].size, 0.06)
+	var goblin := Models.goblin().get_aabb() if Models.goblin() != null else AABB()
+	check(absf(goblin.position.y) < 0.02 and absf(goblin.size.y - 1.3) < 0.05, "the goblin stands on the ground at goblin height")
 	look_over.call("long beam", Models.part("beam", Vector3(6, 0.2, 0.2)), Vector3(6, 0.2, 0.2), 0.06)
 	for site: String in Geo.SITES:
 		for box in Geo.static_boxes(site):

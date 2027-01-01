@@ -18,6 +18,13 @@ static func part(kind: String, size: Vector3, silk := false) -> Mesh:
 	return _made[key]
 
 
+## A 1.3 m goblin, standing on the origin and facing -Z as the player does.
+static func goblin() -> Mesh:
+	if not _made.has("goblin"):
+		_made["goblin"] = _imported("goblin")
+	return _made["goblin"]
+
+
 static func has(kind: String) -> bool:
 	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin"]
 
