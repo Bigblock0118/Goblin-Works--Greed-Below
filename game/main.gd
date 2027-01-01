@@ -78,14 +78,10 @@ func _physics_process(delta: float) -> void:
 func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
 	if not _avatars.has(id):
 		var avatar := MeshInstance3D.new()
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.3
-		capsule.height = 1.3
-		capsule.material = Art.material("goblin_skin")
-		avatar.mesh = capsule
+		avatar.mesh = Models.goblin()
 		add_child(avatar)
 		_avatars[id] = avatar
-	_avatars[id].position = at + Vector3.UP * 0.65
+	_avatars[id].position = at
 	_avatars[id].rotation.y = yaw
 
 
