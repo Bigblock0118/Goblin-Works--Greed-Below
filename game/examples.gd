@@ -33,6 +33,55 @@ static func drawbridge(w: World) -> Dictionary:
 	return {"deck": deck, "hinge": hinge, "ram": ram, "wheel": wheel}
 
 
+static func has_bridge(w: World) -> bool:
+	return w.place_problem({"k": "hinge", "p": Vector3(-4.08, 2.075, -8)}) != ""
+
+
+## A lift that runs by itself at two speeds. A lever shifts its gearbox, which is two pairs of
+## gears with a clutch each, and trip plates at the top and bottom send it back.
+static func gearbox(w: World) -> Dictionary:
+	var o := Vector3(6, 1.25, -1)
+	var out := {}
+	out.wheel = _put(w, "wheel", o)
+	_put(w, "shaft", o + Vector3(0, 0, 2.25), {"yaw": 90, "len": 4.0})
+	out.output = _put(w, "shaft", o + Vector3(2, 0, 3), {"yaw": 90, "len": 4.0})
+	var clutches: Array[int] = []
+	for pair: Array in [[1.25, 1.0, 1.0], [3.25, 0.5, 1.5]]:
+		_put(w, "gear", o + Vector3(0, 0, pair[0]), {"len": pair[1]})
+		_put(w, "gear", o + Vector3(1, 0, pair[0]), {"len": pair[2]})
+		clutches.append(_put(w, "clutch", o + Vector3(1, 0, pair[0] + 0.35), {"yaw": 90}))
+		_put(w, "gear", o + Vector3(1, 0, pair[0] + 0.7))
+		_put(w, "gear", o + Vector3(2, 0, pair[0] + 0.7))
+	out.clutches = clutches
+	out.lever = _put(w, "lever", Vector3(9.5, 0.35, 1.5))
+	var other := _put(w, "linkage", Vector3(9.5, 0.2, 3))
+	w.execute({"c": "adjust", "id": other, "dir": 1})
+	w.execute({"c": "adjust", "id": other, "dir": 1})
+	_link(w, out.lever, clutches[0])
+	_link(w, out.lever, other)
+	_link(w, other, clutches[1])
+	for post: Vector3 in [Vector3(0, 0, 0.75), Vector3(0, 0, 4.1), Vector3(2, 0, 1.3), Vector3(2, 0, 4.7)]:
+		_put(w, "beam", Vector3(o.x + post.x, 0.59, o.z + post.z), {"up": true, "len": 1.18})
+	for z: float in [1.6, 3.6]:
+		_put(w, "beam", Vector3(7, 0.47, o.z + z), {"up": true, "len": 0.94})
+	# The lift, hung from an arm on a mast.
+	_put(w, "beam", Vector3(8, 0.47, 4.45), {"up": true, "len": 0.94})
+	out.winch = _put(w, "winch", Vector3(8, 1.25, 4.45))
+	_put(w, "beam", Vector3(10.5, 3.5, 6.5), {"up": true, "len": 7.0})
+	_put(w, "beam", Vector3(9.2, 7.1, 6.5), {"len": 3.0})
+	out.deck = _put(w, "deck", Vector3(8, 0.075, 6.5))
+	out.sheave = _put(w, "sheave", Vector3(8, 6.8, 6.5))
+	_link(w, out.winch, out.sheave)
+	_link(w, out.sheave, out.deck)
+	var flip := _put(w, "linkage", Vector3(10, 1.5, 5))
+	for i in 3:
+		w.execute({"c": "adjust", "id": flip, "dir": 1})
+	for y: float in [0.1, 0.075 + w.part(out.winch).set]:
+		_link(w, _put(w, "trip", Vector3(9.3, y, 6.5)), flip)
+	_link(w, flip, out.winch)
+	return out
+
+
 static func _top_line(w: World, x: float) -> Dictionary:
 	var o := Geo.origin("quarry")
 	var crusher := _put(w, "crusher", o + Vector3(x, 12.5, -11))

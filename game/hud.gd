@@ -14,10 +14,19 @@ const PARTS := {
 	"hinge": ["Hinge", "Put it at an edge, then a part against it. Locked until you press E. Then it swings freely. V stands it up like a door."],
 	"ram": ["Ram", "Pushes the part you place against its end, or swings a hinge within 4 m. Needs a belt."],
 	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt."],
-	"wheel": ["Waterwheel", "Turns machines through belts of up to 15 m. Belts attach by themselves when they can reach."],
+	"wheel": ["Waterwheel", "Runs about five machines through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power."],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
 	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],
 	"sheave": ["Rope pulley", "Hang it above what you want to lift, and lead a winch's rope over it."],
+	"gear": ["Gear", "Point at another gear's rim to mesh with it. A bigger gear turns slower and stronger. Each one turns the other way from the last."],
+	"bevel": ["Bevel gear", "Point at the rim of another bevel gear to turn a corner."],
+	"shaft": ["Driveshaft", "Carries turning in a straight line. Put gears on it, or run its end into a machine, waterwheel or clutch."],
+	"joint": ["Universal joint", "Goes on the end of a driveshaft. Press L on two of them to run a driveshaft at an angle between them."],
+	"lever": ["Lever", "Press L on it and a clutch, winch, ram, hinge or linkage to join them with a rod. T pulls it."],
+	"trip": ["Trip plate", "Pulls its rods while something that moves touches it. Good for stopping or reversing a lift."],
+	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
+	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
+	"timer": ["Timer", "Passes a pull on after a few seconds."],
 	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher. Needs a belt."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest."],
@@ -34,17 +43,17 @@ const CARRIED := [
 ]
 const CONTROLS := [
 	["Build", [["1 to =, and B", "Choose a part"], ["Left click", "Place"], ["Right click", "Remove"],
-		["Wheel or R", "Turn"], ["V", "Stand up or lay flat"], ["[  ]", "Length, or a part's setting"],
+		["Wheel or R", "Turn"], ["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or a part's setting"],
 		[";  '", "Deck width"], ["G", "Snapping on or off"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
-		["T", "Move it or send it back. Hold to push or crank"],
+		["T", "Move it, send it back or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
 	["Dig", [["X", "Dig, hold to go on"], ["C", "Fill"], ["M", "Level to your feet"],
 		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"],
 		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
 ]
 
 const TEXT := Color(0.95, 0.91, 0.82)
@@ -324,10 +333,10 @@ func _make_items() -> HBoxContainer:
 	columns.add_child(left)
 	left.add_child(_label("Parts", 20, GOLD))
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = 6
 	for kind: String in PARTS:
 		var button := _button("")
-		button.custom_minimum_size = Vector2(106, 104)
+		button.custom_minimum_size = Vector2(97, 92)
 		button.mouse_entered.connect(_point.bind(kind))
 		button.mouse_exited.connect(func() -> void:
 			if pointed == kind:
@@ -337,8 +346,8 @@ func _make_items() -> HBoxContainer:
 		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.add_child(_image(kind, 62))
-		var text := _label(PARTS[kind][0], 16)
+		stack.add_child(_image(kind, 50))
+		var text := _label(PARTS[kind][0], 13)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(text)
 		button.add_child(stack)
@@ -423,7 +432,7 @@ func _describe(kind: String) -> void:
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
 	_part_text.text = PARTS[kind][1]
-	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if longer" % cost, key]
+	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if bigger" % cost, key]
 
 
 # ------------------------------------------------------------ Pieces

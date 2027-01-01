@@ -64,19 +64,21 @@ pub struct Place {
 }
 
 impl Place {
-    fn part(&self) -> Part {
+    pub(crate) fn part(&self) -> Part {
         let size = self.kind.size();
+        let (shortest, longest) = self.kind.lengths().unwrap_or((0.1, 8.0));
         Part {
             kind: self.kind,
             at: [self.at.x.into(), self.at.y.into(), self.at.z.into()],
             yaw: self.yaw.rem_euclid(360),
             up: self.up,
-            len: self.len.unwrap_or(size.x.into()).clamp(0.5, 8.0),
+            len: self.len.unwrap_or(size.x.into()).clamp(shortest, longest),
             wid: self.wid.unwrap_or(size.z.into()).clamp(0.5, 6.0),
             group: 0,
             on: 0,
             to: 0,
             from: 0,
+            rods: Vec::new(),
             set: self.kind.setting().map_or(0.0, |setting| setting.default),
             silk: false,
         }
@@ -125,6 +127,12 @@ const NO_TIMBER: &str = "Not enough timber.";
 impl World {
     /// Applies one player command.
     pub fn execute(&mut self, command: Command) -> Outcome {
+        let outcome = self.obey(command);
+        self.respin();
+        outcome
+    }
+
+    fn obey(&mut self, command: Command) -> Outcome {
         match command {
             Command::Place(place) => self.place(&place),
             Command::Remove(ids) => self.remove(&ids),
@@ -139,9 +147,16 @@ impl World {
                 }
                 Ok(())
             }
-            Command::Unlink(id) => self.edit(id, |part| {
-                // First what it moves or feeds, then its belt.
-                *(if part.to != 0 { &mut part.to } else { &mut part.from }) = 0;
+            // Either end of a driveshaft takes it off.
+            Command::Unlink(id) => self.edit(self.far_joint(id), |part| {
+                // First what it moves or feeds, then its rods, then its belt.
+                if part.to != 0 {
+                    part.to = 0;
+                } else if !part.rods.is_empty() {
+                    part.rods.clear();
+                } else {
+                    part.from = 0;
+                }
             }),
             Command::Group(ids) => self.group(&ids),
             Command::Ungroup(ids) => self.ungroup(&ids),
@@ -197,7 +212,9 @@ impl World {
     }
 
     fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
-        match self.blocker(&part.base(), part.size() * 0.5, ignore) {
+        let mut ignore = ignore.to_vec();
+        ignore.extend(self.slots_into(part));
+        match self.blocker(&part.base(), part.size() * 0.5, &ignore) {
             Some(blocker) => refuse(format!("{what} by {blocker}.")),
             None => Ok(()),
         }
@@ -235,15 +252,23 @@ impl World {
         let mut changes: Vec<Change> =
             gone.iter().map(|&id| Change { id, before: self.part(id).cloned(), after: None }).collect();
         for Machine { id, part, .. } in &self.save.machines {
-            if !gone.contains(id) && [part.to, part.on, part.from].iter().any(|id| gone.contains(id)) {
+            let held = [part.to, part.on, part.from];
+            if !gone.contains(id) && held.iter().chain(&part.rods).any(|id| gone.contains(id)) {
                 let mut after = part.clone();
                 after.to = if gone.contains(&part.to) { 0 } else { part.to };
                 after.from = if gone.contains(&part.from) { 0 } else { part.from };
                 after.on = if gone.contains(&part.on) { 0 } else { part.on };
+                after.rods.retain(|id| !gone.contains(id));
                 changes.push(Change { id: *id, before: Some(part.clone()), after: Some(after) });
             }
         }
         self.commit(changes)
+    }
+
+    fn far_joint(&self, id: Id) -> Id {
+        let is_bare = self.part(id).is_some_and(|part| part.kind == Kind::Joint && part.from == 0);
+        let far = self.save.machines.iter().find(|machine| is_bare && machine.part.from == id);
+        far.map_or(id, |machine| machine.id)
     }
 
     fn edit(&mut self, id: Id, change: impl FnOnce(&mut Part)) -> Outcome {
@@ -287,8 +312,8 @@ impl World {
             ensure(!open, "Return it to its start before changing how far it moves.")?;
         } else if before.kind == Kind::Deck && wide {
             after.wid = (before.wid + direction * 0.5).clamp(0.5, 6.0);
-        } else if matches!(before.kind, Kind::Beam | Kind::Deck) {
-            after.len = (before.len + direction * 0.5).clamp(0.5, 8.0);
+        } else if let Some((shortest, longest)) = before.kind.lengths() {
+            after.len = (before.len + direction * 0.5).clamp(shortest, longest);
         } else {
             return refuse("Nothing to adjust on that.");
         }
@@ -309,15 +334,13 @@ impl World {
             let away = self.find(id).is_some_and(|at| self.state_at(at).progress != 0.0);
             away && self.moves(id).into_iter().any(|member| !gone(member))
         };
+        // Nothing moves when only a belt, a rod or what it holds is changed.
+        let only_links = |now: &Part, then: &Part| {
+            let rods = then.rods.clone();
+            (Part { to: then.to, from: then.from, rods, ..now.clone() }) == *then
+        };
         changes.iter().any(|change| match (self.part(change.id), change.target(way)) {
-            (Some(now), Some(then))
-                if now.to == then.to && (Part { from: then.from, ..now.clone() }) == *then =>
-            {
-                false
-            }
-            (Some(now), Some(then)) if (Part { to: then.to, from: then.from, ..now.clone() }) == *then => {
-                holding(change.id)
-            }
+            (Some(now), Some(then)) if only_links(now, then) => now.to != then.to && holding(change.id),
             (Some(_), None) => holding(change.id),
             (_, Some(then)) => self.moved(change.id) || self.moved(then.to),
             (None, None) => false,
@@ -427,13 +450,22 @@ impl World {
 
     fn toggle(&mut self, id: Id) -> Outcome {
         let Some(part) = self.part(id) else { return refuse("Aim at a machine first.") };
+        if part.kind == Kind::Lever {
+            let at = self.find(id).unwrap_or(0);
+            let state = self.state_mut(at);
+            state.goal = 1 - state.goal;
+            return Ok(());
+        }
         let clutch = part.kind == Kind::Clutch;
+        ensure(!clutch || part.rods.is_empty(), "Its rod works that. Pull the lever at the other end.")?;
         let mover = if clutch { Some(id) } else { self.mover_of(id) };
         let Some(at) = mover.and_then(|id| self.find(id)) else {
             return refuse("Nothing moves that yet. Connect it to a hinge, winch or ram.");
         };
+        let rods = self.motor_at(at).is_some_and(|motor| !self.part_at(motor).rods.is_empty());
+        ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
-        let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && self.wiring.nodes[at].from.is_none();
+        let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
         let state = self.state_mut(at);
         ensure(!hinge || state.free, "The hinge is locked. Press E on it to unlock it.")?;
         state.goal = match state.progress {
@@ -458,15 +490,24 @@ impl World {
         let Some(at) = self.hinge_of(id).and_then(|id| self.find(id)) else {
             return refuse("Aim at a hinge, or something on one.");
         };
+        ensure(self.part_at(at).rods.is_empty(), "Its rod locks that. Pull the lever at the other end.")?;
+        self.set_free(at, !self.state_at(at).free);
+        Ok(())
+    }
+
+    /// Locks a hinge or frees it, by hand or by a rod.
+    pub(crate) fn set_free(&mut self, at: usize, free: bool) {
+        if self.state_at(at).free == free {
+            return;
+        }
         let turn = self.wiring.nodes[at].drive.as_ref().map_or(0.0, |drive| drive.turn);
         let state = self.state_mut(at);
-        (state.free, state.speed, state.hand) = (!state.free, 0.0, 0.0);
+        (state.free, state.speed, state.hand) = (free, 0.0, 0.0);
         // Nearly back where it was built is close enough to build on again.
         if !state.free && (state.progress * turn).abs() < LOCK_SNAP {
             (state.progress, state.goal) = (0.0, 0);
             self.repose(at);
         }
-        Ok(())
     }
 
     fn unlock(&mut self) -> Outcome {
@@ -499,6 +540,7 @@ impl World {
             ],
             to: position(part.to),
             from: position(part.from),
+            rods: part.rods.iter().map(|&id| position(id)).filter(|&at| at != 0).collect(),
             on: position(part.on),
             group: i64::from(part.group != 0),
             silk: false,
@@ -528,6 +570,7 @@ impl World {
                 yaw: (part.yaw + yaw).rem_euclid(360),
                 to: id_of(part.to),
                 from: id_of(part.from),
+                rods: part.rods.iter().map(|&at| id_of(at)).collect(),
                 on: id_of(part.on),
                 group: if part.group == 0 { 0 } else { first + count },
                 ..part.clone()
@@ -546,7 +589,8 @@ impl World {
     fn reset_test(&mut self) {
         for Machine { part, state, .. } in &mut self.save.machines {
             let progress = if part.kind.drives() { state.progress } else { 0.0 };
-            let goal = if part.kind == Kind::Clutch { state.goal } else { 0 };
+            let keeps = part.kind == Kind::Clutch || part.kind.pulls();
+            let goal = if keeps { state.goal } else { 0 };
             *state = State { progress, goal, free: state.free, ..State::default() };
         }
         let stock = &mut self.save.stock;

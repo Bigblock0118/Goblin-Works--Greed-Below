@@ -4,6 +4,7 @@ use crate::{
     layout::Solid,
     maths::{Basis, Bounds, Pose, Vec3, overlap, segment_hits, vec3},
     parts::*,
+    spin::Gearing,
     world::{Machine, World},
 };
 use std::{
@@ -94,6 +95,9 @@ pub(crate) struct Wiring {
     pub solids: Vec<Vec<Solid>>,
     groups: HashMap<Id, Vec<usize>>,
     on_top: HashMap<Id, Vec<usize>>,
+    pub gearing: Gearing,
+    /// What could press each trip plate.
+    pub near_trips: Vec<(usize, Vec<usize>)>,
 }
 
 impl Wiring {
@@ -197,6 +201,7 @@ impl World {
         self.repose_all();
         self.wire_routes();
         self.wire_obstacles();
+        self.wire_gearing();
     }
 
     fn wire_drives(&self, wiring: &mut Wiring) {
@@ -310,24 +315,6 @@ impl World {
         self.wiring.nodes[at].drive = Some(drive);
     }
 
-    /// Is this turning? True if belts lead from it to a waterwheel, with every clutch let in.
-    pub(crate) fn turning_at(&self, at: usize) -> bool {
-        let mut last: Option<Vec3> = None;
-        for at in self.wiring.belts(at) {
-            let here = self.wiring.nodes[at].pose.origin;
-            // Something carried off too far drops its belt until it comes back.
-            if last.is_some_and(|last| f64::from(last.distance_to(here)) > BELT_REACH * 1.2) {
-                return false;
-            }
-            match self.part_at(at).kind {
-                Kind::Wheel => return self.save.stock.power,
-                Kind::Clutch if self.state_at(at).goal != 0 => return false,
-                _ => last = Some(here),
-            }
-        }
-        false
-    }
-
     fn wire_routes(&mut self) {
         for at in 0..self.wiring.nodes.len() {
             let node = &self.wiring.nodes[at];
@@ -398,10 +385,18 @@ impl World {
                         && in_the_way(&reach[other])
                         && !drive.moves.contains(&other)
                         && !is_motor(other)
+                        && self.part_at(other).kind != Kind::Trip // It gives way.
                 })
                 .collect();
             self.wiring.nodes[at].drive = Some(drive);
         }
+        let nodes = &self.wiring.nodes;
+        let trips = (0..nodes.len()).filter(|&at| self.part_at(at).kind == Kind::Trip);
+        let near = |trip: usize| {
+            let moves = |&at: &usize| nodes[at].driver != nodes[trip].driver && reach[at].near(&reach[trip]);
+            (trip, (0..nodes.len()).filter(moves).collect())
+        };
+        self.wiring.near_trips = trips.map(near).collect();
     }
 
     /// A part as it was built, less the last bit next to the hinge that swings it. A hinge
@@ -440,7 +435,13 @@ impl World {
             });
             let ground = || self.in_ground(&pose, half).then(|| Blocker::Ground("ground".into()));
             solid.or_else(ground).or_else(|| {
-                let part = drive.near_parts.iter().find(|&&at| self.wiring.touches(at, &pose, half, &bounds));
+                let gearing = self.part_at(member).kind.is_gearing();
+                let part = drive.near_parts.iter().find(|&&at| {
+                    // Teeth slide into each other.
+                    !(gearing && self.part_at(at).kind.is_gearing())
+                        && self.part_at(member).kind != Kind::Trip
+                        && self.wiring.touches(at, &pose, half, &bounds)
+                });
                 part.map(|&at| Blocker::Part(self.part_at(at).kind))
             })
         })

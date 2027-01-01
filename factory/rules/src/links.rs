@@ -26,6 +26,12 @@ impl World {
         let two = "Connect two different parts.";
         let (Some(a), Some(b)) = (self.part(from), self.part(to)) else { return Err(two.into()) };
         ensure(from != to, two)?;
+        if let Some((puller, pulled)) = self.plan_rod(from, to) {
+            return self.plan_pull(puller, pulled);
+        }
+        if a.kind == Kind::Joint && b.kind == Kind::Joint {
+            return self.plan_driveshaft(from, to);
+        }
         if let Some((source, user)) = self.belt_between(from, to) {
             return self.plan_belt(source, user);
         }
@@ -68,7 +74,15 @@ impl World {
             self.part(source).is_some_and(|part| part.kind.gives_power())
                 && self.part(user).is_some_and(|part| part.kind.takes_power())
         };
+        let from = |id: Id| self.part(id).map_or(0, |part| part.from);
+        let is_wheel = |id: Id| self.part(id).is_some_and(|part| part.kind == Kind::Wheel);
+        // Another waterwheel adds its strength to what already turns, and takes nothing over.
+        let adds = |wheel: Id, other: Id| is_wheel(wheel) && from(wheel) == 0 && from(other) != 0;
         match (turns(a, b), turns(b, a)) {
+            (true, true) if from(a) == b => Some((b, a)),
+            (true, true) if from(b) == a => Some((a, b)),
+            (true, true) if adds(a, b) => Some((b, a)),
+            (true, true) if adds(b, a) => Some((a, b)),
             (true, true) if !self.fed(a) && self.fed(b) => Some((b, a)),
             (true, _) => Some((a, b)),
             (_, true) => Some((b, a)),
@@ -76,10 +90,30 @@ impl World {
         }
     }
 
-    /// Do belts lead from this to a waterwheel, running or not?
-    fn fed(&self, id: Id) -> bool {
-        let Some(at) = self.find(id) else { return false };
-        self.wiring.belts(at).any(|at| self.part_at(at).kind == Kind::Wheel)
+    fn plan_pull(&self, puller: Id, pulled: Id) -> Plan {
+        let (Some(a), Some(b)) = (self.find(puller), self.find(pulled)) else { return Ok(Vec::new()) };
+        let (from, to) = (self.place_of(a), self.place_of(b));
+        let near = f64::from(from.distance_to(to)) <= ROD_REACH;
+        ensure(near, "A rod reaches 10 m. Put a linkage in between.")?;
+        if let Some(what) = self.between(from, to) {
+            return Err(format!("The rod would hit {what}. Lead it around with a linkage."));
+        }
+        let add = |part: &mut Part| {
+            if !part.rods.contains(&puller) {
+                part.rods.push(puller);
+            }
+        };
+        Ok(vec![self.change(pulled, add)])
+    }
+
+    fn plan_driveshaft(&self, from: Id, to: Id) -> Plan {
+        let (Some(a), Some(b)) = (self.find(from), self.find(to)) else { return Ok(Vec::new()) };
+        self.driveshaft_problem(a, b)?;
+        if let Some(what) = self.between(self.place_of(a), self.place_of(b)) {
+            return Err(format!("The driveshaft would hit {what}."));
+        }
+        let back = self.wiring.nodes[a].from == Some(b);
+        Ok(vec![if back { self.change(from, |_| ()) } else { self.change(to, |part| part.from = from) }])
     }
 
     fn plan_belt(&self, source: Id, user: Id) -> Plan {
@@ -88,6 +122,8 @@ impl World {
         let (from, to) = (self.place_of(a), self.place_of(b));
         let near = f64::from(from.distance_to(to)) <= BELT_REACH;
         ensure(near, "A belt reaches 15 m. Put a pulley in between.")?;
+        let twists = self.belt_twists(a, b);
+        ensure(!twists, "A belt runs across a driveshaft, not along it. Use bevel gears to turn a corner.")?;
         if let Some(what) = self.between(from, to) {
             return Err(format!("The belt would hit {what}. Lead it around with a pulley."));
         }
@@ -348,6 +384,10 @@ impl World {
     /// Connects a part just placed to whatever it plainly belongs with. Undone along with it.
     pub(crate) fn connect_new(&mut self, id: Id) {
         let Some(part) = self.part(id).cloned() else { return };
+        if part.kind.is_gearing() {
+            self.connect_belts(id);
+            return;
+        }
         let support = self.part(part.on).cloned();
         let idle = |part: &Part| part.kind.drives() && part.to == 0;
         let on_idle = support.as_ref().filter(|support| idle(support) && support.kind != Kind::Winch);
@@ -399,6 +439,7 @@ impl World {
         let touching = self.nearest(id, |world, other| {
             let Machine { id: other_id, part } = world.machine(other);
             !part.kind.drives()
+                && !part.kind.is_gearing()
                 && world.foot_of(other_id, id) != foot
                 && world.driver_of(other_id) == 0
                 && world.touching(at, other_id)
@@ -451,7 +492,7 @@ impl World {
             let mut found = None;
             for at in 0..count {
                 let Machine { id: user, part } = self.machine(at);
-                if part.from != 0 || !part.kind.wants_power() {
+                if part.from != 0 || !part.kind.wants_power() || self.coupled(at) {
                     continue;
                 }
                 let source = self.nearest(user, |world, at| {

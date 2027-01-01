@@ -8,7 +8,9 @@ pub mod layout;
 mod links;
 pub mod maths;
 pub mod parts;
+mod rods;
 mod simulate;
+mod spin;
 mod wiring;
 mod world;
 
