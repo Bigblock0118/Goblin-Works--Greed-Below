@@ -1,6 +1,6 @@
 # Decision 001 — Engine, Physics Model, Terrain & Performance Budgets
 
-**Decision date:** 2026-12-31 · **Updated:** 2027-01-01, the factory rules move to Rust
+**Decision date:** 2026-12-31 · **Updated:** 2027-01-01, the factory rules move to Rust and digging is allowed anywhere
 **Status:** Locked for `M0`–`M1` (re-evaluated only if a trial fails its exit gate)
 **Related:** [ROADMAP](../../ROADMAP.md) · [M0 Spikes & Trials](../roadmap/m0-spikes.md) · [GW-001 Trial](../../trials/gw-001/)
 
@@ -10,7 +10,7 @@
 
 - **Locked:** **Godot 4.8 stable**, built-in **Jolt Physics** (`3d/physics_engine="Jolt Physics"`), **Rust** for the factory rules, and **typed GDScript** for everything else: building tools, drawing, UI, networking, saving to disk, and headless tests.
 - **The factory rules in Rust** ([`factory/`](../../factory/)) cover machines, power, belts, lifts, collisions, digging, blueprints, undo and every player command. They run inside Godot as a GDExtension. The rules contain no Godot code, so they can be tested without the engine.
-- **Anything more than that:** **Rust**, **C#** or **C++** is permitted **only** when a measured spike fails a locked frame-time budget (prime candidate: smooth SDF meshing in `GW-003`).
+- **Anything more than that:** **Rust**, **C#** or **C++** is permitted **only** when a measured spike fails a locked frame-time budget (prime candidate: smooth SDF meshing in `GW-003`; [Decision 004](004-dig-anywhere.md) proposes Rust for it).
 - **Why not Unreal 5 / Unity / Bevy:**
   - **Unreal 5** lacks native overhang/cave terrain (requiring third-party voxel plugins), introduces heavy binary `.uasset` merge friction, and slows headless CI.
   - **Unity** adds commercial seat thresholds above its free tier and PhysX fighting on moving decks carrying loose cargo.
@@ -49,12 +49,12 @@ These times come from a 4-core cloud server without a graphics card, so compare 
 
 ## 3. Terrain Representation: Option A — Smooth SDF Deformable Terrain
 
-- **Locked:** **Smooth SDF terrain** (Marching Cubes / Transvoxel class) inside **bounded editable regions** (quarry and selected basins first).
+- **Locked:** **Smooth SDF terrain** (Marching Cubes / Transvoxel class) **anywhere in the world**. This section first limited it to bounded regions. [Decision 004](004-dig-anywhere.md) has the change, its cost and the method.
 - **Mandatory Day-1 usability companions** *(preventing bumpy-terrain building frustration)*:
   1. **Dual digging mode:** *Free Carve* (organic mining/tunnels) **and** *Flatten / Grade* (lock onto a starting point or target slope angle to shave dead-flat smelter pads and smooth diagonal hauler ramps).
   2. **Auto-embedding foundations:** Support legs, anchor pads, and mounts automatically extend down to meet uneven rock surfaces; rails and belts permit configurable minor rock overlap rather than failing on every bump.
   3. **Floating-crumb cleanup:** Disconnected micro-islands below a minimum SDF volume threshold automatically break into mined spoil/stone so caves stay clean.
-- **Explicit fallback (`GW-003` gate):** If pure GDScript SDF meshing misses `6.0 ms` main-thread (try a focused C# or GDExtension mesher first) or if manual build testing finds Smooth SDF frustrating even with Flatten/Grade, pivot to **0.5 m sub-block voxel terrain + player-built timber/stone ramps**.
+- **Explicit fallback (`GW-003` gate):** If smooth SDF land misses its budget even in Rust, or manual build testing finds it frustrating even with Flatten/Grade, store the land as **0.5 m blocks under the same smooth skin**, with player-built timber and stone ramps.
 
 ## 4. Reference Hardware & Frame-Time Budgets
 

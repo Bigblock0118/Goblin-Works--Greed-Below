@@ -1,14 +1,25 @@
 # Development roadmap
 
-**Planning status.** The product direction and all five `M0` baseline decisions are locked (2026-12-31). `M0` is in progress: the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test and awaits its manual playtest check. No full milestone is marked complete yet. Estimate dates after the remaining `M0` technical trials, using actual team availability. The final readiness review can send any part of the game back for another iteration.
+**Planning status.** The product direction and all five `M0` baseline decisions are locked (2026-12-31). `M0` is in progress: the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test and awaits its manual playtest check. No full milestone is marked complete yet. The prototype in [`game/`](game/) already has early versions of work from `M1` to `M5`, but none of it has passed an exit gate. Estimate dates after the remaining `M0` technical trials, using actual team availability. The final readiness review can send any part of the game back for another iteration.
 
-## Locked M0 baseline decisions (2026-12-31)
+## What we finish first
+
+**The quarry with a friend.** Two players on two computers can play [The Goblin Quarry](docs/quarry-test.md) from start to finish. New regions, vehicles and creatures wait until that works.
+
+Do it in this order, so that nothing is built twice:
+
+1. **Replace the ground.** Prove smooth land that can be dug anywhere (`GW-003`), then move the prototype onto it. Today's ground is fixed boxes plus two small patches of blocks, and [it can't grow](docs/decisions/004-dig-anywhere.md).
+2. **Build the real quarry map on it.** All of it can be dug.
+3. **Make the quarry complete.** Mining, lifting, smelting, scoring, saving and the fault run.
+4. **Make it work for two.** Joining, leaving, reconnecting and digging together, without sending the whole game state every time something moves.
+
+## Locked baseline decisions
 
 | # | Area | Decision | Details |
 | --- | --- | --- | --- |
 | **1** | **Engine & stack** | **Godot 4.8 stable + built-in Jolt Physics. Factory rules in Rust, everything else in typed GDScript** (updated 2027-01-01; more native code only for measured hot loops). | [Decision 001](docs/decisions/001-engine-and-physics.md) |
-| **2** | **Terrain representation** | **Option A — Smooth SDF deformable terrain** in bounded editable quarries/basins, with *Flatten/Grade*, auto-embedding legs, and crumb cleanup (`0.5 m` sub-blocks as fallback). | [Decision 001](docs/decisions/001-engine-and-physics.md) |
-| **3** | **Budget cut priority** | **Shrink terrain scope first** *(PR #1 Q3)*; protect freeform moving assemblies and host-authoritative co-op. | [Decision 003](docs/decisions/003-quarry-and-network.md) |
+| **2** | **Terrain representation** | **Smooth SDF terrain that can be dug anywhere in the world** (updated 2027-01-01), with *Flatten/Grade*, auto-embedding legs, and crumb cleanup. | [Decision 004](docs/decisions/004-dig-anywhere.md) |
+| **3** | **Budget cut priority** | **Shrink how far and how finely land is detailed first** (updated 2027-01-01), then creature numbers, then world size. Protect digging anywhere, freeform moving assemblies and host-authoritative co-op. | [Decision 004](docs/decisions/004-dig-anywhere.md) |
 | **4** | **Multiplayer target** | **4-player co-op**, host-authoritative listen server (`ENetMultiplayerPeer` + per-assembly soft edit locks). | [Decision 003](docs/decisions/003-quarry-and-network.md) |
 | **5** | **Reference PC & budgets** | 6-core CPU, 16 GB RAM, RTX 2060 / RX 5600 XT 6 GB class, **60 FPS** at 1080p–1440p (`16.6 ms`); physics **`<= 4.0 ms`**, terrain remesh **`<= 6.0 ms`**, blueprint stamp **`<= 8.0 ms`**. | [Decision 001](docs/decisions/001-engine-and-physics.md) |
 
@@ -19,9 +30,10 @@ flowchart TD
     M0["M0: Technical Spikes (GW-001..GW-005)"]
     M1["M1: Build by Hand (Yard, Authority, Save/Undo)"]
     M2["M2: Make It Move (Actuators, Power, Controls)"]
-    M3["M3: Automate the Quarry (First Playable Vertical Slice)"]
-    M4["M4: Prove a Shared World (Streaming, Off-Screen Sim, 4P Co-op)"]
+    M3["M3: The Quarry with a Friend (First Complete Game)"]
+    M4["M4: Dig Anywhere, Together (Streaming, Off-Screen Sim, 4P Co-op)"]
     M5["M5: Expansion Loop (Blueprints, Processors, Tiers 2-5)"]
+    M5B["M5b: Something Lurks Below (Creatures, Defenses, Combat)"]
     M6["M6: Factory on Wheels (Vehicles, Docking, Experiment Gate)"]
     M7["M7: Scale, Polish and Release Readiness"]
 
@@ -30,12 +42,14 @@ flowchart TD
     M2 --> M3
     M3 --> M4
     M4 --> M5
+    M4 --> M5B
     M4 --> M6
     M5 --> M7
+    M5B --> M7
     M6 --> M7
 ```
 
-*Note:* `M5` and `M6` can overlap once `M4` locks chunk streaming and 4-player replication. Delivering `M5`'s blueprints and Tier 2–3 parts (hydraulics and steel) first makes `M6` haulers richer and easier to iterate on.
+*Note:* `M5`, `M5b` and `M6` can overlap once `M4` locks chunk streaming and 4-player replication. Delivering `M5`'s blueprints and Tier 2–3 parts (hydraulics and steel) first makes `M6` haulers richer and easier to iterate on.
 
 ## The order of work
 
@@ -44,9 +58,10 @@ flowchart TD
 | **M0 · Agree on the prototype** | In progress (`GW-001` headless pass) | Three decision briefs and five grey-box trials (`GW-001`–`GW-005`) covering moving decks, compound actuators, SDF terrain, mass conservation and 4P authority. | All five trials pass on the reference PC with recorded frame-time and memory metrics; all three decision briefs merged to `main`. | [m0-spikes](docs/roadmap/m0-spikes.md) |
 | **M1 · Build by hand** | Planned | First-person test yard, `WorldAuthority` command pipeline, parametric beams/decks/anchors, precise placement, pre-commit warnings, undo and save v1. | Two builders make distinct platforms/bridges; warnings fire before invalid edits; undo and reload preserve exact transforms, joints and material counts. | [m1-build-by-hand](docs/roadmap/m1-build-by-hand.md) |
 | **M2 · Make it move** | Planned | Hinge, winch/cable/rails, ram, shafts/gears/belts, motion-sweep preview, power network, limit stops, Safe Reset and 4 legible states. | Same kit (no recipe) builds a drawbridge and a loaded `12 m` lift; each finishes 20 cycles, halts cleanly on obstruction and recovers exact phase after reload. | [m2-make-it-move](docs/roadmap/m2-make-it-move.md) |
-| **M3 · Automate the quarry** | Planned | Editable SDF quarry, mining, logistics, starter miner/crusher/smelter, scoreboard and conservation verifier. | Batch lift, continuous ramp and a third open layout pass `>= 20 ingots` in `<= 5 min` unattended; fault run conserves exact `60 ore-equivalents`. First complete playable loop. | [m3-quarry-vertical-slice](docs/roadmap/m3-quarry-vertical-slice.md) |
-| **M4 · Prove a shared world** | Planned | Chunk streaming with border pinning, off-screen analytical sim on `WorldLedger`, and 4-player listen-server co-op with per-assembly locks. | Across streaming, competing edits, mid-cycle reconnect and reload, all peers see one terrain state, one machine state and exact conserved cargo. | [m4-shared-world-and-coop](docs/roadmap/m4-shared-world-and-coop.md) |
+| **M3 · The quarry with a friend** | Planned, first target | Quarry map that can be dug everywhere, two-player co-op, mining, logistics, starter miner/crusher/smelter, scoreboard and conservation verifier. | Batch lift, continuous ramp and a third open layout pass `>= 20 ingots` in `<= 5 min` unattended; fault run conserves exact `60 ore-equivalents`. Two players on two computers finish it together, including a reconnect. | [m3-quarry-vertical-slice](docs/roadmap/m3-quarry-vertical-slice.md) |
+| **M4 · Dig anywhere, together** | Planned | One hand-made world, larger than the quarry, that can be dug anywhere, chunk streaming with border pinning, off-screen analytical sim on `WorldLedger`, and 4-player listen-server co-op with per-assembly locks. | Across streaming, competing edits, mid-cycle reconnect and reload, all peers see one terrain state, one machine state and exact conserved cargo. | [m4-shared-world-and-coop](docs/roadmap/m4-shared-world-and-coop.md) |
 | **M5 · Make expansion worthwhile** | Planned | Editable blueprints (`<= 8.0 ms` stamp), modular custom processors, Tiers 2–5 regional tech chains and bottleneck inspector. | Fresh player scouts a second region, unlocks and retrofits a working line, saves a blueprint, and a teammate stamps and edits it in co-op. | [m5-progression-and-blueprints](docs/roadmap/m5-progression-and-blueprints.md) |
+| **M5b · Something lurks below** | Planned | Creatures that wake when players dig deep, warnings, defenses built from the normal parts, hand weapons, damage and repair. | Two players wake a creature, hold it off with something they built and by fighting, repair the damage and lose no cargo, including a reload during the attack. | [m5b-something-lurks-below](docs/roadmap/m5b-something-lurks-below.md) |
 | **M6 · Put the factory on wheels** | Planned | Vehicle hubs, suspension, steering, onboard power, cargo locks, outpost docking and post-M6 experiment Go/No-Go gate. | Player-built hauler transports iron between streamed outposts, docks, unloads with zero loss and survives save/reconnect. Verdict recorded for `M6.4` experiments. | [m6-vehicles-and-docking](docs/roadmap/m6-vehicles-and-docking.md) |
 | **M7 · Test scale and release readiness** | Planned | Busy-factory profiling, save migration & backups, accessibility/comfort polish and blind solo + 4P playtests. | Measurements meet locked M0 budgets, zero open P0 defects, and team records a release, retest or scope decision. | [m7-scale-and-release](docs/roadmap/m7-scale-and-release.md) |
 
@@ -58,7 +73,7 @@ Keep earlier tests in each new build. See [The Goblin Quarry](docs/quarry-test.m
 2. **Compound `Assembly` + controlled `Actuator` physics:** Rigidly joined parts compile into one body with multiple collision shapes; actuators drive child assemblies parametrically with torque limits and swept obstruction probes (extending [`trials/gw-001/elevator.gd`](trials/gw-001/elevator.gd)). Dynamic `RigidBody3D` is reserved for loose cargo and `M6` vehicles.
 3. **Separate power & control graphs:** Power tracks RPM, torque, load and overload stall; control tracks clean state transitions (`extend`, `retract`, `reverse`, `toggle`, `stop`). Every powered part displays four accessible states: **`Idle`**, **`Powered`**, **`Stalled`** and **`Blocked`**.
 4. **Canonical mass-conserving item ledger (`WorldLedger`):** Every ore, charcoal and ingot has exactly one authoritative owner at any tick, enforcing conservation by construction and sharing exact recipes between nearby visual machines and unloaded analytical ticks.
-5. **Bounded smooth SDF terrain + anchor contract:** Sparse per-chunk SDF deltas inside bounded editable regions, paired with *Flatten/Grade*, auto-embedding foundation legs, crumb cleanup and defined anchor-loss behavior.
+5. **Smooth SDF terrain everywhere + anchor contract:** One kind of land for ground, cliffs and soil, saved as sparse per-chunk SDF deltas, paired with *Flatten/Grade*, auto-embedding foundation legs, crumb cleanup and defined anchor-loss behavior.
 6. **Pre-commit construction feedback:** Validate attachments, intersections, support loss and ghost motion sweeps **before** committing changes or powering machinery.
 
 ## Part kit evolution matrix (`M1`–`M6`)
@@ -94,6 +109,7 @@ Following [`trials/gw-001/lift_test.gd`](trials/gw-001/lift_test.gd) (`godot --h
 | **`M3`** | `test_quarry_fixture.gd` *(evolves `GW-004`)* | Automated Lift & Ramp layouts → `>= 20 ingots` in `<= 300 s` + fault run asserts `60 ore-equivalents` |
 | **`M4`** | `test_stream_and_coop.gd` *(evolves `GW-005`)* | Chunk unload/reload + 4P command authority conflict + mid-cycle reconnect → zero desync or loss |
 | **`M5`** | `test_blueprint_and_processors.gd` | Stamp/mirror blueprint (`<= 8.0 ms`) + cam-hammer vs. roller crusher → identical conserved mass output |
+| **`M5b`** | `test_creature_attack.gd` | Wake, block, save and reload during an attack → same creature, same damage, conserved cargo |
 | **`M6`** | `test_hauler_docking.gd` | Loaded hauler crosses streamed border, docks, unloads, reloads → conserved cargo & intact chassis |
 
 ## Long-term engineering experiments
@@ -109,8 +125,10 @@ The goal is a shared set of parts for stationary machines, vehicles and moving f
 
 | Question | Evidence to collect | If the cost is too high |
 | --- | --- | --- |
-| Which engine and physics approach fit the team? | **Locked ([Decision 001](docs/decisions/001-engine-and-physics.md)):** Godot 4.8 + Jolt + compound assemblies, with the factory rules in Rust; verify `GW-002` & `GW-003` budgets on reference PC. | Move other measured hot loops to Rust or another GDExtension; keep parametric actuators; pivot SDF terrain to `0.5 m` sub-blocks if `GW-003` misses budget or feels fiddly. |
-| Can terrain and machines stream together? | Cut across a boundary under a loaded lift, leave, return and check anchors and cargo (`M4`). | Pin active machines and use smaller editable regions. Keep water local to tested basins. |
+| Which engine and physics approach fit the team? | **Locked ([Decision 001](docs/decisions/001-engine-and-physics.md)):** Godot 4.8 + Jolt + compound assemblies, with the factory rules in Rust; verify `GW-002` & `GW-003` budgets on reference PC. | Move other measured hot loops to Rust or another GDExtension; keep parametric actuators; if smooth land misses budget in `GW-003`, store it as `0.5 m` blocks under the same smooth skin. |
+| Can terrain and machines stream together? | Cut across a boundary under a loaded lift, leave, return and check anchors and cargo (`M4`). | Pin active machines. Lower the detail of far land, then the size of the world ([Decision 004](docs/decisions/004-dig-anywhere.md)). Keep water local to tested basins. |
 | Can distant factories keep running? | Compare a loaded line with the same timed inputs outside the active area (`GW-004`, `M4.2`). Check mass balance and restart. | Simulate quantities at a lower rate beyond view using `WorldLedger`. Retain visible motion nearby. |
 | Can players edit a shared mechanism? | Attempt competing edits on the same joint across 4 peers, then disconnect mid-cycle (`GW-005`, `M4.3`). | Have one authority accept each edit once. Lock just the contested assembly and show the owner. |
+| Can creatures follow tunnels that keep changing? | One creature, four players and constant digging (`GW-006`, `M5b.1`). | Let creatures come out of the rock at set spots near players. |
+| Does hand fighting feel right for guests in co-op? | One weapon, one creature, two computers (`GW-007`, `M5b.2`). | Use fewer, slower creatures with clear wind-ups. |
 | When should content grow? | Compare unaided builds, time to first motion, jams and throughput across two layouts (`M3`). | Improve tools and feedback before adding another ingredient or biome. |

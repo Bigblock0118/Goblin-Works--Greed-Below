@@ -2,7 +2,7 @@
 
 **Status:** Planned
 **Goal:** Turn the quarry sandbox into a rewarding exploration-and-engineering loop where every discovery removes a real bottleneck players just felt.
-**Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed *(can run in parallel with early [M6](m6-vehicles-and-docking.md) vehicle prototyping)*
+**Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed *(can run in parallel with [M5b](m5b-something-lurks-below.md) creatures and early [M6](m6-vehicles-and-docking.md) vehicle prototyping)*
 **Decisions:** [002 Building & Parts](../decisions/002-building-and-parts.md)
 **Back to:** [ROADMAP](../../ROADMAP.md)
 
