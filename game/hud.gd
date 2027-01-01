@@ -1,0 +1,508 @@
+extends CanvasLayer
+## Everything drawn on the screen: stock, hotbar, prompts, and the inventory with the
+## list of controls. It shows what the builder tells it and never changes the world.
+
+signal part_picked(kind: String)
+signal copy_picked(title: String)
+
+const World := preload("res://world.gd")
+
+## Name and one-line description of each part.
+const PARTS := {
+	"beam": ["Beam", "Posts, frames and arms. V stands it up, [ and ] change its length."],
+	"deck": ["Deck", "Floors, bridges and lift platforms. V stands it up as a wall or door."],
+	"hinge": ["Hinge", "Put it at an edge, then place a part against it. That part swings. V makes it swing like a door."],
+	"ram": ["Ram", "Pushes the part you place against its end, or powers a hinge within 4 m. Needs a waterwheel."],
+	"winch": ["Winch", "Put it up high. It lifts the deck or bin below it, or pulls a hinge open. Needs a waterwheel."],
+	"wheel": ["Waterwheel", "Powers every machine within 30 m. No connecting needed."],
+	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher."],
+	"crusher": ["Crusher", "Crushes ore and passes it to a smelter."],
+	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest."],
+	"chest": ["Chest", "Holds finished ingots. E collects them."],
+	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
+}
+const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_B]
+## Stock id, name, and where it comes from or what it is for.
+const CARRIED := [
+	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
+	["stone", "Stone", "Dig for it with X. C uses it to fill a hole."],
+	["silk", "Silk", "Gather it from webs in the grove with E."],
+	["iron", "Iron ingots", "Collect them from a chest with E."],
+]
+const CONTROLS := [
+	["Build", [["Number keys, B", "Choose a part"], ["Left click", "Place"], ["Right click", "Remove"],
+		["Wheel or R", "Turn"], ["V", "Stand up or lay flat"], ["[  ]", "Length, or a part's setting"],
+		[";  '", "Deck width"], ["G", "Snapping on or off"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
+	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
+		["T", "Move it, or send it back"], ["P", "All power on or off"], ["I", "Fit a silk cable"]]],
+	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
+	["Dig", [["X", "Dig, hold to go on"], ["C", "Fill"], ["M", "Level to your feet"],
+		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
+	["World", [["WASD, Space", "Walk, jump"], ["E", "Use or collect"],
+		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
+]
+
+const TEXT := Color(0.95, 0.91, 0.82)
+const SOFT := Color(0.76, 0.7, 0.6)
+const GOLD := Color(1.0, 0.77, 0.32)
+const RED := Color(1.0, 0.58, 0.48)
+const BACK := Color(0.08, 0.06, 0.045, 0.82)
+
+var slots: Array = PARTS.keys()  # The part on each of SLOT_KEYS.
+var pointed := ""  # The part under the mouse in the inventory.
+
+var _chosen := ""
+var _pictures: Dictionary = {}
+var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
+var _power := Label.new()
+var _stock_bar := HBoxContainer.new()
+var _centre := Control.new()
+var _aim_title := _label("", 20, GOLD)
+var _aim_rest := _label("", 17)
+var _hint := _label("", 17)
+var _message := _label("", 18)
+var _about := _label("", 16)
+var _slot_boxes: Array[PanelContainer] = []
+var _slot_pictures: Array[TextureRect] = []
+var _slot_names: Array[Label] = []
+var _inventory := Control.new()
+var _pages: Array[Control] = []
+var _page_buttons: Array[Button] = []
+var _part_title := _label("", 24, GOLD)
+var _part_picture := TextureRect.new()
+var _part_text := _label("", 17)
+var _part_facts := _label("", 16, SOFT)
+var _copies := HFlowContainer.new()
+
+
+func _ready() -> void:
+	for kind: String in PARTS:
+		var size: Vector3 = World.KINDS[kind].size
+		if kind in ["beam", "hinge"]:  # Too thin to make out at full length.
+			size = Vector3(minf(size.x, 1.1), size.y, minf(size.z, 0.7))
+		_pictures[kind] = _picture(Models.part(kind, size), 3.5 if kind == "hinge" else 1.0)  # Dark iron needs more light.
+	_pictures.timber = _pictures.beam
+	_pictures.stone = _picture(Models.cargo("quarry_rock"))
+	_pictures.silk = _picture(Models.cargo("spider_silk"), 0.6)
+	_pictures.iron = _picture(Models.cargo("iron_ingot"), 3.0)
+	_pictures.ore = _picture(Models.cargo("iron_ore"))
+	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
+	_make_inventory()
+	_make_stock_bar()
+	_make_centre()
+	_make_hotbar()
+	refresh_slots()
+
+
+static func title(kind: String) -> String:
+	return PARTS[kind][0].to_lower() if PARTS.has(kind) else kind
+
+
+func is_open() -> bool:
+	return _inventory.visible
+
+
+func open(copies: Dictionary) -> void:
+	for child in _copies.get_children():
+		child.queue_free()
+	for copy: String in copies:
+		var button := _button("%s (%d parts)" % [copy.capitalize(), copies[copy].size()])
+		button.pressed.connect(func() -> void: copy_picked.emit(copy))
+		_copies.add_child(button)
+	if copies.is_empty():
+		_copies.add_child(_label("None yet. Aim at something you built and press K.", 15, SOFT))
+	_point("")
+	_turn_to(0)
+	_inventory.show()
+	_centre.hide()
+	_stock_bar.hide()
+	_about.hide()
+
+
+func close() -> void:
+	_inventory.hide()
+	_centre.show()
+	_stock_bar.show()
+	_about.show()
+
+
+## Puts a part on a slot. The part that was there takes its old slot.
+func assign(kind: String, slot: int) -> void:
+	slots[slots.find(kind)] = slots[slot]
+	slots[slot] = kind
+	refresh_slots()
+
+
+func refresh_slots() -> void:
+	for i in slots.size():
+		_slot_pictures[i].texture = _pictures[slots[i]]
+		_slot_names[i].text = PARTS[slots[i]][0]
+		var chosen: bool = slots[i] == _chosen
+		_slot_names[i].add_theme_color_override("font_color", GOLD if chosen else TEXT)
+		_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
+	if is_open():
+		_describe(pointed if pointed != "" else _chosen)
+
+
+func show_part(kind: String, shape: String) -> void:
+	if _chosen != kind:
+		_chosen = kind
+		refresh_slots()
+	_about.text = "%s\n%s" % [PARTS[kind][1], shape]
+
+
+func show_stock(stock: Dictionary, timber: int) -> void:
+	for id: String in _amounts:
+		for label: Label in _amounts[id]:
+			match id:
+				"timber": label.text = str(timber)
+				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
+				_: label.text = str(stock[id])
+	_power.text = "Power on" if stock.power else "POWER OFF (P)"
+	_power.add_theme_color_override("font_color", TEXT if stock.power else RED)
+
+
+## What is under the crosshair, what a click would do, and the result of the last action.
+func show_prompts(aim: String, hint: String, message: String) -> void:
+	var cut := aim.find("\n")
+	_say(_aim_title, aim if cut < 0 else aim.left(cut))
+	_say(_aim_rest, "" if cut < 0 else aim.substr(cut + 1))
+	_aim_title.get_parent().get_parent().visible = aim != ""
+	_say(_hint, hint)
+	_hint.add_theme_color_override("font_color", RED if hint.begins_with("Can't") else TEXT)
+	_hint.get_parent().visible = hint != ""
+	_say(_message, message)
+	_message.get_parent().visible = message != ""
+
+
+func _say(label: Label, text: String) -> void:
+	label.text = text
+	label.visible = text != ""
+
+
+# ------------------------------------------------------------ Laying it out
+
+func _make_stock_bar() -> void:
+	_stock_bar.position = Vector2(12, 12)
+	_stock_bar.add_theme_constant_override("separation", 6)
+	add_child(_stock_bar)
+	for item: Array in CARRIED + [["ore", "Ore in ground", ""], ["charcoal", "Charcoal", ""]]:
+		var row := HBoxContainer.new()
+		row.add_child(_image(item[0], 30))
+		row.add_child(_amount(item[0], 20))
+		row.add_child(_label(item[1], 14, SOFT))
+		_stock_bar.add_child(_boxed(row, 6))
+	_power.add_theme_font_size_override("font_size", 16)
+	_stock_bar.add_child(_boxed(_power, 8))
+
+
+func _make_centre() -> void:
+	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_centre)
+	for size: float in [8.0, 4.0]:  # A light dot with a dark rim shows on any ground.
+		var dot := Panel.new()
+		var look := StyleBoxFlat.new()
+		look.bg_color = TEXT if size == 4.0 else Color(0, 0, 0, 0.7)
+		look.set_corner_radius_all(4)
+		dot.add_theme_stylebox_override("panel", look)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.set_anchors_preset(Control.PRESET_CENTER)
+		dot.offset_left = -size / 2
+		dot.offset_top = -size / 2
+		dot.offset_right = size / 2
+		dot.offset_bottom = size / 2
+		_centre.add_child(dot)
+	var stack := VBoxContainer.new()
+	stack.set_anchors_preset(Control.PRESET_CENTER)
+	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	stack.offset_top = 30
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_centre.add_child(stack)
+	var aim := VBoxContainer.new()
+	aim.add_theme_constant_override("separation", 2)
+	aim.add_child(_aim_title)
+	aim.add_child(_aim_rest)
+	for part: Control in [_boxed(aim, 10), _boxed(_hint, 8), _boxed(_message, 8, GOLD)]:
+		part.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		stack.add_child(part)
+	for label: Label in [_aim_title, _aim_rest, _hint, _message]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _make_hotbar() -> void:
+	var bottom := VBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_bottom = -10
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bottom)
+	_about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_about.add_theme_color_override("font_outline_color", Color.BLACK)
+	_about.add_theme_constant_override("outline_size", 7)
+	bottom.add_child(_about)
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 5)
+	bottom.add_child(bar)
+	for i in SLOT_KEYS.size():
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 0)
+		stack.custom_minimum_size.x = 78
+		stack.add_child(_label(OS.get_keycode_string(SLOT_KEYS[i]), 15, SOFT))
+		var image := _image("beam", 46)
+		stack.add_child(image)
+		var text := _label("", 14)
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(text)
+		var box := _boxed(stack, 6)
+		bar.add_child(box)
+		_slot_boxes.append(box)
+		_slot_pictures.append(image)
+		_slot_names.append(text)
+	var more := _label("Tab\nInventory\nand controls", 14)
+	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bar.add_child(_boxed(more, 8))
+
+
+func _make_inventory() -> void:
+	_inventory.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_inventory.mouse_filter = Control.MOUSE_FILTER_STOP  # A click must not recapture the mouse.
+	_inventory.hide()
+	add_child(_inventory)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.45)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inventory.add_child(shade)
+	var page := VBoxContainer.new()
+	page.custom_minimum_size = Vector2(1120, 520)
+	page.add_theme_constant_override("separation", 14)
+	var box := _boxed(page, 18)
+	box.get_theme_stylebox("panel").bg_color.a = 0.94
+	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	box.offset_top = 20
+	_inventory.add_child(box)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	page.add_child(top)
+	for i in 2:
+		var button := _button(["Inventory", "Controls"][i], 20)
+		button.pressed.connect(_turn_to.bind(i))
+		top.add_child(button)
+		_page_buttons.append(button)
+	var closing := _label("Tab or Esc closes this", 15, SOFT)
+	closing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	closing.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(closing)
+
+	for columns: HBoxContainer in [_make_items(), _make_controls()]:
+		columns.add_theme_constant_override("separation", 36)
+		page.add_child(columns)
+		_pages.append(columns)
+
+
+func _make_items() -> HBoxContainer:
+	var columns := HBoxContainer.new()
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	columns.add_child(left)
+	left.add_child(_label("Parts", 20, GOLD))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	for kind: String in PARTS:
+		var button := _button("")
+		button.custom_minimum_size = Vector2(124, 112)
+		button.mouse_entered.connect(_point.bind(kind))
+		button.mouse_exited.connect(func() -> void:
+			if pointed == kind:
+				pointed = "")
+		button.pressed.connect(func() -> void: part_picked.emit(kind))
+		var stack := VBoxContainer.new()
+		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack.add_child(_image(kind, 70))
+		var text := _label(PARTS[kind][0], 16)
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(text)
+		button.add_child(stack)
+		grid.add_child(button)
+	left.add_child(grid)
+	left.add_child(_label("Click a part to hold it. To move it on the hotbar,\npoint at it and press the slot's key.", 15, SOFT))
+
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	columns.add_child(right)
+	var detail := HBoxContainer.new()
+	detail.custom_minimum_size.y = 128
+	detail.add_theme_constant_override("separation", 14)
+	_part_picture.custom_minimum_size = Vector2(110, 110)
+	_part_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_part_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	detail.add_child(_part_picture)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_part_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for label: Label in [_part_title, _part_text, _part_facts]:
+		words.add_child(label)
+	detail.add_child(words)
+	right.add_child(detail)
+	right.add_child(_label("You have", 20, GOLD))
+	for item: Array in CARRIED:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(_image(item[0], 36))
+		var amount := _amount(item[0], 22)
+		amount.custom_minimum_size.x = 78
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(amount)
+		var words_for := VBoxContainer.new()
+		words_for.add_theme_constant_override("separation", -2)
+		words_for.add_child(_label(item[1], 16))
+		words_for.add_child(_label(item[2], 14, SOFT))
+		row.add_child(words_for)
+		right.add_child(row)
+	right.add_child(_label("Your copies", 20, GOLD))
+	right.add_child(_copies)
+	return columns
+
+
+func _make_controls() -> HBoxContainer:
+	var columns := HBoxContainer.new()
+	for pair: Array in [[0, 4], [1, 2, 3]]:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		columns.add_child(column)
+		for i: int in pair:
+			column.add_child(_label(CONTROLS[i][0], 20, GOLD))
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 18)
+			grid.add_theme_constant_override("v_separation", 2)
+			for line: Array in CONTROLS[i][1]:
+				var key := _label(line[0], 16)
+				key.custom_minimum_size.x = 140
+				grid.add_child(key)
+				grid.add_child(_label(line[1], 16, SOFT))
+			column.add_child(grid)
+	return columns
+
+
+func _turn_to(page: int) -> void:
+	for i in _pages.size():
+		_pages[i].visible = i == page
+		_page_buttons[i].add_theme_color_override("font_color", GOLD if i == page else SOFT)
+
+
+func _point(kind: String) -> void:
+	pointed = kind
+	_describe(kind if kind != "" else _chosen)
+
+
+func _describe(kind: String) -> void:
+	var size: Vector3 = World.KINDS[kind].size
+	var cost := World.cost_of({"k": kind, "len": size.x, "wid": size.z})
+	var key := OS.get_keycode_string(SLOT_KEYS[slots.find(kind)])
+	_part_title.text = PARTS[kind][0]
+	_part_picture.texture = _pictures[kind]
+	_part_text.text = PARTS[kind][1]
+	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if longer" % cost, key]
+
+
+# ------------------------------------------------------------ Pieces
+
+func _label(text: String, size: int, color := TEXT) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _amount(id: String, size: int) -> Label:
+	var label := _label("0", size)
+	_amounts.get_or_add(id, []).append(label)
+	return label
+
+
+func _image(id: String, size: int) -> TextureRect:
+	var image := TextureRect.new()
+	image.texture = _pictures[id]
+	image.custom_minimum_size = Vector2(size, size)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return image
+
+
+func _look(margin: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
+	var look := StyleBoxFlat.new()
+	look.bg_color = BACK
+	look.set_corner_radius_all(6)
+	look.set_border_width_all(3)
+	look.border_color = border
+	look.border_blend = false
+	look.draw_center = true
+	look.set_content_margin_all(margin)
+	return look
+
+
+func _boxed(inside: Control, margin: int, border := Color.TRANSPARENT) -> PanelContainer:
+	var box := PanelContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", _look(margin, border))
+	box.add_child(inside)
+	return box
+
+
+func _button(text: String, size := 16) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE  # Or Tab and Space would work the buttons.
+	button.add_theme_font_size_override("font_size", size)
+	for state: String in ["normal", "hover", "pressed"]:
+		var look := _look(8, Color.TRANSPARENT if state == "normal" else GOLD)
+		look.bg_color = Color(0.2, 0.155, 0.11, 0.9)
+		button.add_theme_stylebox_override(state, look)
+	return button
+
+
+## A picture of a model, taken once in its own small lit room.
+func _picture(mesh: Mesh, light := 1.0) -> Texture2D:
+	var room := SubViewport.new()
+	room.size = Vector2i(192, 192)
+	room.own_world_3d = true
+	room.transparent_bg = true
+	room.msaa_3d = Viewport.MSAA_4X
+	room.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(room)
+	var model := MeshInstance3D.new()
+	model.mesh = mesh
+	room.add_child(model)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, -20, 0)
+	sun.light_energy = 1.6 * light
+	room.add_child(sun)
+	var camera := Camera3D.new()
+	camera.environment = Environment.new()
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_color = Color(0.9, 0.9, 1.0)
+	camera.environment.ambient_light_energy = 0.8 * light
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.basis = Basis.from_euler(Vector3(deg_to_rad(-28), deg_to_rad(32), 0))
+	var bounds := mesh.get_aabb()
+	var reach := 0.0
+	for i in 8:
+		var corner := camera.basis.inverse() * (bounds.get_endpoint(i) - bounds.get_center())
+		reach = maxf(reach, maxf(absf(corner.x), absf(corner.y)))
+	camera.size = reach * 2.1
+	camera.position = bounds.get_center() + camera.basis.z * 10.0
+	room.add_child(camera)
+	return room.get_texture()

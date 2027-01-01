@@ -388,6 +388,26 @@ func scene_checks() -> void:
 	while not yard.world.data.parts.is_empty():
 		builder.press(KEY_Z, true)
 
+	# The hotbar and inventory.
+	var hud: CanvasLayer = builder.hud
+	builder.press(KEY_TAB)
+	check(hud.is_open() and player.frozen, "Tab opens the inventory and the goblin stands still")
+	hud.pointed = "miner"
+	builder.press(KEY_1)
+	check(hud.slots[0] == "miner" and hud.slots[6] == "beam", "a part moves to the slot pressed and swaps with what was there")
+	builder.press(KEY_T)
+	hud.part_picked.emit("chest")
+	check(builder.kind == "chest" and not hud.is_open() and not player.frozen, "clicking a part holds it and closes the inventory")
+	builder.press(KEY_1)
+	check(builder.kind == "miner", "the slot's key picks the part moved there")
+	hud.assign("beam", 0)
+	yard.world.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
+	yard.world.execute({"c": "blueprint", "name": "design 1", "ids": [yard.world.last_id]})
+	builder.press(KEY_TAB)
+	hud.copy_picked.emit("design 1")
+	check(builder.blueprint == "design 1", "a copy can be picked from the inventory")
+	builder.press(KEY_Z, true)
+
 	# Ride the quarry lift with the ore cycle switched off.
 	var lift := Examples.lift(yard.world)
 	yard.world.data.ore = 0
@@ -479,6 +499,13 @@ func shots(yard: Node3D, folder: String) -> void:
 		await frames(120)
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(folder.path_join(view[0] + ".png"))
+	yard.builder.press(KEY_TAB)
+	for page in 2:
+		yard.builder.hud._turn_to(page)
+		await frames(3)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(folder.path_join("inventory_%d.png" % page))
+	yard.builder.press(KEY_TAB)
 
 
 ## A real host and guest over the local network, each with its own game scene.

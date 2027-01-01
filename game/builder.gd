@@ -3,14 +3,12 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
-const BuildHud := preload("res://build_hud.gd")
+const Hud := preload("res://hud.gd")
 
 const REACH := 10.0
 const GRID := 0.25
 const TURN := 15
 const DIG_EVERY := 0.25  # Seconds between scoops while X is held.
-const PART_KEYS := {KEY_1: "beam", KEY_2: "deck", KEY_3: "hinge", KEY_4: "ram", KEY_5: "winch",
-		KEY_6: "wheel", KEY_7: "miner", KEY_8: "crusher", KEY_9: "smelter", KEY_0: "chest", KEY_B: "bin"}
 const MESSAGE_TIME := 5.0
 
 var world: World
@@ -38,10 +36,10 @@ var message := "":
 	set(value):
 		message = value
 		_message_left = MESSAGE_TIME
+var hud := Hud.new()
 
 var _ghosts := Node3D.new()
 var _next_dig := 0.0
-var _hud := BuildHud.new()
 var _message_left := 0.0
 var _partners: Array[int] = []  # What the part being connected could go to.
 var _partners_for := [0, 0]
@@ -56,7 +54,14 @@ func _ready() -> void:
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
-	add_child(_hud)
+	add_child(hud)
+	hud.part_picked.connect(func(picked: String) -> void:
+		hold(picked)
+		show_inventory(false))
+	hud.copy_picked.connect(func(title: String) -> void:
+		blueprint = title
+		message = "Holding %s. Press J to paste it." % title
+		show_inventory(false))
 
 
 func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> void:
@@ -155,7 +160,7 @@ func _just_told() -> bool:
 
 
 func _name(id: int) -> String:
-	return BuildHud.title(world.part(id).get("k", ""))
+	return Hud.title(world.part(id).get("k", ""))
 
 
 func _targets() -> Array:
@@ -254,14 +259,16 @@ func aim_text() -> String:
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
 			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
-		elif aimed_tag.begins_with("cell:"):
-			lines.append("X   dig")
+		elif aimed_tag == "land":
+			lines.append("")  # No title: the ground is under the crosshair most of the time.
+			lines.append("X   dig      C   fill      M   level      Q   %s      , .   %.1f m wide" % [
+					"ramp" if ramp_from == Vector3.INF else "end the ramp here", dig_size * 2.0])
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
 	var mover := _mover(aimed_id)
 	var power: bool = world.stock().power
-	lines.append(BuildHud.PARTS[spec.k][1] + ("" if status == "" else ": " + status))
+	lines.append(Hud.PARTS[spec.k][0] + ("" if status == "" else ": " + status))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
@@ -299,15 +306,27 @@ func _physics_process(delta: float) -> void:
 	if _next_dig <= 0.0 and Input.is_physical_key_pressed(KEY_X) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_dig()
 	_message_left -= delta
-	_hud.stock.text = stock_text() + "        Tab: all controls"
-	_hud.show_part(kind, shape_text())
-	_hud.show_prompt("\n".join([aim_text(), hint_text(), "", message_text()]))
+	hud.show_stock(world.stock(), world.timber_left())
+	hud.show_part(kind, shape_text())
+	hud.show_prompts(aim_text(), hint_text(), message_text())
 
 
-func stock_text() -> String:
-	var d := world.stock()
-	return "Timber %d    Stone %.1f m³    Silk %d    Iron %d        Ore left %d    Charcoal %d    Power %s" % [
-			world.timber_left(), d.stone / 1000.0, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF (P)"]
+## Takes a part in hand, at its usual size.
+func hold(part: String) -> void:
+	kind = part
+	var size: Vector3 = World.KINDS[kind].size
+	length = size.x
+	width = size.z
+
+
+## While the inventory is open the mouse is free and the goblin stands still.
+func show_inventory(opened: bool) -> void:
+	if opened:
+		hud.open(world.data.blueprints)
+	else:
+		hud.close()
+	player.frozen = opened
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
 
 
 ## The size and turn of the part about to be placed.
@@ -317,7 +336,8 @@ func shape_text() -> String:
 		size = "%.1f m   " % length
 	elif kind == "deck":
 		size = "%.1f x %.1f m   " % [length, width]
-	return "%s%s   turned %d°   snapping %s" % [size, "upright" if upright else "flat", yaw, "on" if snap else "off"]
+	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
+	return "%s%s%s   turned %d°   snapping %s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, "on" if snap else "off"]
 
 
 ## What a click would do here, or why it can't.
@@ -328,7 +348,7 @@ func hint_text() -> String:
 		return "Can't place here: " + problem
 	var onto := world.part(aimed_id)
 	if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
-		return "Click: this %s will %s" % [BuildHud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
+		return "Click: this %s will %s" % [Hud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
 	return ""
 
 
@@ -349,23 +369,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN: yaw = posmod(yaw - TURN, 360)
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
+		if hud.is_open():
+			get_viewport().set_input_as_handled()  # Or Esc would free the mouse again.
 		press(key.physical_keycode, key.ctrl_pressed)
 
 
 func press(code: Key, ctrl := false) -> void:
 	aim()
 	message = ""
-	if code in PART_KEYS:
-		kind = PART_KEYS[code]
-		var size: Vector3 = World.KINDS[kind].size
-		length = size.x
-		width = size.z
+	var slot := Hud.SLOT_KEYS.find(code)
+	if slot >= 0:
+		if hud.is_open() and hud.pointed != "":
+			hud.assign(hud.pointed, slot)
+		else:
+			hold(hud.slots[slot])
+		return
+	if hud.is_open():
+		if code in [KEY_TAB, KEY_ESCAPE]:
+			show_inventory(false)
 		return
 	match code:
 		KEY_R: yaw = posmod(yaw + TURN, 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
-		KEY_TAB: _hud.toggle_controls()
+		KEY_TAB: show_inventory(true)
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_SEMICOLON, KEY_APOSTROPHE:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
