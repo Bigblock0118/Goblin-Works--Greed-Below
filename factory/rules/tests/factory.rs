@@ -1,8 +1,9 @@
 //! Quick checks that need no game engine: `cargo test -p factory-rules`.
 //! The full ones are the game's own, in game/tests/run_tests.gd.
+use factory_land::Tool;
 use factory_rules::{
     Command, Place, World,
-    layout::{Layout, Patch, Site, Solid},
+    layout::{Block, Layout, Site},
     maths::{Basis, Pose, Vec3, vec3},
     parts::{Id, Kind, ORE},
 };
@@ -11,18 +12,18 @@ const TICK: f64 = 1.0 / 60.0;
 
 /// A flat quarry with a 12 m cliff, like the game's but without its slopes.
 fn quarry() -> World {
-    let solid = |x, y, z, half, name: &str| Solid::new(Pose::at(vec3(x, y, z)), half, name.into());
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site {
             name: "quarry".into(),
             origin: Vec3::default(),
-            solids: vec![
-                solid(0.0, -0.5, 0.0, vec3(30.0, 0.5, 30.0), "ground"),
-                solid(0.0, 6.0, -20.0, vec3(16.0, 6.0, 10.0), "cliff"),
-            ],
-            patch: Some(Patch { origin: vec3(-15.0, 0.0, -2.0), size: [5, 3, 4] }),
+            solids: Vec::new(),
         }],
+        land: vec![
+            block([0.0, -10.0, 0.0], [36.0, 10.0, 36.0], 0),
+            block([0.0, 2.0, -23.0], [36.0, 10.0, 13.0], 1),
+        ],
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
@@ -136,4 +137,63 @@ fn turned_boxes_overlap_only_when_they_meet() {
     assert!(overlap(&still, half, &turned(1.1), half));
     assert!(!overlap(&still, half, &turned(1.3), half));
     assert!(!overlap(&still, half, &Pose::at(vec3(1.0, 0.0, 0.0)), half), "touching is fine");
+}
+
+fn dig(x: i32, y: i32, z: i32, radius: i32) -> Command {
+    Command::Dig(Tool::Carve { at: [x, y, z], radius })
+}
+
+#[test]
+fn digging_gives_stone_and_filling_takes_it() {
+    let mut world = quarry();
+    let fill = Command::Dig(Tool::Fill { at: [5000, 300, 5000], radius: 1000 });
+    assert!(world.execute(fill.clone()).is_err(), "nothing to fill with");
+    world.execute(dig(0, 0, 5000, 1500)).unwrap();
+    let dug = world.save().stock.stone;
+    assert!((6000..8000).contains(&dug), "half a ball is 7.1 cubic metres, got {dug} litres");
+    world.execute(fill).unwrap();
+    assert!(world.save().stock.stone < dug);
+    assert!(world.execute(dig(0, 9000, 0, 1000)).is_err(), "only air there");
+}
+
+#[test]
+fn machines_stop_when_their_ground_is_gone_and_start_again_when_it_is_back() {
+    let mut world = quarry();
+    let miner = place(&mut world, Kind::Miner, 0.0, 0.5, 2.0, 0);
+    place(&mut world, Kind::Wheel, 3.0, 0.75, 2.0, 0);
+    run(&mut world, 1);
+    assert_eq!(status(&world, miner), "mining");
+    world.execute(dig(0, -600, 2000, 1400)).unwrap();
+    run(&mut world, 1);
+    assert_eq!(status(&world, miner), "ground dug away");
+    let level = Command::Dig(Tool::Flatten { at: [0, 0, 2000], radius: 1500 });
+    world.execute(dig(10000, 0, 10000, 2000)).unwrap(); // For the stone.
+    world.execute(level).unwrap();
+    run(&mut world, 1);
+    assert_eq!(status(&world, miner), "mining");
+}
+
+#[test]
+fn ground_cannot_be_filled_over_a_part() {
+    let mut world = quarry();
+    place(&mut world, Kind::Deck, 0.0, 0.075, 2.0, 0);
+    world.execute(dig(10000, 0, 10000, 2000)).unwrap();
+    let before = world.land().checksum();
+    let fill = Command::Dig(Tool::Fill { at: [0, 300, 2000], radius: 800 });
+    assert_eq!(world.execute(fill), Err("A part is in the way.".into()));
+    assert_eq!(world.land().checksum(), before);
+}
+
+#[test]
+fn a_tunnel_opens_a_way_for_a_belt() {
+    let mut world = quarry();
+    let miner = place(&mut world, Kind::Miner, 0.0, 0.5, -8.0, 0);
+    world.execute(dig(0, 1000, -19000, 2000)).unwrap();
+    let crusher = place(&mut world, Kind::Crusher, 0.0, 1.0, -19.0, 0);
+    let link = Command::Link { from: miner, to: crusher };
+    assert_eq!(world.execute(link.clone()), Err("Belt Blocked By Ground.".into()));
+    for z in 10..19 {
+        world.execute(dig(0, 1000, -z * 1000, 1500)).unwrap();
+    }
+    world.execute(link).unwrap();
 }

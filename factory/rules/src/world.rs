@@ -1,11 +1,13 @@
 //! The state of the whole game, and questions about it.
 use crate::{
     commands::Change,
-    layout::{Cell, Layout},
-    maths::{Bounds, Pose, Vec3, overlap, vec3},
+    ground,
+    layout::Layout,
+    maths::{Bounds, Pose, Vec3, overlap},
     parts::*,
     wiring::{Wiring, ram_swing},
 };
+use factory_land::{Cell, Land, Tool};
 use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Debug)]
@@ -25,21 +27,21 @@ pub struct Stock {
     pub salvage: i64,
     pub iron: i64,
     pub silk: i64,
+    /// Rock dug and not yet used, in litres.
     pub stone: i64,
     pub spent: i64,
     pub unlocked: bool,
     pub power: bool,
 }
 
-/// Everything that is saved, and sent to co-op players.
+/// Everything that is saved, and sent to co-op players, apart from the land.
 #[derive(Clone, Debug)]
 pub struct Save {
     /// In the order they were built, which is also the order they run in.
     pub machines: Vec<Machine>,
     pub stock: Stock,
-    /// Changed terrain: the site's index and the cell.
-    pub dug: BTreeSet<(usize, Cell)>,
-    pub filled: BTreeSet<(usize, Cell)>,
+    /// Parts that stood on ground which was then dug away.
+    pub loose: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
@@ -61,8 +63,7 @@ impl Default for Save {
                 unlocked: false,
                 power: true,
             },
-            dug: BTreeSet::new(),
-            filled: BTreeSet::new(),
+            loose: BTreeSet::new(),
             webs: BTreeSet::new(),
             blueprints: Vec::new(),
         }
@@ -73,7 +74,11 @@ impl Default for Save {
 pub struct World {
     pub(crate) save: Save,
     pub(crate) layout: Layout,
-    /// Goes up whenever the build or the terrain changes.
+    pub(crate) land: Land,
+    /// For the view and the other players, until they ask for them.
+    pub(crate) remake: BTreeSet<Cell>,
+    pub(crate) digs: Vec<Tool>,
+    /// Goes up whenever the build changes.
     pub revision: i64,
     pub last_id: Id,
     pub(crate) undo: Vec<Vec<Change>>,
@@ -84,7 +89,8 @@ pub struct World {
 
 impl World {
     pub fn new(layout: Layout) -> World {
-        let mut world = World { layout, ..World::default() };
+        let land = ground::land_of(&layout);
+        let mut world = World { layout, land, ..World::default() };
         world.rewire();
         world
     }
@@ -101,8 +107,7 @@ impl World {
     pub fn restore(&mut self, save: Save) -> bool {
         let (new, old) = (&save.machines, &self.save.machines);
         let same = new.len() == old.len()
-            && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part)
-            && (&save.dug, &save.filled) == (&self.save.dug, &self.save.filled);
+            && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);
         self.save = save;
         self.revision += 1;
         if same {
@@ -210,34 +215,6 @@ impl World {
         stock.ore + stock.salvage + 2 * (stock.iron + stock.spent) + held
     }
 
-    pub fn cell_solid(&self, site: usize, cell: Cell) -> bool {
-        let Some(patch) = self.layout.sites[site].patch else { return false };
-        self.save.filled.contains(&(site, cell))
-            || cell[1] < patch.size[1] && !self.save.dug.contains(&(site, cell))
-    }
-
-    /// The solid cells of a site's diggable patch.
-    pub fn solid_cells(&self, site: usize) -> Vec<Cell> {
-        let Some(patch) = self.layout.sites[site].patch else { return Vec::new() };
-        let mut cells = Vec::new();
-        for x in 0..patch.size[0] {
-            for y in 0..patch.size[1] + 2 {
-                for z in 0..patch.size[2] {
-                    if self.cell_solid(site, [x, y, z]) {
-                        cells.push([x, y, z]);
-                    }
-                }
-            }
-        }
-        cells
-    }
-
-    pub(crate) fn cell_centre(&self, site: usize, cell: Cell) -> Option<Vec3> {
-        let site = &self.layout.sites[site];
-        let corner = vec3(cell[0] as f32 + 0.5, cell[1] as f32 + 0.5, cell[2] as f32 + 0.5);
-        site.patch.map(|patch| site.origin + patch.origin + corner)
-    }
-
     /// Whatever a box would collide with, or nothing if the space is free.
     pub fn blocker(&self, pose: &Pose, half: Vec3, ignore: &[Id]) -> Option<Blocker> {
         let bounds = Bounds::around(pose.origin, Vec3::ONE * half.length());
@@ -247,6 +224,9 @@ impl World {
             .find(|solid| solid.bounds.near(&bounds) && overlap(pose, half, &solid.pose, solid.half));
         if let Some(solid) = solid {
             return Some(Blocker::Ground(solid.name.clone()));
+        }
+        if self.in_ground(pose, half) {
+            return Some(Blocker::Ground("ground".into()));
         }
         let part = (0..self.save.machines.len()).find(|&at| {
             self.wiring.touches(at, pose, half, &bounds) && !ignore.contains(&self.save.machines[at].id)
