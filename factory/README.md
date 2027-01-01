@@ -31,7 +31,7 @@ The map itself stays in `game/geo.gd`, and the game hands it to the rules when i
 In this folder:
 
 ```
-cargo test -p factory-rules
+cargo test -p factory-rules -p factory-land
 godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
 ```
 
