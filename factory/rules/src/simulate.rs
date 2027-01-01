@@ -89,7 +89,9 @@ impl World {
             _ => 1.5,
         } * pace;
         let mut moved = None;
-        let status = if progress == end {
+        let status = if let Some(why) = self.out_of_range(engine) {
+            why
+        } else if progress == end {
             Status::Says(if spin < 0.0 { "ready, turned backwards" } else { "ready" })
         } else if !turning && !cranked {
             Status::Says(match engine_part.kind {
@@ -221,7 +223,7 @@ impl World {
                 } else if output >= 4 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta * self.spin_at(at).abs(), 5.0) {
+                    if self.job_done(at, delta * self.runs_at(at).abs(), 5.0) {
                         self.save.stock.ore -= 1;
                         self.state_mut(at).output += 1;
                     }
@@ -236,7 +238,7 @@ impl World {
                 } else if output >= 2 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta * self.spin_at(at).abs(), 5.0 - 0.001) {
+                    if self.job_done(at, delta * self.runs_at(at).abs(), 5.0 - 0.001) {
                         let state = self.state_mut(at);
                         state.input -= 1;
                         state.output += 1;
@@ -326,9 +328,10 @@ impl World {
             }
             return;
         }
-        let pace = self.spin_at(at).abs();
+        let pace = self.runs_at(at).abs();
         if pace == 0.0 {
-            self.state_mut(at).status = Status::Says("conveyor is not turning");
+            let why = self.out_of_range(at).unwrap_or(Status::Says("conveyor is not turning"));
+            self.state_mut(at).status = why;
             return;
         }
         let state = self.state_mut(at);

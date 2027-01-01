@@ -15,6 +15,8 @@ static var SETTINGS: Dictionary = GoblinFactory.rules().settings  # Default, min
 
 static var LENGTHS: Dictionary = GoblinFactory.rules().lengths  # Shortest and longest it can be cut.
 
+static var NEEDS: Dictionary = GoblinFactory.rules().needs  # Least rpm, most rpm, power for each rpm.
+
 static var TITLES: Dictionary = GoblinFactory.rules().titles
 
 ## The whole state, copied out of the rules each time. For a few totals, use stock().

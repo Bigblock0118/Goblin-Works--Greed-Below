@@ -6,8 +6,8 @@ For anyone changing the game, person or AI agent. GitHub's `main` is the version
 
 There may be two clones on a computer, each with its own job:
 
-- **The playable copy** is for playing and testing. Its `main` always matches GitHub's `main`. Don't develop, commit or merge in it. Update it with `git pull --ff-only`, then rebuild.
-- **The workshop copy**, in a folder whose name ends in `-BlockDev`, is where local agents work. Commit there and merge into its `main` as often as you like. Nothing in it has to go to GitHub until its owner asks.
+- **The playable copy** is for playing and testing. Its `main` always matches GitHub's `main`. Don't develop, commit or merge in it. `tools/goblinworks.ps1 play` updates it, rebuilds it if needed and starts the game.
+- **The workshop copy**, in a folder whose name ends in `-BlockDev`, is where local agents work. Unfinished work stays there. Each finished task goes to GitHub's `main`.
 
 If neither folder has been set aside like this, work in the clone you were given. Either way:
 
@@ -18,10 +18,12 @@ If neither folder has been set aside like this, work in the clone you were given
 
 ## Workshop copy
 
-1. Before each task, bring in the latest game: `git fetch`, then `git merge origin/main` into your `main`.
-2. Commit each time something works, and before you stop. Never push to GitHub's `main`.
-3. When the owner wants the work in the game, push it as one branch and open one pull request into `main`.
-4. After it merges, merge `origin/main` again.
+Run these from the workshop folder, on its `main`:
+
+1. Before each task: `powershell -ExecutionPolicy Bypass -File tools/goblinworks.ps1 start`. It brings in the newest game.
+2. Do one task at a time. Put new work in new files where you can, and change shared files such as `builder.gd`, `hud.gd`, `view.gd` and `factory/` only as far as the task needs. Commit each time something works.
+3. When the task is finished and works, merge it into this folder's `main` and run `powershell -ExecutionPolicy Bypass -File tools/goblinworks.ps1 finish`. It brings in the newest game, builds, runs every test, and puts the work on GitHub's `main` only if all of them pass.
+4. If it stops, nothing was sent. Fix what it names and run it again. Don't push any other way, force a push, or change a test to get past it.
 
 ## Everywhere else: keep GitHub current
 

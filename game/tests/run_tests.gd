@@ -441,7 +441,11 @@ func scene_checks() -> void:
 	check(builder.hint_text().contains("turn each other"), "the screen says that two gears will mesh")
 	builder.try_place()
 	check(yard.world.part(gear).k == "gear" and is_equal_approx(yard.world.speed(yard.world.last_id), -2.0 / 3.0), "a bigger gear placed at its rim turns slower and backwards")
-	check(builder.message.contains("backwards at 0.67x"), "and the screen says so")
+	check(builder.message.contains("backwards at 13.3 rpm"), "and the screen says so")
+	yard.world.execute({"c": "place", "k": "crusher", "p": Vector3(-4, 0.5, 6)})
+	await aim_from(player, Vector3(-4, 0.05, 9), Vector3(-4, 0.5, 6))
+	var told: String = builder.aim_text()
+	check(told.contains("Takes 20 power at 20 rpm.   Runs at 10 to 40 rpm, for 10 to 40 power.") and told.contains("Waterwheel power used: 20 of 100"), "the screen does the sums for a machine's power")
 	yard.world.execute({"c": "place", "k": "lever", "p": Vector3(-3, 0.4, 6)})
 	var lever: int = yard.world.last_id
 	await aim_from(player, Vector3(-3, 0.05, 8), Vector3(-3, 0.3, 6))
