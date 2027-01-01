@@ -15,11 +15,7 @@ fn quarry() -> World {
     let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2 };
     World::new(Layout {
         spacing: 200.0,
-        sites: vec![Site {
-            name: "quarry".into(),
-            origin: Vec3::default(),
-            solids: Vec::new(),
-        }],
+        sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
         land: vec![
             block([0.0, -10.0, 0.0], [36.0, 10.0, 36.0], 0),
             block([0.0, 2.0, -23.0], [36.0, 10.0, 13.0], 1),
@@ -43,6 +39,7 @@ fn link(world: &mut World, from: Id, to: Id) {
 
 struct Lift {
     winch: Id,
+    sheave: Id,
     deck: Id,
     chest: Id,
 }
@@ -56,11 +53,15 @@ fn lift(world: &mut World) -> Lift {
     let miner = place(world, Kind::Miner, -6.2, 0.5, -8.9, 0);
     let deck = place(world, Kind::Deck, -4.0, 0.075, -8.9, 0);
     let bin = place(world, Kind::Bin, -4.4, 0.55, -8.9, deck);
+    place(world, Kind::Wheel, -7.0, 0.75, -6.0, 0);
     let winch = place(world, Kind::Winch, -2.0, 12.3, -10.5, 0);
-    for (from, to) in [(crusher, smelter), (smelter, chest), (winch, deck), (miner, bin), (bin, crusher)] {
+    let sheave = place(world, Kind::Sheave, -4.0, 14.35, -8.9, 0);
+    for (from, to) in
+        [(crusher, smelter), (smelter, chest), (winch, sheave), (sheave, deck), (miner, bin), (bin, crusher)]
+    {
         link(world, from, to);
     }
-    Lift { winch, deck, chest }
+    Lift { winch, sheave, deck, chest }
 }
 
 fn run(world: &mut World, seconds: u32) {
@@ -106,7 +107,7 @@ fn undo_and_redo_bring_back_the_same_build() {
     };
     let before = parts(&world);
     world.execute(Command::Remove(vec![built.deck])).unwrap();
-    assert_eq!(world.part(built.winch).unwrap().to, 0, "links to it are dropped");
+    assert_eq!(world.part(built.sheave).unwrap().to, 0, "links to it are dropped");
     let after = parts(&world);
     world.execute(Command::Undo).unwrap();
     assert_eq!(parts(&world), before);

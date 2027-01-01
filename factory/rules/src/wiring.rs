@@ -24,33 +24,30 @@ pub(crate) enum Route {
     Live,
 }
 
-pub(crate) enum Power {
-    Fixed(bool),
-    /// This part or a wheel moves, so look again each step.
-    Live,
-}
-
 pub(crate) struct Node {
     pub base: Pose,
     pub half: Vec3,
     /// Where it is right now.
     pub pose: Pose,
     pub to: Option<usize>,
+    /// What a winch's rope ends at, past any pulleys. For other parts, the same as `to`.
+    pub load: Option<usize>,
+    /// What its belt comes from.
+    pub from: Option<usize>,
     pub driver: Option<usize>,
     pub drive: Option<Box<Drive>>,
-    pub power: Power,
     pub route: Route,
 }
 
 /// A linked winch, hinge or ram.
 pub(crate) struct Drive {
-    pivot: Pose,
+    pub pivot: Pose,
     /// How far a winch or ram moves its load, or the axis and full turn of a hinge.
     slide: Option<Vec3>,
-    axis: Vec3,
-    turn: f64,
-    /// A hinge with no ram or winch on it is pushed by hand.
-    pub has_motor: bool,
+    pub axis: Vec3,
+    pub turn: f64,
+    /// The ram or winch that moves a hinge. Without one it is only a pivot.
+    pub motor: Option<usize>,
     /// The parts it holds itself, and those plus everything they move in turn.
     pub carried: Vec<usize>,
     pub moves: Vec<usize>,
@@ -83,7 +80,7 @@ impl Drive {
     }
 }
 
-/// How far a hinge opens without a ram to set it: a quarter turn.
+/// How far a hinge opens with no ram to set it: a quarter turn.
 const BY_HAND: f64 = PI / 2.0;
 
 pub(crate) fn ram_swing(stroke: f64) -> f64 {
@@ -97,7 +94,6 @@ pub(crate) struct Wiring {
     pub solids: Vec<Vec<Solid>>,
     groups: HashMap<Id, Vec<usize>>,
     on_top: HashMap<Id, Vec<usize>>,
-    wheels: Vec<usize>,
 }
 
 impl Wiring {
@@ -139,10 +135,23 @@ impl Wiring {
             && overlap(pose, half, &node.pose, node.half)
     }
 
-    fn wheel_near(&self, at: Vec3) -> bool {
-        self.wheels
-            .iter()
-            .any(|&wheel| f64::from(self.nodes[wheel].pose.origin.distance_to(at)) <= POWER_RANGE)
+    /// The pulleys that a rope from here passes over, in order, and where it ends.
+    pub fn rope(&self, machines: &[Machine], from: usize) -> (Vec<usize>, Option<usize>) {
+        let mut over = Vec::new();
+        let mut next = self.nodes[from].to;
+        while let Some(at) = next.filter(|&at| machines[at].part.kind == Kind::Sheave) {
+            if at == from || over.contains(&at) {
+                return (over, None);
+            }
+            over.push(at);
+            next = self.nodes[at].to;
+        }
+        (over, next)
+    }
+
+    /// A part, then what its belt comes from, and so on towards the waterwheel.
+    pub fn belts(&self, at: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(Some(at), |&at| self.nodes[at].from).take(self.nodes.len() + 1)
     }
 }
 
@@ -165,9 +174,10 @@ impl World {
                 half: part.size() * 0.5,
                 pose: base,
                 to: self.find(part.to),
+                load: None,
+                from: self.find(part.from),
                 driver: None,
                 drive: None,
-                power: Power::Live,
                 route: Route::Live,
             });
             if part.group != 0 {
@@ -176,14 +186,15 @@ impl World {
             if part.on != 0 {
                 wiring.on_top.entry(part.on).or_default().push(at);
             }
-            if part.kind == Kind::Wheel {
-                wiring.wheels.push(at);
-            }
+        }
+        for at in 0..machines.len() {
+            let winds = machines[at].part.kind == Kind::Winch;
+            let end = if winds { wiring.rope(machines, at).1 } else { wiring.nodes[at].to };
+            wiring.nodes[at].load = end;
         }
         self.wire_drives(&mut wiring);
         self.wiring = wiring;
         self.repose_all();
-        self.wire_power();
         self.wire_routes();
         self.wire_obstacles();
     }
@@ -192,14 +203,14 @@ impl World {
         let machines = &self.save.machines;
         let is_hinge = |at: usize| machines[at].part.kind == Kind::Hinge;
         // The ram or winch on each hinge, and how far it opens it.
-        let mut motors: HashMap<usize, f64> = HashMap::new();
+        let mut motors: HashMap<usize, (usize, f64)> = HashMap::new();
         // What each driver was linked to, with everything attached to that.
         let mut loads: HashMap<usize, Vec<usize>> = HashMap::new();
         for (at, Machine { part, .. }) in machines.iter().enumerate() {
-            let Some(to) = wiring.nodes[at].to.filter(|_| part.kind.drives()) else { continue };
+            let Some(to) = wiring.nodes[at].load.filter(|_| part.kind.drives()) else { continue };
             if part.kind.is_motor() && is_hinge(to) {
                 let turn = if part.kind == Kind::Ram { ram_swing(part.set) } else { BY_HAND };
-                motors.entry(to).or_insert(turn);
+                motors.entry(to).or_insert((at, turn));
                 continue;
             }
             let mut load = wiring.assembly(machines, to);
@@ -223,7 +234,7 @@ impl World {
         }
         for &at in loads.keys() {
             let part = &machines[at].part;
-            let Some(to) = wiring.nodes[at].to else { continue };
+            let Some(to) = wiring.nodes[at].load else { continue };
             let pivot = wiring.nodes[at].base;
             let [_, along, axis] = pivot.basis.columns();
             let load_at = wiring.nodes[to].base.origin - pivot.origin;
@@ -232,7 +243,7 @@ impl World {
             let sense = if axis.cross(load_at).y >= -0.0001 { 1.0 } else { -1.0 };
             let away = if along.dot(load_at) >= 0.0 { 1.0 } else { -1.0 };
             let motor = motors.get(&at);
-            wiring.nodes[at].drive = Some(Box::new(Drive {
+            let drive = Drive {
                 pivot,
                 slide: match part.kind {
                     Kind::Winch => Some(Vec3::UP * part.set as f32),
@@ -240,13 +251,15 @@ impl World {
                     _ => None,
                 },
                 axis,
-                turn: sense * motor.copied().unwrap_or(BY_HAND),
-                has_motor: motor.is_some(),
+                turn: sense * motor.map_or(BY_HAND, |&(_, turn)| turn),
+                motor: motor.map(|&(motor, _)| motor),
+
                 carried: Vec::new(),
                 moves: Vec::new(),
                 near_solids: Vec::new(),
                 near_parts: Vec::new(),
-            }));
+            };
+            wiring.nodes[at].drive = Some(Box::new(drive));
         }
         for at in 0..wiring.nodes.len() {
             let chain: Vec<usize> = wiring.drivers(at).collect();
@@ -297,26 +310,22 @@ impl World {
         self.wiring.nodes[at].drive = Some(drive);
     }
 
-    pub(crate) fn powered_at(&self, at: usize) -> bool {
-        self.save.stock.power
-            && match self.wiring.nodes[at].power {
-                Power::Fixed(powered) => powered,
-                Power::Live => self.wiring.wheel_near(self.wiring.nodes[at].pose.origin),
+    /// Is this turning? True if belts lead from it to a waterwheel, with every clutch let in.
+    pub(crate) fn turning_at(&self, at: usize) -> bool {
+        let mut last: Option<Vec3> = None;
+        for at in self.wiring.belts(at) {
+            let here = self.wiring.nodes[at].pose.origin;
+            // Something carried off too far drops its belt until it comes back.
+            if last.is_some_and(|last| f64::from(last.distance_to(here)) > BELT_REACH * 1.2) {
+                return false;
             }
-    }
-
-    fn wire_power(&mut self) {
-        let nodes = &self.wiring.nodes;
-        if self.wiring.wheels.iter().any(|&wheel| nodes[wheel].driver.is_some()) {
-            return;
+            match self.part_at(at).kind {
+                Kind::Wheel => return self.save.stock.power,
+                Kind::Clutch if self.state_at(at).goal != 0 => return false,
+                _ => last = Some(here),
+            }
         }
-        let fixed: Vec<Option<bool>> = nodes
-            .iter()
-            .map(|node| node.driver.is_none().then(|| self.wiring.wheel_near(node.base.origin)))
-            .collect();
-        for (node, powered) in self.wiring.nodes.iter_mut().zip(fixed) {
-            node.power = powered.map_or(Power::Live, Power::Fixed);
-        }
+        false
     }
 
     fn wire_routes(&mut self) {
@@ -355,9 +364,9 @@ impl World {
         if (f64::from(b.y) - f64::from(a.y)).abs() > run + 0.01 {
             return Err(NoRoute::TooSteep);
         }
-        let hit = self.wiring.solids[self.layout.site_at(a)].iter().find(|solid| {
-            segment_hits(solid.inverse * a, solid.inverse * b, solid.half)
-        });
+        let hit = self.wiring.solids[self.layout.site_at(a)]
+            .iter()
+            .find(|solid| segment_hits(solid.inverse * a, solid.inverse * b, solid.half));
         match hit {
             Some(solid) => Err(NoRoute::Blocked(solid.name.clone())),
             None if self.line_hits_ground(a, b) => Err(NoRoute::Blocked("ground".into())),
@@ -380,8 +389,9 @@ impl World {
                 .map(|(key, _)| key)
                 .collect();
             // Its own ram or winch makes room for it.
-            let is_motor =
-                |other: usize| self.part_at(other).kind.is_motor() && self.wiring.nodes[other].to == Some(at);
+            let is_motor = |other: usize| {
+                self.part_at(other).kind.is_motor() && self.wiring.nodes[other].load == Some(at)
+            };
             drive.near_parts = (0..reach.len())
                 .filter(|&other| {
                     other != at

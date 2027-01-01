@@ -177,8 +177,34 @@ impl World {
 
     /// The ram or winch that powers a hinge, or 0.
     pub fn motor_of(&self, hinge: Id) -> Id {
-        let motor = self.save.machines.iter().find(|m| m.part.kind.is_motor() && m.part.to == hinge);
-        motor.map_or(0, |m| m.id)
+        let drive = self.find(hinge).and_then(|at| self.wiring.nodes[at].drive.as_ref());
+        let hinge = self.find(hinge);
+        let motor = drive.and_then(|drive| drive.motor).or_else(|| {
+            let links = |&at: &usize| hinge.is_some() && self.wiring.nodes[at].load == hinge;
+            (0..self.save.machines.len()).filter(|&at| self.part_at(at).kind.is_motor()).find(links)
+        });
+        motor.map_or(0, |at| self.save.machines[at].id)
+    }
+
+    /// What a hinge, winch or ram moves, past any pulleys its rope goes over, or 0.
+    pub fn load_of(&self, id: Id) -> Id {
+        let load = self.find(id).and_then(|at| self.wiring.nodes[at].load);
+        load.map_or(0, |at| self.save.machines[at].id)
+    }
+
+    /// The winch whose rope goes over this pulley, or 0.
+    pub fn winch_over(&self, sheave: Id) -> Id {
+        let Some(sheave) = self.find(sheave) else { return 0 };
+        let machines = &self.save.machines;
+        let winch = (0..machines.len()).find(|&at| {
+            machines[at].part.kind == Kind::Winch && self.wiring.rope(machines, at).0.contains(&sheave)
+        });
+        winch.map_or(0, |at| machines[at].id)
+    }
+
+    /// Do its belts lead to a waterwheel that is running?
+    pub fn turning(&self, id: Id) -> bool {
+        self.find(id).is_some_and(|at| self.turning_at(at))
     }
 
     /// How far a linked hinge opens.
