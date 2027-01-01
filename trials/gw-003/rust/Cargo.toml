@@ -1,0 +1,6 @@
+[workspace]
+members = ["land", "godot"]
+resolver = "3"
+
+[profile.release]
+strip = true

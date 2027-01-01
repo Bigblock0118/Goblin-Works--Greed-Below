@@ -8,7 +8,7 @@
 
 Do it in this order, so that nothing is built twice:
 
-1. **Replace the ground.** Prove smooth land that can be dug anywhere (`GW-003`), then move the prototype onto it. Today's ground is fixed boxes plus two small patches of blocks, and [it can't grow](docs/decisions/004-dig-anywhere.md).
+1. **Replace the ground.** [`GW-003`](trials/gw-003/README.md) showed that smooth land can be dug anywhere fast enough, apart from a playtest and a run on the reference PC. Next, move the prototype onto it. Today's ground is fixed boxes plus two small patches of blocks, and [it can't grow](docs/decisions/004-dig-anywhere.md).
 2. **Build the real quarry map on it.** All of it can be dug.
 3. **Make the quarry complete.** Mining, lifting, smelting, scoring, saving and the fault run.
 4. **Make it work for two.** Joining, leaving, reconnecting and digging together, without sending the whole game state every time something moves.

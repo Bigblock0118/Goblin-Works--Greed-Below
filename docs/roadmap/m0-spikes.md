@@ -1,6 +1,6 @@
 # M0 · Agree on the Prototype & Technical Spikes (`GW-001`–`GW-005`)
 
-**Status:** In progress — all five baseline decisions locked (2026-12-31); `GW-001` headless test merged in PR #2
+**Status:** In progress — all five baseline decisions locked (2026-12-31); `GW-001` and `GW-003` pass their headless tests
 **Goal:** Retire the five highest-risk technical unknowns in isolated grey-box trials (`trials/gw-001/`–`gw-005/`) and lock engineering budgets before writing production code.
 **Dependencies:** None
 **Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [002 Building & Parts](../decisions/002-building-and-parts.md) · [003 Quarry & Network](../decisions/003-quarry-and-network.md)
@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | **`GW-001`** | Code-driven `12 m` lift + goblin + 3 crates | Headless pass on `main` (PR #2) | Close manual playtest checklist below: walk, sprint, jump, and board/alight moving deck at `0.2 m` and `12.2 m` without clipping or launching. |
 | **`GW-002`** | Compound `Assembly` + Hinge & Winch/Ram + Obstruction + Mid-cycle Reload | Next | Same kit builds hinged drawbridge + loaded lift; 20 cycles each; obstacle triggers clean stall (`<= 2` ticks, no tunneling); reload resumes exact phase (`< 0.001 m` / `< 0.05°`) with zero cargo loss. |
-| **`GW-003`** | Smooth SDF land in Rust, across several chunks, + Flatten/Grade + Anchor Contract + digging in co-op | Planned, **do first** | Carve diagonal shelf + vertical shaft; chunk remesh + collision rebuild `<= 6.0 ms` main-thread (or async); digging under anchor triggers defined warning/pause; sparse delta save/reload is lossless. |
+| **`GW-003`** | Smooth SDF land in Rust, across several chunks, + Flatten/Grade + Anchor Contract + digging in co-op | Headless pass ([results](../../trials/gw-003/README.md)). Left: play it, and run it on the reference PC | Carve diagonal shelf + vertical shaft; chunk remesh + collision rebuild `<= 6.0 ms` main-thread (or async); digging under anchor triggers defined warning/pause; sparse delta save/reload is lossless. |
 | **`GW-004`** | Headless + grey-box mass-conserving line (`WorldLedger`) | Planned | `Miner -> Hopper/Belt -> Crusher -> Smelter -> Chest` at Quarry Test rates; `total_ore_equivalents == 60` asserted every tick; power cut + reload + recovery passes; `>= 20 ingots` in `<= 300 s`. |
 | **`GW-005`** | Listen-server co-op lift + edit conflict + reconnect | Planned | Host + 1–3 local clients ride moving lift; simultaneous stop-edit + start-lift resolves identically on all peers; per-assembly lock rejects concurrent edit; mid-cycle reconnect matches cargo recount. |
 | **`M0.Docs`** | Three signed-off decision briefs in `docs/decisions/` | Added in this branch | `001`, `002`, and `003` merged to `main`. |

@@ -27,13 +27,14 @@ func _ready() -> void:
 	for i in kinds.size():
 		var size: Vector3 = World.KINDS[kinds[i]].size
 		_show(Models.part(kinds[i], size), Vector3((i % 6 - 2.5) * 2.1, size.y / 2.0, 5 + (i / 6) * 2.2), kinds[i])
+	_show(Models.goblin(), Vector3(0, 0, 11.5), "goblin").rotation.y = PI
 	_look(Vector3(0, 2.6, 4.2), Vector3(0, 2.1, -5))
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			_save(arg.get_slice("=", 1))
 
 
-func _show(mesh: Mesh, at: Vector3, title: String) -> void:
+func _show(mesh: Mesh, at: Vector3, title: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = at
@@ -44,6 +45,7 @@ func _show(mesh: Mesh, at: Vector3, title: String) -> void:
 	label.outline_size = 10
 	label.position = at + Vector3(0, mesh.get_aabb().end.y + 0.1, 0)
 	add_child(label)
+	return node
 
 
 func _look(from: Vector3, to: Vector3) -> void:
@@ -58,6 +60,8 @@ func _save(folder: String) -> void:
 	await _shot(folder + "/close_left.png")
 	_look(Vector3(2.6, 1.9, 10), Vector3(2.6, 0.5, 6))
 	await _shot(folder + "/close_right.png")
+	_look(Vector3(0.9, 1.1, 13.3), Vector3(0, 0.68, 11.5))
+	await _shot(folder + "/goblin.png")
 	get_tree().quit()
 
 
