@@ -65,6 +65,6 @@ These tools are best at things that are hard to build from pieces: goblins, crea
 - **For goblins, start with:** *"Funny exaggerated medieval goblin, oversized head, huge pointed ears, very long crooked nose, big hands, lifelike weathered olive green skin, worn leather and patched canvas, muted natural colors, not a cartoon, no base."*
 - **Use our materials where you can.** Put `oak_beam`, `iron_bar` and the rest on the shape. Use a generated texture for one-piece living things.
 - **Keep it light.** Aim for under 5,000 triangles for a machine, 1,500 for a prop and 15,000 for a character.
-- **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall.
+- **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall. A character stands with its feet at the origin and faces -Z. [`goblin.glb`](../game/art/models/goblin.glb) is the example to match.
 - **Split moving parts.** Wheels, drums and jaws are separate meshes with their pivot on the axle.
 - **Agree the cost first.** Say how many credits a model takes before spending them, and note the tool and prompt in the commit message.
