@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, World, parts::*};
+use factory_rules::{Command, Power, World, parts::*};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -62,6 +62,10 @@ impl GoblinFactory {
     const SILK_COST: i64 = SILK_COST;
     #[constant]
     const IRON_COST: i64 = IRON_COST;
+    #[constant]
+    const WHEEL_RPM: i64 = WHEEL_RPM as i64;
+    #[constant]
+    const WHEEL_POWER: i64 = WHEEL_POWER as i64;
 
     /// Call once, with the map. Starts an empty world.
     #[func]
@@ -76,7 +80,8 @@ impl GoblinFactory {
 
     // ------------------------------------------------------------ Numbers and shapes
 
-    /// Each kind's size, what it feeds, and its setting as [default, minimum, maximum, step].
+    /// Each kind's size, what it feeds, its setting as [default, minimum, maximum, step], and what it
+    /// needs to run as [least rpm, most rpm, power for each rpm].
     #[func]
     fn rules() -> VarDictionary {
         let (mut sizes, mut feeds, mut settings) =
@@ -100,8 +105,15 @@ impl GoblinFactory {
             .collect();
         let titles: VarDictionary =
             Kind::ALL.iter().map(|kind| (kind.name().to_variant(), kind.title().to_variant())).collect();
+        let needs: VarDictionary = Kind::ALL
+            .iter()
+            .filter_map(|kind| {
+                let Needs { min, max, per_rpm } = kind.needs()?;
+                Some((kind.name().to_variant(), varray![min, max, per_rpm].to_variant()))
+            })
+            .collect();
         vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles,
-        "lengths" => &lengths }
+        "lengths" => &lengths, "needs" => &needs }
     }
 
     /// An empty world, as saved.
@@ -277,6 +289,15 @@ impl GoblinFactory {
     #[func]
     fn speed(&self, id: i64) -> f64 {
         self.world.speed(id)
+    }
+
+    /// A part's speed and power: see `Power` in the rules. Empty if no waterwheel is joined to it.
+    #[func]
+    fn power(&self, id: i64) -> VarDictionary {
+        let Some(Power { rpm, geared, takes, needs, gives }) = self.world.power(id) else {
+            return VarDictionary::new();
+        };
+        vdict! { "rpm" => rpm, "geared" => geared, "takes" => takes, "needs" => needs, "gives" => gives }
     }
 
     /// For drawing a turning part: [what it turns with, its speed about its own axle compared

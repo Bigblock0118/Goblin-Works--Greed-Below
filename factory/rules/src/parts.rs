@@ -18,8 +18,9 @@ pub const RAM_ARM: f64 = 0.88;
 pub const ROD_REACH: f64 = 10.0;
 pub const DRIVESHAFT_REACH: f64 = 8.0;
 pub const GEAR_THICK: f32 = 0.2;
-/// What one waterwheel can turn. See `Kind::effort`.
-pub const WHEEL_STRENGTH: f64 = 10.0;
+/// How fast every waterwheel turns, and the power it gives. See `Kind::needs`.
+pub const WHEEL_RPM: f64 = 20.0;
+pub const WHEEL_POWER: f64 = 100.0;
 /// When a linkage pulls: with any of its rods pulled, all, none, or the other way each time.
 pub const ANY: f64 = 1.0;
 pub const ALL: f64 = 2.0;
@@ -62,6 +63,13 @@ pub struct Setting {
     pub min: f64,
     pub max: f64,
     pub step: f64,
+}
+
+/// The speeds a machine runs at, in turns a minute, and the power it takes for each of those.
+pub struct Needs {
+    pub min: f64,
+    pub max: f64,
+    pub per_rpm: f64,
 }
 
 impl Kind {
@@ -240,13 +248,15 @@ impl Kind {
         (len * 16.0).round()
     }
 
-    /// The share of a waterwheel's strength that it takes at normal speed.
-    pub fn effort(self) -> f64 {
-        match self {
-            Miner | Crusher | Winch => 2.0,
-            Ram | Hinge | Smelter => 1.0,
-            _ => 0.0,
-        }
+    /// What a machine needs to run. Nothing else takes any power.
+    pub fn needs(self) -> Option<Needs> {
+        let (min, max, per_rpm) = match self {
+            Miner | Crusher => (10.0, 40.0, 1.0),
+            Winch => (5.0, 60.0, 1.0),
+            Ram | Hinge | Smelter => (10.0, 40.0, 0.5),
+            _ => return None,
+        };
+        Some(Needs { min, max, per_rpm })
     }
 
     /// These can pull a rod.
@@ -384,10 +394,20 @@ pub enum Status {
     Says(&'static str),
     /// Turning this many times as fast as a waterwheel, backwards if negative.
     Turning(f64),
-    /// A waterwheel, and what it turns.
+    /// A machine turned at this many turns a minute, and the least or most it runs at.
+    TooSlow {
+        rpm: f64,
+        min: f64,
+    },
+    TooFast {
+        rpm: f64,
+        max: f64,
+    },
+    /// A waterwheel, the power that everything on it needs, and what it and those with it give.
     Driving {
-        load: i64,
-        strength: i64,
+        rpm: f64,
+        needs: f64,
+        gives: f64,
     },
     Overloaded {
         load: i64,
@@ -405,6 +425,11 @@ pub enum Status {
     Saved(Arc<str>),
 }
 
+/// Rounded as players see it.
+fn neat(number: f64) -> f64 {
+    (number.abs() * 10.0).round() / 10.0
+}
+
 impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -412,14 +437,19 @@ impl fmt::Display for Status {
             Status::Says(text) => f.write_str(text),
             Status::Turning(speed) => {
                 let back = if *speed < 0.0 { " backwards" } else { "" };
-                let times = (speed.abs() * 100.0).round() / 100.0;
-                if times == 1.0 { write!(f, "turning{back}") } else { write!(f, "turning{back} at {times}x") }
+                write!(f, "turning{back} at {} rpm", neat(speed * WHEEL_RPM))
             }
-            Status::Driving { load, strength } if load > strength => {
-                write!(f, "slowed, load {load} of {strength}")
+            Status::TooSlow { rpm, min } => write!(f, "too slow, {} of at least {min} rpm", neat(*rpm)),
+            Status::TooFast { rpm, max } => write!(f, "too fast, {} of at most {max} rpm", neat(*rpm)),
+            Status::Driving { rpm, needs, gives } => {
+                let (rpm, needs) = (neat(*rpm), neat(*needs));
+                if needs > *gives {
+                    write!(f, "overloaded, {rpm} rpm, needs {needs} of {gives} power")
+                } else {
+                    write!(f, "{rpm} rpm, {needs} of {gives} power used")
+                }
             }
-            Status::Driving { load, strength } => write!(f, "turning, load {load} of {strength}"),
-            Status::Overloaded { load, capacity } => write!(f, "overloaded {load}/{capacity}"),
+            Status::Overloaded { load, capacity } => write!(f, "too heavy, {load} of at most {capacity}"),
             Status::Jammed(what) => write!(f, "jammed by {what}"),
             Status::Resting(what) => write!(f, "resting on {what}"),
             Status::Ingots(count) => write!(f, "{count} ingots"),

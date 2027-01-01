@@ -104,7 +104,7 @@ fn gears_trade_speed_for_strength_and_reverse_each_other() {
     assert_eq!(world.capacity_of(winch), 24, "half as fast, twice as strong");
     assert_eq!(world.part(winch).unwrap().from, 0, "a shaft is enough");
     run(&mut world, 0.1);
-    assert_eq!(status(&world, big), "turning backwards at 0.5x");
+    assert_eq!(status(&world, big), "turning backwards at 10 rpm");
 }
 
 #[test]
@@ -199,9 +199,54 @@ fn an_overloaded_waterwheel_slows_down() {
         (0..10).map(|i| put(&mut world, Kind::Crusher, [i as f32 - 5.0, 0.5, 6.0], 0, 1.0)).collect();
     speed(&world, crushers[0], 0.5);
     run(&mut world, 0.1);
-    assert_eq!(status(&world, wheel), "slowed, load 20 of 10");
+    assert_eq!(status(&world, wheel), "overloaded, 10 rpm, needs 200 of 100 power");
     world.execute(Command::Remove(crushers[5..].to_vec())).unwrap();
     speed(&world, crushers[0], 1.0);
+}
+
+#[test]
+fn machines_run_only_between_their_least_and_most_speed() {
+    // A gear on the waterwheel's shaft, one that it turns, and a winch on that.
+    let geared = |first: f64, second: f64| {
+        let mut world = yard();
+        let (wheel, shaft) = driven_shaft(&mut world);
+        let a = mount(&mut world, Kind::Gear, first, shaft, vec3(0.06, 5.0, 4.0), Vec3::RIGHT);
+        let rim = vec3(first as f32 * 0.5, 5.0, 4.0);
+        let b = mount(&mut world, Kind::Gear, second, a, rim, Vec3::RIGHT);
+        let middle = at(&world, b);
+        let winch = mount(&mut world, Kind::Winch, 1.0, b, middle, Vec3::BACK);
+        let z = at(&world, winch).z;
+        let deck = put(&mut world, Kind::Deck, [middle.x, 0.075, z], 0, 1.0);
+        assert_eq!(world.load_of(winch), deck);
+        run(&mut world, 3.0);
+        (at(&world, deck).y > 0.2, status(&world, winch), world.power(winch).unwrap(), status(&world, wheel))
+    };
+    let (moved, _, power, wheel) = geared(1.0, 2.0);
+    assert!(moved);
+    assert_eq!((power.rpm, power.takes, power.needs, power.gives), (-10.0, 10.0, 10.0, 100.0));
+    assert_eq!(wheel, "20 rpm, 10 of 100 power used");
+    let (moved, why, power, _) = geared(2.0, 0.5);
+    assert!(!moved && power.takes == 80.0, "what is joined counts, running or not");
+    assert_eq!(why, "too fast, 80 of at most 60 rpm");
+}
+
+#[test]
+fn a_badly_overloaded_waterwheel_runs_nothing_and_its_numbers_still_add_up() {
+    let mut world = yard();
+    let wheel = put(&mut world, Kind::Wheel, [0.0, 5.0, 0.0], 0, 1.0);
+    let crushers: Vec<Id> =
+        (0..12).map(|i| put(&mut world, Kind::Crusher, [i as f32 - 6.0, 0.5, 6.0], 0, 1.0)).collect();
+    run(&mut world, 0.1);
+    assert_eq!(status(&world, crushers[0]), "too slow, 8.3 of at least 10 rpm");
+    for stopped in [false, true] {
+        if stopped {
+            world.execute(Command::Power).unwrap();
+        }
+        let sum: f64 = crushers.iter().map(|&id| world.power(id).unwrap().takes).sum();
+        let power = world.power(wheel).unwrap();
+        assert_eq!((sum, power.needs, power.gives), (240.0, 240.0, 100.0));
+        assert_eq!(world.power(crushers[0]).unwrap().geared, 20.0);
+    }
 }
 
 #[test]
@@ -221,7 +266,7 @@ fn chained_waterwheels_add_up() {
         speed(&world, crushers[0], 1.0);
     }
     run(&mut world, 0.1);
-    assert_eq!(status(&world, apart), "turning, load 30 of 30");
+    assert_eq!(status(&world, apart), "20 rpm, 300 of 300 power used");
 }
 
 #[test]
@@ -236,7 +281,7 @@ fn a_waterwheel_can_join_a_belt_that_already_runs() {
         link(&mut world, from, to);
         link(&mut world, pulley, first); // Already joined, whichever is named first.
         run(&mut world, 0.1);
-        assert_eq!(status(&world, first), "turning, load 0 of 20");
+        assert_eq!(status(&world, first), "20 rpm, 0 of 200 power used");
         assert_eq!(world.part(pulley).unwrap().from, first);
     }
 }

@@ -13,8 +13,8 @@ const PARTS := {
 	"deck": ["Deck", "Floors, bridges and lift platforms. V stands it up as a wall or door."],
 	"hinge": ["Hinge", "Put it at an edge, then a part against it. Locked until you press E. Then it swings freely. V stands it up like a door."],
 	"ram": ["Ram", "Pushes the part you place against its end, or swings a hinge within 4 m. Needs a belt."],
-	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt."],
-	"wheel": ["Waterwheel", "Runs about five machines through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power."],
+	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt. Slower lifts more."],
+	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
 	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],
 	"sheave": ["Rope pulley", "Hang it above what you want to lift, and lead a winch's rope over it."],
@@ -29,7 +29,7 @@ const PARTS := {
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
 	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher. Needs a belt."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
-	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest."],
+	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest. Only its conveyor has to be turned."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
 }
@@ -113,6 +113,19 @@ static func _key_name(key: Key) -> String:
 	return {KEY_MINUS: "-", KEY_EQUAL: "="}.get(key, OS.get_keycode_string(key))
 
 
+## What a machine needs to run, such as "Runs at 10 to 40 rpm, for 10 to 40 power.". Empty for other parts.
+static func needs(kind: String) -> String:
+	if not World.NEEDS.has(kind):
+		return ""
+	var need: Array = World.NEEDS[kind]
+	return "Runs at %d to %d rpm, for %s to %s power." % [need[0], need[1], number(need[0] * need[2]), number(need[1] * need[2])]
+
+
+## With one decimal if it needs one.
+static func number(value: float) -> String:
+	return str(snappedf(absf(value), 0.1)).trim_suffix(".0")
+
+
 static func title(kind: String) -> String:
 	return PARTS[kind][0].to_lower() if PARTS.has(kind) else kind
 
@@ -168,7 +181,7 @@ func show_part(kind: String, shape: String) -> void:
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
-	_about.text = "%s\n%s" % [PARTS[kind][1], shape]
+	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape].filter(func(line: String) -> bool: return line != ""))
 
 
 func show_stock(stock: Dictionary, timber: int) -> void:
@@ -191,6 +204,7 @@ func show_prompts(aim: String, hint: String, message: String) -> void:
 	_say(_hint, hint)
 	_hint.add_theme_color_override("font_color", RED if hint.begins_with("Can't") else TEXT)
 	_hint.get_parent().visible = hint != ""
+	_about.visible = not is_open() and aim.count("\n") < 4  # A longer text needs its room.
 	_say(_message, message)
 	_message.get_parent().visible = message != ""
 
@@ -431,7 +445,7 @@ func _describe(kind: String) -> void:
 	var key := _key_name(SLOT_KEYS[slots.find(kind)]) if kind in slots else "none yet"
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
-	_part_text.text = PARTS[kind][1]
+	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind))
 	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if bigger" % cost, key]
 
 
