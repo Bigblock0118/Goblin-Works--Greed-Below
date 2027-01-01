@@ -13,7 +13,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 5. **Material tells you the job.** See the table below. A player should guess what a machine does before reading its label.
 6. **Glow means magic.** Only carved runes use the teal glow. Fire and hot metal may glow orange.
 7. **Color never carries a machine's state alone.** Idle, powered, stalled and blocked also need motion, shape or an icon, as [Decision 002](decisions/002-building-and-parts.md) says.
-8. **Goblins are funny, their world is real.** Give them huge ears, long noses, big hands and slapstick movement, with lifelike skin and clothes. The machines and land around them stay believable.
+8. **Goblins are funny, their world is real.** Give them huge ears, long noses, big hands and slapstick movement, with lifelike skin and clothes. Their usual color is a bright green with pink noses and ears. The machines and land around them stay believable.
 9. **Warm low sun.** `Art.light()` sets the light, sky and haze. Judge new art in that light, not in an editor's grey.
 
 ## What each material is for
@@ -62,7 +62,7 @@ Don't edit the files in `game/art/materials/` by hand. The next run replaces the
 These tools are best at things that are hard to build from pieces: goblins, creatures, plants, statues and ruins. Anything the player can resize, such as beams and decks, must stay built from pieces, because a generated model stretches.
 
 - **Ask for the style by name.** Start prompts with: *"Realistic medieval goblin machinery, rough weathered oak, aged copper, dark wrought iron straps, hand-forged rivets, worn and repaired many times, muted natural colors, no base."*
-- **For goblins, start with:** *"Funny exaggerated medieval goblin, oversized head, huge pointed ears, very long crooked nose, big hands, lifelike weathered olive green skin, worn leather and patched canvas, muted natural colors, not a cartoon, no base."*
+- **For goblins, start with:** *"Funny exaggerated medieval goblin, oversized head, huge pointed ears, very long crooked nose, big hands, lifelike bright green skin, worn leather and patched canvas, muted natural colors, not a cartoon, no base."*
 - **Use our materials where you can.** Put `oak_beam`, `iron_bar` and the rest on the shape. Use a generated texture for one-piece living things.
 - **Keep it light.** Aim for under 5,000 triangles for a machine, 1,500 for a prop and 15,000 for a character.
 - **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall. A character stands with its feet at the origin and faces -Z. [`goblin.glb`](../game/art/models/goblin.glb) is the example to match.
