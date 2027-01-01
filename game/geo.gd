@@ -22,29 +22,33 @@ static func site_at(at: Vector3) -> String:
 	return SITES[clampi(roundi(at.x / SITE_SPACING), 0, SITES.size() - 1)]
 
 
-static func _box(at: Vector3, size: Vector3, color: Color, tag := "", basis := Basis.IDENTITY) -> Dictionary:
-	return {"xf": Transform3D(basis, at), "half": size / 2.0, "color": color, "tag": tag}
+static func _box(at: Vector3, size: Vector3, tag := "", basis := Basis.IDENTITY) -> Dictionary:
+	return {"xf": Transform3D(basis, at), "half": size / 2.0, "tag": tag}
 
 
 static func static_boxes(site: String) -> Array[Dictionary]:
 	var o := origin(site)
-	var out: Array[Dictionary] = [_box(o + Vector3(0, -0.5, 0), Vector3(60, 1, 60), Color(0.3, 0.34, 0.22), "ground")]
-	var stone := Color(0.42, 0.41, 0.4)
+	var out: Array[Dictionary] = [_box(o + Vector3(0, -0.5, 0), Vector3(60, 1, 60), "ground")]
 	if site == "yard":
-		out.append(_box(o + Vector3(-7, 1, -8), Vector3(6, 2, 4), stone, "ledge"))
-		out.append(_box(o + Vector3(3, 1, -8), Vector3(6, 2, 4), stone, "ledge"))
+		out.append(_box(o + Vector3(-7, 1, -8), Vector3(6, 2, 4), "ledge"))
+		out.append(_box(o + Vector3(3, 1, -8), Vector3(6, 2, 4), "ledge"))
 		# Steps up to the left ledge.
 		var slope := atan(2.0 / 4.0)
-		out.append(_box(o + Vector3(-7, 0.91, -4.05), Vector3(2, 0.2, 4.5), stone, "steps", Basis(Vector3.RIGHT, slope)))
+		out.append(_box(o + Vector3(-7, 0.91, -4.05), Vector3(2, 0.2, 4.5), "steps", Basis(Vector3.RIGHT, slope)))
 	elif site == "quarry":
-		out.append(_box(o + Vector3(0, 6, -20), Vector3(32, 12, 20), stone, "cliff"))
+		out.append(_box(o + Vector3(0, 6, -20), Vector3(32, 12, 20), "cliff"))
+		# Shoulders on either side of the face.
+		out.append(_box(o + Vector3(23.5, 4.5, -22), Vector3(15, 9, 16), "cliff"))
+		out.append(_box(o + Vector3(25, 2, -11), Vector3(10, 4, 8), "cliff"))
+		out.append(_box(o + Vector3(-23.5, 5, -21), Vector3(15, 10, 18), "cliff"))
+		out.append(_box(o + Vector3(-25, 2.25, -9), Vector3(10, 4.5, 8), "cliff"))
 		var slope := atan(12.0 / 18.0)
-		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), stone, "ramp", Basis(Vector3.RIGHT, slope)))
+		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), "ramp", Basis(Vector3.RIGHT, slope)))
 	else:
-		out.append(_box(o + Vector3(0, 0.5, 0), Vector3(2, 1, 1), Color(0.5, 0.25, 0.1), "bench"))
+		out.append(_box(o + Vector3(0, 0.5, 0), Vector3(2, 1, 1), "bench"))
 		for i in WEBS:
 			var at := Vector3(-11 + (i % 6) * 4.4, 0.6, -6 - (i / 6) * 5.0)
-			out.append(_box(o + at, Vector3(0.8, 1.2, 0.8), Color(0.9, 0.9, 0.95), "web:%d" % i))
+			out.append(_box(o + at, Vector3(0.8, 1.2, 0.8), "web:%d" % i))
 	return out
 
 

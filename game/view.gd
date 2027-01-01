@@ -1,5 +1,6 @@
 extends Node3D
-## Draws the world state and gives it collision. Only the site near the player exists
+## Draws the world state and gives it collision. Collision is plain boxes, as in the rules,
+## and what you see is modelled to fit them. Only the site near the player exists
 ## as nodes; the simulation keeps running for all of them.
 
 const Geo := preload("res://geo.gd")
@@ -12,45 +13,28 @@ var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
 var _terrain := Node3D.new()
 var _scenery := Node3D.new()
-var _moving := Node3D.new()  # Belt items and cables, redrawn every frame.
-var _lines := ImmediateMesh.new()
+var _soil := MeshInstance3D.new()
+var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
+var _laid := 0
 var _built_revision := -1
-var _materials: Dictionary = {}
-var _cube := BoxMesh.new()
 
 
 func _ready() -> void:
 	add_child(_scenery)
 	add_child(_terrain)
 	add_child(_moving)
-	var lines := MeshInstance3D.new()
-	lines.mesh = _lines
-	var ink := StandardMaterial3D.new()
-	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ink.albedo_color = Color(0.08, 0.06, 0.04)
-	lines.material_override = ink
-	add_child(lines)
-	_cube.size = Vector3.ONE * 0.3
+	add_child(_soil)
 
 
-func material(color: Color) -> StandardMaterial3D:
-	if not _materials.has(color):
-		var made := StandardMaterial3D.new()
-		made.albedo_color = color
-		_materials[color] = made
-	return _materials[color]
-
-
-func _fill_body(body: CollisionObject3D, size: Vector3, color: Color) -> void:
+func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
 	shape.shape = box
 	body.add_child(shape)
+	if visual == null:
+		return
 	var mesh := MeshInstance3D.new()
-	var visual := BoxMesh.new()
-	visual.size = size
-	visual.material = material(color)
 	mesh.mesh = visual
 	body.add_child(mesh)
 
@@ -59,7 +43,7 @@ func _static(parent: Node3D, box: Dictionary) -> void:
 	var body := StaticBody3D.new()
 	body.transform = box.xf
 	body.set_meta("tag", box.tag)
-	_fill_body(body, box.half * 2.0, box.color)
+	_fill_body(body, box.half * 2.0, Models.place(box.tag, box.half * 2.0))
 	parent.add_child(body)
 
 
@@ -76,20 +60,15 @@ func refresh() -> void:
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
-		if site == "quarry":
-			var zone := MeshInstance3D.new()
-			var plane := PlaneMesh.new()
-			plane.size = Geo.ORE_ZONE.size
-			plane.material = material(Color(0.24, 0.17, 0.15))
-			zone.mesh = plane
-			zone.position = Geo.origin(site) + Vector3(Geo.ORE_ZONE.get_center().x, 0.005, Geo.ORE_ZONE.get_center().y)
-			_scenery.add_child(zone)
+		_scenery.add_child(Land.site(site))
 		_built_revision = -1
 	if _built_revision != world.revision:
 		_built_revision = world.revision
 		_clear(_terrain)
-		for box in world.terrain_boxes(site):
+		var cells := world.terrain_boxes(site)
+		for box in cells:
 			_static(_terrain, box)
+		_soil.mesh = Land.soil(cells)
 		_sync_parts()
 	for child in _scenery.get_children():
 		var tag: String = child.get_meta("tag", "")
@@ -118,8 +97,7 @@ func _sync_parts() -> void:
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
 			body.set_meta("part_id", id)
-			var color: Color = World.KINDS[spec.k].color
-			_fill_body(body, World.size_of(spec), Color(0.85, 0.85, 0.9) if spec.silk else color)
+			_fill_body(body, World.size_of(spec), Models.part(spec.k, World.size_of(spec), spec.silk))
 			if not spec.k in ["beam", "deck", "hinge"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -149,28 +127,55 @@ func _physics_process(_delta: float) -> void:
 			label.text = kind if s.status == "" else "%s: %s" % [kind, s.status]
 
 
-func _process(_delta: float) -> void:
-	_clear(_moving)
-	_lines.clear_surfaces()
-	var segments: PackedVector3Array = []
+func _process(delta: float) -> void:
+	var powered: bool = world.stock().power
+	_laid = 0
 	for id: int in nodes:
 		var spec := world.part(id)
+		if spec.k == "wheel" and powered:
+			nodes[id].get_child(1).rotate_z(delta * 0.6)
 		var to: int = spec.to
 		if to == 0 or world.part(to).is_empty():
 			continue
-		var a := world.pose(id).origin
-		var b := world.pose(to).origin
-		segments.append_array([a + Vector3.UP * 0.5, b + Vector3.UP * 0.5])
+		var a := world.pose(id).origin + Vector3.UP * 0.5
+		var b := world.pose(to).origin + Vector3.UP * 0.5
 		if spec.k in World.FEEDS:
+			_run("belt", a, b)
 			var length := maxf(a.distance_to(b), 0.01)
 			for travelled: float in world.state(id).belt:
-				var item := MeshInstance3D.new()
-				item.mesh = _cube
-				item.material_override = material(Color(0.85, 0.8, 0.7) if spec.k == "smelter" else Color(0.45, 0.25, 0.2))
-				item.position = (a + Vector3.UP * 0.5).lerp(b + Vector3.UP * 0.5, travelled / length)
-				_moving.add_child(item)
-	if not segments.is_empty():
-		_lines.surface_begin(Mesh.PRIMITIVE_LINES)
-		for point in segments:
-			_lines.surface_add_vertex(point)
-		_lines.surface_end()
+				_lay(Models.cargo("iron_ingot" if spec.k == "smelter" else "iron_ore"), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+		elif spec.k == "winch":
+			_run("spider_silk" if spec.silk else "rope", a - Vector3.UP * 0.48, b - Vector3.UP * 0.45)
+		elif spec.k == "ram":
+			_run("rod", a - Vector3.UP * 0.07, b - Vector3.UP * 0.5)
+	for i in range(_laid, _moving.get_child_count()):
+		_moving.get_child(i).visible = false
+
+
+## Turns z along a direction, keeping y as upright as it can.
+func _facing(along: Vector3) -> Basis:
+	var z := along.normalized()
+	var x := (Vector3.UP if absf(z.y) < 0.99 else Vector3.RIGHT).cross(z).normalized()
+	return Basis(x, z.cross(x), z)
+
+
+## Lays lengths of belt, rope or rod end to end, each squeezed a little to fit.
+func _run(kind: String, a: Vector3, b: Vector3) -> void:
+	var length := a.distance_to(b)
+	if length < 0.05:
+		return
+	var count := maxi(1, roundi(length))
+	var basis_along := _facing(b - a)
+	basis_along.z *= length / count
+	for i in count:
+		_lay(Models.run(kind), Transform3D(basis_along, a.lerp(b, float(i) / count)))
+
+
+func _lay(mesh: Mesh, at: Transform3D) -> void:
+	if _laid == _moving.get_child_count():
+		_moving.add_child(MeshInstance3D.new())
+	var node: MeshInstance3D = _moving.get_child(_laid)
+	node.mesh = mesh
+	node.transform = at
+	node.visible = true
+	_laid += 1

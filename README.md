@@ -8,7 +8,7 @@ A platform can become a drawbridge, a freight elevator or eventually the bed of 
 
 ## Project status
 
-Early design and prototyping. All five `M0` baseline decisions are locked (2026-12-31), and the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test on Godot 4.8 + Jolt. The title is provisional. The features described here are goals for development. An early prototype is in [`game/`](game/): free building, moving machines, the quarry, digging, blueprints and co-op, in plain blocks. There is no release or announced date yet.
+Early design and prototyping. All five `M0` baseline decisions are locked (2026-12-31), and the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test on Godot 4.8 + Jolt. The title is provisional. The features described here are goals for development. An early prototype is in [`game/`](game/): free building, moving machines, the quarry, digging, blueprints and co-op, with modelled machines and photo-scanned materials. There is no release or announced date yet.
 
 The game runs in Godot 4.8, with its factory rules in Rust. [Build the factory](factory/README.md) once before you open the prototype.
 
@@ -16,6 +16,7 @@ Read [Working on Goblinworks](AGENTS.md) before you change anything.
 
 ## Design documents
 
+- [Art style](docs/art-style.md) sets the look, and how to texture anything new.
 - [Game outline](docs/game-outline.md) covers the core loop, building freedom and scope.
 - [Development roadmap](ROADMAP.md) indexes the locked `M0` baseline, architectural spine, eight milestones and regression test ladder.
 - **M0 decision briefs:** [001 Engine & Physics](docs/decisions/001-engine-and-physics.md), [002 Building & Parts](docs/decisions/002-building-and-parts.md), and [003 Quarry & Network](docs/decisions/003-quarry-and-network.md).

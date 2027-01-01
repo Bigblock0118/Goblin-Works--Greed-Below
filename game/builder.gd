@@ -63,14 +63,12 @@ func _ready() -> void:
 	layer.add_child(crosshair)
 
 
-func _ghost(xf: Transform3D, size: Vector3, look: Material) -> void:
+func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> void:
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
+	mesh.mesh = Models.part(spec.k, World.size_of(spec))
 	mesh.material_override = look
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.transform = xf
+	mesh.transform = xf.scaled_local(Vector3.ONE * grow)
 	_ghosts.add_child(mesh)
 
 
@@ -135,10 +133,10 @@ func _draw_preview() -> void:
 		child.queue_free()
 	if not candidate.is_empty():
 		var spec := {"k": kind, "len": length, "wid": width, "p": [candidate.p.x, candidate.p.y, candidate.p.z], "yaw": yaw, "up": upright}
-		_ghost(World.base_of(spec), World.size_of(spec), _good if problem == "" else _bad)
+		_ghost(World.base_of(spec), spec, _good if problem == "" else _bad)
 	for id: int in selected:
 		if not world.part(id).is_empty():
-			_ghost(world.pose(id), World.size_of(world.part(id)) * 1.05, _mark)
+			_ghost(world.pose(id), world.part(id), _mark, 1.05)
 	# Travel preview: where an aimed hinge or winch would carry its load.
 	var driver := aimed_id
 	var spec := world.part(aimed_id)
@@ -150,7 +148,7 @@ func _draw_preview() -> void:
 			var xf := shift * World.base_of(world.part(member))
 			var size := World.size_of(world.part(member))
 			var clear := world.blocker(xf, size / 2.0, world.assembly(world.part(driver).to) + [driver]) == ""
-			_ghost(xf, size, _mark if clear else _bad)
+			_ghost(xf, world.part(member), _mark if clear else _bad)
 
 
 func _physics_process(_delta: float) -> void:

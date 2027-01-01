@@ -1,0 +1,83 @@
+Textures from Poly Haven (https://polyhaven.com), licence CC0. Shrunk from the 2K JPG maps to 1K.
+_normal = OpenGL normal (nor_gl). _orm = packed arm map: R=AO, G=roughness, B=metal.
+
+oak_beam
+  Asset:  Rough Wood (rough_wood)
+  Page:   https://polyhaven.com/a/rough_wood
+  Author: Rob Tuytel (All)
+  Size:   0.5 x 0.5 m
+
+oak_planks
+  Asset:  Weathered Brown Planks (weathered_brown_planks)
+  Page:   https://polyhaven.com/a/weathered_brown_planks
+  Author: Dimitrios Savva (Photography), Rico Cilliers (Processing)
+  Size:   1.8 x 1.8 m
+
+iron_plate
+  Asset:  Metal Plate 02 (metal_plate_02)
+  Page:   https://polyhaven.com/a/metal_plate_02
+  Author: Rob Tuytel (All)
+  Size:   2 x 2 m
+
+rust
+  Asset:  Rust Coarse 01 (rust_coarse_01)
+  Page:   https://polyhaven.com/a/rust_coarse_01
+  Author: Dimitrios Savva (Photography), Rico Cilliers (Processing)
+  Size:   2.2 x 2.2 m
+
+cut_stone
+  Asset:  Medieval Blocks 03 (medieval_blocks_03)
+  Page:   https://polyhaven.com/a/medieval_blocks_03
+  Author: Rob Tuytel (All)
+  Size:   2 x 2 m
+
+furnace_brick
+  Asset:  Medieval Red Brick (medieval_red_brick)
+  Page:   https://polyhaven.com/a/medieval_red_brick
+  Author: Rob Tuytel (All)
+  Size:   2 x 2 m
+
+quarry_rock
+  Asset:  Rock Face 03 (rock_face_03)
+  Page:   https://polyhaven.com/a/rock_face_03
+  Author: Dario Barresi (Photography), Rico Cilliers (Processing)
+  Size:   2.7 x 2.7 m
+
+grass
+  Asset:  Leafy Grass (leafy_grass)
+  Page:   https://polyhaven.com/a/leafy_grass
+  Author: Charlotte Baglioni (All)
+  Size:   2 x 2 m
+
+gravel
+  Asset:  Rocky Trail (rocky_trail)
+  Page:   https://polyhaven.com/a/rocky_trail
+  Author: Amal Kumar (All)
+  Size:   2 x 2 m
+
+earth
+  Asset:  Brown Mud Dry (brown_mud_dry)
+  Page:   https://polyhaven.com/a/brown_mud_dry
+  Author: Rob Tuytel (All)
+  Size:   1.3 x 1.3 m
+
+ore_ground
+  Asset:  Red Mud Stones (red_mud_stones)
+  Page:   https://polyhaven.com/a/red_mud_stones
+  Author: Rob Tuytel (All)
+  Size:   1.5 x 1.5 m
+
+leather
+  Asset:  Brown Leather (brown_leather)
+  Page:   https://polyhaven.com/a/brown_leather
+  Author: Rob Tuytel (All)
+  Size:   0.4 x 0.4 m
+
+canvas
+  Asset:  Hessian 380 (hessian_380)
+  Page:   https://polyhaven.com/a/hessian_380
+  Author: colormass (Photography), Rico Cilliers (Processing)
+  Size:   0.27 x 0.27 m
+
+oak_beam is turned a quarter turn so that its grain runs along u. Every other texture here
+is our own, painted by art/textures.

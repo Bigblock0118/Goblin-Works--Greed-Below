@@ -10,4 +10,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 factory-rules = { path = "../rules" }
+factory-land = { path = "../land" }
 godot = "=0.5.6"

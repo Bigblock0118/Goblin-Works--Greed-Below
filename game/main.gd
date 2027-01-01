@@ -19,7 +19,7 @@ var _avatars: Dictionary = {}
 
 
 func _ready() -> void:
-	_add_light()
+	Art.light(self)
 	player.position = Geo.SPAWNS[0]
 	add_child(player)
 	view.world = world
@@ -81,7 +81,7 @@ func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
 		var capsule := CapsuleMesh.new()
 		capsule.radius = 0.3
 		capsule.height = 1.3
-		capsule.material = view.material(Color(0.25, 0.6, 0.2))
+		capsule.material = Art.material("goblin_skin")
 		avatar.mesh = capsule
 		add_child(avatar)
 		_avatars[id] = avatar
@@ -93,17 +93,3 @@ func _on_peer_left(id: int) -> void:
 	if _avatars.has(id):
 		_avatars[id].queue_free()
 		_avatars.erase(id)
-
-
-func _add_light() -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, 35, 0)
-	sun.shadow_enabled = true
-	add_child(sun)
-	var sky := WorldEnvironment.new()
-	sky.environment = Environment.new()
-	sky.environment.background_mode = Environment.BG_COLOR
-	sky.environment.background_color = Color(0.5, 0.65, 0.8)
-	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.environment.ambient_light_color = Color(0.5, 0.5, 0.55)
-	add_child(sky)

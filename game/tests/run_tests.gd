@@ -51,6 +51,7 @@ func frames(count: int) -> void:
 
 
 func _run() -> void:
+	art()
 	m1_building()
 	m2_machines()
 	m3_quarry()
@@ -61,6 +62,35 @@ func _run() -> void:
 	DirAccess.remove_absolute(PATH)
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	quit(0 if failures == 0 else 1)
+
+
+## Nothing may reach the game as a plain box or without a texture.
+func art() -> void:
+	print("-- Art")
+	var boxes: Array = World.KINDS.keys().filter(func(kind: String) -> bool: return not Models.has(kind))
+	check(boxes.is_empty(), "every part has a model %s" % [boxes])
+	var big: Array = []
+	var bare: Array = []
+	var look_over := func(name: String, mesh: Mesh, size: Vector3, slack: float) -> void:
+		var bounds := mesh.get_aabb()
+		if not AABB(-size / 2, size).grow(slack).encloses(bounds):
+			big.append("%s %s" % [name, bounds])
+		for i in mesh.get_surface_count():
+			if mesh.surface_get_material(i) == null or not mesh.surface_get_material(i).resource_path.begins_with("res://"):
+				bare.append(name)
+	for kind: String in World.KINDS:
+		look_over.call(kind, Models.part(kind, World.KINDS[kind].size), World.KINDS[kind].size, 0.06)
+	look_over.call("long beam", Models.part("beam", Vector3(6, 0.2, 0.2)), Vector3(6, 0.2, 0.2), 0.06)
+	for site: String in Geo.SITES:
+		for box in Geo.static_boxes(site):
+			var mesh := Models.place(box.tag, box.half * 2.0)
+			if mesh == null:
+				if not Land.KINDS.has(box.tag.get_slice(":", 0)):
+					bare.append(box.tag)
+			elif box.tag not in ["ramp", "steps"]:  # Trestles and treads reach below their slope.
+				look_over.call(box.tag, mesh, box.half * 2.0, 0.15)
+	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
+	check(bare.is_empty(), "everything has a real material %s" % [bare])
 
 
 func m1_building() -> void:

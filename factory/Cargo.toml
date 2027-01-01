@@ -1,5 +1,5 @@
 [workspace]
-members = ["rules", "godot"]
+members = ["rules", "land", "godot"]
 resolver = "3"
 
 [profile.release]
