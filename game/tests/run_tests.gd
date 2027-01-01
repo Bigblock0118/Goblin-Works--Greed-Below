@@ -47,6 +47,7 @@ func snapshot(w: World) -> String:
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Each player captures the mouse as it starts.
 
 
 func _run() -> void:
@@ -215,7 +216,6 @@ func scene_checks() -> void:
 	root.add_child(yard)
 	var player: CharacterBody3D = yard.player
 	var builder = yard.builder
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await frames(30)
 	player.camera.rotation.x = -0.4
 	await frames(3)
