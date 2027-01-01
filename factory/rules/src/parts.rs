@@ -8,7 +8,11 @@ pub type Id = i64;
 pub const TIMBER: i64 = 200;
 pub const ORE: i64 = 60;
 pub const CHARCOAL: i64 = 30;
-pub const POWER_RANGE: f64 = 30.0;
+/// How far one belt reaches, and one length of rope.
+pub const BELT_REACH: f64 = 15.0;
+pub const ROPE_REACH: f64 = 15.0;
+/// Seconds of cranking or pushing that one press gives. Holding the key keeps it up.
+pub const HAND_TIME: f64 = 0.3;
 pub const RAM_ARM: f64 = 0.88;
 pub const SILK_COST: i64 = 6;
 pub const IRON_COST: i64 = 5;
@@ -26,6 +30,9 @@ pub enum Kind {
     Smelter,
     Chest,
     Bin,
+    Pulley,
+    Clutch,
+    Sheave,
 }
 use Kind::*;
 
@@ -38,7 +45,8 @@ pub struct Setting {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 11] = [Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin];
+    pub const ALL: [Kind; 14] =
+        [Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -53,6 +61,18 @@ impl Kind {
             Smelter => "smelter",
             Chest => "chest",
             Bin => "bin",
+            Pulley => "pulley",
+            Clutch => "clutch",
+            Sheave => "sheave",
+        }
+    }
+
+    /// What players call it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Wheel => "waterwheel",
+            Sheave => "rope pulley",
+            _ => self.name(),
         }
     }
 
@@ -66,11 +86,14 @@ impl Kind {
             Deck => vec3(2.0, 0.15, 2.0),
             Hinge => vec3(0.15, 0.15, 2.0),
             Ram => vec3(0.3, 1.0, 0.3),
-            Winch => vec3(0.6, 0.6, 0.6),
+            Winch => vec3(0.6, 0.6, 0.9),
             Wheel => vec3(1.5, 1.5, 0.5),
             Miner | Crusher | Smelter => vec3(1.0, 1.0, 1.0),
             Chest => vec3(1.0, 0.8, 1.0),
             Bin => vec3(0.8, 0.8, 0.8),
+            Pulley => vec3(0.5, 0.6, 0.3),
+            Clutch => vec3(0.5, 0.6, 0.5),
+            Sheave => vec3(0.3, 0.4, 0.3),
         }
     }
 
@@ -120,7 +143,22 @@ impl Kind {
         matches!(self, Winch | Hinge | Ram)
     }
 
-    /// These can also power a hinge.
+    /// These pass turning on, over belts.
+    pub fn gives_power(self) -> bool {
+        matches!(self, Wheel | Pulley | Clutch)
+    }
+
+    /// These can be turned by a belt.
+    pub fn takes_power(self) -> bool {
+        matches!(self, Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch)
+    }
+
+    /// These do nothing without one, so they get it as they are placed.
+    pub fn wants_power(self) -> bool {
+        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch)
+    }
+
+    /// These can also move a hinge.
     pub fn is_motor(self) -> bool {
         matches!(self, Winch | Ram)
     }
@@ -147,8 +185,10 @@ pub struct Part {
     pub group: Id,
     /// The part this was built on, or 0.
     pub on: Id,
-    /// The part this feeds or moves, or 0.
+    /// The part this feeds or moves, or that its rope goes over next, or 0.
     pub to: Id,
+    /// The part whose belt turns this one, or 0.
+    pub from: Id,
     pub set: f64,
     pub silk: bool,
 }
@@ -182,10 +222,17 @@ pub struct State {
     pub wait: f64,
     /// How far each item has travelled along the outgoing belt, front item first.
     pub belt: Vec<f64>,
-    /// How far a winch or hinge has moved, 0 to 1, and where it is heading.
+    /// How far a winch, ram or hinge has moved, 0 to 1, and where it is heading.
+    /// A hinge that swings freely may go past either end.
+    /// A clutch is let out while its goal is 1.
     pub progress: f64,
     pub goal: i64,
     pub cycles: i64,
+    /// Seconds for which someone is still cranking or pushing it.
+    pub hand: f64,
+    /// A hinge is locked until it is set free. Then how fast it swings, in radians a second.
+    pub free: bool,
+    pub speed: f64,
     pub status: Status,
 }
 
@@ -200,7 +247,7 @@ impl fmt::Display for Blocker {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
             Blocker::Ground(name) => name,
-            Blocker::Part(kind) => kind.name(),
+            Blocker::Part(kind) => kind.title(),
         })
     }
 }
@@ -237,6 +284,7 @@ pub enum Status {
         capacity: i64,
     },
     Jammed(Blocker),
+    Resting(Blocker),
     Ingots(i64),
     Holding {
         ore: i64,
@@ -254,6 +302,7 @@ impl fmt::Display for Status {
             Status::Says(text) => f.write_str(text),
             Status::Overloaded { load, capacity } => write!(f, "overloaded {load}/{capacity}"),
             Status::Jammed(what) => write!(f, "jammed by {what}"),
+            Status::Resting(what) => write!(f, "resting on {what}"),
             Status::Ingots(count) => write!(f, "{count} ingots"),
             Status::Holding { ore, room } => write!(f, "{ore}/{room} ore"),
             Status::NoRoute(why) => why.fmt(f),

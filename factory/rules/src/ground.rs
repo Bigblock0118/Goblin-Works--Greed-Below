@@ -123,9 +123,7 @@ impl World {
         let space = Bounds { low, high };
         let nodes = self.wiring.nodes.iter().enumerate();
         nodes
-            .filter(|(_, node)| {
-                Bounds::around(node.pose.origin, Vec3::ONE * node.half.length()).near(&space)
-            })
+            .filter(|(_, node)| Bounds::around(node.pose.origin, Vec3::ONE * node.half.length()).near(&space))
             .map(|(at, _)| at)
             .collect()
     }

@@ -1,12 +1,12 @@
 //! Turns Godot's dictionaries into the rules' own types and back.
 //! The dictionary layout is the save format, so its keys must not change.
+use factory_land::Tool;
 use factory_rules::{
     Command, Machine, Place, Save, Stock,
     layout::{Block, Layout, Site, Solid},
     maths::{self, Pose, Vec3, vec3},
     parts::*,
 };
-use factory_land::Tool;
 use godot::prelude::*;
 use std::collections::BTreeSet;
 
@@ -14,17 +14,19 @@ const VERSION: i64 = 2;
 
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
-    part: [Variant; 11],
-    state: [Variant; 9],
+    part: [Variant; 12],
+    state: [Variant; 12],
 }
 
 impl Default for Keys {
     fn default() -> Keys {
         Keys {
-            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk"]
+            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from"]
                 .map(|key| key.to_variant()),
-            state: ["in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status"]
-                .map(|key| key.to_variant()),
+            state: [
+                "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
+            ]
+            .map(|key| key.to_variant()),
         }
     }
 }
@@ -61,6 +63,7 @@ pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
         part.to.to_variant(),
         part.set.to_variant(),
         part.silk.to_variant(),
+        part.from.to_variant(),
     ];
     let mut dict = VarDictionary::new();
     for (key, value) in keys.part.iter().zip(&values) {
@@ -91,6 +94,9 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
     put(6, old.goal != state.goal, &|| state.goal.to_variant());
     put(7, old.cycles != state.cycles, &|| state.cycles.to_variant());
     put(8, old.status != state.status, &|| state.status.to_string().to_variant());
+    put(9, old.hand != state.hand, &|| state.hand.to_variant());
+    put(10, old.free != state.free, &|| state.free.to_variant());
+    put(11, old.speed != state.speed, &|| state.speed.to_variant());
 }
 
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
@@ -163,7 +169,7 @@ fn text(value: &Variant) -> Option<String> {
 }
 
 pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
-    let [k, p, yaw, up, len, wid, group, on, to, set, silk] = &keys.part;
+    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from] = &keys.part;
     let at: VarArray = dict.get(p)?.try_to().ok()?;
     if at.len() != 3 {
         return None;
@@ -180,6 +186,8 @@ pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
         to: whole(&dict.get(to)?)?,
         set: number(&dict.get(set)?)?,
         silk: dict.get(silk)?.try_to().ok()?,
+        // Saves from before belts have none.
+        from: dict.get(from).and_then(|from| whole(&from)).unwrap_or(0),
     })
 }
 
@@ -210,7 +218,7 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
 
 /// Reads everything but the status line, which only the rules write.
 pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
-    let [input, output, job, wait, belt, progress, goal, cycles, _] = &keys.state;
+    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed] = &keys.state;
     let belt: VarArray = dict.get(belt)?.try_to().ok()?;
     Some(State {
         input: whole(&dict.get(input)?)?,
@@ -221,6 +229,10 @@ pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
         progress: number(&dict.get(progress)?)?,
         goal: whole(&dict.get(goal)?)?,
         cycles: whole(&dict.get(cycles)?)?,
+        // Saves from before hinges could be unlocked have none of these.
+        hand: dict.get(hand).and_then(|hand| number(&hand)).unwrap_or(0.0),
+        free: dict.get(free).and_then(|free| free.try_to().ok()).unwrap_or(false),
+        speed: dict.get(speed).and_then(|speed| number(&speed)).unwrap_or(0.0),
         status: Status::Blank,
     })
 }
@@ -363,6 +375,8 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
             wide: get(c, "wide").unwrap_or(false),
         },
         "toggle" => Command::Toggle(id()?),
+        "work" => Command::Work(id()?),
+        "lock" => Command::Lock(id()?),
         "power" => Command::Power,
         "silk" => Command::Silk(id()?),
         "undo" => Command::Undo,

@@ -9,6 +9,7 @@ const REACH := 10.0
 const GRID := 0.25
 const TURN := 15
 const DIG_EVERY := 0.25  # Seconds between scoops while X is held.
+const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 
 var world: World
@@ -40,6 +41,8 @@ var hud := Hud.new()
 
 var _ghosts := Node3D.new()
 var _next_dig := 0.0
+var _pushing := 0  # What T is being held on, even if it swings out of sight.
+var _next_push := 0.0
 var _message_left := 0.0
 var _partners: Array[int] = []  # What the part being connected could go to.
 var _partners_for := [0, 0]
@@ -146,12 +149,27 @@ func _joined(id: int) -> String:
 	var spec := world.part(id)
 	if spec.get("k") != kind:
 		return ""  # A guest hears back from the host later.
+	var said: Array[String] = []
 	var driver := world.driver_of(id)
-	if driver != 0 and world.part(driver).to == id:
-		return "Connected: the %s moves it. Aim at it and press T to try." % _name(driver)
-	if spec.to != 0:
-		return "Connected to the %s." % _name(spec.to)
-	return ""
+	if driver != 0 and world.load_of(driver) == id:
+		said.append("Connected to the %s." % _name(driver))
+		if world.part(driver).k == "hinge":
+			said.append("Press E to unlock the hinge, and it swings.")
+		else:
+			said.append("Aim at it and %s." % _how_to_move(driver))
+	elif spec.to != 0:
+		said.append("Connected to the %s." % _name(spec.to))
+	if spec.from != 0:
+		said.append("Its belt runs to the %s." % _name(spec.from))
+	return " ".join(said)
+
+
+## How T works on what this moves.
+func _how_to_move(mover: int) -> String:
+	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" else mover
+	if engine == 0:
+		return "press T to move it" if world.part(mover).from != 0 else "hold T to push it"
+	return "hold T to crank it" if world.part(engine).k == "winch" and not world.turning(engine) else "press T to move it"
 
 
 ## Is a message on screen? The next part's problems can wait until it has been read.
@@ -207,26 +225,14 @@ func _draw_preview() -> void:
 			_ghost(world.pose(id), world.part(id), _good, 1.04)
 		return
 	# Travel preview: where an aimed hinge, winch or ram would carry its load.
-	var driver := _mover(aimed_id)
-	if driver != 0 and world.part(aimed_id).k in ["hinge", "winch", "ram"]:
+	var driver := world.mover_of(aimed_id)
+	if driver != 0 and world.part(aimed_id).k in ["hinge", "winch", "ram", "sheave"]:
 		var moves := world.moves(driver)
 		var ignore := Array(moves) + [driver, world.motor_of(driver)]
 		for id in moves:
 			var xf := world.pose_if(id, driver, 1.0)
 			var clear := world.blocker(xf, World.size_of(world.part(id)) / 2.0, ignore) == ""
 			_ghost(xf, world.part(id), _mark if clear else _bad)
-
-
-## The hinge, winch or ram that moves when T is pressed on this part, or 0.
-func _mover(id: int) -> int:
-	var spec := world.part(id)
-	if spec.is_empty():
-		return 0
-	if spec.k in ["ram", "winch"] and world.part(spec.to).get("k") == "hinge":
-		return spec.to if world.part(spec.to).to != 0 else 0
-	if spec.k in ["ram", "winch", "hinge"] and spec.to != 0:
-		return id
-	return world.driver_of(id)
 
 
 ## Parts that the one being connected can go to. Worked out again only when the build changes.
@@ -266,30 +272,49 @@ func aim_text() -> String:
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
-	var mover := _mover(aimed_id)
+	var mover := world.mover_of(aimed_id)
 	var power: bool = world.stock().power
+	var hinge := world.hinge_of(aimed_id)
+	var locked: bool = hinge != 0 and not world.state(hinge).free
 	lines.append(Hud.PARTS[spec.k][0] + ("" if status == "" else ": " + status))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
-		lines.append("Place a deck below it, or press L to choose what it lifts.")
+		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley or a hinge.")
+	elif spec.k == "sheave" and spec.to == 0:
+		lines.append("Place a deck right below it, or press L to choose what hangs from it.")
 	elif spec.k in World.FEEDS and spec.to == 0:
 		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
+	elif spec.k == "sheave":
+		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press L to lead a winch's rope here."])
 	elif spec.to != 0:
-		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(spec.to)])
+		var load := world.load_of(aimed_id)
+		if world.part(load).get("k") == "hinge":
+			load = world.load_of(load)  # What matters is what the hinge swings.
+		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(load if load != 0 else spec.to)])
 	elif mover != 0:
 		lines.append("Moved by the %s" % _name(mover))
-	if status == "no power":
-		lines.append("Press P to turn the power on." if not power else "Place a waterwheel within 30 m.")
+	if spec.from != 0:
+		lines.append("Belt from the %s" % _name(spec.from))
+	if status == "no belt" or spec.k == "ram" and spec.from == 0:
+		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one.")
+	elif status == "no power" or status == "conveyor is not turning":
+		lines.append("Press P to start the waterwheels." if not power else "Follow its belt: a clutch is let out, or no waterwheel is connected.")
+	elif spec.k == "winch" and spec.from == 0:
+		lines.append("Turned by hand. Press L on it and a waterwheel, pulley or clutch to give it a belt.")
 	var keys: Array[String] = []
-	if mover != 0:
-		keys.append("T   move it")
+	if spec.k == "clutch":
+		keys.append("T   %s" % ("let it in" if world.state(aimed_id).goal != 0 else "let it out"))
+	elif mover != 0 and not locked:
+		keys.append(_how_to_move(mover).replace("press T to", "T  ").replace("hold T to", "Hold T  "))
+	if hinge != 0 and world.load_of(hinge) != 0 and spec.k != "chest":
+		keys.append("E   %s the hinge" % ("unlock" if locked else "lock"))
 	keys.append("L   connect")
-	if spec.to != 0:
-		keys.append("O   disconnect")
+	if spec.to != 0 or spec.from != 0:
+		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off the belt"))
 	if spec.k == "chest":
 		keys.append("E   collect")
-	if spec.k in World.SETTINGS:
+	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
 		keys.append("[ ]   %s %s" % [{"winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else str(int(spec.set))])
 	lines.append("      ".join(keys))
@@ -306,6 +331,13 @@ func _physics_process(delta: float) -> void:
 	if _next_dig <= 0.0 and Input.is_physical_key_pressed(KEY_X) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_dig()
 	_message_left -= delta
+	_next_push -= delta
+	if _pushing != 0:
+		if not Input.is_physical_key_pressed(KEY_T) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			_pushing = 0
+		elif _next_push <= 0.0:
+			_next_push = PUSH_EVERY
+			send.call({"c": "work", "id": _pushing})
 	hud.show_stock(world.stock(), world.timber_left())
 	hud.show_part(kind, shape_text())
 	hud.show_prompts(aim_text(), hint_text(), message_text())
@@ -415,7 +447,10 @@ func press(code: Key, ctrl := false) -> void:
 				if world.link_problem(link_from, aimed_id) == "":
 					link_from = 0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
-		KEY_T: _do({"c": "toggle", "id": aimed_id})
+		KEY_T:
+			_do({"c": "toggle", "id": aimed_id})
+			_pushing = world.mover_of(aimed_id)
+			_next_push = PUSH_EVERY
 		KEY_P: _do({"c": "power"})
 		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
 		KEY_F:
@@ -451,6 +486,9 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
 			elif aimed_tag == "bench":
 				_do({"c": "unlock"}, "Silk cable unlocked!")
+			elif world.hinge_of(aimed_id) != 0 and world.part(aimed_id).k != "chest":
+				var free: bool = world.state(world.hinge_of(aimed_id)).free
+				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
 		KEY_X: _dig()

@@ -89,9 +89,10 @@ impl Land {
                     // Whole numbers first, so that neighbours get exactly the same point.
                     let point: Point =
                         std::array::from_fn(|i| (first[i] + base[i] as i32) as f32 * STEP + t[i] * STEP);
-                    let before = f32::from(self.map.raw(std::array::from_fn(|i| {
-                        first[i] + base[i] as i32 + i32::from(t[i] > 0.5)
-                    })));
+                    let before = f32::from(
+                        self.map
+                            .raw(std::array::from_fn(|i| first[i] + base[i] as i32 + i32::from(t[i] > 0.5))),
+                    );
                     out.kinds.push(self.map.kinds(point, before / 127.0));
                     out.points.push(point);
                     let long = slope.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);

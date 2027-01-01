@@ -14,7 +14,8 @@ pub use mesh::Mesh;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::Arc};
+    sync::Arc,
+};
 
 /// Distance between samples, in metres.
 pub const STEP: f32 = 0.5;

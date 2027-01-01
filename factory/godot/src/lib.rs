@@ -91,7 +91,9 @@ impl GoblinFactory {
                 settings.set(kind.name(), &varray![default, min, max, step]);
             }
         }
-        vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings }
+        let titles: VarDictionary =
+            Kind::ALL.iter().map(|kind| (kind.name().to_variant(), kind.title().to_variant())).collect();
+        vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles }
     }
 
     /// An empty world, as saved.
@@ -231,6 +233,48 @@ impl GoblinFactory {
     #[func]
     fn driver_of(&self, id: i64) -> i64 {
         self.world.driver_of(id)
+    }
+
+    /// The hinge, winch or ram that pressing T on this part works, or 0.
+    #[func]
+    fn mover_of(&self, id: i64) -> i64 {
+        self.world.mover_of(id).unwrap_or(0)
+    }
+
+    /// The hinge that this is, moves or is moved by, or 0.
+    #[func]
+    fn hinge_of(&self, id: i64) -> i64 {
+        self.world.hinge_of(id).unwrap_or(0)
+    }
+
+    /// What a hinge, winch or ram is connected to, past any rope pulleys, or 0.
+    #[func]
+    fn load_of(&self, id: i64) -> i64 {
+        self.world.load_of(id)
+    }
+
+    /// The winch whose rope goes over a rope pulley, or 0.
+    #[func]
+    fn winch_over(&self, sheave: i64) -> i64 {
+        self.world.winch_over(sheave)
+    }
+
+    /// Do belts from a running waterwheel turn this?
+    #[func]
+    fn turning(&self, id: i64) -> bool {
+        self.world.turning(id)
+    }
+
+    /// Where a rope or ram's rod runs, as points from the machine to what it holds.
+    #[func]
+    fn line(&self, id: i64) -> PackedVector3Array {
+        self.world.line(id).0.into_iter().map(vector).collect()
+    }
+
+    /// The corners that a hanging load is slung by. Empty if nothing hangs from it.
+    #[func]
+    fn slings(&self, id: i64) -> PackedVector3Array {
+        self.world.line(id).1.into_iter().map(vector).collect()
     }
 
     /// Everything a hinge, winch or ram moves.

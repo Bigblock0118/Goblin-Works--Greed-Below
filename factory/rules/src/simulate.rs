@@ -1,5 +1,6 @@
 //! What happens as time passes.
 use crate::{
+    maths::Vec3,
     parts::*,
     wiring::{Path, Route},
     world::World,
@@ -7,6 +8,14 @@ use crate::{
 
 /// Shown on a machine whose ground was dug away. It keeps everything it holds.
 const NO_GROUND: &str = "ground dug away";
+const GRAVITY: f64 = 9.8;
+/// How quickly a swinging load comes to rest.
+const AIR: f64 = 0.9;
+/// How far a loose hinge can go either way from where it was built, in radians.
+const SWING_LIMIT: f64 = 3.0;
+/// Weight that can be pushed by hand, and how fast, in radians a second.
+const PUSH_LIMIT: i64 = 12;
+const PUSH_SPEED: f64 = 0.8;
 
 impl World {
     /// Runs the factory for `delta` seconds: everything that moves, then everything that works.
@@ -26,40 +35,61 @@ impl World {
             self.state_mut(at).status = Status::Says(NO_GROUND);
             return;
         }
-        let Part { kind, silk, .. } = *self.part_at(at);
-        let Some(drive) = &self.wiring.nodes[at].drive else {
-            let on_hinge = self.wiring.nodes[at].to.is_some();
-            self.state_mut(at).status = Status::Says(if on_hinge { "moves a hinge" } else { "not linked" });
+        let Part { kind, .. } = *self.part_at(at);
+        let node = &self.wiring.nodes[at];
+        let Some(drive) = &node.drive else {
+            self.state_mut(at).status = match (node.load, node.to) {
+                (Some(hinge), _) => self.state_at(hinge).status.clone(), // It works as one with that.
+                (None, Some(_)) => Status::Says("its rope holds nothing"),
+                _ => Status::Says("not connected"),
+            };
             return;
         };
-        let State { progress, mut goal, .. } = *self.state_at(at);
-        let by_hand = kind == Kind::Hinge && !drive.has_motor;
-        if !by_hand {
-            for &member in &drive.carried {
-                let bin = self.part_at(member);
-                if bin.kind == Kind::Bin {
-                    let held = self.state_at(member).input;
-                    let ready = held >= bin.set as i64 || held > 0 && self.save.stock.ore == 0;
-                    if progress == 0.0 && ready {
-                        goal = 1;
-                    } else if progress == 1.0 && held == 0 {
-                        goal = 0;
-                    }
+        let State { progress, mut goal, hand, free, .. } = *self.state_at(at);
+        let engine = drive.motor.unwrap_or(at);
+        let engine_part = self.part_at(engine);
+        if kind == Kind::Hinge && !free {
+            self.state_mut(at).status = Status::Says("locked");
+            return;
+        }
+        if engine_part.kind == Kind::Hinge && self.wiring.nodes[engine].from.is_none() {
+            self.swing(at, delta);
+            return;
+        }
+        for &member in &drive.carried {
+            let bin = self.part_at(member);
+            if bin.kind == Kind::Bin {
+                let held = self.state_at(member).input;
+                let ready = held >= bin.set as i64 || held > 0 && self.save.stock.ore == 0;
+                if progress == 0.0 && ready {
+                    goal = 1;
+                } else if progress == 1.0 && held == 0 {
+                    goal = 0;
                 }
             }
         }
-        let (rate, capacity) = match kind {
-            Kind::Winch if silk => (2.5, Some(18)),
-            Kind::Winch => (1.5, Some(12)),
-            Kind::Ram => (0.5, None),
-            _ if by_hand => (45.0, Some(12)),
-            _ => (20.0, None),
+        let turning = self.turning_at(engine);
+        let cranked = engine_part.kind == Kind::Winch && !turning && hand > 0.0;
+        let silk = engine_part.silk;
+        let capacity = (engine_part.kind == Kind::Winch).then_some(if silk { 18 } else { 12 });
+        // Metres a second, or degrees a second for a hinge.
+        let rate = match kind {
+            Kind::Hinge if cranked => 10.0,
+            Kind::Hinge => 20.0,
+            Kind::Ram => 0.5,
+            _ if cranked => 0.75,
+            _ if silk => 2.5,
+            _ => 1.5,
         };
         let mut moved = None;
         let status = if progress == goal as f64 {
             Status::Says("ready")
-        } else if !by_hand && !self.powered_at(at) {
-            Status::Says("no power")
+        } else if !turning && !cranked {
+            Status::Says(match engine_part.kind {
+                _ if self.wiring.nodes[engine].from.is_some() => "no power",
+                Kind::Winch => "waiting to be cranked",
+                _ => "no belt",
+            })
         } else {
             let load = self.weigh(&drive.moves);
             match capacity {
@@ -78,12 +108,80 @@ impl World {
         };
         let state = self.state_mut(at);
         state.goal = goal;
+        state.hand = (hand - delta).max(0.0);
+        state.speed = 0.0;
         state.status = status;
         if let Some(next) = moved {
             state.progress = next;
             state.cycles += i64::from(next == 0.0);
             self.repose(at);
         }
+    }
+
+    /// An unlocked hinge with nothing holding it: its load falls, swings and comes to rest.
+    fn swing(&mut self, at: usize, delta: f64) {
+        let Some(drive) = &self.wiring.nodes[at].drive else { return };
+        let State { progress, goal, hand, mut speed, .. } = *self.state_at(at);
+        let load = self.weigh(&drive.moves);
+        let carried = self.shift(at, None);
+        let axis = carried.basis * drive.axis;
+        let pivot = (carried * drive.pivot).origin;
+        // The middle of the load's weight, as an arm standing out from the hinge.
+        let middle = drive.moves.iter().fold(Vec3::default(), |sum, &member| {
+            sum + (self.wiring.nodes[member].pose.origin - pivot) * self.weigh(&[member]) as f32
+        }) * (1.0 / load.max(1) as f32);
+        let arm = middle - axis * middle.dot(axis);
+        let long = f64::from(arm.length()).max(0.05);
+        let pull = -GRAVITY * f64::from(axis.cross(arm).y) / (long * long * 4.0 / 3.0);
+        let pushed = hand > 0.0;
+        let overloaded = pushed && load > PUSH_LIMIT;
+        let (mut next, mut blocker) = (progress, None);
+        if pushed && !overloaded {
+            next = move_toward(progress, goal as f64, delta * PUSH_SPEED / drive.turn.abs());
+            speed = 0.0;
+            blocker = self.jam(at, drive, next);
+        } else {
+            speed = (speed + pull * delta) * (1.0 - AIR * delta).max(0.0);
+            // In steps short enough that it can't pass through anything thin.
+            let tip = long * 2.0 + 0.5;
+            let steps = (speed.abs() * delta * tip / 0.1).ceil().clamp(1.0, 20.0);
+            for _ in 0..steps as usize {
+                let by = (next * drive.turn + speed * delta / steps).clamp(-SWING_LIMIT, SWING_LIMIT);
+                let tried = by / drive.turn;
+                blocker = self.jam(at, drive, tried);
+                if blocker.is_some() {
+                    speed = 0.0;
+                    break;
+                }
+                next = tried;
+            }
+            if next.abs() * drive.turn.abs() >= SWING_LIMIT || speed.abs() < 0.01 && pull.abs() < 0.05 {
+                speed = 0.0;
+            }
+        }
+        let status = match blocker {
+            Some(blocker) if pushed => {
+                next = progress;
+                Status::Jammed(blocker)
+            }
+            Some(blocker) => Status::Resting(blocker),
+            None if overloaded => Status::Overloaded { load, capacity: PUSH_LIMIT },
+            None if pushed => Status::Says("being pushed"),
+            None if speed.abs() > 0.05 => Status::Says("swinging"),
+            None => Status::Says("unlocked"),
+        };
+        let state = self.state_mut(at);
+        (state.hand, state.speed, state.status) = ((hand - delta).max(0.0), speed, status);
+        if next != progress {
+            state.progress = next;
+            self.repose(at);
+        }
+    }
+
+    /// Why something that needs a belt is not turning, if it isn't.
+    fn stopped(&self, at: usize) -> Option<Status> {
+        let why = if self.wiring.nodes[at].from.is_none() { "no belt" } else { "no power" };
+        (!self.turning_at(at)).then_some(Status::Says(why))
     }
 
     fn accepts(&self, at: usize) -> bool {
@@ -114,8 +212,8 @@ impl World {
             Kind::Miner => {
                 if !self.layout.has_ore(self.wiring.nodes[at].pose.origin) {
                     Status::Says("no ore here")
-                } else if !self.powered_at(at) {
-                    Status::Says("no power")
+                } else if let Some(why) = self.stopped(at) {
+                    why
                 } else if self.save.stock.ore == 0 {
                     Status::Says("seam empty")
                 } else if output >= 4 {
@@ -129,8 +227,8 @@ impl World {
                 }
             }
             Kind::Crusher => {
-                if !self.powered_at(at) {
-                    Status::Says("no power")
+                if let Some(why) = self.stopped(at) {
+                    why
                 } else if input == 0 {
                     Status::Says("waiting for ore")
                 } else if output >= 2 {
@@ -164,6 +262,8 @@ impl World {
             Kind::Chest if input >= room => Status::Says("full"),
             Kind::Chest => Status::Ingots(input),
             Kind::Bin => Status::Holding { ore: input, room },
+            Kind::Clutch if self.state_at(at).goal != 0 => Status::Says("let out"),
+            Kind::Wheel | Kind::Pulley | Kind::Clutch => self.stopped(at).unwrap_or(Status::Says("turning")),
             _ => return,
         };
         self.state_mut(at).status = status;
@@ -217,8 +317,8 @@ impl World {
             }
             return;
         }
-        if !self.powered_at(at) {
-            self.state_mut(at).status = Status::Says("belt has no power");
+        if !self.turning_at(at) {
+            self.state_mut(at).status = Status::Says("conveyor is not turning");
             return;
         }
         let state = self.state_mut(at);

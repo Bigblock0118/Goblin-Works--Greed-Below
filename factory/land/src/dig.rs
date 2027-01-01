@@ -172,9 +172,7 @@ impl Tool {
             (0, Some(at), _) => Tool::Carve { at, radius: size },
             (1, Some(at), _) => Tool::Fill { at, radius: size },
             (2, Some(at), _) => Tool::Flatten { at, radius: size },
-            (3, None, &[a, b, c, d, e, f]) => {
-                Tool::Grade { from: [a, b, c], to: [d, e, f], width: size }
-            }
+            (3, None, &[a, b, c, d, e, f]) => Tool::Grade { from: [a, b, c], to: [d, e, f], width: size },
             _ => return None,
         };
         tool.allowed().then_some(tool)

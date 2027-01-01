@@ -26,7 +26,7 @@ static func goblin() -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -44,7 +44,14 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"deck": _deck(kit, size)
 		"hinge": _hinge(kit, size)
 		"ram": _ram(kit)
-		"winch": _winch(kit, "spider_silk" if silk else "rope")
+		"winch":
+			_winch_frame(kit)
+			_winch_drum(kit, "spider_silk" if silk else "rope")
+		"pulley": _pulley(kit)
+		"clutch":
+			_clutch_frame(kit)
+			_clutch_lever(kit)
+		"sheave": _sheave(kit)
 		"wheel": _wheel(kit)
 		"miner": _miner(kit)
 		"crusher": _crusher(kit)
@@ -102,7 +109,62 @@ static func _ram(kit: Shapes) -> void:
 	kit.pipe(Vector3(0.1, -0.3, 0), Vector3(0.145, -0.3, 0), 0.025, "brass")
 
 
-static func _winch(kit: Shapes, rope: String) -> void:
+## A part that has a moving piece, as [what stands still, what moves]. Empty for other parts.
+static func halves(kind: String, silk := false) -> Array:
+	if not kind in ["winch", "clutch"] or ResourceLoader.exists(FILE % kind):
+		return []
+	var key := ["halves", kind, silk]
+	if not _made.has(key):
+		var still := Shapes.new(hash(kind))
+		var moving := Shapes.new(hash(kind) + 1)
+		if kind == "winch":
+			_winch_frame(still)
+			_winch_drum(moving, "spider_silk" if silk else "rope")
+		else:
+			_clutch_frame(still)
+			_clutch_lever(moving)
+		_made[key] = [still.build(), moving.build()]
+	return _made[key]
+
+
+## A post with a fork on top. The belt wheels in the fork are drawn with their belts.
+static func _pulley(kit: Shapes) -> void:
+	kit.bar(Vector3(-0.25, -0.27, 0), Vector3(0.25, -0.27, 0), 0.3, 0.06, Y, "oak_beam", 0.006, "oak_end")
+	kit.bar(Vector3(0, -0.25, 0), Vector3(0, -0.12, 0), 0.13, 0.13, X, "oak_beam", 0.006, "oak_end")
+	for x: float in [-0.19, 0.19]:
+		kit.bar(Vector3(x * 0.3, -0.16, 0), Vector3(x, -0.12, 0), 0.05, 0.03, Y, "iron_bar", 0.0)
+		kit.bar(Vector3(x, -0.13, 0), Vector3(x, 0.04, 0), 0.05, 0.03, X, "iron_bar", 0.0)
+		kit.rivet(Vector3(x * 1.06, 0, 0), X * signf(x), "brass", 0.025)
+	kit.pipe(Vector3(-0.2, 0, 0), Vector3(0.2, 0, 0), 0.022, "iron_bar")
+
+
+static func _clutch_frame(kit: Shapes) -> void:
+	kit.bar(Vector3(-0.25, -0.27, 0), Vector3(0.25, -0.27, 0), 0.5, 0.06, Y, "oak_beam", 0.006, "oak_end")
+	for x: float in [-0.2, 0.2]:
+		kit.bar(Vector3(x, -0.24, 0), Vector3(x, 0.05, 0), 0.12, 0.05, X, "oak_beam", 0.005, "oak_end")
+		kit.turned(Vector3(x - 0.03, 0, 0), X, [Vector2(0, 0.022), Vector2(0, 0.055), Vector2(0.06, 0.055), Vector2(0.06, 0.022)], "brass", 16)
+	kit.pipe(Vector3(-0.25, 0, 0), Vector3(0.25, 0, 0), 0.02, "iron_bar")
+	kit.turned(Vector3(-0.12, 0, 0), X, [Vector2(0, 0.02), Vector2(0, 0.17), Vector2(0.05, 0.17), Vector2(0.06, 0.1)], "copper_plate", 24)
+
+
+## The plate and lever of a clutch, let in. Slide it along x to let it out.
+static func _clutch_lever(kit: Shapes) -> void:
+	kit.turned(Vector3(-0.055, 0, 0), X, [Vector2(0, 0.1), Vector2(0.01, 0.17), Vector2(0.06, 0.17), Vector2(0.06, 0.05), Vector2(0.1, 0.05), Vector2(0.1, 0.02)], "iron_plate", 24)
+	kit.bar(Vector3(0.03, 0.02, 0.05), Vector3(0.03, 0.3, 0.16), 0.035, 0.025, X, "oak_board", 0.002, "oak_end")
+	kit.turned(Vector3(0.03, 0.3, 0.16), Y, [Vector2(-0.02, 0.0), Vector2(0, 0.03), Vector2(0.03, 0.03), Vector2(0.05, 0.0)], "brass", 12)
+
+
+## A grooved wheel between two iron cheeks, hung by a ring.
+static func _sheave(kit: Shapes) -> void:
+	for z: float in [-0.06, 0.06]:
+		kit.bar(Vector3(0, -0.16, z), Vector3(0, 0.15, z), 0.09, 0.016, Z, "iron_bar", 0.0)
+		kit.rivet(Vector3(0, 0, z * 1.15), Z * signf(z), "brass", 0.028)
+	kit.bar(Vector3(0, 0.145, -0.07), Vector3(0, 0.145, 0.07), 0.09, 0.02, Y, "iron_bar", 0.0)
+	kit.hoop(Vector3(0, 0.175, 0), Z, 0.03, 0.02, 0.012, "iron_bar", 12)
+	kit.turned(Vector3(0, 0, -0.045), Z, [Vector2(0, 0), Vector2(0, 0.145), Vector2(0.015, 0.145), Vector2(0.045, 0.115), Vector2(0.075, 0.145), Vector2(0.09, 0.145), Vector2(0.09, 0)], "oak_board", 24)
+
+
+static func _winch_frame(kit: Shapes) -> void:
 	for z: float in [-0.25, 0.25]:
 		kit.bar(Vector3(-0.3, -0.255, z), Vector3(0.3, -0.255, z), 0.09, 0.09, Y, "oak_beam", 0.006, "oak_end")
 		kit.bar(Vector3(-0.22, -0.22, z), Vector3(-0.02, 0.27, z), 0.07, 0.08, X, "oak_beam", 0.005, "oak_end")
@@ -110,7 +172,14 @@ static func _winch(kit: Shapes, rope: String) -> void:
 		kit.turned(Vector3(0, 0.02, z - 0.045), Z, [Vector2(0, 0), Vector2(0, 0.075), Vector2(0.09, 0.075), Vector2(0.09, 0)], "iron_plate", 16)
 	for x: float in [-0.24, 0.24]:
 		kit.bar(Vector3(x, -0.25, -0.29), Vector3(x, -0.25, 0.29), 0.08, 0.07, Y, "oak_beam", 0.005, "oak_end")
-	kit.pipe(Vector3(0, 0.02, -0.3), Vector3(0, 0.02, 0.3), 0.028, "iron_bar")
+
+
+## Everything on a winch that turns about z, through (0, 0.02, 0), with a crank on each end.
+static func _winch_drum(kit: Shapes, rope: String) -> void:
+	kit.pipe(Vector3(0, 0.02, -0.33), Vector3(0, 0.02, 0.33), 0.028, "iron_bar")
+	for side: float in [-1.0, 1.0]:
+		kit.bar(Vector3(0, 0.02, side * 0.32), Vector3(0, 0.02 + side * 0.2, side * 0.32), 0.045, 0.02, Z, "iron_bar", 0.0)
+		kit.pipe(Vector3(0, 0.02 + side * 0.19, side * 0.32), Vector3(0, 0.02 + side * 0.19, side * 0.45), 0.02, "oak_board")
 	# Turns of rope, with each coil standing proud of the last.
 	var coils: Array[Vector2] = [Vector2(0, 0.06)]
 	for i in 9:
@@ -440,7 +509,32 @@ static func run(kind: String) -> Mesh:
 					kit.bar(Vector3(x, -0.02, 0), Vector3(x, -0.02, 1), 0.045, 0.11, Y, "oak_board", 0.003)
 				for z: float in [0.17, 0.5, 0.83]:
 					kit.pipe(Vector3(-0.2, -0.035, z), Vector3(0.2, -0.035, z), 0.025, "iron_bar", 10)
-			"rod": kit.pipe(Vector3.ZERO, Z, 0.02, "iron_bar", 10)
+			"rod": kit.pipe(Vector3.ZERO, Z, 0.03, "iron_bar", 10)
+			"strap": kit.bar(Vector3.ZERO, Z, 0.07, 0.014, Y, "leather", 0.0)
 			_: kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.022), Vector2(1, 0.022)], kind, 10)
+		_made[kind] = kit.build()
+	return _made[kind]
+
+
+## Small fittings that belts, ropes and hinges need: "belt_wheel" turns about x, "lace" joins
+## the ends of a belt and shows that it runs, "hook" hangs from a rope, "bolt" locks a hinge.
+static func fitting(kind: String) -> Mesh:
+	if not _made.has(kind):
+		var kit := Shapes.new(5)
+		match kind:
+			"belt_wheel":
+				kit.turned(-X * 0.05, X, [Vector2(0, 0.03), Vector2(0, 0.16), Vector2(0.012, 0.16), Vector2(0.014, 0.14), Vector2(0.086, 0.14), Vector2(0.088, 0.16), Vector2(0.1, 0.16), Vector2(0.1, 0.03)], "oak_board", 24)
+				for i in 4:
+					var out := Basis(X, i * TAU / 4) * Y
+					for side: float in [-1.0, 1.0]:
+						kit.rivet(out * 0.09 + X * side * 0.05, X * side, "brass", 0.022)
+				kit.pipe(-X * 0.08, X * 0.08, 0.025, "iron_bar")
+			"lace": kit.bar(-Z * 0.05, Z * 0.05, 0.075, 0.024, Y, "brass", 0.0)
+			"hook":
+				kit.turned(-Y * 0.07, Y, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.1, 0.05), Vector2(0.14, 0.02)], "iron_bar", 14)
+			"bolt":
+				kit.bar(Vector3(-0.17, 0.085, 0), Vector3(0.17, 0.085, 0), 0.07, 0.035, Y, "brass", 0.0)
+				for x: float in [-0.12, 0.12]:
+					kit.bar(Vector3(x, 0.08, -0.06), Vector3(x, 0.08, 0.06), 0.03, 0.07, Y, "iron_bar", 0.0)
 		_made[kind] = kit.build()
 	return _made[kind]

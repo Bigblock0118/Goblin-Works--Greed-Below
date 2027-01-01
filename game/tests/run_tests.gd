@@ -206,7 +206,7 @@ func m2_machines() -> void:
 	w.execute({"c": "toggle", "id": b.hinge})
 	sim(w, 6)
 	check(w.state(b.hinge).status == "jammed by beam" and w.state(b.hinge).prog < 1.0, "bridge stops and says what jammed it")
-	check(w.execute({"c": "remove", "ids": [b.deck]}) != "", "cannot edit a machine part-way through its travel")
+	check(w.execute({"c": "adjust", "id": b.deck, "dir": -1}) != "", "cannot edit a machine part-way through its travel")
 	var held: float = w.state(b.hinge).prog
 	check(w.save_game() and w.load_game() and w.state(b.hinge).prog == held, "reload keeps the jammed position")
 	w.data.parts.erase(str(obstacle))
@@ -314,9 +314,10 @@ func m5_blueprints_and_unlock() -> void:
 	var hinge := copy + 1
 	check(w.part(hinge).to == copy and w.motor_of(hinge) == copy + 2, "copy keeps its own links")
 	check(w.execute({"c": "adjust", "id": copy, "dir": -1}) == "", "copy is editable")
+	w.execute({"c": "lock", "id": hinge})
 	w.execute({"c": "toggle", "id": hinge})
 	sim(w, 4)
-	check(w.state(hinge).prog == 1.0 and w.state(b.hinge).prog == 0.0, "copy runs independently")
+	check(w.state(hinge).prog == 1.0 and w.part(copy + 2).from == copy + 3 and w.state(b.hinge).prog == 0.0, "copy runs independently")
 
 	w = new_world()
 	var line := Examples.lift(w)
@@ -362,17 +363,25 @@ func scene_checks() -> void:
 	builder.try_place()
 	var hinge: int = yard.world.last_id
 	builder.press(KEY_2)
-	builder.length = 4.5
+	builder.length = 3.0  # Short of the far ledge, or it would rest on that.
 	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-4.0, 2.15, -8))
 	builder.try_place()
 	var bridge: int = yard.world.last_id
 	check(yard.world.driver_of(bridge) == hinge, "a deck placed on a hinge is connected to it")
 	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-2.5, 2.15, -8))
 	builder.press(KEY_T)
-	await frames(180)
-	check(yard.world.pose(bridge).origin.y > 4.0, "T swings it with no other parts")
-	builder.press(KEY_T)
-	await frames(180)
+	check(builder.message.contains("locked"), "a new hinge is locked and says so")
+	builder.press(KEY_E)
+	await frames(600)
+	check(yard.world.pose(bridge).origin.y < 1.4, "E unlocks it and the bridge falls (%.2f m)" % yard.world.pose(bridge).origin.y)
+	yard.world.execute({"c": "toggle", "id": hinge})
+	for i in 40:
+		yard.world.execute({"c": "work", "id": hinge})
+		await frames(6)
+	yard.world.execute({"c": "lock", "id": hinge})
+	await frames(30)
+	check(absf(yard.world.pose(bridge).origin.y - 2.0) < 0.1 and yard.world.state(hinge).prog == 0.0, "pushing it level and locking it holds it there")
+	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-2.5, 2.15, -8))
 
 	# Connect by hand instead, from the deck to the hinge, with a press that misses.
 	yard.world.execute({"c": "unlink", "id": hinge})
@@ -394,7 +403,7 @@ func scene_checks() -> void:
 	check(hud.is_open() and player.frozen, "Tab opens the inventory and the goblin stands still")
 	hud.pointed = "miner"
 	builder.press(KEY_1)
-	check(hud.slots[0] == "miner" and hud.slots[6] == "beam", "a part moves to the slot pressed and swaps with what was there")
+	check(hud.slots[0] == "miner" and hud.slots[9] == "beam", "a part moves to the slot pressed and swaps with what was there")
 	builder.press(KEY_T)
 	hud.part_picked.emit("chest")
 	check(builder.kind == "chest" and not hud.is_open() and not player.frozen, "clicking a part holds it and closes the inventory")

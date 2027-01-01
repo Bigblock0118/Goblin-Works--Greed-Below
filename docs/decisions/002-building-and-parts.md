@@ -56,10 +56,19 @@ Every `Stalled` or `Blocked` assembly exposes a **Safe Reset** action that clear
 
 In the first playtest, Block could place parts but couldn't work out how to connect them, and asked that parts combine freely enough for unpredictable designs. So:
 
-- **Placing connects.** A part placed against an empty hinge or ram is moved by it. A winch takes the deck or bin below it. Machines pass material to the nearest one that accepts it. One undo takes back the part and its connections. `L` connects by hand, and either part can be picked first.
+- **Placing connects.** A part placed against an empty hinge or ram is moved by it. A winch or rope pulley takes the deck or bin right below it. Machines pass material to the nearest one that accepts it. One undo takes back the part and its connections. `L` connects by hand, and either part can be picked first.
 - **Moving parts carry moving parts.** A hinge can stand on a lift, and an arm can have several joints. Each part is held by its nearest hinge, winch or ram, and everything further up moves it too. A part can't move itself, and two that don't ride on each other can't move the same part.
-- **A hinge works alone.** With no ram or winch, it is pushed by hand through a quarter turn, needs no power and moves up to 12 weight. A ram or winch powers it and lifts that limit. Stood upright, it swings like a door.
-- **A ram also pushes** whatever is against its end, in a straight line.
+- **A ram pushes** whatever is against its end, in a straight line, or swings a hinge.
 - **The screen says what to do next** for the part under the crosshair, and marks everything it could connect to.
 
 Bins carry only raw ore for now, so a lift can't yet carry crushed ore or ingots.
+
+## 6. Power, Ropes and Hinges (added 2027-01-01, after the second playtest)
+
+Block found that a winch's connections didn't make visual sense, and asked for hinges that are only pivots, a lock on them that even machinery can't overcome, and winches that are cranked by hand or driven through clutches and pulleys. So:
+
+- **Power runs through belts you can see.** Every powered machine needs a belt from a waterwheel (Block's choice). A belt reaches 15 m in a straight line and can't pass through the ground. A **pulley** takes it further or around a corner, and a **clutch** stops or starts everything after it. Belts attach by themselves when they can reach. There is no power at a distance any more.
+- **A winch is turned by a belt, or cranked** by holding `T`. It stays where you stop.
+- **Ropes lift straight up.** What a winch lifts hangs right below it, or below a **rope pulley** that its rope goes over. A rope to a hinge takes hold of the far edge of what swings, and is refused from where it could not pull.
+- **A hinge is a pivot.** It starts locked, so nothing falls while you build. `E` unlocks it: its load then falls, swings and comes to rest on whatever is in the way, unless a winch, ram or belt holds it. Hold `T` to push it by hand. Locked, nothing moves it.
+- **Only what would jump back is refused.** Belts, ropes and hanging parts can be changed while something is away from where it was built. Building on it waits until it is back.
