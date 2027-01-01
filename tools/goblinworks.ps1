@@ -31,7 +31,7 @@ function Show-Problem($detail) {
         $note = New-Object System.Windows.Forms.NotifyIcon
         $note.Icon = [System.Drawing.SystemIcons]::Warning
         $note.Visible = $true
-        $note.ShowBalloonTip(10000, "Goblinworks: finished work was not sent", ($detail -split "`r?`n")[0], "Warning")
+        $note.ShowBalloonTip(10000, "Goblinworks: finished work was not sent", $detail.Substring(0, [Math]::Min($detail.Length, 250)), "Warning")
         Start-Sleep -Seconds 10
         $note.Dispose()
     } catch { Write-Host "No notification could be shown." }
@@ -56,6 +56,13 @@ function Stop-Here($why) {
     exit 1
 }
 
+# For trouble that is nobody's fault. Finished work stays marked as finished for the next try.
+function Wait-Here($why) {
+    Write-Status "WAITING" "$why The next sync tries again."
+    Write-Host "WAITING: $why"
+    exit 0
+}
+
 function Find-Godot($name) {
     if ($env:GODOT) { return $env:GODOT }
     $found = Get-ChildItem (Join-Path $root "../engine") -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -74,7 +81,9 @@ function Assert-Clean {
 
 function Get-Newest {
     git fetch origin
-    if ($LASTEXITCODE -ne 0) { Stop-Here "Could not reach GitHub." }
+    if ($LASTEXITCODE -eq 0) { return }
+    if ($script:reporting) { Wait-Here "Could not reach GitHub." }
+    Stop-Here "Could not reach GitHub."
 }
 
 function Merge-Newest {
@@ -130,21 +139,20 @@ if ($Step -eq "play") {
 
 # What sync must not send by itself: the repository is public, and the rules and tests are what
 # check the work. "finish" doesn't ask, because then somebody has looked.
-function Find-Risks([string[]]$range) {
-    $changes = @(git -c core.quotepath=off diff --no-renames --name-status @range)
+function Find-Risks {
+    # Everything since GitHub's version, so that an agent may still correct what it added itself.
+    $base = git merge-base HEAD origin/main
+    $changes = @(git -c core.quotepath=off diff --cached --no-renames --name-status $base)
     foreach ($change in $changes) {
         $kind, $file = $change -split "`t", 2
         if ($file -match '^(tools/|\.github/|\.claude/|AGENTS\.md$|CLAUDE\.md$)') { "$file holds the rules for this project." }
         elseif ($file -match '(^|/)(\.env[^/]*|[^/]*\.(pem|key|pfx|keystore))$') { "$file looks like a password or key file." }
         elseif ($kind -ne "D" -and (Get-Item -LiteralPath $file -Force).Length -gt 50MB) { "$file is larger than 50 MB." }
     }
-    $secret = git diff --no-renames -U0 @range |
+    $secret = git diff --cached --no-renames -U0 $base |
         Select-String '^\+.*(-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|sk-[A-Za-z0-9_-]{30}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30}|msy_[A-Za-z0-9]{20})'
     if ($secret) { "It contains something that looks like a password or key." }
-}
-
-function Find-ChangedTests {
-    $removed = git diff --cached --no-renames --numstat HEAD -- "*test*.gd" "*tests*.rs" "*/tests/*" |
+    $removed = git diff --cached --no-renames --numstat $base -- "*test*.gd" "*tests*.rs" "*/tests/*" |
         Where-Object { ($_ -split "`t")[1] -ne "0" }
     if ($removed) { "It removes or changes lines in existing tests. Adding new ones is fine." }
 }
@@ -159,10 +167,6 @@ function Save-Imports {
 }
 
 function Sync-Workshop {
-    if (Get-Process -Name "Godot*" -ErrorAction SilentlyContinue) {
-        Write-Host "WAITING: Godot is open, and the tests share its save file. Close it and run this again."
-        return $false
-    }
     if (Test-Path $working) {
         Write-Host "WAITING: somebody is working here. $(Get-Content $working -TotalCount 1)"
         return $false
@@ -175,7 +179,7 @@ function Sync-Workshop {
         if ((git branch --show-current) -ne "main") { Stop-Here "This folder is not on main. Somebody with git has to look at it." }
         if ($changed) {
             git add -A
-            $problems = @(Find-Risks "--cached", "HEAD") + @(Find-ChangedTests)
+            $problems = @(Find-Risks)
             if ($problems) {
                 git reset --quiet
                 Stop-Here "Somebody with git has to look at this task before it is sent:`r`n- $($problems -join "`r`n- ")"
@@ -191,12 +195,7 @@ function Sync-Workshop {
         Stop-Here "There are changes here that no task claims. Whoever made them has to finish them: see AGENTS.md."
     }
     Assert-Clean
-    git fetch origin
-    if ($LASTEXITCODE -ne 0) {
-        # Nobody's work is at fault, so leave the notes alone and try again next time.
-        Write-Host "WAITING: could not reach GitHub."
-        return $false
-    }
+    Get-Newest
     if ((git rev-list --count origin/main..HEAD) -eq "0") {
         Merge-Newest
         if (Test-Path $finished) { Remove-Item $finished }
@@ -209,8 +208,11 @@ function Sync-Workshop {
         Write-Host "WAITING: this work failed last time and nothing has changed since. See handoff/STATUS.txt."
         return $false
     }
-    $problems = @(Find-Risks "origin/main...HEAD")
+    $problems = @(Find-Risks)
     if ($problems) { Stop-Here "Somebody has to look at this work and then run 'finish':`r`n- $($problems -join "`r`n- ")" }
+    if (Get-Process -Name "Godot*" -ErrorAction SilentlyContinue) {
+        Wait-Here "Finished work is ready to test, but Godot is open and the tests share its save file."
+    }
     $script:testing = $true
     Write-Status "TESTING" "Finished work is being tested. Don't change anything here until this says READY."
     return $true
@@ -275,4 +277,5 @@ foreach ($try in 1..3) {
     # Most likely someone else's work arrived in the meantime, so test again with that.
     Get-Newest
 }
+if ($script:reporting) { Wait-Here "GitHub did not accept the work, or new work kept arriving." }
 Stop-Here "GitHub did not accept the work, or new work kept arriving. Nothing was sent."

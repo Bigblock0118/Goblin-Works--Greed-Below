@@ -29,12 +29,12 @@ Run these from the workshop folder, on its `main`:
 
 BlockDevStudio and similar apps give each task a copy, in a folder named after the task, and do the git work themselves. There, ignore the steps above:
 
-1. Only change files in your copy. Don't commit, merge, push, or run `tools/goblinworks.ps1`.
+1. Only change files in your copy. Don't commit, merge, push, open a pull request, or run `tools/goblinworks.ps1`.
 2. Do one task. Put new work in new files where you can, and add checks for it to the tests.
 3. Your copy has no built Rust library. Build it if you can run commands. If you can't, say so.
 4. When you finish, list what you changed and what you could not test.
 
-Once the app adds your work to the workshop folder's `main`, it counts as finished. `tools/goblinworks.ps1 sync` then tests it with the newest game and sends it to GitHub's `main`. It usually runs by itself every 5 minutes, and it also keeps the workshop folder current, so the next task's copy starts from the newest game. If something fails, nothing is sent and `handoff/STATUS.txt` in the workshop folder says what to fix.
+The app shouldn't open or merge pull requests for these tasks either, because that would skip the tests below. Once the app adds your work to the workshop folder's `main`, it counts as finished. `tools/goblinworks.ps1 sync` then tests it with the newest game and sends it to GitHub's `main`. It usually runs by itself every 5 minutes, and it also keeps the workshop folder current, so the next task's copy starts from the newest game. If something fails, nothing is sent and `handoff/STATUS.txt` in the workshop folder says what to fix.
 
 ### If you can't use git
 
