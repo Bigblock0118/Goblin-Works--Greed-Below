@@ -1,0 +1,421 @@
+//! Lets Godot use the factory rules. `world.gd` extends the class defined here.
+//!
+//! The rules hold the real state. Godot sees it as the same dictionaries the saves use,
+//! brought up to date only when something asks for them.
+mod convert;
+
+use convert::*;
+use factory_rules::{Command, World, layout::Layout, parts::*};
+use godot::prelude::*;
+use std::collections::HashMap;
+
+struct Extension;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for Extension {}
+
+/// One machine's dictionaries, and what was last written in them.
+struct Mirror {
+    id: Id,
+    key: Variant,
+    part: VarDictionary,
+    part_seen: Part,
+    state: VarDictionary,
+    state_seen: State,
+    /// Something outside has the state and may have changed it.
+    lent: bool,
+}
+
+#[derive(GodotClass)]
+#[class(init, base = RefCounted)]
+pub struct GoblinFactory {
+    world: World,
+    keys: Keys,
+
+    /// Goes up whenever the build changes.
+    #[var(get, set)]
+    revision: PhantomVar<i64>,
+    /// The id of the last part placed.
+    #[var(get, no_set)]
+    last_id: PhantomVar<i64>,
+
+    /// The whole state as dictionaries, and the two inside it that hold the machines.
+    data: VarDictionary,
+    parts: VarDictionary,
+    states: VarDictionary,
+    /// In the same order as the machines.
+    mirrors: Vec<Mirror>,
+    /// What has been handed out since it was last checked for changes.
+    lent: Vec<usize>,
+    data_lent: bool,
+    build_lent: bool,
+}
+
+#[godot_api]
+impl GoblinFactory {
+    #[constant]
+    const TIMBER: i64 = TIMBER;
+    #[constant]
+    const ORE: i64 = ORE;
+    #[constant]
+    const SILK_COST: i64 = SILK_COST;
+    #[constant]
+    const IRON_COST: i64 = IRON_COST;
+
+    /// Call once, with the map. Starts an empty world.
+    #[func]
+    fn set_up(&mut self, layout: VarDictionary) {
+        let Some(layout) = read_layout(&layout) else {
+            godot_error!("The factory could not read the map layout.");
+            return;
+        };
+        self.world = World::new(layout);
+        self.mirror_all();
+    }
+
+    // ------------------------------------------------------------ Numbers and shapes
+
+    /// Each kind's size, what it feeds, and its setting as [default, minimum, maximum, step].
+    #[func]
+    fn rules() -> VarDictionary {
+        let (mut sizes, mut feeds, mut settings) =
+            (VarDictionary::new(), VarDictionary::new(), VarDictionary::new());
+        for kind in Kind::ALL {
+            sizes.set(kind.name(), vector(kind.size()));
+            if !kind.feeds().is_empty() {
+                let names: VarArray = kind.feeds().iter().map(|kind| kind.name().to_variant()).collect();
+                feeds.set(kind.name(), &names);
+            }
+            if let Some(Setting { default, min, max, step }) = kind.setting() {
+                settings.set(kind.name(), &varray![default, min, max, step]);
+            }
+        }
+        vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings }
+    }
+
+    /// An empty world, as saved.
+    #[func]
+    fn fresh() -> VarDictionary {
+        save_dict(&Default::default(), &Layout::default(), &Keys::default())
+    }
+
+    /// The size of a part, placed or not. Needs only k, len and wid.
+    #[func]
+    fn size_of(spec: VarDictionary) -> Vector3 {
+        read_size(&spec).map_or(Vector3::ZERO, vector)
+    }
+
+    /// Where a part was built, before any movement. Needs only k, p, yaw and up.
+    #[func]
+    fn base_of(spec: VarDictionary) -> Transform3D {
+        read_base(&spec).map_or(Transform3D::IDENTITY, transform)
+    }
+
+    // ------------------------------------------------------------ The state
+
+    /// The whole state as a dictionary: what is saved and sent to co-op players.
+    /// Changes made to it count from the next step or command. After changing its parts,
+    /// add 1 to `revision`.
+    #[func]
+    fn read_all(&mut self) -> VarDictionary {
+        self.take_back();
+        for at in 0..self.mirrors.len() {
+            self.refresh(at);
+        }
+        write_stock(&mut self.data, &self.world.save().stock);
+        self.data_lent = true;
+        self.build_lent = true;
+        self.data.clone()
+    }
+
+    #[func]
+    fn get_revision(&self) -> i64 {
+        self.world.revision
+    }
+
+    #[func]
+    fn set_revision(&mut self, revision: i64) {
+        if self.build_lent {
+            let data = self.read_all();
+            self.restore(data);
+        }
+        self.world.revision = revision;
+    }
+
+    #[func]
+    fn get_last_id(&self) -> i64 {
+        self.world.last_id
+    }
+
+    /// Replaces the whole state. False, with nothing changed, if it is damaged.
+    #[func]
+    fn restore(&mut self, data: VarDictionary) -> bool {
+        let Some(save) = read_save(&data, self.world.layout(), &self.keys) else {
+            return false;
+        };
+        if self.world.restore(save) {
+            self.mirror_all();
+        } else {
+            self.nothing_lent();
+            self.mirror_extras(true, true);
+        }
+        true
+    }
+
+    /// Nothing before this can be undone.
+    #[func]
+    fn forget_history(&mut self) {
+        self.world.forget_history();
+    }
+
+    /// Counts for the whole world, without the parts. Much quicker than `data`.
+    #[func]
+    fn stock(&mut self) -> VarDictionary {
+        self.take_back();
+        let mut dict = VarDictionary::new();
+        write_stock(&mut dict, &self.world.save().stock);
+        dict
+    }
+
+    #[func]
+    fn ids(&self) -> Array<i64> {
+        self.mirrors.iter().map(|mirror| mirror.id).collect()
+    }
+
+    #[func]
+    fn part(&mut self, id: i64) -> VarDictionary {
+        let Some(at) = self.world.find(id) else { return VarDictionary::new() };
+        self.build_lent = true;
+        self.mirrors[at].part.clone()
+    }
+
+    /// A machine's state. Changes made to it count from the next step or command.
+    #[func]
+    fn state(&mut self, id: i64) -> VarDictionary {
+        let Some(at) = self.world.find(id) else { return VarDictionary::new() };
+        self.refresh(at);
+        let mirror = &mut self.mirrors[at];
+        if !mirror.lent {
+            mirror.lent = true;
+            self.lent.push(at);
+        }
+        mirror.state.clone()
+    }
+
+    // ------------------------------------------------------------ Questions
+
+    #[func]
+    fn pose(&self, id: i64) -> Transform3D {
+        self.world.pose(id).map_or(Transform3D::IDENTITY, transform)
+    }
+
+    #[func]
+    fn assembly(&self, id: i64) -> Array<i64> {
+        self.world.assembly(id).into_iter().collect()
+    }
+
+    #[func]
+    fn ram_of(&self, hinge: i64) -> i64 {
+        self.world.ram_of(hinge)
+    }
+
+    #[func]
+    fn swing_angle(&self, hinge: i64) -> f64 {
+        self.world.swing_angle(hinge)
+    }
+
+    #[func]
+    fn motion(&self, driver: i64, progress: f64) -> Transform3D {
+        transform(self.world.motion(driver, progress))
+    }
+
+    #[func]
+    fn capacity_of(&self, winch: i64) -> i64 {
+        self.world.capacity_of(winch)
+    }
+
+    #[func]
+    fn timber_left(&self) -> i64 {
+        self.world.timber_left()
+    }
+
+    #[func]
+    fn iron_total(&mut self) -> i64 {
+        self.take_back();
+        self.world.iron_total()
+    }
+
+    /// Name of whatever a box would collide with, or "" if the space is free.
+    #[func]
+    fn blocker(&self, xf: Transform3D, half: Vector3, ignore: AnyArray) -> String {
+        let ignore: Vec<Id> = ignore.iter_shared().filter_map(|id| id.try_to().ok()).collect();
+        let blocker = self.world.blocker(&from_transform(xf), from_vector(half), &ignore);
+        blocker.map_or(String::new(), |blocker| blocker.to_string())
+    }
+
+    /// Why a new part cannot go here, or "".
+    #[func]
+    fn place_problem(&self, command: VarDictionary) -> String {
+        match read_place(&command) {
+            Some(place) => self.world.place_problem(&place).err().unwrap_or_default(),
+            None => "Unknown part.".into(),
+        }
+    }
+
+    #[func]
+    fn patch_cell_solid(&self, site: GString, cell: Vector3i) -> bool {
+        let cell = [cell.x.into(), cell.y.into(), cell.z.into()];
+        self.site(&site).is_some_and(|site| self.world.cell_solid(site, cell))
+    }
+
+    #[func]
+    fn solid_cells(&self, site: GString) -> Array<Vector3i> {
+        let cells = self.site(&site).map_or(Vec::new(), |site| self.world.solid_cells(site));
+        cells.into_iter().map(|[x, y, z]| Vector3i::new(x as i32, y as i32, z as i32)).collect()
+    }
+
+    #[func]
+    fn harvested(&self, web: i64) -> bool {
+        self.world.save().webs.contains(&web)
+    }
+
+    // ------------------------------------------------------------ Changes
+
+    /// Applies one player command. Returns "" on success, otherwise the reason it was refused.
+    #[func]
+    fn run_command(&mut self, command: VarDictionary) -> String {
+        let is_place = command.get("c").is_some_and(|name| name == "place".to_variant());
+        let Some(command) = read_command(&command) else {
+            return if is_place { "Unknown part." } else { "Unknown command." }.into();
+        };
+        let terrain = matches!(command, Command::Dig { .. } | Command::Fill { .. });
+        let extras = matches!(command, Command::Harvest { .. } | Command::Blueprint { .. });
+        self.take_back();
+        let outcome = self.world.execute(command);
+        self.mirror_build();
+        self.mirror_extras(terrain, extras);
+        outcome.err().unwrap_or_default()
+    }
+
+    /// Runs the factory for `delta` seconds.
+    #[func]
+    fn step(&mut self, delta: f64) {
+        self.take_back();
+        self.world.step(delta);
+    }
+}
+
+impl GoblinFactory {
+    fn site(&self, name: &GString) -> Option<usize> {
+        self.world.layout().site_named(&name.to_string())
+    }
+
+    /// Brings one machine's state dictionary up to date.
+    fn refresh(&mut self, at: usize) {
+        let mirror = &mut self.mirrors[at];
+        let state = &self.world.save().machines[at].state;
+        if *state != mirror.state_seen {
+            write_state(&mut mirror.state, state, Some(&mirror.state_seen), &self.keys);
+            mirror.state_seen.clone_from(state);
+        }
+    }
+
+    /// Picks up any changes made to dictionaries that were handed out.
+    fn take_back(&mut self) {
+        if self.data_lent {
+            self.data_lent = false;
+            if let Some(stock) = read_stock(&self.data) {
+                self.world.set_stock(stock);
+            }
+            self.lent = (0..self.mirrors.len()).collect();
+        }
+        for at in std::mem::take(&mut self.lent) {
+            let mirror = &mut self.mirrors[at];
+            mirror.lent = false;
+            let Some(read) = read_state(&mirror.state, &self.keys) else { continue };
+            let state = State { status: mirror.state_seen.status.clone(), ..read };
+            if state != mirror.state_seen {
+                mirror.state_seen = state.clone();
+                self.world.set_state(at, state);
+            }
+        }
+    }
+
+    /// Builds every dictionary anew.
+    fn mirror_all(&mut self) {
+        self.data = save_dict(self.world.save(), self.world.layout(), &self.keys);
+        self.parts = self.data.at("parts").to();
+        self.states = self.data.at("state").to();
+        self.nothing_lent();
+        self.mirrors.clear();
+        self.mirror_build();
+    }
+
+    /// Forgets what was handed out, because it has all been replaced.
+    fn nothing_lent(&mut self) {
+        for at in self.lent.drain(..) {
+            self.mirrors[at].lent = false;
+        }
+        (self.data_lent, self.build_lent) = (false, false);
+    }
+
+    /// Matches the list of parts after the build changed.
+    fn mirror_build(&mut self) {
+        let machines = &self.world.save().machines;
+        let same = self.mirrors.len() == machines.len()
+            && self
+                .mirrors
+                .iter()
+                .zip(machines)
+                .all(|(mirror, m)| mirror.id == m.id && mirror.part_seen == m.part);
+        if same {
+            return;
+        }
+        let mut old: HashMap<Id, Mirror> = self.mirrors.drain(..).map(|mirror| (mirror.id, mirror)).collect();
+        for mirror in old.values().filter(|mirror| self.world.find(mirror.id).is_none()) {
+            self.parts.remove(&mirror.key);
+            self.states.remove(&mirror.key);
+        }
+        for machine in machines {
+            let mirror = match old.remove(&machine.id) {
+                Some(mirror) if mirror.part_seen == machine.part => mirror,
+                Some(mirror) => {
+                    let part = part_dict(&machine.part, &self.keys);
+                    self.parts.set(&mirror.key, &part);
+                    Mirror { part, part_seen: machine.part.clone(), ..mirror }
+                }
+                None => {
+                    let part = part_dict(&machine.part, &self.keys);
+                    let mut state = VarDictionary::new();
+                    write_state(&mut state, &machine.state, None, &self.keys);
+                    let key = machine.id.to_string().to_variant();
+                    self.parts.set(&key, &part);
+                    self.states.set(&key, &state);
+                    Mirror {
+                        id: machine.id,
+                        key,
+                        part,
+                        part_seen: machine.part.clone(),
+                        state,
+                        state_seen: machine.state.clone(),
+                        lent: false,
+                    }
+                }
+            };
+            self.mirrors.push(mirror);
+        }
+    }
+
+    /// Matches the changed terrain, and the webs and blueprints.
+    fn mirror_extras(&mut self, terrain: bool, extras: bool) {
+        let save = self.world.save();
+        if terrain {
+            self.data.set("dug", &cells_dict(&save.dug, self.world.layout()));
+            self.data.set("filled", &cells_dict(&save.filled, self.world.layout()));
+        }
+        if extras {
+            self.data.set("webs", &webs_dict(&save.webs));
+            self.data.set("blueprints", &blueprints_dict(&save.blueprints, &self.keys));
+        }
+    }
+}

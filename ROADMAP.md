@@ -6,7 +6,7 @@
 
 | # | Area | Decision | Details |
 | --- | --- | --- | --- |
-| **1** | **Engine & stack** | **Godot 4.8 stable + built-in Jolt Physics + typed GDScript** (C# / GDExtension only for measured hot loops). | [Decision 001](docs/decisions/001-engine-and-physics.md) |
+| **1** | **Engine & stack** | **Godot 4.8 stable + built-in Jolt Physics. Factory rules in Rust, everything else in typed GDScript** (updated 2027-01-01; more native code only for measured hot loops). | [Decision 001](docs/decisions/001-engine-and-physics.md) |
 | **2** | **Terrain representation** | **Option A — Smooth SDF deformable terrain** in bounded editable quarries/basins, with *Flatten/Grade*, auto-embedding legs, and crumb cleanup (`0.5 m` sub-blocks as fallback). | [Decision 001](docs/decisions/001-engine-and-physics.md) |
 | **3** | **Budget cut priority** | **Shrink terrain scope first** *(PR #1 Q3)*; protect freeform moving assemblies and host-authoritative co-op. | [Decision 003](docs/decisions/003-quarry-and-network.md) |
 | **4** | **Multiplayer target** | **4-player co-op**, host-authoritative listen server (`ENetMultiplayerPeer` + per-assembly soft edit locks). | [Decision 003](docs/decisions/003-quarry-and-network.md) |
@@ -109,7 +109,7 @@ The goal is a shared set of parts for stationary machines, vehicles and moving f
 
 | Question | Evidence to collect | If the cost is too high |
 | --- | --- | --- |
-| Which engine and physics approach fit the team? | **Locked ([Decision 001](docs/decisions/001-engine-and-physics.md)):** Godot 4.8 + Jolt + compound assemblies; verify `GW-002` & `GW-003` budgets on reference PC. | Move measured hot loops to C#/GDExtension; keep parametric actuators; pivot SDF terrain to `0.5 m` sub-blocks if `GW-003` misses budget or feels fiddly. |
+| Which engine and physics approach fit the team? | **Locked ([Decision 001](docs/decisions/001-engine-and-physics.md)):** Godot 4.8 + Jolt + compound assemblies, with the factory rules in Rust; verify `GW-002` & `GW-003` budgets on reference PC. | Move other measured hot loops to Rust or another GDExtension; keep parametric actuators; pivot SDF terrain to `0.5 m` sub-blocks if `GW-003` misses budget or feels fiddly. |
 | Can terrain and machines stream together? | Cut across a boundary under a loaded lift, leave, return and check anchors and cargo (`M4`). | Pin active machines and use smaller editable regions. Keep water local to tested basins. |
 | Can distant factories keep running? | Compare a loaded line with the same timed inputs outside the active area (`GW-004`, `M4.2`). Check mass balance and restart. | Simulate quantities at a lower rate beyond view using `WorldLedger`. Retain visible motion nearby. |
 | Can players edit a shared mechanism? | Attempt competing edits on the same joint across 4 peers, then disconnect mid-cycle (`GW-005`, `M4.3`). | Have one authority accept each edit once. Lock just the contested assembly and show the owner. |

@@ -8,7 +8,9 @@ A platform can become a drawbridge, a freight elevator or eventually the bed of 
 
 ## Project status
 
-Early design and prototyping. All five `M0` baseline decisions are locked (2026-12-31), and the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test on Godot 4.8 + Jolt. The title is provisional. The features described here are goals for development. There is no playable build or announced release date yet.
+Early design and prototyping. All five `M0` baseline decisions are locked (2026-12-31), and the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test on Godot 4.8 + Jolt. The title is provisional. The features described here are goals for development. An early prototype is in [`game/`](game/): free building, moving machines, the quarry, digging, blueprints and co-op, in plain blocks. There is no release or announced date yet.
+
+The game runs in Godot 4.8, with its factory rules in Rust. [Build the factory](factory/README.md) once before you open the prototype.
 
 ## Design documents
 

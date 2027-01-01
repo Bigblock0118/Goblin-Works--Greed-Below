@@ -1,0 +1,13 @@
+[package]
+name = "goblin-factory"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "goblin_factory"
+crate-type = ["cdylib"]
+
+[dependencies]
+factory-rules = { path = "../rules" }
+godot = "=0.5.6"
