@@ -3,6 +3,7 @@
 //! The rules hold the real state. Godot sees it as the same dictionaries the saves use,
 //! brought up to date only when something asks for them.
 mod convert;
+mod land;
 
 use convert::*;
 use factory_rules::{Command, World, layout::Layout, parts::*};

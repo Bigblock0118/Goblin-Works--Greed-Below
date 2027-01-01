@@ -1,0 +1,19 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/textures/embers_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://art/textures/embers_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://art/textures/embers_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://art/textures/embers_glow.jpg" id="4"]
+
+[resource]
+resource_name = "embers"
+albedo_texture = ExtResource("1")
+orm_texture = ExtResource("3")
+normal_enabled = true
+normal_texture = ExtResource("2")
+emission_enabled = true
+emission_energy_multiplier = 2.0
+emission = Color(0, 0, 0, 1)
+emission_texture = ExtResource("4")
+uv1_scale = Vector3(2, 2, 1)
+texture_filter = 5

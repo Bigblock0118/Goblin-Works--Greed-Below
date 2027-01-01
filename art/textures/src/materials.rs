@@ -43,6 +43,7 @@ const fn wide(name: &'static str, metres: f32, paint: fn(f32, f32) -> Dab) -> Ma
 
 pub const ALL: &[Material] = &[
     by_metre("oak_beam", 2.0, oak_beam),
+    by_metre("oak_board", 2.0, oak_board),
     by_metre("oak_planks", 2.0, oak_planks),
     Material { name: "oak_end", metres: 0.25, paint: oak_end, wide: false, fit: true },
     by_metre("iron_plate", 1.0, iron_plate),
@@ -59,6 +60,7 @@ pub const ALL: &[Material] = &[
     by_metre("iron_ore", 1.0, iron_ore),
     by_metre("charcoal", 1.0, charcoal),
     by_metre("iron_ingot", 1.0, iron_ingot),
+    by_metre("embers", 0.5, embers),
     by_metre("leather", 1.0, leather),
     by_metre("rope", 0.25, rope),
     by_metre("canvas", 1.0, canvas),
@@ -114,6 +116,13 @@ fn oak_beam(u: f32, v: f32) -> Dab {
     let mut d =
         dab(&OAK, light * 1.8 - crack * 5.0 + cut * 4.0, 0.47 + light * 0.3 - crack * 0.28 + cut * 0.14, 0.8);
     d.over = (&OAK_OLD, smooth(-0.1, 0.5, fbm(u, v, 2, 3, 3, 50)) * 0.7);
+    d
+}
+
+fn oak_board(u: f32, v: f32) -> Dab {
+    let (light, crack) = grain(u, v, 60);
+    let mut d = dab(&OAK, light * 1.3 - crack * 3.0, 0.5 + light * 0.28 - crack * 0.22, 0.8);
+    d.over = (&OAK_OLD, smooth(-0.3, 0.5, fbm(u, v, 2, 4, 3, 63)) * 0.85);
     d
 }
 
@@ -376,6 +385,15 @@ fn charcoal(u: f32, v: f32) -> Dab {
     let (shape, crack) = facets(u, v, 10, 10, 200);
     let line = noise(u, v, 8, 90, 201);
     dab(&COAL, shape * 9.0 + crack * 9.0 + line, 0.42 + shape * 0.24 + line * 0.1 - (1.0 - crack) * 0.3, 0.7)
+}
+
+fn embers(u: f32, v: f32) -> Dab {
+    let (shape, crack) = facets(u, v, 7, 7, 205);
+    let heat = (1.0 - crack) * 0.9 + smooth(-0.2, 0.5, fbm(u, v, 3, 3, 3, 206)) * 0.6;
+    let mut d = dab(&COAL, shape * 9.0 + crack * 9.0, 0.4 + shape * 0.2, 0.9);
+    d.over = (&FIRE, heat.min(1.0));
+    d.glow = heat.min(1.0);
+    d
 }
 
 fn iron_ingot(u: f32, v: f32) -> Dab {

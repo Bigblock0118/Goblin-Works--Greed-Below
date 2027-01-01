@@ -1,0 +1,441 @@
+class_name Models
+## What each part looks like. Every model fits the box that the rules give the part,
+## so collision and building stay the same. To use a model made elsewhere instead,
+## save it as res://art/models/<kind>.glb at the same size.
+
+const FILE := "res://art/models/%s.glb"
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+const Z := Vector3.BACK
+
+static var _made: Dictionary = {}
+
+
+static func part(kind: String, size: Vector3, silk := false) -> Mesh:
+	var key := [kind, size, silk]
+	if not _made.has(key):
+		_made[key] = _imported(kind) if ResourceLoader.exists(FILE % kind) else _model(kind, size, silk)
+	return _made[key]
+
+
+static func has(kind: String) -> bool:
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin"]
+
+
+static func _imported(kind: String) -> Mesh:
+	var scene: Node = load(FILE % kind).instantiate()
+	var found := scene.find_children("*", "MeshInstance3D", true, false)
+	var mesh: Mesh = found[0].mesh if not found.is_empty() else null
+	scene.free()
+	return mesh
+
+
+static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
+	var kit := Shapes.new(hash(kind) + int(size.x * 10.0) + int(size.z * 100.0))
+	match kind:
+		"beam": kit.bar(-X * size.x / 2, X * size.x / 2, size.z, size.y, Y, "oak_beam", 0.014, "oak_end")
+		"deck": _deck(kit, size)
+		"hinge": _hinge(kit, size)
+		"ram": _ram(kit)
+		"winch": _winch(kit, "spider_silk" if silk else "rope")
+		"wheel": _wheel(kit)
+		"miner": _miner(kit)
+		"crusher": _crusher(kit)
+		"smelter": _smelter(kit)
+		"chest": _chest(kit, size)
+		"bin": _bin(kit)
+		_:
+			push_error("No model for '%s'. Add one in res://art/models.gd." % kind)
+			kit.stone(Vector3.ZERO, size / 2, "missing")
+	return kit.build()
+
+
+static func _deck(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	var boards := maxi(1, roundi(size.z / 0.22))
+	var wide := size.z / boards
+	for i in boards:
+		var z := -half.z + wide * (i + 0.5)
+		var drop := kit._luck.randf_range(0.0, 0.008)
+		var trim := Vector2(kit._luck.randf_range(0.0, 0.03), kit._luck.randf_range(0.0, 0.03))
+		kit.bar(Vector3(-half.x + trim.x, half.y - 0.03 - drop, z), Vector3(half.x - trim.y, half.y - 0.03 - drop, z), wide - 0.008, 0.06, Y, "oak_board", 0.006, "oak_end")
+	var joists := maxi(2, ceili(size.x / 1.2) + 1)
+	for i in joists:
+		var x := lerpf(-half.x + 0.16, half.x - 0.16, float(i) / (joists - 1))
+		kit.bar(Vector3(x, -half.y + 0.045, -half.z + 0.02), Vector3(x, -half.y + 0.045, half.z - 0.02), 0.12, 0.088, Y, "oak_beam", 0.006, "oak_end")
+		for j in boards:
+			for side: float in [-0.035, 0.035]:
+				kit.rivet(Vector3(x + side, half.y - 0.006, -half.z + wide * (j + 0.5) + side), Y, "iron_bar", 0.009)
+
+
+static func _hinge(kit: Shapes, size: Vector3) -> void:
+	kit.pipe(-Z * size.z / 2, Z * size.z / 2, 0.03, "iron_bar")
+	var knuckles := 7
+	for i in knuckles:
+		var z := lerpf(-size.z / 2 + 0.14, size.z / 2 - 0.14, i / (knuckles - 1.0))
+		kit.turned(Vector3(0, 0, z - 0.1), Z, [Vector2(0, 0.03), Vector2(0, 0.056), Vector2(0.01, 0.062), Vector2(0.19, 0.062), Vector2(0.2, 0.056), Vector2(0.2, 0.03)], "iron_plate", 16)
+		var side := 1.0 if i % 2 else -1.0
+		kit.bar(Vector3(0, -0.055, z), Vector3(side * 0.075, -0.055, z), 0.12, 0.02, Y, "iron_bar", 0.001)
+		kit.rivet(Vector3(side * 0.058, -0.045, z), Y)
+
+
+static func _ram(kit: Shapes) -> void:
+	kit.bar(Vector3(-0.15, -0.47, 0), Vector3(0.15, -0.47, 0), 0.3, 0.06, Y, "iron_plate", 0.002)
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		kit.rivet(Vector3(corner.x * 0.115, -0.44, corner.y * 0.115), Y, "iron_bar", 0.018)
+	kit.turned(Vector3(0, -0.44, 0), Y, [Vector2(0, 0.13), Vector2(0.04, 0.13), Vector2(0.06, 0.11), Vector2(0.56, 0.11), Vector2(0.6, 0.095), Vector2(0.61, 0.045)], "copper_plate", 28)
+	for y: float in [-0.34, -0.14, 0.06]:
+		kit.hoop(Vector3(0, y, 0), Y, 0.12, 0.05, 0.012, "iron_bar", 28)
+		for i in 6:
+			var out := Vector3(cos(i * TAU / 6), 0, sin(i * TAU / 6))
+			kit.rivet(Vector3(0, y, 0) + out * 0.118, out, "iron_bar", 0.01)
+	kit.hoop(Vector3(0, 0.17, 0), Y, 0.065, 0.05, 0.03, "leather")
+	kit.pipe(Vector3(0, 0.15, 0), Vector3(0, 0.4, 0), 0.038, "iron_ingot", 18)
+	kit.turned(Vector3(-0.06, 0.43, 0), X, [Vector2(0, 0.03), Vector2(0, 0.065), Vector2(0.12, 0.065), Vector2(0.12, 0.03), Vector2(0, 0.03)], "iron_bar", 18)
+	kit.pipe(Vector3(0.1, -0.3, 0), Vector3(0.145, -0.3, 0), 0.025, "brass")
+
+
+static func _winch(kit: Shapes, rope: String) -> void:
+	for z: float in [-0.25, 0.25]:
+		kit.bar(Vector3(-0.3, -0.255, z), Vector3(0.3, -0.255, z), 0.09, 0.09, Y, "oak_beam", 0.006, "oak_end")
+		kit.bar(Vector3(-0.22, -0.22, z), Vector3(-0.02, 0.27, z), 0.07, 0.08, X, "oak_beam", 0.005, "oak_end")
+		kit.bar(Vector3(0.22, -0.22, z), Vector3(0.02, 0.27, z), 0.07, 0.08, X, "oak_beam", 0.005, "oak_end")
+		kit.turned(Vector3(0, 0.02, z - 0.045), Z, [Vector2(0, 0), Vector2(0, 0.075), Vector2(0.09, 0.075), Vector2(0.09, 0)], "iron_plate", 16)
+	for x: float in [-0.24, 0.24]:
+		kit.bar(Vector3(x, -0.25, -0.29), Vector3(x, -0.25, 0.29), 0.08, 0.07, Y, "oak_beam", 0.005, "oak_end")
+	kit.pipe(Vector3(0, 0.02, -0.3), Vector3(0, 0.02, 0.3), 0.028, "iron_bar")
+	# Turns of rope, with each coil standing proud of the last.
+	var coils: Array[Vector2] = [Vector2(0, 0.06)]
+	for i in 9:
+		coils.append_array([Vector2(0.002 + i * 0.033, 0.145), Vector2(0.011 + i * 0.033, 0.158), Vector2(0.022 + i * 0.033, 0.158), Vector2(0.031 + i * 0.033, 0.145)])
+	coils.append(Vector2(0.3, 0.06))
+	kit.turned(Vector3(0, 0.02, -0.15), Z, coils, rope, 28)
+	for z: float in [-0.17, 0.15]:
+		kit.turned(Vector3(0, 0.02, z), Z, [Vector2(0, 0), Vector2(0, 0.2), Vector2(0.025, 0.2), Vector2(0.025, 0)], "oak_board", 24, 0.003)
+		kit.hoop(Vector3(0, 0.02, z + 0.0125), Z, 0.206, 0.028, 0.008, "iron_bar", 24)
+	_gear(kit, Vector3(0, 0.02, 0.2), Z, 0.15, 0.025, 16)
+
+
+static func _gear(kit: Shapes, at: Vector3, axis: Vector3, radius: float, thick: float, teeth: int) -> void:
+	kit.hoop(at, axis, radius, thick, radius * 0.25, "iron_bar", teeth * 2)
+	var a := axis.cross(X if absf(axis.x) < 0.9 else Y).normalized()
+	var b := axis.cross(a)
+	for i in teeth:
+		var out := a * cos(i * TAU / teeth) + b * sin(i * TAU / teeth)
+		kit.bar(at + out * (radius - 0.006), at + out * (radius + radius * 0.14), thick, radius * 0.17, axis, "iron_bar", 0.0)
+	for i in 4:
+		var out := a * cos(i * TAU / 4) + b * sin(i * TAU / 4)
+		kit.bar(at, at + out * radius * 0.8, thick * 0.8, radius * 0.16, axis, "iron_bar", 0.0)
+
+
+## A waterwheel that turns about z.
+static func _wheel(kit: Shapes) -> void:
+	var spokes := 8
+	kit.turned(-Z * 0.25, Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.03, 0.055), Vector2(0.47, 0.055), Vector2(0.5, 0.05), Vector2(0.5, 0)], "iron_bar", 16)
+	kit.turned(-Z * 0.21, Z, [Vector2(0, 0.05), Vector2(0, 0.13), Vector2(0.02, 0.14), Vector2(0.4, 0.14), Vector2(0.42, 0.13), Vector2(0.42, 0.05)], "oak_beam", 16, 0.003)
+	for z: float in [-0.18, 0.18]:
+		kit.hoop(Vector3(0, 0, z), Z, 0.15, 0.04, 0.015, "copper_plate")
+		for i in spokes:
+			var angle := i * TAU / spokes
+			var out := Vector3(cos(angle), sin(angle), 0)
+			var to := Z * z
+			kit.bar(out * 0.12 + to, out * 0.64 + to, 0.065, 0.05, Z, "oak_beam", 0.005, "oak_end")
+			# The rim is made of curved boards, butted together over each spoke.
+			var next := Vector3(cos(angle + TAU / spokes), sin(angle + TAU / spokes), 0)
+			var mid := (out + next).normalized()
+			kit.bar(out * 0.615 + to, mid * 0.625 + to, 0.05, 0.1, mid, "oak_board", 0.003)
+			kit.bar(mid * 0.625 + to, next * 0.615 + to, 0.05, 0.1, mid, "oak_board", 0.003)
+			kit.rivet(out * 0.6 + to + Z * signf(z) * 0.026, Z * signf(z), "iron_bar", 0.016)
+			kit.rivet(mid * 0.61 + to + Z * signf(z) * 0.026, Z * signf(z), "iron_bar", 0.016)
+	# Paddles across both rims.
+	for i in 16:
+		var angle := (i + 0.5) * TAU / 16
+		var out := Vector3(cos(angle), sin(angle), 0)
+		kit.bar(out * 0.66 - Z * 0.24, out * 0.66 + Z * 0.24, 0.16, 0.022, out.cross(Z), "oak_board", 0.004, "oak_end")
+
+
+static func _miner(kit: Shapes) -> void:
+	for z: float in [-0.34, 0.34]:
+		kit.bar(Vector3(-0.5, -0.44, z), Vector3(0.5, -0.44, z), 0.13, 0.12, Y, "oak_beam", 0.01, "oak_end")
+		kit.bar(Vector3(-0.32, -0.4, z), Vector3(-0.32, 0.3, z), 0.1, 0.1, X, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(0.3, -0.4, z), Vector3(0.3, 0.3, z), 0.1, 0.1, X, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(-0.42, 0.32, z), Vector3(0.42, 0.32, z), 0.1, 0.1, Y, "oak_beam", 0.008, "oak_end")
+		for x: float in [-0.32, 0.3]:
+			kit.bar(Vector3(x, 0.2, z + signf(z) * 0.055), Vector3(x, 0.37, z + signf(z) * 0.055), 0.07, 0.01, Z, "iron_bar", 0.0)
+			kit.rivet(Vector3(x, 0.24, z + signf(z) * 0.06), Z * signf(z))
+			kit.rivet(Vector3(x, 0.33, z + signf(z) * 0.06), Z * signf(z))
+	for x: float in [-0.3, 0.28]:
+		kit.bar(Vector3(x, -0.36, -0.42), Vector3(x, -0.36, 0.42), 0.12, 0.07, Y, "oak_beam", 0.008, "oak_end")
+	# A copper boiler lying between the posts, with a stack.
+	kit.turned(Vector3(-0.42, 0.02, 0), X, [Vector2(0, 0), Vector2(0.02, 0.14), Vector2(0.07, 0.22), Vector2(0.13, 0.25), Vector2(0.62, 0.25), Vector2(0.67, 0.22), Vector2(0.7, 0.14)], "copper_plate", 32)
+	for x: float in [-0.24, 0.0, 0.18]:
+		kit.hoop(Vector3(x, 0.02, 0), X, 0.262, 0.05, 0.014, "iron_bar", 32)
+		for i in 12:
+			var out := Vector3(0, cos(i * TAU / 12), sin(i * TAU / 12))
+			kit.rivet(Vector3(x, 0.02, 0) + out * 0.26, out, "iron_bar", 0.011)
+	kit.turned(Vector3(-0.12, 0.24, 0), Y, [Vector2(0, 0.07), Vector2(0.2, 0.055), Vector2(0.2, 0.08), Vector2(0.25, 0.085), Vector2(0.25, 0.05), Vector2(0.1, 0.04)], "iron_plate", 18)
+	kit.turned(Vector3(-0.44, 0.06, 0), -X, [Vector2(0, 0.06), Vector2(0.02, 0.06), Vector2(0.025, 0.045), Vector2(0.02, 0)], "brass", 20)
+	# The drill, biting down in front.
+	var bit: Array[Vector2] = [Vector2(0, 0.06), Vector2(0.04, 0.15)]
+	for i in 6:
+		var wide := 0.15 * (1.0 - i / 6.5)
+		bit.append_array([Vector2(0.06 + i * 0.05, wide), Vector2(0.085 + i * 0.05, wide * 0.72)])
+	bit.append(Vector2(0.4, 0))
+	var down := Vector3(0.45, -1, 0).normalized()
+	kit.turned(Vector3(0.26, -0.06, 0), down, bit, "iron_ingot", 20)
+	kit.hoop(Vector3(0.27, -0.06, 0), down, 0.17, 0.07, 0.05, "iron_plate")
+
+
+static func _crusher(kit: Shapes) -> void:
+	# A dry-stone plinth in two courses.
+	for course in 2:
+		for side in 4:
+			for i in 2:
+				var along := -0.24 + i * 0.5 + (0.0 if course == 0 else -0.06 + i * 0.05)
+				var turn := Basis(Y, side * PI / 2)
+				kit.stone(turn * Vector3(along, -0.41 + course * 0.17, 0.39), Vector3(0.235, 0.085, 0.1), "quarry_rock", 0.75, 0.09, turn)
+	for x: float in [-0.42, 0.42]:
+		for z: float in [-0.2, 0.2]:
+			kit.bar(Vector3(x, -0.18, z), Vector3(x, 0.22, z), 0.1, 0.09, X, "oak_beam", 0.007, "oak_end")
+		kit.bar(Vector3(x, 0.03, -0.36), Vector3(x, 0.03, 0.36), 0.09, 0.14, Y, "iron_plate", 0.003)
+	for z: float in [-0.145, 0.145]:
+		kit.pipe(Vector3(-0.49, 0.03, z), Vector3(0.49, 0.03, z), 0.035, "iron_bar")
+		kit.turned(Vector3(-0.35, 0.03, z), X, [Vector2(0, 0), Vector2(0, 0.12), Vector2(0.7, 0.12), Vector2(0.7, 0)], "iron_ingot", 20)
+		for i in 9:
+			for j in 7:
+				var angle := (i + (j % 2) * 0.5) * TAU / 9
+				var out := Vector3(0, cos(angle), sin(angle))
+				kit.turned(Vector3(-0.3 + j * 0.1, 0.03, z) + out * 0.115, out, [Vector2(0, 0.022), Vector2(0.026, 0.008), Vector2(0.028, 0)], "iron_bar", 5)
+	_gear(kit, Vector3(0.465, 0.03, -0.145), X, 0.125, 0.04, 12)
+	_gear(kit, Vector3(0.465, 0.03, 0.145), X, 0.125, 0.04, 12)
+	# A funnel of boards that feeds the rollers.
+	for side in 4:
+		var turn := Basis(Y, side * PI / 2)
+		for i in 4:
+			var low := -0.15 + i * 0.1
+			var high := -0.33 + i * 0.22
+			kit.bar(turn * Vector3(low, 0.17, 0.2), turn * Vector3(high, 0.48, 0.4), 0.2, 0.025 + i % 2 * 0.008, turn * Vector3(0, 0.5, -1), "oak_board", 0.003, "oak_end")
+		kit.bar(turn * Vector3(-0.41, 0.42, 0.395), turn * Vector3(0.41, 0.42, 0.395), 0.05, 0.02, turn * Z, "iron_bar", 0.0)
+
+
+static func _smelter(kit: Shapes) -> void:
+	for i in 9:
+		var angle := i * TAU / 9
+		var out := Vector3(cos(angle), 0, sin(angle))
+		kit.stone(out * 0.37 - Y * 0.42, Vector3(0.11, 0.08, 0.145), "quarry_rock", 0.6, 0.1, Basis(Y, -angle))
+	# A bottle-shaped brick furnace.
+	kit.turned(Vector3(0, -0.42, 0), Y, [Vector2(0, 0.41), Vector2(0.3, 0.42), Vector2(0.45, 0.37), Vector2(0.58, 0.27), Vector2(0.68, 0.19), Vector2(0.9, 0.16), Vector2(0.9, 0.11), Vector2(0.7, 0.1)], "furnace_brick", 32, 0.006)
+	kit.hoop(Vector3(0, -0.08, 0), Y, 0.432, 0.055, 0.03, "iron_bar", 32)
+	kit.hoop(Vector3(0, 0.25, 0), Y, 0.2, 0.05, 0.02, "iron_bar", 24)
+	for i in 10:
+		var out := Vector3(cos(i * TAU / 10), 0, sin(i * TAU / 10))
+		kit.rivet(Vector3(0, -0.08, 0) + out * 0.43, out)
+	# The fire mouth, ringed with stones.
+	kit.turned(Vector3(0, -0.24, 0.385), Z, [Vector2(0, 0.14), Vector2(0.035, 0.12), Vector2(0.025, 0)], "embers", 18)
+	for i in 9:
+		var angle := PI * (i / 8.0 * 1.25 - 0.125)
+		var out := Vector3(cos(angle), sin(angle), 0)
+		kit.stone(Vector3(0, -0.24, 0.425) + out * 0.155, Vector3(0.032, 0.035, 0.05), "quarry_rock", 0.6, 0.1, Basis(Z, angle - PI / 2), 3)
+	kit.bar(Vector3(-0.17, -0.4, 0.44), Vector3(0.17, -0.4, 0.44), 0.11, 0.05, Y, "iron_plate", 0.002)
+	kit.turned(Vector3(0, 0.42, 0), Y, [Vector2(0, 0.17), Vector2(0, 0.2), Vector2(0.06, 0.19), Vector2(0.06, 0.12)], "copper_plate", 24)
+
+
+static func _chest(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	var lid := half.y - 0.3
+	for side in 4:
+		var turn := Basis(Y, side * PI / 2)
+		for i in 2:
+			var y := -half.y + 0.06 + (lid + half.y - 0.06) * (i + 0.5) / 2
+			kit.bar(turn * Vector3(-half.x + 0.05, y, half.z - 0.07), turn * Vector3(half.x - 0.05, y, half.z - 0.07), (lid + half.y - 0.06) / 2 - 0.006, 0.05, turn * Z, "oak_board", 0.005, "oak_end")
+		kit.bar(turn * Vector3(half.x - 0.06, -half.y, half.z - 0.06), turn * Vector3(half.x - 0.06, lid, half.z - 0.06), 0.1, 0.1, turn * Z, "iron_bar", 0.003)
+	kit.bar(Vector3(-half.x + 0.06, -half.y + 0.09, 0), Vector3(half.x - 0.06, -half.y + 0.09, 0), size.z - 0.12, 0.03, Y, "oak_board", 0.003)
+	# A barrel-topped lid of boards, bound with brass.
+	var staves := 9
+	var point := func(i: float, out: float) -> Vector3:
+		var angle: float = PI * i / staves
+		return Vector3(0, lid + sin(angle) * (0.27 + out), cos(angle) * (half.z - 0.04 + out))
+	for i in staves:
+		var middle: Vector3 = (point.call(i, 0.0) + point.call(i + 1, 0.0)) / 2
+		var wide: float = point.call(i, 0.0).distance_to(point.call(i + 1, 0.0))
+		var out: Vector3 = (point.call(i + 1, 0.0) - point.call(i, 0.0)).cross(X)
+		if out.y < 0.0 and middle.y > lid + 0.1:
+			out = -out
+		kit.bar(middle - X * (half.x - 0.03), middle + X * (half.x - 0.03), wide + 0.006, 0.035, out, "oak_board", 0.004, "oak_end")
+		for x: float in [-0.34, 0.0, 0.34]:
+			kit.bar(point.call(i, 0.022) + X * x, point.call(i + 1, 0.022) + X * x, 0.07, 0.012, out, "brass", 0.0)
+			kit.rivet(middle + X * x + (middle - Vector3(0, lid, 0)).normalized() * 0.028, middle - Vector3(0, lid, 0), "brass", 0.012)
+	for x: float in [-half.x + 0.04, half.x - 0.04]:
+		for i in 3:
+			var high := 0.05 + i * 0.085
+			var reach := sqrt(maxf(0.0, 1.0 - pow(high / 0.27, 2.0))) * (half.z - 0.06)
+			kit.bar(Vector3(x, lid + high - 0.01, -reach), Vector3(x, lid + high - 0.01, reach), 0.1, 0.03, X, "oak_board", 0.003)
+	kit.bar(Vector3(0, lid - 0.12, half.z - 0.025), Vector3(0, lid + 0.04, half.z - 0.025), 0.14, 0.03, Z, "brass", 0.002)
+	kit.turned(Vector3(0, lid - 0.05, half.z - 0.012), Z, [Vector2(0, 0.03), Vector2(0.012, 0.025), Vector2(0.004, 0.012), Vector2(0.002, 0)], "iron_bar", 12)
+
+
+static func _bin(kit: Shapes) -> void:
+	var staves := 16
+	for i in staves:
+		var angle := i * TAU / staves
+		var out := Vector3(cos(angle), 0, sin(angle))
+		kit.bar(out * 0.29 - Y * 0.39, out * 0.365 + Y * kit._luck.randf_range(0.36, 0.39), 0.15, 0.035, out, "oak_board", 0.004, "oak_end")
+	kit.turned(Vector3(0, -0.34, 0), Y, [Vector2(0, 0.29), Vector2(0.03, 0.29), Vector2(0.03, 0)], "oak_board", 24)
+	for band: Vector2 in [Vector2(-0.27, 0.328), Vector2(0.02, 0.359), Vector2(0.28, 0.386)]:
+		kit.hoop(Vector3(0, band.x, 0), Y, band.y, 0.055, 0.02, "iron_bar", 32)
+	for side: float in [-1.0, 1.0]:
+		kit.rivet(Vector3(side * 0.385, 0.28, 0), X * side, "iron_bar", 0.02)
+	# Ore heaped inside.
+	for i in 14:
+		var angle := i * 2.4
+		var far := 0.27 * sqrt(i / 14.0)
+		kit.stone(Vector3(cos(angle) * far, 0.2 - far * 0.15, sin(angle) * far), Vector3(0.085, 0.07, 0.08), "iron_ore", 0.35, 0.16, Basis(Vector3(1, i, 2).normalized(), angle), 3)
+
+
+# ------------------------------------------------------------ The map
+
+## Fixed pieces of the map, by the first word of their tag. Returns null for land.
+static func place(tag: String, size: Vector3) -> Mesh:
+	var name := tag.get_slice(":", 0)
+	var key := [name, size]
+	if name in ["ground", "cliff", "cell"]:
+		return null
+	if not _made.has(key):
+		var kit := Shapes.new(hash(name))
+		match name:
+			"ledge": _ledge(kit, size)
+			"steps": _steps(kit, size)
+			"ramp": _ramp(kit, size)
+			"bench": _bench(kit, size)
+			"web": _web(kit, size)
+			_:
+				push_error("No model for '%s'. Add one in res://art/models.gd." % name)
+				kit.stone(Vector3.ZERO, size / 2, "missing")
+		_made[key] = kit.build()
+	return _made[key]
+
+
+## Dry-stone walls with flagstones on top.
+static func _ledge(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	var courses := roundi(size.y / 0.4)
+	var tall := (size.y - 0.14) / courses
+	for side in 4:
+		var turn := Basis(Y, side * PI / 2)
+		var reach := half.x if side % 2 == 0 else half.z
+		var out := half.z if side % 2 == 0 else half.x
+		for course in courses:
+			var x := -reach
+			while x < reach - 0.05:
+				var wide := minf(kit._luck.randf_range(0.4, 0.85), reach - x)
+				if reach - x - wide < 0.3:
+					wide = reach - x
+				kit.stone(turn * Vector3(x + wide / 2, -half.y + tall * (course + 0.5), out - 0.16), Vector3(wide / 2, tall / 2 + 0.008, 0.16), "quarry_rock", 0.85, 0.07, turn)
+				x += wide
+	var across := roundi(size.z / 0.7)
+	for j in across:
+		var x := -half.x
+		while x < half.x - 0.05:
+			var wide := minf(kit._luck.randf_range(0.6, 1.2), half.x - x)
+			if half.x - x - wide < 0.4:
+				wide = half.x - x
+			kit.stone(Vector3(x + wide / 2, half.y - 0.08, -half.z + (j + 0.5) * size.z / across), Vector3(wide / 2, 0.08, size.z / across / 2), "quarry_rock", 0.92, 0.04)
+			x += wide
+
+
+## Stone treads laid up a slope. The box itself is tilted, so each tread tilts back.
+static func _steps(kit: Shapes, size: Vector3) -> void:
+	var level := Basis(X, -atan(0.5))
+	var count := roundi(size.z / 0.36)
+	for i in count:
+		kit.stone(Vector3(0, 0.0, lerpf(-size.z / 2 + 0.2, size.z / 2 - 0.1, i / (count - 1.0))), Vector3(size.x / 2, 0.12, 0.24), "quarry_rock", 0.92, 0.04, level, 5)
+
+
+## A timber causeway on trestles.
+static func _ramp(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	var slope := atan(12.0 / 18.0)
+	var down := Basis(X, -slope) * -Y
+	for x: float in [-half.x + 0.2, 0.0, half.x - 0.2]:
+		kit.bar(Vector3(x, -0.1, -half.z), Vector3(x, -0.1, half.z), 0.18, 0.22, Y, "oak_beam", 0.012, "oak_end")
+	var boards := roundi(size.z / 0.26)
+	for i in boards:
+		var z := lerpf(-half.z + 0.13, half.z - 0.13, i / (boards - 1.0))
+		kit.bar(Vector3(-half.x + kit._luck.randf_range(0, 0.08), half.y - 0.035, z), Vector3(half.x - kit._luck.randf_range(0, 0.08), half.y - 0.035, z), 0.245, 0.07, Y, "oak_board", 0.008, "oak_end")
+	for i in 8:
+		var z := lerpf(-half.z + 0.6, half.z - 2.5, i / 7.0)
+		var tall := (half.z - z) * sin(slope) + 0.3
+		for x: float in [-half.x + 0.2, half.x - 0.2]:
+			kit.bar(Vector3(x, -0.2, z), Vector3(x * 1.05, -0.2, z) + down * tall, 0.2, 0.2, X, "oak_beam", 0.015, "oak_end")
+		if tall > 2.0:
+			kit.bar(Vector3(-half.x + 0.2, -0.2, z) + down * tall * 0.9, Vector3(half.x - 0.2, -0.2, z) + down * tall * 0.15, 0.12, 0.08, Z, "oak_beam", 0.008, "oak_end")
+			kit.bar(Vector3(half.x - 0.2, -0.2, z) + down * tall * 0.9, Vector3(-half.x + 0.2, -0.2, z) + down * tall * 0.15, 0.12, 0.08, Z, "oak_beam", 0.008, "oak_end")
+
+
+static func _bench(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	for i in 4:
+		kit.bar(Vector3(-half.x, half.y - 0.05, -half.z + 0.125 + i * 0.25), Vector3(half.x, half.y - 0.05, -half.z + 0.125 + i * 0.25), 0.244, 0.09, Y, "oak_board", 0.008, "oak_end")
+	for x: float in [-half.x + 0.18, half.x - 0.18]:
+		for z: float in [-half.z + 0.14, half.z - 0.14]:
+			kit.bar(Vector3(x, -half.y, z), Vector3(x, half.y - 0.09, z), 0.14, 0.14, X, "oak_beam", 0.012, "oak_end")
+		kit.bar(Vector3(x, -0.22, -half.z + 0.1), Vector3(x, -0.22, half.z - 0.1), 0.1, 0.08, Y, "oak_beam", 0.008, "oak_end")
+	kit.bar(Vector3(-half.x + 0.1, -0.2, 0), Vector3(half.x - 0.1, -0.2, 0), 0.5, 0.04, Y, "oak_board", 0.006, "oak_end")
+	# A vice, a hammer and a few rivets left lying about.
+	kit.bar(Vector3(0.55, half.y + 0.06, 0.3), Vector3(0.83, half.y + 0.06, 0.3), 0.07, 0.12, Y, "iron_plate", 0.002)
+	kit.bar(Vector3(0.55, half.y + 0.06, 0.41), Vector3(0.83, half.y + 0.06, 0.41), 0.05, 0.12, Y, "iron_plate", 0.002)
+	kit.pipe(Vector3(0.69, half.y + 0.05, 0.2), Vector3(0.69, half.y + 0.05, 0.56), 0.017, "iron_bar")
+	kit.pipe(Vector3(0.6, half.y + 0.05, 0.54), Vector3(0.78, half.y + 0.05, 0.54), 0.01, "iron_bar")
+	kit.bar(Vector3(-0.5, half.y + 0.02, 0.1), Vector3(-0.12, half.y + 0.02, 0.22), 0.03, 0.035, Y, "oak_board", 0.002, "oak_end")
+	kit.bar(Vector3(-0.15, half.y + 0.035, 0.13), Vector3(-0.1, half.y + 0.035, 0.31), 0.06, 0.06, Y, "iron_bar", 0.002)
+	for i in 5:
+		kit.rivet(Vector3(0.1 + kit._luck.randf() * 0.3, half.y - 0.002, -0.2 + kit._luck.randf() * 0.3), Y)
+
+
+## A silk cocoon slung between dead branches.
+static func _web(kit: Shapes, size: Vector3) -> void:
+	var half := size / 2
+	for side: float in [-1.0, 1.0]:
+		var foot := Vector3(side * 0.3, -half.y, side * 0.12)
+		var knee := Vector3(side * 0.37, 0.05, 0.0)
+		var tip := Vector3(side * 0.18, half.y, side * 0.08)
+		kit.turned(foot, knee - foot, [Vector2(0, 0.055), Vector2(foot.distance_to(knee) + 0.02, 0.038)], "oak_beam", 9, 0.008)
+		kit.turned(knee, tip - knee, [Vector2(0, 0.04), Vector2(knee.distance_to(tip), 0.012), Vector2(knee.distance_to(tip) + 0.01, 0)], "oak_beam", 9, 0.005)
+		kit.turned(knee, Vector3(side * 0.1, 0.5, 0.4), [Vector2(0, 0.025), Vector2(0.3, 0.005)], "oak_beam", 7, 0.003)
+	kit.turned(Vector3(0, -0.34, 0), Y, [Vector2(0, 0), Vector2(0.03, 0.08), Vector2(0.12, 0.16), Vector2(0.27, 0.2), Vector2(0.45, 0.17), Vector2(0.6, 0.09), Vector2(0.72, 0.03), Vector2(0.8, 0)], "spider_silk", 18, 0.012)
+	for i in 16:
+		var angle := i * 2.4
+		var high := -0.28 + i * 0.045
+		var end := Vector3(signf(cos(angle)) * lerpf(0.31, 0.37, kit._luck.randf()), high + kit._luck.randf_range(-0.2, 0.25), sin(angle) * 0.05)
+		kit.pipe(Vector3(cos(angle) * 0.15, high, sin(angle) * 0.15), end, 0.0035, "spider_silk", 4)
+
+
+## Goods on a belt.
+static func cargo(kind: String) -> Mesh:
+	if not _made.has(kind):
+		var kit := Shapes.new(7)
+		if kind == "iron_ingot":
+			kit.bar(Vector3(-0.15, 0.05, 0), Vector3(0.15, 0.05, 0), 0.12, 0.08, Y, kind, 0.006)
+			kit.bar(Vector3(-0.16, 0.02, 0), Vector3(0.16, 0.02, 0), 0.15, 0.04, Y, kind, 0.006)
+		else:
+			kit.stone(Vector3(0, 0.1, 0), Vector3(0.16, 0.12, 0.14), kind, 0.3, 0.16)
+			kit.stone(Vector3(0.14, 0.06, 0.08), Vector3(0.07, 0.06, 0.06), kind, 0.3, 0.16)
+		_made[kind] = kit.build()
+	return _made[kind]
+
+
+## One metre of belt, rope or rod along z, from the origin. Lay lengths of it end to end.
+static func run(kind: String) -> Mesh:
+	if not _made.has(kind):
+		var kit := Shapes.new(3)
+		match kind:
+			"belt":
+				kit.bar(Vector3(0, 0, 0), Vector3(0, 0, 1), 0.34, 0.018, Y, "leather", 0.0)
+				for x: float in [-0.2, 0.2]:
+					kit.bar(Vector3(x, -0.02, 0), Vector3(x, -0.02, 1), 0.045, 0.11, Y, "oak_board", 0.003)
+				for z: float in [0.17, 0.5, 0.83]:
+					kit.pipe(Vector3(-0.2, -0.035, z), Vector3(0.2, -0.035, z), 0.025, "iron_bar", 10)
+			"rod": kit.pipe(Vector3.ZERO, Z, 0.02, "iron_bar", 10)
+			_: kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.022), Vector2(1, 0.022)], kind, 10)
+		_made[kind] = kit.build()
+	return _made[kind]

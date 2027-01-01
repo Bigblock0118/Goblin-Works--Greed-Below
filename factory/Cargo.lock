@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "factory-land"
+version = "0.1.0"
+
+[[package]]
 name = "factory-rules"
 version = "0.1.0"
 
@@ -22,6 +26,7 @@ checksum = "f70749695b063ecbf6b62949ccccde2e733ec3ecbbd71d467dca4e5c6c97cca0"
 name = "goblin-factory"
 version = "0.1.0"
 dependencies = [
+ "factory-land",
  "factory-rules",
  "godot",
 ]
