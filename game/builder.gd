@@ -325,7 +325,7 @@ func show_inventory(opened: bool) -> void:
 		hud.open(world.data.blueprints)
 	else:
 		hud.close()
-	player.busy = opened
+	player.frozen = opened
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
 
 

@@ -357,13 +357,13 @@ func scene_checks() -> void:
 	# The hotbar and inventory.
 	var hud: CanvasLayer = builder.hud
 	builder.press(KEY_TAB)
-	check(hud.is_open() and player.busy, "Tab opens the inventory and the goblin stands still")
+	check(hud.is_open() and player.frozen, "Tab opens the inventory and the goblin stands still")
 	hud.pointed = "miner"
 	builder.press(KEY_1)
 	check(hud.slots[0] == "miner" and hud.slots[6] == "beam", "a part moves to the slot pressed and swaps with what was there")
 	builder.press(KEY_T)
 	hud.part_picked.emit("chest")
-	check(builder.kind == "chest" and not hud.is_open() and not player.busy, "clicking a part holds it and closes the inventory")
+	check(builder.kind == "chest" and not hud.is_open() and not player.frozen, "clicking a part holds it and closes the inventory")
 	builder.press(KEY_1)
 	check(builder.kind == "miner", "the slot's key picks the part moved there")
 	hud.assign("beam", 0)
