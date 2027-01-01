@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/textures/rope_normal.jpg" id="1"]
+
+[resource]
+resource_name = "goblin_hair"
+albedo_color = Color(0.29, 0.275, 0.22, 1)
+roughness = 0.75
+normal_enabled = true
+normal_texture = ExtResource("1")
+uv1_scale = Vector3(6, 6, 1)

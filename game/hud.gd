@@ -40,7 +40,7 @@ const CONTROLS := [
 		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["E", "Use or collect"],
 		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["Esc", "Free the mouse"]]],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
 ]
 
 const TEXT := Color(0.95, 0.91, 0.82)
