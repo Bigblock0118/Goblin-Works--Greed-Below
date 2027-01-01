@@ -2,8 +2,8 @@
 #   start   Before a task, in the workshop copy: brings in the newest game.
 #   finish  When a task is done, in the workshop copy: tests it with the newest game, then
 #           puts it on GitHub's main. Nothing is sent if anything fails.
-#   sync    In the workshop copy, for agents that can't use git: sends the task they marked as
-#           finished, or brings in the newest game when nobody is working. AGENTS.md explains it.
+#   sync    In the workshop copy, for agents that can't use git: sends finished work, or brings in
+#           the newest game when there is none. AGENTS.md explains it.
 #   auto-on, auto-off
 #           In the workshop copy: has Windows run sync every 5 minutes, or stops that.
 #   play    In the playable copy: updates it and starts the game.
@@ -20,8 +20,25 @@ $finished = Join-Path $notes "FINISHED.txt"
 $tried = Join-Path $notes "last-try.txt"
 $log = Join-Path $notes "log.txt"
 $script:reporting = $false
+$script:testing = $false
+
+# Tells the person at the computer once, since sync usually runs where nobody sees it.
+function Show-Problem($detail) {
+    $status = Join-Path $notes "STATUS.txt"
+    if ((Test-Path $status) -and (Get-Content $status -Raw -Encoding UTF8).Contains($detail)) { return }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing -ErrorAction Stop
+        $note = New-Object System.Windows.Forms.NotifyIcon
+        $note.Icon = [System.Drawing.SystemIcons]::Warning
+        $note.Visible = $true
+        $note.ShowBalloonTip(10000, "Goblinworks: finished work was not sent", ($detail -split "`r?`n")[0], "Warning")
+        Start-Sleep -Seconds 10
+        $note.Dispose()
+    } catch { Write-Host "No notification could be shown." }
+}
 
 function Write-Status($state, $detail) {
+    if ($state -eq "NEEDS WORK") { Show-Problem $detail }
     New-Item -ItemType Directory -Force $notes | Out-Null
     $version = git log -1 --format="%h, %s"
     Set-Content (Join-Path $notes "STATUS.txt") -Encoding UTF8 -Value @(
@@ -31,6 +48,7 @@ function Write-Status($state, $detail) {
 function Stop-Here($why) {
     if ($script:reporting) {
         # Back to work in progress, so the same fault isn't tested again until somebody changes something.
+        if ($script:testing) { Set-Content $tried "$(git rev-parse HEAD) $(git rev-parse origin/main)" }
         if (Test-Path $finished) { Move-Item $finished $working -Force }
         Write-Status "NEEDS WORK" "$why`r`n`r`nNothing was sent to GitHub."
     }
@@ -110,22 +128,34 @@ if ($Step -eq "play") {
     exit 0
 }
 
-# Files that an agent without git must not send by itself: the repository is public, and the
-# rules and tests are what check its work.
-function Assert-SafeToSend {
-    $changes = @(git -c core.quotepath=off diff --cached --no-renames --name-status HEAD)
+# What sync must not send by itself: the repository is public, and the rules and tests are what
+# check the work. "finish" doesn't ask, because then somebody has looked.
+function Find-Risks([string[]]$range) {
+    $changes = @(git -c core.quotepath=off diff --no-renames --name-status @range)
     foreach ($change in $changes) {
         $kind, $file = $change -split "`t", 2
         if ($file -match '^(tools/|\.github/|\.claude/|AGENTS\.md$|CLAUDE\.md$)') { "$file holds the rules for this project." }
         elseif ($file -match '(^|/)(\.env[^/]*|[^/]*\.(pem|key|pfx|keystore))$') { "$file looks like a password or key file." }
         elseif ($kind -ne "D" -and (Get-Item -LiteralPath $file -Force).Length -gt 50MB) { "$file is larger than 50 MB." }
     }
+    $secret = git diff --no-renames -U0 @range |
+        Select-String '^\+.*(-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|sk-[A-Za-z0-9_-]{30}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30}|msy_[A-Za-z0-9]{20})'
+    if ($secret) { "It contains something that looks like a password or key." }
+}
+
+function Find-ChangedTests {
     $removed = git diff --cached --no-renames --numstat HEAD -- "*test*.gd" "*tests*.rs" "*/tests/*" |
         Where-Object { ($_ -split "`t")[1] -ne "0" }
     if ($removed) { "It removes or changes lines in existing tests. Adding new ones is fine." }
-    $secret = git diff --cached --no-renames -U0 HEAD |
-        Select-String '^\+.*(-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|sk-[A-Za-z0-9_-]{30}|AKIA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{30}|msy_[A-Za-z0-9]{20})'
-    if ($secret) { "It contains something that looks like a password or key." }
+}
+
+# Importing makes a small file for each new script and picture. They belong with the work, and
+# agents that never open Godot leave them out.
+function Save-Imports {
+    git add -- "game/*.uid" 2>&1 | Out-Null
+    git add -- "game/*.import" 2>&1 | Out-Null
+    git diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) { git commit --quiet -m "Add the files Godot makes for new scripts and art" }
 }
 
 function Sync-Workshop {
@@ -145,14 +175,11 @@ function Sync-Workshop {
         if ((git branch --show-current) -ne "main") { Stop-Here "This folder is not on main. Somebody with git has to look at it." }
         if ($changed) {
             git add -A
-            $problems = @(Assert-SafeToSend)
+            $problems = @(Find-Risks "--cached", "HEAD") + @(Find-ChangedTests)
             if ($problems) {
                 git reset --quiet
                 Stop-Here "Somebody with git has to look at this task before it is sent:`r`n- $($problems -join "`r`n- ")"
             }
-            # Importing makes files that belong with new scripts and art, so they are added as well.
-            Build-Game (Find-Godot "Godot_v4.8*_console.exe")
-            git add -A
             $message = Join-Path $notes "message.txt"
             [IO.File]::WriteAllLines($message, [string[]](Get-Content $finished -Encoding UTF8))
             git commit --quiet -F $message
@@ -164,7 +191,12 @@ function Sync-Workshop {
         Stop-Here "There are changes here that no task claims. Whoever made them has to finish them: see AGENTS.md."
     }
     Assert-Clean
-    Get-Newest
+    git fetch origin
+    if ($LASTEXITCODE -ne 0) {
+        # Nobody's work is at fault, so leave the notes alone and try again next time.
+        Write-Host "WAITING: could not reach GitHub."
+        return $false
+    }
     if ((git rev-list --count origin/main..HEAD) -eq "0") {
         Merge-Newest
         if (Test-Path $finished) { Remove-Item $finished }
@@ -177,8 +209,9 @@ function Sync-Workshop {
         Write-Host "WAITING: this work failed last time and nothing has changed since. See handoff/STATUS.txt."
         return $false
     }
-    New-Item -ItemType Directory -Force $notes | Out-Null
-    Set-Content $tried $now
+    $problems = @(Find-Risks "origin/main...HEAD")
+    if ($problems) { Stop-Here "Somebody has to look at this work and then run 'finish':`r`n- $($problems -join "`r`n- ")" }
+    $script:testing = $true
     Write-Status "TESTING" "Finished work is being tested. Don't change anything here until this says READY."
     return $true
 }
@@ -221,9 +254,16 @@ foreach ($try in 1..3) {
     Merge-Newest
     if ((git rev-list --count origin/main..HEAD) -eq "0") { Stop-Here "There is nothing new to send." }
     Build-Game $godot
+    Save-Imports
+    $tested = git rev-parse HEAD
     Test-Game $godot
-    Assert-Clean  # Importing new scripts and art makes files that belong with them.
-    git push origin HEAD:main
+    Assert-Clean
+    if ($tested -ne (git rev-parse HEAD)) {
+        Write-Host "More finished work arrived during the tests, so they run again with it."
+        Get-Newest
+        continue
+    }
+    git push origin "${tested}:main"
     if ($LASTEXITCODE -eq 0) {
         if ($script:reporting) {
             if (Test-Path $finished) { Remove-Item $finished }
@@ -235,4 +275,4 @@ foreach ($try in 1..3) {
     # Most likely someone else's work arrived in the meantime, so test again with that.
     Get-Newest
 }
-Stop-Here "GitHub did not accept the work. Nothing was sent."
+Stop-Here "GitHub did not accept the work, or new work kept arriving. Nothing was sent."
