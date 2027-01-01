@@ -14,14 +14,14 @@ const VERSION: i64 = 2;
 
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
-    part: [Variant; 12],
+    part: [Variant; 13],
     state: [Variant; 12],
 }
 
 impl Default for Keys {
     fn default() -> Keys {
         Keys {
-            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from"]
+            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from", "rods"]
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
@@ -64,6 +64,7 @@ pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
         part.set.to_variant(),
         part.silk.to_variant(),
         part.from.to_variant(),
+        part.rods.iter().map(|id| id.to_variant()).collect::<VarArray>().to_variant(),
     ];
     let mut dict = VarDictionary::new();
     for (key, value) in keys.part.iter().zip(&values) {
@@ -169,7 +170,7 @@ fn text(value: &Variant) -> Option<String> {
 }
 
 pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
-    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from] = &keys.part;
+    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from, rods] = &keys.part;
     let at: VarArray = dict.get(p)?.try_to().ok()?;
     if at.len() != 3 {
         return None;
@@ -188,6 +189,13 @@ pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
         silk: dict.get(silk)?.try_to().ok()?,
         // Saves from before belts have none.
         from: dict.get(from).and_then(|from| whole(&from)).unwrap_or(0),
+        // Nor do those from before mechanical logic have any rods.
+        rods: match dict.get(rods) {
+            Some(rods) => {
+                rods.try_to::<VarArray>().ok()?.iter_shared().map(|id| whole(&id)).collect::<Option<_>>()?
+            }
+            None => Vec::new(),
+        },
     })
 }
 

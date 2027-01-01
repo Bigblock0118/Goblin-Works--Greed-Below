@@ -2,6 +2,7 @@
 use crate::{
     maths::Vec3,
     parts::*,
+    spin::STUCK,
     wiring::{Path, Route},
     world::World,
 };
@@ -20,6 +21,8 @@ const PUSH_SPEED: f64 = 0.8;
 impl World {
     /// Runs the factory for `delta` seconds: everything that moves, then everything that works.
     pub fn step(&mut self, delta: f64) {
+        self.pull_rods(delta);
+        self.respin();
         for at in 0..self.save.machines.len() {
             if self.part_at(at).kind.drives() {
                 self.drive(at, delta);
@@ -52,13 +55,13 @@ impl World {
             self.state_mut(at).status = Status::Says("locked");
             return;
         }
-        if engine_part.kind == Kind::Hinge && self.wiring.nodes[engine].from.is_none() {
+        if engine_part.kind == Kind::Hinge && !self.wired(engine) {
             self.swing(at, delta);
             return;
         }
         for &member in &drive.carried {
             let bin = self.part_at(member);
-            if bin.kind == Kind::Bin {
+            if bin.kind == Kind::Bin && engine_part.rods.is_empty() {
                 let held = self.state_at(member).input;
                 let ready = held >= bin.set as i64 || held > 0 && self.save.stock.ore == 0;
                 if progress == 0.0 && ready {
@@ -68,10 +71,14 @@ impl World {
                 }
             }
         }
-        let turning = self.turning_at(engine);
+        let spin = self.spin_at(engine);
+        let turning = spin != 0.0;
+        let pace = if turning { spin.abs() } else { 1.0 };
+        // Turned backwards, it goes the other way.
+        let end = if spin < 0.0 { 1 - goal } else { goal } as f64;
         let cranked = engine_part.kind == Kind::Winch && !turning && hand > 0.0;
         let silk = engine_part.silk;
-        let capacity = (engine_part.kind == Kind::Winch).then_some(if silk { 18 } else { 12 });
+        let capacity = (engine_part.kind == Kind::Winch).then(|| self.capacity_at(engine));
         // Metres a second, or degrees a second for a hinge.
         let rate = match kind {
             Kind::Hinge if cranked => 10.0,
@@ -80,13 +87,14 @@ impl World {
             _ if cranked => 0.75,
             _ if silk => 2.5,
             _ => 1.5,
-        };
+        } * pace;
         let mut moved = None;
-        let status = if progress == goal as f64 {
-            Status::Says("ready")
+        let status = if progress == end {
+            Status::Says(if spin < 0.0 { "ready, turned backwards" } else { "ready" })
         } else if !turning && !cranked {
             Status::Says(match engine_part.kind {
-                _ if self.wiring.nodes[engine].from.is_some() => "no power",
+                _ if self.stuck(engine) => STUCK,
+                _ if self.wired(engine) => "no power",
                 Kind::Winch => "waiting to be cranked",
                 _ => "no belt",
             })
@@ -95,7 +103,7 @@ impl World {
             match capacity {
                 Some(capacity) if load > capacity => Status::Overloaded { load, capacity },
                 _ => {
-                    let next = move_toward(progress, goal as f64, delta * rate / drive.travel().max(0.01));
+                    let next = move_toward(progress, end, delta * rate / drive.travel().max(0.01));
                     match self.jam(at, drive, next) {
                         Some(blocker) => Status::Jammed(blocker),
                         None => {
@@ -178,12 +186,6 @@ impl World {
         }
     }
 
-    /// Why something that needs a belt is not turning, if it isn't.
-    fn stopped(&self, at: usize) -> Option<Status> {
-        let why = if self.wiring.nodes[at].from.is_none() { "no belt" } else { "no power" };
-        (!self.turning_at(at)).then_some(Status::Says(why))
-    }
-
     fn accepts(&self, at: usize) -> bool {
         let (part, held) = (self.part_at(at), self.state_at(at).input);
         match part.kind {
@@ -219,7 +221,7 @@ impl World {
                 } else if output >= 4 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta, 5.0) {
+                    if self.job_done(at, delta * self.spin_at(at).abs(), 5.0) {
                         self.save.stock.ore -= 1;
                         self.state_mut(at).output += 1;
                     }
@@ -234,7 +236,7 @@ impl World {
                 } else if output >= 2 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta, 5.0 - 0.001) {
+                    if self.job_done(at, delta * self.spin_at(at).abs(), 5.0 - 0.001) {
                         let state = self.state_mut(at);
                         state.input -= 1;
                         state.output += 1;
@@ -263,7 +265,14 @@ impl World {
             Kind::Chest => Status::Ingots(input),
             Kind::Bin => Status::Holding { ore: input, room },
             Kind::Clutch if self.state_at(at).goal != 0 => Status::Says("let out"),
-            Kind::Wheel | Kind::Pulley | Kind::Clutch => self.stopped(at).unwrap_or(Status::Says("turning")),
+            Kind::Wheel
+            | Kind::Pulley
+            | Kind::Clutch
+            | Kind::Gear
+            | Kind::Bevel
+            | Kind::Shaft
+            | Kind::Joint => self.turning_status(at),
+            kind if kind.pulls() => self.pull_status(at),
             _ => return,
         };
         self.state_mut(at).status = status;
@@ -317,14 +326,15 @@ impl World {
             }
             return;
         }
-        if !self.turning_at(at) {
+        let pace = self.spin_at(at).abs();
+        if pace == 0.0 {
             self.state_mut(at).status = Status::Says("conveyor is not turning");
             return;
         }
         let state = self.state_mut(at);
         let mut ahead = length + 1.0;
         for item in &mut state.belt {
-            *item = (*item + delta).min(length.min(ahead - 1.0));
+            *item = (*item + delta * pace).min(length.min(ahead - 1.0));
             ahead = *item;
         }
         let arrived = accepts && state.belt.first().is_some_and(|&front| front >= length);

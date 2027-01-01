@@ -72,3 +72,22 @@ Block found that a winch's connections didn't make visual sense, and asked for h
 - **Ropes lift straight up.** What a winch lifts hangs right below it, or below a **rope pulley** that its rope goes over. A rope to a hinge takes hold of the far edge of what swings, and is refused from where it could not pull.
 - **A hinge is a pivot.** It starts locked, so nothing falls while you build. `E` unlocks it: its load then falls, swings and comes to rest on whatever is in the way, unless a winch, ram or belt holds it. Hold `T` to push it by hand. Locked, nothing moves it.
 - **Only what would jump back is refused.** Belts, ropes and hanging parts can be changed while something is away from where it was built. Building on it waits until it is back.
+
+## 7. Gears and Mechanical Logic (added 2027-01-01)
+
+Block asked for gears that carry power and change its direction, driveshafts, simple universal joints, and parts for building transmissions and mechanical logic. There is no ready-made gearbox or logic block: players build them from these.
+
+**Turning**
+
+- Every turning part has a speed, compared with a waterwheel, and a direction. Half the speed gives a winch twice the strength. Backwards, a winch, ram or powered hinge moves the other way. Miners and crushers work either way, faster or slower.
+- **Gears** are 0.5 to 2 m wide and mesh when pointed at each other's rims. **Bevel gears** turn a corner. **Driveshafts** carry turning in a straight line, through gears and into waterwheels, clutches, pulleys, winches, hinges and machines. Two **universal joints** run a driveshaft at up to 45 degrees, and to things that move.
+- A belt runs across a driveshaft, never along it.
+- Two paths that would turn a part at different speeds stop everything they join. The screen says so. That is why a gearbox needs clutches.
+- **One waterwheel has a strength of 10.** At normal speed a miner, crusher or winch takes 2, and a ram, hinge or smelter's conveyor takes 1, whether busy or not. Twice the speed takes twice as much. An overloaded wheel slows everything down. That limit is Block's choice, so that speed costs power.
+
+**Logic**
+
+- A rod is pulled or not. **Levers**, **trip plates** (something moving touches them), **governors** (a shaft turns fast enough) and full bins and chests pull rods.
+- A **linkage** pulls when any, all or none of its rods are pulled, or changes each time. A **timer** passes a pull on later. Each takes one step, so linkages can run in a circle to remember or tick.
+- A pulled rod lets a clutch out, unlocks a hinge, and sends a winch or ram to its far end. Released, each goes back.
+- Trip plates give way, so they never stop what touches them. They don't feel players.

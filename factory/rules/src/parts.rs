@@ -14,6 +14,17 @@ pub const ROPE_REACH: f64 = 15.0;
 /// Seconds of cranking or pushing that one press gives. Holding the key keeps it up.
 pub const HAND_TIME: f64 = 0.3;
 pub const RAM_ARM: f64 = 0.88;
+/// How far one rod reaches, and one driveshaft between two universal joints.
+pub const ROD_REACH: f64 = 10.0;
+pub const DRIVESHAFT_REACH: f64 = 8.0;
+pub const GEAR_THICK: f32 = 0.2;
+/// What one waterwheel can turn. See `Kind::effort`.
+pub const WHEEL_STRENGTH: f64 = 10.0;
+/// When a linkage pulls: with any of its rods pulled, all, none, or the other way each time.
+pub const ANY: f64 = 1.0;
+pub const ALL: f64 = 2.0;
+pub const NONE: f64 = 3.0;
+pub const FLIP: f64 = 4.0;
 pub const SILK_COST: i64 = 6;
 pub const IRON_COST: i64 = 5;
 
@@ -33,6 +44,15 @@ pub enum Kind {
     Pulley,
     Clutch,
     Sheave,
+    Gear,
+    Bevel,
+    Shaft,
+    Joint,
+    Lever,
+    Trip,
+    Governor,
+    Linkage,
+    Timer,
 }
 use Kind::*;
 
@@ -45,8 +65,11 @@ pub struct Setting {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 14] =
-        [Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave];
+    #[rustfmt::skip]
+    pub const ALL: [Kind; 23] = [
+        Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
+        Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -64,6 +87,15 @@ impl Kind {
             Pulley => "pulley",
             Clutch => "clutch",
             Sheave => "sheave",
+            Gear => "gear",
+            Bevel => "bevel",
+            Shaft => "shaft",
+            Joint => "joint",
+            Lever => "lever",
+            Trip => "trip",
+            Governor => "governor",
+            Linkage => "linkage",
+            Timer => "timer",
         }
     }
 
@@ -72,6 +104,10 @@ impl Kind {
         match self {
             Wheel => "waterwheel",
             Sheave => "rope pulley",
+            Bevel => "bevel gear",
+            Shaft => "driveshaft",
+            Joint => "universal joint",
+            Trip => "trip plate",
             _ => self.name(),
         }
     }
@@ -94,6 +130,14 @@ impl Kind {
             Pulley => vec3(0.5, 0.6, 0.3),
             Clutch => vec3(0.5, 0.6, 0.5),
             Sheave => vec3(0.3, 0.4, 0.3),
+            Gear | Bevel => vec3(1.0, 1.0, GEAR_THICK),
+            Shaft => vec3(2.0, 0.12, 0.12),
+            Joint => vec3(0.3, 0.3, 0.3),
+            Lever => vec3(0.3, 0.7, 0.3),
+            Trip => vec3(0.5, 0.12, 0.5),
+            Governor => vec3(0.3, 0.5, 0.5),
+            Linkage => vec3(0.5, 0.4, 0.25),
+            Timer => vec3(0.3, 0.6, 0.3),
         }
     }
 
@@ -101,16 +145,27 @@ impl Kind {
     pub fn cut(self, len: f64, wid: f64) -> Vec3 {
         let size = self.size();
         match self {
-            Beam => vec3(len as f32, size.y, size.z),
+            Beam | Shaft => vec3(len as f32, size.y, size.z),
+            Gear | Bevel => vec3(len as f32, len as f32, size.z),
             Deck => vec3(len as f32, size.y, wid as f32),
             _ => size,
+        }
+    }
+
+    /// The shortest and longest it can be cut. For a gear this is how wide it is.
+    pub fn lengths(self) -> Option<(f64, f64)> {
+        match self {
+            Beam | Deck | Shaft => Some((0.5, 8.0)),
+            Gear | Bevel => Some((0.5, 2.0)),
+            _ => None,
         }
     }
 
     /// Timber for one of this length and width.
     pub fn cost(self, len: f64, wid: f64) -> i64 {
         match self {
-            Beam => (len / 3.0).ceil() as i64,
+            Beam | Shaft => (len / 3.0).ceil() as i64,
+            Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
             _ => 0,
         }
@@ -122,6 +177,9 @@ impl Kind {
             Ram => (0.88, 0.22, 1.54, 0.11),
             Bin => (4.0, 1.0, 6.0, 1.0),
             Chest => (30.0, 5.0, 60.0, 5.0),
+            Governor => (1.0, 0.25, 8.0, 0.25),
+            Linkage => (ANY, ANY, FLIP, 1.0),
+            Timer => (3.0, 1.0, 60.0, 1.0),
             _ => return None,
         };
         Some(Setting { default, min, max, step })
@@ -145,17 +203,60 @@ impl Kind {
 
     /// These pass turning on, over belts.
     pub fn gives_power(self) -> bool {
-        matches!(self, Wheel | Pulley | Clutch)
+        matches!(self, Wheel | Pulley | Clutch | Shaft)
     }
 
     /// These can be turned by a belt.
     pub fn takes_power(self) -> bool {
-        matches!(self, Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch)
+        matches!(self, Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft)
     }
 
     /// These do nothing without one, so they get it as they are placed.
     pub fn wants_power(self) -> bool {
         matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch)
+    }
+
+    /// The line it turns about, before it is turned itself. Two of these in line turn together.
+    pub fn axle(self) -> Option<Vec3> {
+        match self {
+            Shaft | Joint | Pulley | Clutch | Governor => Some(Vec3::RIGHT),
+            Gear | Bevel | Wheel | Winch | Hinge => Some(Vec3::BACK),
+            _ => None,
+        }
+    }
+
+    /// The end of a shaft drives these from any side.
+    pub fn has_socket(self) -> bool {
+        matches!(self, Miner | Crusher | Smelter | Ram)
+    }
+
+    /// These do nothing but pass turning on, so nothing swings or lifts them unless asked to.
+    pub fn is_gearing(self) -> bool {
+        matches!(self, Gear | Bevel | Shaft | Joint | Governor)
+    }
+
+    /// How many teeth a gear this wide has. Any two gears have teeth of the same size.
+    pub fn teeth(self, len: f64) -> f64 {
+        (len * 16.0).round()
+    }
+
+    /// The share of a waterwheel's strength that it takes at normal speed.
+    pub fn effort(self) -> f64 {
+        match self {
+            Miner | Crusher | Winch => 2.0,
+            Ram | Hinge | Smelter => 1.0,
+            _ => 0.0,
+        }
+    }
+
+    /// These can pull a rod.
+    pub fn pulls(self) -> bool {
+        matches!(self, Lever | Trip | Governor | Linkage | Timer | Bin | Chest)
+    }
+
+    /// A rod can work these.
+    pub fn is_pulled(self) -> bool {
+        matches!(self, Linkage | Timer | Clutch | Winch | Ram | Hinge)
     }
 
     /// These can also move a hinge.
@@ -165,9 +266,9 @@ impl Kind {
 }
 
 /// Where something stands when turned `yaw` degrees and, if `up`, tipped on its end.
-/// A hinge on its end swings like a door.
+/// A hinge on its end swings like a door, and a gear lies flat.
 pub fn stand(kind: Kind, at: Vec3, yaw: i64, up: bool) -> Pose {
-    let over = if kind == Hinge { Vec3::RIGHT } else { Vec3::BACK };
+    let over = if matches!(kind, Hinge | Gear | Bevel) { Vec3::RIGHT } else { Vec3::BACK };
     let tilt = if up { Basis::turn(over, (PI / 2.0) as f32) } else { Basis::IDENTITY };
     let yaw = yaw as f64 * (PI / 180.0);
     Pose { basis: Basis::turn(Vec3::UP, yaw as f32) * tilt, origin: at }
@@ -189,6 +290,8 @@ pub struct Part {
     pub to: Id,
     /// The part whose belt turns this one, or 0.
     pub from: Id,
+    /// What pulls on this by a rod.
+    pub rods: Vec<Id>,
     pub set: f64,
     pub silk: bool,
 }
@@ -224,7 +327,7 @@ pub struct State {
     pub belt: Vec<f64>,
     /// How far a winch, ram or hinge has moved, 0 to 1, and where it is heading.
     /// A hinge that swings freely may go past either end.
-    /// A clutch is let out while its goal is 1.
+    /// A clutch is let out while its goal is 1. A lever, linkage and so on is pulled.
     pub progress: f64,
     pub goal: i64,
     pub cycles: i64,
@@ -279,6 +382,13 @@ pub enum Status {
     Blank,
     /// A fixed wording.
     Says(&'static str),
+    /// Turning this many times as fast as a waterwheel, backwards if negative.
+    Turning(f64),
+    /// A waterwheel, and what it turns.
+    Driving {
+        load: i64,
+        strength: i64,
+    },
     Overloaded {
         load: i64,
         capacity: i64,
@@ -300,6 +410,15 @@ impl fmt::Display for Status {
         match self {
             Status::Blank => Ok(()),
             Status::Says(text) => f.write_str(text),
+            Status::Turning(speed) => {
+                let back = if *speed < 0.0 { " backwards" } else { "" };
+                let times = (speed.abs() * 100.0).round() / 100.0;
+                if times == 1.0 { write!(f, "turning{back}") } else { write!(f, "turning{back} at {times}x") }
+            }
+            Status::Driving { load, strength } if load > strength => {
+                write!(f, "slowed, load {load} of {strength}")
+            }
+            Status::Driving { load, strength } => write!(f, "turning, load {load} of {strength}"),
             Status::Overloaded { load, capacity } => write!(f, "overloaded {load}/{capacity}"),
             Status::Jammed(what) => write!(f, "jammed by {what}"),
             Status::Resting(what) => write!(f, "resting on {what}"),

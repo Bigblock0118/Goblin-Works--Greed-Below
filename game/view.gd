@@ -5,7 +5,8 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
-const BELT_SPEED := 1.4
+const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
+const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
 const SHEAVE := 0.125
 
@@ -18,8 +19,10 @@ var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay mad
 var _scenery := Node3D.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
+var _delta := 0.0
 var _built_revision := -1
-var _phase := 0.0  # How far the belts have run, in metres.
+var _turned: Dictionary = {}  # Key from spin_of() -> how far those parts have turned together, in radians.
+var _advanced: Dictionary = {}  # The same keys, for those already moved on this frame.
 var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
 
 
@@ -102,14 +105,14 @@ func _sync_parts() -> void:
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
 			body.set_meta("part_id", id)
-			var halves := Models.halves(spec.k, spec.silk)
+			var halves := Models.halves(spec.k, spec.silk, World.size_of(spec))
 			_fill_body(body, World.size_of(spec), Models.part(spec.k, World.size_of(spec), spec.silk) if halves.is_empty() else halves[0])
 			if not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
 				body.add_child(moving)
-			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave"]:
+			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				label.font_size = 40
@@ -144,14 +147,23 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_laid = 0
-	_phase = fmod(_phase + delta * BELT_SPEED, 1000.0)
+	_advanced.clear()
+	_delta = delta
 	_fanned.clear()
 	for id: int in nodes:
 		var spec := world.part(id)
 		if spec.from != 0 and not world.part(spec.from).is_empty():
-			_belt(spec.from, id)
-		if spec.k == "wheel" and world.turning(id):
-			nodes[id].get_child(1).rotate_z(delta * 0.6)
+			if spec.k == "joint":
+				_driveshaft(spec.from, id)
+			else:
+				_belt(spec.from, id)
+		for source: int in spec.rods:
+			_rod(source, id)
+		if spec.k in ["wheel", "gear", "bevel", "shaft", "joint", "governor"]:
+			var axle := Vector3.BACK if spec.k in ["wheel", "gear", "bevel"] else Vector3.RIGHT
+			nodes[id].get_child(1).basis = Basis(axle, _angle(id))
+		elif spec.k in ["lever", "trip", "linkage", "timer"]:
+			_logic(id, spec, delta)
 		elif spec.k == "hinge" and not world.state(id).free:
 			_lay(Models.fitting("bolt"), world.pose(id))
 		elif spec.k == "clutch":
@@ -164,6 +176,66 @@ func _process(delta: float) -> void:
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
+
+
+## How far a part has turned about its own axle.
+func _angle(id: int) -> float:
+	var spin := world.spin_of(id)
+	var key := int(spin[0])
+	if not _advanced.has(key):
+		_advanced[key] = true
+		_turned[key] = _turned.get(key, 0.0) + spin[3] * TURN_SPEED * _delta
+	return fmod(spin[2] + spin[1] * _turned[key], TAU * 1000.0)
+
+
+## Moves the handle of a lever, the plate of a trip and so on to where the rules say it is.
+func _logic(id: int, spec: Dictionary, delta: float) -> void:
+	var state := world.state(id)
+	var moving: Node3D = nodes[id].get_node("Moving")
+	var to := 1.0 if state.goal != 0 else 0.0
+	match spec.k:
+		"lever": moving.rotation.z = move_toward(moving.rotation.z, lerpf(0.5, -0.5, to), delta * 6.0)
+		"linkage": moving.rotation.z = move_toward(moving.rotation.z, lerpf(0.35, -0.35, to), delta * 5.0)
+		"trip": moving.position.y = move_toward(moving.position.y, -0.03 * to, delta * 0.3)
+		"timer": moving.rotation.z = PI * state.t / spec.set
+
+
+## The rod by which one part pulls another. It slides along when pulled.
+func _rod(from: int, to: int) -> void:
+	if world.part(from).is_empty():
+		return
+	var a := _rod_end(from)
+	var b := _rod_end(to)
+	var pulled := (a - b).normalized() * (0.1 if world.rod_is_pulled(from, to) else 0.0)
+	_run("pull_rod", a + pulled, b + pulled)
+	for at: Vector3 in [a, b]:
+		_lay(Models.fitting("rod_end"), Transform3D(_facing(b - a), at + pulled))
+
+
+## Just clear of the top of most parts, so that rods don't run through them.
+func _rod_end(id: int) -> Vector3:
+	var pose := world.pose(id)
+	match world.part(id).k:
+		"lever": return pose.origin + Vector3.DOWN * 0.1
+		"linkage": return pose.origin + Vector3.UP * 0.1
+		"clutch": return pose * Vector3(0.03, 0.27, 0.15)
+		"trip", "hinge": return pose.origin
+	return pose.origin + Vector3.UP * World.size_of(world.part(id)).y * 0.5
+
+
+## A driveshaft between two universal joints, with a fork on each end of it.
+func _driveshaft(from: int, to: int) -> void:
+	var a := world.pose(from)
+	var b := world.pose(to)
+	if a.origin.distance_to(b.origin) < 0.1:
+		return
+	var along := _facing(b.origin - a.origin)
+	var way := 1.0 if along.z.dot(a.basis.x) >= 0.0 else -1.0
+	var turn := Basis(along.z, _angle(from) * way) * along
+	var length := a.origin.distance_to(b.origin)
+	_lay(Models.run("driveshaft"), Transform3D(turn.scaled_local(Vector3(1, 1, length)), a.origin))
+	_lay(Models.fitting("yoke"), Transform3D(turn, a.origin))
+	_lay(Models.fitting("yoke"), Transform3D(turn * Basis(Vector3.UP, PI), b.origin))
 
 
 func _conveyor(id: int, spec: Dictionary) -> void:
@@ -235,14 +307,17 @@ func _belt(from: int, to: int) -> void:
 	if start.distance_to(end) < 0.1:
 		return
 	var along := _facing(end - start)
-	var turn := Basis(along.x, _phase / 0.14 if world.turning(from) else 0.0) * along
+	var axle := Vector3.BACK if world.part(from).k in ["wheel", "gear", "bevel"] else Vector3.RIGHT
+	var turned := _angle(from) * (-1.0 if (a.basis * axle).dot(along.x) < -0.01 else 1.0)
+	var phase := turned * BELT_WHEEL
+	var turn := Basis(along.x, turned) * along
 	for at: Vector3 in [start, end]:
 		_lay(Models.fitting("belt_wheel"), Transform3D(turn, at))
 	var rim := along.y * 0.145
 	_run("strap", start + rim, end + rim)
 	_run("strap", end - rim, start - rim)
 	var length := start.distance_to(end)
-	var offset := fposmod(_phase, 1.0) if world.turning(from) else 0.0
+	var offset := fposmod(phase, 1.0)
 	for i in ceili(length):
 		if i + offset < length:
 			_lay(Models.fitting("lace"), Transform3D(along, start + rim + along.z * (i + offset)))
@@ -255,6 +330,11 @@ func _belt_end(id: int, pose: Transform3D, across: Vector3, towards: Vector3) ->
 	var nth: int = _fanned.get(id, 0)
 	_fanned[id] = nth + 1
 	match kind:
+		"shaft":
+			# Around the nearest bit of the shaft, so that it runs straight across.
+			var room := maxf(World.size_of(world.part(id)).x / 2.0 - 0.1, 0.0)
+			var along := clampf((towards - pose.origin).dot(pose.basis.x) + 0.11 * nth, -room, room)
+			return pose.origin + pose.basis.x * along
 		"pulley":
 			return pose.origin + across * (0.11 * ((nth + 1) / 2) * (1 if nth % 2 else -1))
 		"clutch":

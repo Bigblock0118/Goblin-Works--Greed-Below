@@ -5,6 +5,7 @@ use crate::{
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
     parts::*,
+    spin::Spins,
     wiring::Wiring,
 };
 use factory_land::{Cell, Land, Tool};
@@ -85,6 +86,7 @@ pub struct World {
     pub(crate) redo: Vec<Vec<Change>>,
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
+    pub(crate) spins: Spins,
 }
 
 impl World {
@@ -115,17 +117,20 @@ impl World {
         } else {
             self.rewire();
         }
+        self.respin();
         !same
     }
 
     pub fn set_stock(&mut self, stock: Stock) {
         self.save.stock = stock;
+        self.respin();
     }
 
     /// Replaces one machine's state, for tools and tests.
     pub fn set_state(&mut self, at: usize, state: State) {
         self.save.machines[at].state = state;
         self.repose(at);
+        self.respin();
     }
 
     pub fn forget_history(&mut self) {
@@ -175,6 +180,11 @@ impl World {
             .collect()
     }
 
+    /// What turns when this moves: a hinge's ram or winch if it has one, or else itself.
+    pub(crate) fn motor_at(&self, at: usize) -> Option<usize> {
+        Some(self.wiring.nodes[at].drive.as_ref()?.motor.unwrap_or(at))
+    }
+
     /// The ram or winch that powers a hinge, or 0.
     pub fn motor_of(&self, hinge: Id) -> Id {
         let drive = self.find(hinge).and_then(|at| self.wiring.nodes[at].drive.as_ref());
@@ -202,9 +212,9 @@ impl World {
         winch.map_or(0, |at| machines[at].id)
     }
 
-    /// Do its belts lead to a waterwheel that is running?
+    /// Does a running waterwheel turn this, through belts, shafts and gears?
     pub fn turning(&self, id: Id) -> bool {
-        self.find(id).is_some_and(|at| self.turning_at(at))
+        self.find(id).is_some_and(|at| self.spin_at(at) != 0.0)
     }
 
     /// How far a linked hinge opens.
@@ -236,7 +246,14 @@ impl World {
     }
 
     pub fn capacity_of(&self, winch: Id) -> i64 {
-        if self.part(winch).is_some_and(|part| part.silk) { 18 } else { 12 }
+        self.find(winch).map_or(0, |at| self.capacity_at(at))
+    }
+
+    pub(crate) fn capacity_at(&self, at: usize) -> i64 {
+        let basic = if self.part_at(at).silk { 18.0 } else { 12.0 };
+        // Turned by hand if nothing else turns it.
+        let speed = Some(self.spin_at(at).abs()).filter(|&speed| speed > 0.0).unwrap_or(1.0);
+        (basic / speed + 0.001) as i64
     }
 
     pub fn timber_left(&self) -> i64 {

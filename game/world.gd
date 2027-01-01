@@ -13,6 +13,8 @@ static var KINDS := _kinds()  # Size of each kind.
 static var FEEDS: Dictionary = GoblinFactory.rules().feeds
 static var SETTINGS: Dictionary = GoblinFactory.rules().settings  # Default, minimum, maximum, step.
 
+static var LENGTHS: Dictionary = GoblinFactory.rules().lengths  # Shortest and longest it can be cut.
+
 static var TITLES: Dictionary = GoblinFactory.rules().titles
 
 ## The whole state, copied out of the rules each time. For a few totals, use stock().
