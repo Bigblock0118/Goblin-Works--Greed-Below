@@ -1,0 +1,2 @@
+# Godot writes these with Unix line endings. Keep them that way on Windows, or Git lists them as changed.
+*.import text eol=lf
