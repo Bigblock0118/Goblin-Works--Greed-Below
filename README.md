@@ -12,6 +12,8 @@ Early design and prototyping. All five `M0` baseline decisions are locked (2026-
 
 The game runs in Godot 4.8, with its factory rules in Rust. [Build the factory](factory/README.md) once before you open the prototype.
 
+Read [Working on Goblinworks](AGENTS.md) before you change anything.
+
 ## Design documents
 
 - [Game outline](docs/game-outline.md) covers the core loop, building freedom and scope.
