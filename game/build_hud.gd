@@ -42,7 +42,7 @@ Q   ramp: press at one end, then at the other
 F1 yard   F2 quarry   F3 grove
 F5 save   F9 load   F4 restart the quarry test
 F6   build a finished example here
-M   change your goblin
+F7   change your goblin
 Esc   free the mouse      Tab   close this"""]
 
 var stock := Label.new()

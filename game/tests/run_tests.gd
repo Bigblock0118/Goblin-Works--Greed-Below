@@ -413,8 +413,13 @@ func scene_checks() -> void:
 	await frames(30)
 	check(yard.view.nodes.size() == yard.world.data.parts.size() and yard.world.iron_total() == 30, "machines and cargo intact on return")
 
-	# Make a goblin.
-	yard.open_creator()
+	# Make a goblin. Leveling the ground is on M, so the creator must not be.
+	for code: Key in [KEY_M, KEY_F7]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.pressed = true
+		yard._unhandled_input(key)
+		check((yard._creator != null) == (code == KEY_F7), "%s %s the goblin creator" % [OS.get_keycode_string(code), "opens" if code == KEY_F7 else "does not open"])
 	await frames(3)
 	check(player.frozen and not builder.is_processing_unhandled_input(), "the goblin creator takes over the controls")
 	yard._creator._set_one("hat", "pot")

@@ -58,7 +58,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_M:
+	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_F7:
 		open_creator()
 
 
