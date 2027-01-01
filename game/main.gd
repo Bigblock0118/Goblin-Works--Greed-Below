@@ -81,12 +81,10 @@ func _physics_process(delta: float) -> void:
 
 func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
 	if not _avatars.has(id):
-		var avatar := MeshInstance3D.new()
-		avatar.mesh = Models.goblin()
+		var avatar := Goblin.new()
 		add_child(avatar)
 		_avatars[id] = avatar
-	_avatars[id].position = at
-	_avatars[id].rotation.y = yaw
+	_avatars[id].go(at, yaw)
 
 
 func _on_peer_left(id: int) -> void:

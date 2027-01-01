@@ -55,7 +55,9 @@ func save_game() -> bool:
 	if file == null:
 		return false
 	var save := data.duplicate()
-	save.land = Marshalls.raw_to_base64(pack_land())
+	var land := pack_land()
+	if not land.is_empty():
+		save.land = Marshalls.raw_to_base64(land)
 	file.store_string(JSON.stringify(save, "\t", false, true))
 	file.close()
 	return DirAccess.rename_absolute(save_path + ".tmp", save_path) == OK
@@ -70,9 +72,13 @@ func load_game() -> bool:
 		return false
 	if not json.data is Dictionary:
 		return false
-	var dug: Variant = json.data.get("land", "")  # Saves from before the land could be dug have none.
+	var land := PackedByteArray()
+	if json.data.has("land"):
+		land = Marshalls.base64_to_raw(str(json.data.land))
+		if land.is_empty():
+			return false
 	var before := land_save()
-	if not dug is String or not unpack_land(Marshalls.base64_to_raw(dug)):
+	if not unpack_land(land):
 		return false
 	if not restore(json.data):
 		land_restore(before)

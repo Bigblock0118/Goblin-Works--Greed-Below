@@ -5,7 +5,7 @@ use crate::{
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
     parts::*,
-    wiring::{Wiring, ram_swing},
+    wiring::Wiring,
 };
 use factory_land::{Cell, Land, Tool};
 use std::collections::{BTreeSet, HashMap};
@@ -159,7 +159,7 @@ impl World {
         self.find(id).map(|at| self.wiring.nodes[at].pose)
     }
 
-    /// The winch or hinge that moves this part, or 0.
+    /// The winch, hinge or ram that moves this part, or 0.
     pub fn driver_of(&self, id: Id) -> Id {
         let driver = self.find(id).and_then(|at| self.wiring.nodes[at].driver);
         driver.map_or(0, |at| self.save.machines[at].id)
@@ -175,20 +175,29 @@ impl World {
             .collect()
     }
 
-    /// The ram that powers a hinge, or 0.
-    pub fn ram_of(&self, hinge: Id) -> Id {
-        let ram = self.save.machines.iter().find(|m| m.part.kind == Kind::Ram && m.part.to == hinge);
-        ram.map_or(0, |m| m.id)
+    /// The ram or winch that powers a hinge, or 0.
+    pub fn motor_of(&self, hinge: Id) -> Id {
+        let motor = self.save.machines.iter().find(|m| m.part.kind.is_motor() && m.part.to == hinge);
+        motor.map_or(0, |m| m.id)
     }
 
+    /// How far a linked hinge opens.
     pub fn swing_angle(&self, hinge: Id) -> f64 {
-        self.part(self.ram_of(hinge)).map_or(0.0, |ram| ram_swing(ram.set))
+        let drive = self.find(hinge).and_then(|at| self.wiring.nodes[at].drive.as_ref());
+        drive.map_or(0.0, |drive| drive.travel().to_radians())
     }
 
-    /// Movement applied to a driver's members at progress 0 to 1.
-    pub fn motion(&self, driver: Id, progress: f64) -> Pose {
+    /// Everything a driver moves, including what its load moves in turn.
+    pub fn moves(&self, driver: Id) -> Vec<Id> {
         let drive = self.find(driver).and_then(|at| self.wiring.nodes[at].drive.as_ref());
-        drive.map_or(Pose::IDENTITY, |drive| drive.motion(progress))
+        let moves = drive.map_or(&[][..], |drive| &drive.moves);
+        moves.iter().map(|&at| self.save.machines[at].id).collect()
+    }
+
+    /// Where a part would be if this driver were at progress 0 to 1.
+    pub fn pose_if(&self, id: Id, driver: Id, progress: f64) -> Option<Pose> {
+        let (at, driver) = (self.find(id)?, self.find(driver)?);
+        Some(self.shift(at, Some((driver, progress))) * self.wiring.nodes[at].base)
     }
 
     /// Weight on a winch or hinge. Ore in a bin counts.

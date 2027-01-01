@@ -12,7 +12,7 @@
 
 - **`M3.1` The Goblin Quarry Map & Smooth SDF Terrain:**
   - `12 m` ravine with exposed iron vein (`60` accessible ore in scored mode), fixed stream power takeoff, rim receiving chest, and foreman's notice board (*"Get the iron up here. How is your problem."*).
-  - The ground, cliffs and soil are one smooth SDF land from `GW-003`, and all of it can be dug. Build the map on that land, not on the prototype's blocks.
+  - The ground, cliffs and soil are one smooth SDF land from `GW-003`, and all of it can be dug. The game already works this way, up to 27 m from the middle of each site and 15 m deep.
   - Hand pickaxe with **Free Carve** + **Flatten/Grade** mode (cut a level smelter pad or smooth diagonal shelf); crumb cleanup removes tiny floating debris; excavated stone outputs usable construction stock.
 - **`M3.2` Material-Handling & Logistics Kit:**
   - **Hopper** (intake buffer)

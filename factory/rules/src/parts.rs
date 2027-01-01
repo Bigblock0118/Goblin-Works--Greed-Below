@@ -99,22 +99,29 @@ impl Kind {
     pub fn feeds(self) -> &'static [Kind] {
         match self {
             Miner => &[Crusher, Bin],
-            Bin => &[Crusher],
+            Bin => &[Crusher, Bin],
             Crusher => &[Smelter],
             Smelter => &[Chest],
             _ => &[],
         }
     }
 
-    /// Winches and hinges move other parts.
+    /// These move other parts.
     pub fn drives(self) -> bool {
-        matches!(self, Winch | Hinge)
+        matches!(self, Winch | Hinge | Ram)
+    }
+
+    /// These can also power a hinge.
+    pub fn is_motor(self) -> bool {
+        matches!(self, Winch | Ram)
     }
 }
 
 /// Where something stands when turned `yaw` degrees and, if `up`, tipped on its end.
-pub fn stand(at: Vec3, yaw: i64, up: bool) -> Pose {
-    let tilt = if up { Basis::turn(Vec3::BACK, (PI / 2.0) as f32) } else { Basis::IDENTITY };
+/// A hinge on its end swings like a door.
+pub fn stand(kind: Kind, at: Vec3, yaw: i64, up: bool) -> Pose {
+    let over = if kind == Hinge { Vec3::RIGHT } else { Vec3::BACK };
+    let tilt = if up { Basis::turn(over, (PI / 2.0) as f32) } else { Basis::IDENTITY };
     let yaw = yaw as f64 * (PI / 180.0);
     Pose { basis: Basis::turn(Vec3::UP, yaw as f32) * tilt, origin: at }
 }
@@ -152,7 +159,7 @@ impl Part {
 
     /// Where it was built, before any movement.
     pub fn base(&self) -> Pose {
-        stand(self.origin(), self.yaw, self.up)
+        stand(self.kind, self.origin(), self.yaw, self.up)
     }
 
     pub fn origin(&self) -> Vec3 {

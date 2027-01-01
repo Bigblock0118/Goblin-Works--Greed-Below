@@ -1,6 +1,6 @@
 //! Everything a player can do. Undo and co-op both depend on every change coming through here.
 use crate::{
-    maths::{Basis, Vec3, vec3},
+    maths::{Basis, Vec3},
     parts::*,
     world::{Machine, World, iron_in},
 };
@@ -65,9 +65,9 @@ impl Place {
 /// One part before and after an edit. Nothing before means it was built; nothing after, removed.
 #[derive(Clone, Debug)]
 pub(crate) struct Change {
-    id: Id,
-    before: Option<Part>,
-    after: Option<Part>,
+    pub id: Id,
+    pub before: Option<Part>,
+    pub after: Option<Part>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -88,11 +88,11 @@ impl Change {
 /// Nothing if it worked, otherwise the reason it was refused, worded for the player.
 pub type Outcome = Result<(), String>;
 
-fn refuse(reason: impl Into<String>) -> Outcome {
+pub(crate) fn refuse(reason: impl Into<String>) -> Outcome {
     Err(reason.into())
 }
 
-fn ensure(ok: bool, reason: &str) -> Outcome {
+pub(crate) fn ensure(ok: bool, reason: &str) -> Outcome {
     if ok { Ok(()) } else { refuse(reason) }
 }
 
@@ -105,7 +105,7 @@ impl World {
         match command {
             Command::Place(place) => self.place(&place),
             Command::Remove(ids) => self.remove(&ids),
-            Command::Link { from, to } => self.link(from, to),
+            Command::Link { from, to } => self.plan_link(from, to).and_then(|changes| self.commit(changes)),
             Command::Unlink(id) => self.edit(id, |part| part.to = 0),
             Command::Group(ids) => self.group(&ids),
             Command::Ungroup(ids) => self.ungroup(&ids),
@@ -164,15 +164,18 @@ impl World {
         self.place_problem(place)?;
         let mut part = place.part();
         if let Some(support) = self.part(place.on) {
-            let driver = self.find(self.driver_of(place.on));
-            let moved = driver.is_some_and(|at| self.state_at(at).progress > 0.0);
-            ensure(!moved, "Return the machine to its start before building on it.")?;
+            ensure(!self.moved(place.on), "Return the machine to its start before building on it.")?;
             part.on = place.on;
-            part.group = support.group;
+            // What a driver moves stays separate from the group that the driver stands on.
+            if !support.kind.drives() && !part.kind.drives() {
+                part.group = support.group;
+            }
         }
         self.last_id = self.save.stock.next;
         self.save.stock.next += 1;
-        self.commit(vec![Change { id: self.last_id, before: None, after: Some(part) }])
+        self.commit(vec![Change { id: self.last_id, before: None, after: Some(part) }])?;
+        self.connect_new(self.last_id);
+        Ok(())
     }
 
     fn remove(&mut self, targets: &[Id]) -> Outcome {
@@ -194,49 +197,6 @@ impl World {
             }
         }
         self.commit(changes)
-    }
-
-    fn link(&mut self, from: Id, to: Id) -> Outcome {
-        const TWO_PARTS: &str = "Link two different parts.";
-        let (Some(a_at), Some(b_at)) = (self.find(from), self.find(to)) else { return refuse(TWO_PARTS) };
-        ensure(from != to, TWO_PARTS)?;
-        let (a, b) = (self.part_at(a_at), self.part_at(b_at));
-        let (here, there) = (self.wiring.nodes[a_at].pose.origin, self.wiring.nodes[b_at].pose.origin);
-        match a.kind {
-            Kind::Ram => {
-                let near = b.kind == Kind::Hinge && here.distance_to(there) <= 4.0;
-                ensure(near, "A ram links to a hinge within 4 m.")?;
-                ensure([0, from].contains(&self.ram_of(to)), "That hinge already has a ram.")?;
-            }
-            Kind::Winch | Kind::Hinge => {
-                let movable = !matches!(b.kind, Kind::Winch | Kind::Hinge | Kind::Wheel | Kind::Ram);
-                ensure(movable, "Link it to the deck or beam it should move.")?;
-                if a.kind == Kind::Winch {
-                    let sideways = vec3(here.x - there.x, 0.0, here.z - there.z).length();
-                    ensure(sideways <= 4.0, "The winch is more than 4 m from the load.")?;
-                } else {
-                    let local = b.base().inverse() * here;
-                    let half = b.size() * 0.5;
-                    let gap = f64::from(local.distance_to(local.clamp(-half, half)));
-                    ensure(gap <= 0.6, "Put the hinge against the edge of what it swings.")?;
-                }
-                for member in self.assembly(to) {
-                    let free = [0, from].contains(&self.driver_of(member));
-                    ensure(free, "Something already moves that assembly.")?;
-                    ensure(member != from, "A driver cannot move itself.")?;
-                }
-            }
-            _ if a.kind.feeds().is_empty() => return refuse(format!("A {} has no output.", a.kind.name())),
-            _ if !a.kind.feeds().contains(&b.kind) => {
-                let wanted: Vec<&str> = a.kind.feeds().iter().map(|kind| kind.name()).collect();
-                return refuse(format!("A {} feeds: {}.", a.kind.name(), wanted.join(", ")));
-            }
-            _ if a.kind != Kind::Bin && b.kind != Kind::Bin => {
-                self.route(a_at, b_at).map_err(|why| capitalized(&why.to_string()) + ".")?;
-            }
-            _ => {}
-        }
-        self.edit(from, |part| part.to = to)
     }
 
     fn edit(&mut self, id: Id, change: impl FnOnce(&mut Part)) -> Outcome {
@@ -275,9 +235,8 @@ impl World {
         if let Some(Setting { min, max, step, .. }) = before.kind.setting() {
             let set = (before.set + direction * step).clamp(min, max);
             after.set = (set / 0.01 + 0.5).floor() * 0.01;
-            let hinge = self.find(before.to).filter(|_| before.kind == Kind::Ram);
-            let open = hinge.is_some_and(|at| self.state_at(at).progress > 0.0);
-            ensure(!open, "Close the hinge before changing the stroke.")?;
+            let open = before.kind.drives() && self.moved(before.to);
+            ensure(!open, "Return it to its start before changing how far it moves.")?;
         } else if before.kind == Kind::Deck && wide {
             after.wid = (before.wid + direction * 0.5).clamp(0.5, 6.0);
         } else if matches!(before.kind, Kind::Beam | Kind::Deck) {
@@ -294,14 +253,15 @@ impl World {
 
     /// Is any of this part-way through its movement?
     fn busy(&self, changes: &[Change], way: Way) -> bool {
-        let moved = |id: Id| {
-            self.find(id).is_some_and(|at| self.part_at(at).kind.drives() && self.state_at(at).progress > 0.0)
-        };
-        changes.iter().any(|change| {
-            moved(self.driver_of(change.id))
-                || moved(change.id)
-                || change.target(way).is_some_and(|part| moved(part.to))
-        })
+        changes
+            .iter()
+            .any(|change| self.moved(change.id) || change.target(way).is_some_and(|part| self.moved(part.to)))
+    }
+
+    /// Is this, or anything that moves it, away from its start?
+    pub(crate) fn moved(&self, id: Id) -> bool {
+        let away = |at: usize| self.part_at(at).kind.drives() && self.state_at(at).progress > 0.0;
+        self.find(id).is_some_and(|at| away(at) || self.wiring.drivers(at).any(away))
     }
 
     fn commit(&mut self, changes: Vec<Change>) -> Outcome {
@@ -311,6 +271,18 @@ impl World {
         self.undo.push(changes);
         self.redo.clear();
         Ok(())
+    }
+
+    /// Makes more edits as a piece of the last command, so that one undo takes back both.
+    pub(crate) fn extend_last(&mut self, changes: Vec<Change>) {
+        self.apply(&changes, Way::Forward);
+        let Some(last) = self.undo.last_mut() else { return };
+        for change in changes {
+            match last.iter_mut().find(|earlier| earlier.id == change.id) {
+                Some(earlier) => earlier.after = change.after,
+                None => last.push(change),
+            }
+        }
     }
 
     fn apply(&mut self, changes: &[Change], way: Way) {
@@ -370,13 +342,16 @@ impl World {
 
     fn toggle(&mut self, id: Id) -> Outcome {
         let Some(part) = self.part(id) else { return refuse("Aim at a machine first.") };
+        let on_hinge = self.part(part.to).is_some_and(|to| to.kind == Kind::Hinge);
         let driver = match part.kind {
-            Kind::Ram => part.to,
-            Kind::Winch | Kind::Hinge => id,
+            kind if kind.is_motor() && on_hinge => part.to,
+            kind if kind.drives() && part.to != 0 => id,
             _ => self.driver_of(id),
         };
         let linked = self.find(driver).filter(|&at| self.part_at(at).to != 0);
-        let Some(at) = linked else { return refuse("That is not linked to a hinge or winch.") };
+        let Some(at) = linked else {
+            return refuse("Nothing moves that yet. Connect it to a hinge, winch or ram.");
+        };
         let state = self.state_mut(at);
         state.goal = 1 - state.goal;
         Ok(())
@@ -463,12 +438,4 @@ impl World {
         (stock.ore, stock.charcoal) = (ORE, CHARCOAL);
         (stock.salvage, stock.iron, stock.spent) = (0, 0, 0);
     }
-}
-
-fn capitalized(text: &str) -> String {
-    let word = |word: &str| {
-        let mut letters = word.chars();
-        letters.next().map_or(String::new(), |first| first.to_uppercase().to_string() + letters.as_str())
-    };
-    text.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }

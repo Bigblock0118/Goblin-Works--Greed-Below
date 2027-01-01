@@ -196,7 +196,8 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
     let at: VarArray = get(dict, "p")?;
     let at = |axis: usize| number(&at.get(axis)?);
     let origin = vec3(at(0)? as f32, at(1)? as f32, at(2)? as f32);
-    Some(stand(origin, get_whole(dict, "yaw")?, get(dict, "up")?))
+    let kind = Kind::named(&text(&dict.get("k")?)?)?;
+    Some(stand(kind, origin, get_whole(dict, "yaw")?, get(dict, "up")?))
 }
 
 /// Reads everything but the status line, which only the rules write.

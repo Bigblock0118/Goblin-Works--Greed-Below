@@ -53,6 +53,7 @@ static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_b
 static func land(site: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2)]
 	if site == "yard":
+		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
 		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
 	elif site == "quarry":
 		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))
@@ -61,6 +62,7 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(20, -10, -17), Vector3(30, 4, -7), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(-31.5, -10, -31.5), Vector3(-13, 10, -12), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(-30, -10, -15), Vector3(-20, 4.5, -5), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
 	for block in out:
 		block.at += origin(site)

@@ -1,0 +1,103 @@
+class_name Goblin extends Node3D
+## A goblin that moves itself. Call `go` with where it is now, as often as you know it,
+## and it walks, stands or flails to match. Bone scale is never touched here, so it is
+## free for changing a goblin's proportions.
+
+const STRIDE := 1.15  # Metres covered by two steps.
+const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
+
+var body: MeshInstance3D
+var skeleton: Skeleton3D
+var _bones: Dictionary = {}
+var _hips: Vector3
+var _goal: Vector3
+var _yaw := 0.0
+var _placed := false
+var _walk := 0.0  # 0 standing, 1 at full walking speed.
+var _air := 0.0  # 0 on its feet, 1 falling or jumping.
+var _step := 0.0
+var _time := randf() * 20.0
+
+
+func _init() -> void:
+	var model: Node3D = load(Models.FILE % "goblin").instantiate()
+	add_child(model)
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	body = model.find_children("*", "MeshInstance3D", true, false)[0]
+	for i in skeleton.get_bone_count():
+		_bones[skeleton.get_bone_name(i)] = i
+	_hips = skeleton.get_bone_rest(_bones.hips).origin
+
+
+func go(at: Vector3, yaw: float) -> void:
+	_goal = at
+	_yaw = yaw
+	if not _placed or position.distance_to(at) > 4.0:
+		position = at
+		rotation.y = yaw
+		_placed = true
+
+
+func _process(delta: float) -> void:
+	var before := position
+	position = position.lerp(_goal, 1.0 - exp(-CATCH_UP * delta))
+	rotation.y = lerp_angle(rotation.y, _yaw, 1.0 - exp(-CATCH_UP * delta))
+	var moved := (position - before) / maxf(delta, 0.001)
+	var flat := Vector2(moved.x, moved.z)
+	var ahead := -1.0 if flat.dot(Vector2(-sin(rotation.y), -cos(rotation.y))) < -0.1 else 1.0
+	_walk = lerpf(_walk, clampf(flat.length() / 3.0, 0.0, 1.0), 1.0 - exp(-10.0 * delta))
+	# Stairs and ramps also lift it, but never this fast for how far it goes along.
+	var falls := absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2
+	_air = lerpf(_air, float(falls), 1.0 - exp(-9.0 * delta))
+	_step = fposmod(_step + ahead * flat.length() * delta / STRIDE * TAU, TAU)
+	_time += delta
+	pose(_step, _walk * (1.0 - _air), _air, _time)
+
+
+## Sets every bone. `step` runs from 0 to TAU over a left and a right step.
+func pose(step: float, walk: float, air: float, time: float) -> void:
+	var still := 1.0 - maxf(walk, air)
+	var breath := sin(time * 1.9)
+	var glance := smoothstep(0.55, 0.8, sin(time * 0.37)) - smoothstep(0.55, 0.8, sin(time * 0.37 + 2.6))
+	var twist := sin(step) * walk
+	var waddle := cos(step) * walk  # Leans over the planted foot.
+	_turn("hips", 0.0, twist * -0.2, waddle * -0.09)
+	_turn("spine", -0.1 * walk + breath * 0.012 * still, twist * 0.16, waddle * 0.03)
+	_turn("chest", -0.06 * walk + breath * 0.018 * still, twist * 0.2, waddle * -0.03)
+	_turn("head", 0.14 * walk + sin(step * 2.0) * 0.05 * walk + 0.25 * air, twist * -0.14 + glance * 0.5 * still,
+			waddle * 0.12 + glance * 0.08 * still)
+	_turn("nose", sin(step * 2.0 - 0.9) * 0.1 * walk + breath * 0.02, 0.0, sin(step - 0.6) * 0.1 * walk)
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		var phase := step if side == "left" else step + PI
+		var swing := sin(phase)
+		var lift := maxf(0.0, cos(phase))  # The foot is off the ground while it swings forward.
+		_turn(side + "_leg", swing * 0.62 * walk + lift * 0.3 * walk + 0.35 * air, 0.0, 0.0)
+		_turn(side + "_shin", -(lift * 1.05 + 0.12) * walk - 0.7 * air, 0.0, 0.0)
+		_turn(side + "_foot", (lift * 0.25 - minf(swing, 0.0) * 0.25 - maxf(swing, 0.0) * 0.35) * walk - 0.3 * air, 0.0, 0.0)
+		# Arms hang, swing against the legs, and fly up when it falls.
+		var flail := sin(time * 19.0 + out) * 0.35 * air
+		_turn(side + "_arm", -swing * 0.6 * walk, 0.0, out * (-0.22 - 0.06 * walk + breath * 0.015 * still + 1.5 * air + flail))
+		_turn(side + "_forearm", 0.12 * still + (0.55 - swing * 0.3) * walk, 0.0, out * (-0.08 + flail))
+		_turn(side + "_hand", sin(phase - 0.8) * -0.25 * walk, 0.0, out * (-0.1 + flail))
+		# Ears flop a little after the bounce. Now and then one twitches.
+		var twitch := pow(maxf(0.0, sin(time * 0.9 + out * 1.7)), 60.0) * sin(time * 38.0) * 0.16 * still
+		_turn(side + "_ear", 0.0, out * 0.12 * walk, out * (sin(step * 2.0 - 1.1) * 0.24 * walk + breath * 0.02 + twitch + 0.5 * air))
+	# Lower or raise the whole body until the lowest boot is on the ground.
+	var sway := Vector3(waddle * 0.03, breath * 0.003 * still, 0)
+	skeleton.set_bone_pose_position(_bones.hips, _hips + sway)
+	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * sole() * (1.0 - air))
+
+
+## Height of the lowest heel or toe above the goblin's origin.
+func sole() -> float:
+	var low := INF
+	for side: String in ["left", "right"]:
+		var foot := skeleton.get_bone_global_pose(_bones[side + "_foot"])
+		for point: Vector3 in [Vector3(0, -0.13, -0.25), Vector3(0, -0.13, 0.1)]:
+			low = minf(low, (foot * point).y)
+	return low
+
+
+func _turn(bone: String, x: float, y: float, z: float) -> void:
+	skeleton.set_bone_pose_rotation(_bones[bone], Quaternion.from_euler(Vector3(x, y, z)))

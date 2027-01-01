@@ -191,7 +191,7 @@ fn a_tunnel_opens_a_way_for_a_belt() {
     world.execute(dig(0, 1000, -19000, 2000)).unwrap();
     let crusher = place(&mut world, Kind::Crusher, 0.0, 1.0, -19.0, 0);
     let link = Command::Link { from: miner, to: crusher };
-    assert_eq!(world.execute(link.clone()), Err("Belt Blocked By Ground.".into()));
+    assert_eq!(world.execute(link.clone()), Err("Belt blocked by ground.".into()));
     for z in 10..19 {
         world.execute(dig(0, 1000, -z * 1000, 1500)).unwrap();
     }
