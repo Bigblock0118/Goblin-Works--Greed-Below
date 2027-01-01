@@ -8,12 +8,14 @@ A platform can become a drawbridge, a freight elevator or eventually the bed of 
 
 ## Project status
 
-Early design and prototyping plans. The title is provisional. The features described here are goals for development. There is no playable build or announced release date yet.
+Early design and prototyping. All five `M0` baseline decisions are locked (2026-12-31), and the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test on Godot 4.8 + Jolt. The title is provisional. The features described here are goals for development. There is no playable build or announced release date yet.
 
 ## Design documents
 
 - [Game outline](docs/game-outline.md) covers the core loop, building freedom and scope.
-- [Development roadmap](ROADMAP.md) tracks eight proposed milestones and the evidence needed for each.
+- [Development roadmap](ROADMAP.md) indexes the locked `M0` baseline, architectural spine, eight milestones and regression test ladder.
+- **M0 decision briefs:** [001 Engine & Physics](docs/decisions/001-engine-and-physics.md), [002 Building & Parts](docs/decisions/002-building-and-parts.md), and [003 Quarry & Network](docs/decisions/003-quarry-and-network.md).
+- **Milestone plans & trials:** [M0](docs/roadmap/m0-spikes.md) (incl. `GW-001`–`GW-005`), [M1](docs/roadmap/m1-build-by-hand.md), [M2](docs/roadmap/m2-make-it-move.md), [M3](docs/roadmap/m3-quarry-vertical-slice.md), [M4](docs/roadmap/m4-shared-world-and-coop.md), [M5](docs/roadmap/m5-progression-and-blueprints.md), [M6](docs/roadmap/m6-vehicles-and-docking.md), and [M7](docs/roadmap/m7-scale-and-release.md).
 - [The Goblin Quarry](docs/quarry-test.md) describes the first playable factory challenge and how to test it.
 
 Start the review with one question. Can two players solve the same job in genuinely different ways using the same kit?
