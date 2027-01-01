@@ -305,8 +305,6 @@ static func _bin(kit: Shapes) -> void:
 static func place(tag: String, size: Vector3) -> Mesh:
 	var name := tag.get_slice(":", 0)
 	var key := [name, size]
-	if name in ["ground", "cliff", "cell"]:
-		return null
 	if not _made.has(key):
 		var kit := Shapes.new(hash(name))
 		match name:

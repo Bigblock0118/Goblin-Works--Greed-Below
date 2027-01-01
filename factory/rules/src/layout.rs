@@ -1,11 +1,10 @@
-//! The fixed map: sites, cliffs, diggable patches and where ore is found.
+//! The fixed map: sites, cliffs, land and where ore is found.
 //! The game supplies it, so a new map needs no change to the rules.
 use crate::maths::{Bounds, Pose, Vec3, vec3};
+pub use factory_land::Block;
 use std::sync::Arc;
 
-pub type Cell = [i64; 3];
-
-/// A solid box of ground, cliff or stone.
+/// A solid box that was built, not grown: a ledge, a ramp, a bench.
 #[derive(Clone, Debug)]
 pub struct Solid {
     pub pose: Pose,
@@ -26,19 +25,11 @@ impl Solid {
     }
 }
 
-/// A diggable patch: local origin and size in 1 m cells. Fill may add two extra layers.
-#[derive(Clone, Copy, Debug)]
-pub struct Patch {
-    pub origin: Vec3,
-    pub size: Cell,
-}
-
 #[derive(Clone, Debug)]
 pub struct Site {
     pub name: String,
     pub origin: Vec3,
     pub solids: Vec<Solid>,
-    pub patch: Option<Patch>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -46,6 +37,8 @@ pub struct Layout {
     /// Sites stand in a row along x, this far apart.
     pub spacing: f64,
     pub sites: Vec<Site>,
+    /// The ground and cliffs of every site, in world metres.
+    pub land: Vec<Block>,
     /// Where a miner finds ore: the site's index, then its floor area from corner to corner (x, z).
     pub ore_site: usize,
     pub ore_from: [f32; 2],

@@ -93,7 +93,7 @@ pub(crate) fn ram_swing(stroke: f64) -> f64 {
 #[derive(Default)]
 pub(crate) struct Wiring {
     pub nodes: Vec<Node>,
-    /// Ground, cliffs and undug cells for each site.
+    /// What is built into each site's map.
     pub solids: Vec<Vec<Solid>>,
     groups: HashMap<Id, Vec<usize>>,
     on_top: HashMap<Id, Vec<usize>>,
@@ -147,11 +147,16 @@ impl Wiring {
 }
 
 impl World {
-    /// Call after any change to the build or the terrain.
+    /// Call after any change to the land.
+    pub(crate) fn ground_changed(&mut self) {
+        self.wire_routes();
+    }
+
+    /// Call after any change to the build.
     pub(crate) fn rewire(&mut self) {
         let machines = &self.save.machines;
         self.index = machines.iter().enumerate().map(|(at, m)| (m.id, at)).collect();
-        let solids = (0..self.layout.sites.len()).map(|site| self.solids_of(site)).collect();
+        let solids = self.layout.sites.iter().map(|site| site.solids.clone()).collect();
         let mut wiring = Wiring { solids, ..Wiring::default() };
         for (at, Machine { part, .. }) in machines.iter().enumerate() {
             let base = part.base();
@@ -181,17 +186,6 @@ impl World {
         self.wire_power();
         self.wire_routes();
         self.wire_obstacles();
-    }
-
-    fn solids_of(&self, site: usize) -> Vec<Solid> {
-        let mut solids = self.layout.sites[site].solids.clone();
-        let name = std::sync::Arc::<str>::from("cell");
-        for cell in self.solid_cells(site) {
-            if let Some(centre) = self.cell_centre(site, cell) {
-                solids.push(Solid::new(Pose::at(centre), Vec3::ONE * 0.5, name.clone()));
-            }
-        }
-        solids
     }
 
     fn wire_drives(&self, wiring: &mut Wiring) {
@@ -362,10 +356,11 @@ impl World {
             return Err(NoRoute::TooSteep);
         }
         let hit = self.wiring.solids[self.layout.site_at(a)].iter().find(|solid| {
-            &*solid.name != "ground" && segment_hits(solid.inverse * a, solid.inverse * b, solid.half)
+            segment_hits(solid.inverse * a, solid.inverse * b, solid.half)
         });
         match hit {
             Some(solid) => Err(NoRoute::Blocked(solid.name.clone())),
+            None if self.line_hits_ground(a, b) => Err(NoRoute::Blocked("ground".into())),
             None => Ok(Path { chute: false, length }),
         }
     }
@@ -411,7 +406,8 @@ impl World {
                 let hit = solid.bounds.near(&bounds) && overlap(&pose, node.half, &solid.pose, solid.half);
                 hit.then(|| Blocker::Ground(solid.name.clone()))
             });
-            solid.or_else(|| {
+            let ground = || self.in_ground(&pose, node.half).then(|| Blocker::Ground("ground".into()));
+            solid.or_else(ground).or_else(|| {
                 let part =
                     drive.near_parts.iter().find(|&&at| self.wiring.touches(at, &pose, node.half, &bounds));
                 part.map(|&at| Blocker::Part(self.part_at(at).kind))

@@ -1,24 +1,24 @@
 //! How parts connect and carry each other.
 use factory_rules::{
     Command, Place, World,
-    layout::{Layout, Site, Solid},
-    maths::{Pose, Vec3, vec3},
+    layout::{Block, Layout, Site},
+    maths::{Vec3, vec3},
     parts::{Id, Kind, ORE},
 };
 
 fn yard() -> World {
-    let solid = |x, y, z, half, name: &str| Solid::new(Pose::at(vec3(x, y, z)), half, name.into());
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site {
             name: "yard".into(),
             origin: Vec3::default(),
-            solids: vec![
-                solid(0.0, -0.5, 0.0, vec3(30.0, 0.5, 30.0), "ground"),
-                solid(0.0, 6.0, -20.0, vec3(16.0, 6.0, 10.0), "cliff"),
-            ],
-            patch: None,
+            solids: Vec::new(),
         }],
+        land: vec![
+            block([0.0, -10.0, 0.0], [36.0, 10.0, 36.0], 0),
+            block([0.0, 2.0, -23.0], [36.0, 10.0, 13.0], 1),
+        ],
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],

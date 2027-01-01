@@ -36,7 +36,9 @@ const CONTROLS := [
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, or send it back"], ["P", "All power on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
-	["World", [["WASD, Space", "Walk, jump"], ["X, C", "Dig, fill"], ["E", "Use or collect"],
+	["Dig", [["X", "Dig, hold to go on"], ["C", "Fill"], ["M", "Level to your feet"],
+		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
+	["World", [["WASD, Space", "Walk, jump"], ["E", "Use or collect"],
 		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["Esc", "Free the mouse"]]],
 ]
@@ -153,7 +155,10 @@ func show_part(kind: String, shape: String) -> void:
 func show_stock(stock: Dictionary, timber: int) -> void:
 	for id: String in _amounts:
 		for label: Label in _amounts[id]:
-			label.text = str(timber if id == "timber" else stock[id])
+			match id:
+				"timber": label.text = str(timber)
+				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
+				_: label.text = str(stock[id])
 	_power.text = "Power on" if stock.power else "POWER OFF (P)"
 	_power.add_theme_color_override("font_color", TEXT if stock.power else RED)
 
@@ -355,7 +360,7 @@ func _make_items() -> HBoxContainer:
 		row.add_theme_constant_override("separation", 10)
 		row.add_child(_image(item[0], 36))
 		var amount := _amount(item[0], 22)
-		amount.custom_minimum_size.x = 48
+		amount.custom_minimum_size.x = 78
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(amount)
 		var words_for := VBoxContainer.new()
@@ -371,7 +376,7 @@ func _make_items() -> HBoxContainer:
 
 func _make_controls() -> HBoxContainer:
 	var columns := HBoxContainer.new()
-	for pair: Array in [[0, 2], [1, 3]]:
+	for pair: Array in [[0, 4], [1, 2, 3]]:
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		columns.add_child(column)

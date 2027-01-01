@@ -70,6 +70,10 @@ func run(command: Dictionary) -> String:
 func _physics_process(delta: float) -> void:
 	world.step(delta)  # Guests predict between updates; the host's state overrides.
 	net.send_position(player.position, player.rotation.y)
+	# Ground that was filled in around the player lifts them out.
+	if world.land_distance(player.position + Vector3.UP * 0.5) < 0.0:
+		player.position.y += 0.15
+		player.velocity.y = 0.0
 	if player.position.y < -20.0:
 		player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO

@@ -5,6 +5,9 @@ use crate::{
     world::World,
 };
 
+/// Shown on a machine whose ground was dug away. It keeps everything it holds.
+const NO_GROUND: &str = "ground dug away";
+
 impl World {
     /// Runs the factory for `delta` seconds: everything that moves, then everything that works.
     pub fn step(&mut self, delta: f64) {
@@ -19,6 +22,10 @@ impl World {
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
+        if self.ungrounded(at) {
+            self.state_mut(at).status = Status::Says(NO_GROUND);
+            return;
+        }
         let Part { kind, silk, .. } = *self.part_at(at);
         let Some(drive) = &self.wiring.nodes[at].drive else {
             let on_hinge = self.wiring.nodes[at].to.is_some();
@@ -95,6 +102,12 @@ impl World {
 
     fn work(&mut self, at: usize, delta: f64) {
         let kind = self.part_at(at).kind;
+        if self.ungrounded(at) {
+            if !kind.drives() {
+                self.state_mut(at).status = Status::Says(NO_GROUND);
+            }
+            return;
+        }
         let room = self.part_at(at).set as i64;
         let State { input, output, .. } = *self.state_at(at);
         let status = match kind {

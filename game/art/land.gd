@@ -1,10 +1,8 @@
 class_name Land
-## The natural ground of each site. It follows the map's blocks closely, and the blocks
-## still do the colliding. The shape is worked out in Rust, in ../factory/land.
+## What the ground looks like, and what lies around and on it. Its shape is worked out in
+## Rust, in ../factory/land, and ground.gd draws it.
 
 const Geo := preload("res://geo.gd")
-const KINDS := {"ground": 0, "cliff": 1, "cell": 3}
-const ROUGH := {"ground": 0.9, "cliff": 1.0, "cell": 1.3}
 const REACH := 95.0
 
 static var _made: Dictionary = {}
@@ -28,95 +26,36 @@ static func material() -> ShaderMaterial:
 			if i < 4:
 				metres[i] = 1.0 / source.uv1_scale.x
 		_material.set_shader_parameter("metres", metres)
+		var ore := Geo.ORE_ZONE.get_center() + Vector2(Geo.origin("quarry").x, Geo.origin("quarry").z)
+		_material.set_shader_parameter("ore_zone", Vector4(ore.x, ore.y, Geo.ORE_ZONE.size.x / 2, Geo.ORE_ZONE.size.y / 2))
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 	return _material
 
 
-## The site's ground, cliffs, distant hills, grass and loose stones, around the site's origin.
-static func site(name: String) -> Node3D:
+## The site's distant hills.
+static func hills(name: String) -> Mesh:
 	if not _made.has(name):
-		_made[name] = _site_meshes(name)
-	var node := Node3D.new()
-	for entry: Array in _made[name]:
-		if entry[0] is MultiMesh:
-			var many := MultiMeshInstance3D.new()
-			many.multimesh = entry[0]
-			many.position = entry[1]
-			many.visibility_range_end = entry[2]
-			many.visibility_range_end_margin = 4.0
-			many.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(many)
-		else:
-			var one := MeshInstance3D.new()
-			one.mesh = entry[0]
-			node.add_child(one)
-	node.position = Geo.origin(name)
-	return node
+		_made[name] = _hills(name)
+	return _made[name]
 
 
-static func _blocks(boxes: Array[Dictionary], shift: Vector3) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for box in boxes:
-		var tag: String = box.tag.get_slice(":", 0)
-		if KINDS.has(tag):
-			out.append({"xf": box.xf.translated(-shift), "half": box.half, "kind": KINDS[tag], "rough": ROUGH[tag], "grid": tag == "cell"})
-	return out
-
-
-static func _mesh(arrays: Array, look: Material) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	if not arrays.is_empty():
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, look)
-	return mesh
-
-
-## Diggable soil, as one lumpy mound. `boxes` are its solid cells.
-static func soil(boxes: Array[Dictionary]) -> ArrayMesh:
-	if boxes.is_empty():
-		return ArrayMesh.new()
-	var key := [boxes.map(func(box: Dictionary) -> String: return box.tag), boxes[0].xf.origin.snappedf(200.0)]
-	if not _made.has(key):
-		var bounds := AABB(boxes[0].xf.origin, Vector3.ZERO)
-		for box in boxes:
-			bounds = bounds.expand(box.xf.origin)
-		bounds = bounds.grow(1.1)
-		# The bottom layer carries on underground.
-		var blocks := _blocks(boxes, Vector3.ZERO)
-		for block: Dictionary in blocks.duplicate():
-			if block.xf.origin.y < 1.0:
-				blocks.append(block.merged({"xf": block.xf.translated(Vector3.DOWN)}, true))
-		_made[key] = _mesh(GoblinLand.surface(blocks, bounds.position, bounds.end, 0.2), material())
-	return _made[key]
-
-
-static func _site_meshes(name: String) -> Array:
+## Grass and loose stones around the site's origin, as [mesh, places, middle, how far it shows].
+static func litter(name: String) -> Array[Array]:
 	var origin := Geo.origin(name)
 	var boxes := Geo.static_boxes(name)
-	var top := 1.0
-	for box in boxes:
-		if box.tag == "cliff":
-			top = 13.0
-	var look := material()
-	if name == "quarry":
-		look = look.duplicate()
-		var middle := Geo.ORE_ZONE.get_center()
-		look.set_shader_parameter("ore_zone", Vector4(middle.x, middle.y, Geo.ORE_ZONE.size.x / 2, Geo.ORE_ZONE.size.y / 2))
-	var out: Array = [[_mesh(GoblinLand.surface(_blocks(boxes, origin), Vector3(-31, -1.6, -31), Vector3(31, top, 31), 0.25), look)], [_hills(name)]]
+	var heaps := Geo.land(name).slice(1)
+	var out: Array[Array] = []
 	var luck := RandomNumberGenerator.new()
 	luck.seed = hash(name)
-	var busy: Array = boxes.filter(func(box: Dictionary) -> bool: return box.tag != "ground" and not box.tag.begins_with("web"))
+	var busy: Array = boxes.filter(func(box: Dictionary) -> bool: return box.tag != "ramp" and not box.tag.begins_with("web"))
 	var clear := func(at: Vector3, room: float) -> bool:
 		if name == "quarry" and Geo.ORE_ZONE.grow(-0.3).has_point(Vector2(at.x, at.z)):
 			return false
-		if Geo.PATCHES.has(name):
-			var patch: Dictionary = Geo.PATCHES[name]
-			if Rect2(patch.origin.x, patch.origin.z, patch.size.x, patch.size.z).grow(0.1).has_point(Vector2(at.x, at.z)):
+		for heap: Dictionary in heaps:
+			var off: Vector3 = (at + origin - heap.at).abs()
+			if off.x < heap.half.x + room and off.z < heap.half.z + room:
 				return false
 		for box: Dictionary in busy:
-			if box.tag == "ramp":
-				continue
 			var local: Vector3 = box.xf.affine_inverse() * (at + origin)
 			if absf(local.x) < box.half.x + room and absf(local.z) < box.half.z + room:
 				return false
@@ -133,7 +72,7 @@ static func _site_meshes(name: String) -> Array:
 					var size := luck.randf_range(0.6, 1.0) * (0.8 + patchy)
 					spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(1, size, 1)), at - Vector3.UP * 0.06))
 			if not spots.is_empty():
-				out.append([_many(_tuft(), spots), Vector3(gx * 10 - 25, 0, gz * 10 - 25), 32.0])
+				out.append([_tuft(), spots, Vector3(gx * 10 - 25, 0, gz * 10 - 25), 32.0])
 	var stones: Array[Transform3D] = []
 	for i in 260 if name == "quarry" else 90:
 		var at := Vector3(luck.randf_range(-29, 29), 0, luck.randf_range(-29, 29))
@@ -142,22 +81,12 @@ static func _site_meshes(name: String) -> Array:
 			stones.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(size, size * 0.6, size)), at - Vector3.UP * 0.07))
 	var kit := Shapes.new(5)
 	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.42), "quarry_rock", 0.35, 0.18, Basis.IDENTITY, 5)
-	out.append([_many(kit.build(), stones), Vector3.ZERO, 70.0])
+	out.append([kit.build(), stones, Vector3.ZERO, 70.0])
 	return out
 
 
 static func noise_at(at: Vector3) -> float:
 	return sin(at.x * 0.31 + sin(at.z * 0.23) * 2.0) * 0.3 + sin(at.z * 0.47 + at.x * 0.19) * 0.25 + sin(at.x * 1.1 - at.z * 0.9) * 0.12
-
-
-static func _many(mesh: Mesh, spots: Array[Transform3D]) -> MultiMesh:
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = mesh
-	many.instance_count = spots.size()
-	for i in spots.size():
-		many.set_instance_transform(i, spots[i])
-	return many
 
 
 static func _tuft() -> Mesh:
@@ -210,6 +139,9 @@ static func _hills(name: String) -> ArrayMesh:
 			tool.add_vertex(at)
 	for z in across:
 		for x in across:
+			# Leave out what would show inside deep holes.
+			if maxf(absf((x + 0.5) * step - REACH), absf((z + 0.5) * step - REACH)) < 27.0:
+				continue
 			var i := z * (across + 1) + x
 			for j: int in [i, i + 1, i + across + 1, i + 1, i + across + 2, i + across + 1]:
 				tool.add_index(j)
