@@ -1,30 +1,32 @@
 # Art style
 
-Goblinworks looks **hand-painted over real materials**. Surfaces have true bumps, shine and scale, but their color is laid on in soft brush steps with worn edges and grimy hollows. It should feel heavy, warm and repaired too many times.
+Goblinworks looks **realistic**. Materials come from photo scans or match them, every part has a real modelled shape, and the land is natural ground and rock. Nothing is drawn as a plain cube. The goblins' world is heavy, worn and repaired too many times.
 
-See it all at once by opening `game/art/gallery.tscn` in Godot and pressing F6.
+See everything at once by opening `game/art/gallery.tscn` in Godot and pressing F6.
 
 ## The rules
 
-1. **Goblin-built.** Crooked oak, battered copper, mismatched rivets, rope, leather. Nothing is factory-new, perfectly straight or made of plastic, chrome or glass.
-2. **One palette.** Every color comes from [`palette.rs`](../art/textures/src/palette.rs). Shadows lean cool and highlights lean warm. There is no pure black or white.
-3. **Real size.** Textures have at least 256 pixels per metre and never stretch, except cut ends, which fit their face. A plank is 25 cm wide on every deck. Wood grain follows a part's length.
-4. **Material tells you the job.** See the table below. A player should guess what a machine does before reading its label.
-5. **Glow means magic.** Only carved runes use the teal glow. Fire and hot metal may glow orange.
-6. **Color never carries a machine's state alone.** Idle, powered, stalled and blocked also need motion, shape or an icon, as [Decision 002](decisions/002-building-and-parts.md) says.
-7. **Warm low sun.** `Art.light()` sets the light, sky and haze. Judge new art in that light, not in an editor's grey.
+1. **No cubes.** A part is built from the pieces it would really have: beams, planks, staves, hoops, bolts. Land has no flat sides or square edges. A box may be a part's collision shape, but never its look.
+2. **Goblin-built.** Rough oak, battered copper, forged iron, rope, leather. Nothing is factory-new, perfectly straight or made of plastic, chrome or glass.
+3. **Real colors.** Use muted colors that the real material has. No pure black or white, no painted-on highlights or outlines.
+4. **Real size.** Every material knows how many metres one tile covers, and textures never stretch. Wood grain follows a part's length, and cut ends show rings.
+5. **Material tells you the job.** See the table below. A player should guess what a machine does before reading its label.
+6. **Glow means magic.** Only carved runes use the teal glow. Fire and hot metal may glow orange.
+7. **Color never carries a machine's state alone.** Idle, powered, stalled and blocked also need motion, shape or an icon, as [Decision 002](decisions/002-building-and-parts.md) says.
+8. **Warm low sun.** `Art.light()` sets the light, sky and haze. Judge new art in that light, not in an editor's grey.
 
 ## What each material is for
 
 | Material | Use it for |
 |---|---|
 | `oak_beam`, `oak_end` | Structure: beams, posts, frames. `oak_end` goes on cut ends |
-| `oak_planks` | Anything you stand on or store things in |
+| `oak_board` | Single planks and staves: decks, barrels, chests, paddles |
+| `oak_planks` | Large flat boarding, such as walls and floors of buildings |
 | `iron_plate`, `iron_bar` | Strength: hinges, cutting heads, straps, axles |
-| `copper_plate` | Power and pressure: rams, boilers, pipes, wheel rims |
+| `copper_plate` | Power and pressure: rams, boilers, pipes |
 | `brass` | Valuables and instruments: chests, gauges, dials |
-| `cut_stone` | Built stone: ledges, foundations, grinding machines |
-| `furnace_brick` | Anything hot |
+| `cut_stone` | Large flat masonry. For stones you see one by one, use `Shapes.stone` with `quarry_rock` |
+| `furnace_brick`, `embers` | Anything hot, and the fire inside it |
 | `quarry_rock`, `grass`, `gravel`, `earth`, `ore_ground` | The land |
 | `iron_ore`, `charcoal`, `iron_ingot` | Goods on belts and in bins |
 | `leather`, `rope`, `canvas` | Seals, belts, lashings, sails, covers, clothes |
@@ -34,30 +36,33 @@ See it all at once by opening `game/art/gallery.tscn` in Godot and pressing F6.
 
 ## Giving a new part its look
 
-Add one line to `PARTS` in [`game/art/art.gd`](../game/art/art.gd):
+Add a function to [`game/art/models.gd`](../game/art/models.gd) and build the part from the pieces in [`shapes.gd`](../game/art/shapes.gd): `bar` for timber and metal, `turned` for anything round, `pipe`, `hoop`, `rivet` and `stone`. They set the scale, the grain and worn edges for you. Copy a part that is close to yours.
 
-```gdscript
-"pump": {"face": "copper_plate", "frame": "iron_bar"},
-```
+To use a model from Meshy or Blender instead, save it as `game/art/models/<part>.glb`. The game then uses it in place of the built one.
 
-`face` covers it, `ends` is the cut across the grain, and `frame` straps its edges. Fixed map pieces go in `PLACES` the same way. The game's test fails if a part or place has no look, and a misspelled material shows bright pink. That is what stops a backlog of missing textures.
+The game's test fails if a part has no model or if the model doesn't fit its collision box, which is listed in `factory/rules/src/parts.rs`. A misspelled material shows bright pink. That is what stops a backlog of missing art.
+
+## Changing the land
+
+`GoblinLand.surface` in `factory/` melts solid land blocks into one rough surface, and [`game/art/land.gd`](../game/art/land.gd) adds soil, hills, grass and loose stones. Add new land as blocks. It gets its shape and materials without any modelling.
 
 ## Adding a new material
 
 1. Check the table first. A new use of an old material is better than a new material.
-2. Write its function in [`materials.rs`](../art/textures/src/materials.rs) and add it to `ALL`. Say how high, how light, which ramp and how shiny each point is. Wear, grime and brush steps are added for you.
-3. In `art/textures`, run `cargo run --release -- pump_enamel` with your material's name. This writes the textures and the Godot material.
-4. Open the gallery and compare it with its neighbours. Commit the new images, their `.import` files and the material.
+2. Find a photo scan with a CC0 licence, such as those on [Poly Haven](https://polyhaven.com). Save its color, OpenGL normal and packed AO/roughness/metal maps at 1024 pixels as `game/art/textures/<name>_albedo.jpg`, `_normal.jpg` and `_orm.jpg`, and add it to [`SOURCES.txt`](../game/art/textures/SOURCES.txt).
+3. Add one line to `ALL` in [`materials.rs`](../art/textures/src/materials.rs) with its real size in metres and a tint. Several materials can share one scan. If no scan fits, write a `Painted` function instead and keep it lifelike.
+4. In `art/textures`, run `cargo run --release -- <name>`. This writes the Godot material.
+5. Compare it with its neighbours in the gallery, then commit the images, their `.import` files and the material.
 
-Don't paint over the files in `game/art/textures/`. The next run replaces them.
+Don't edit the files in `game/art/materials/` by hand. The next run replaces them.
 
 ## Models from Meshy and other tools
 
-Use models for things a box can't be: goblins, gears, tools, the waterwheel, machine bodies, plants and ruins. Keep terrain, beams, decks and anything the player can resize on the tiling materials, because a generated texture stretches when the part does.
+These tools are best at things that are hard to build from pieces: goblins, creatures, plants, statues and ruins. Anything the player can resize, such as beams and decks, must stay built from pieces, because a generated model stretches.
 
-- **Ask for the style by name.** Start prompts with: *"Hand-painted stylized medieval goblin machinery, crooked oak beams, battered copper, dark wrought iron straps, mismatched rivets, soft brush strokes, worn edges, muted warm colors."* Give a gallery picture as the style reference where the tool takes one.
-- **Use our materials where you can.** Generate the shape without a texture and put `oak_beam`, `iron_bar` and the rest on it. Use a generated texture only for one-piece organic things such as faces, and match its colors to the palette.
+- **Ask for the style by name.** Start prompts with: *"Realistic medieval goblin machinery, rough weathered oak, aged copper, dark wrought iron straps, hand-forged rivets, worn and repaired many times, muted natural colors, no base."*
+- **Use our materials where you can.** Put `oak_beam`, `iron_bar` and the rest on the shape. Use a generated texture for one-piece living things.
 - **Keep it light.** Aim for under 5,000 triangles for a machine, 1,500 for a prop and 15,000 for a character.
-- **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall. A machine's model must fit its collision box, listed in `factory/rules/src/parts.rs`.
+- **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall.
 - **Split moving parts.** Wheels, drums and jaws are separate meshes with their pivot on the axle.
-- **Save it as** `game/art/models/<name>.glb`, and note the tool and prompt in the commit message.
+- **Agree the cost first.** Say how many credits a model takes before spending them, and note the tool and prompt in the commit message.

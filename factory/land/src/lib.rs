@@ -5,6 +5,8 @@
 
 /// Half the farthest the surface strays from the blocks, in metres.
 pub const ROUGH: f32 = 0.3;
+/// How deep the bays in a rock face go.
+const BAY: f32 = 0.8;
 /// How far apart blocks still blend together.
 const BLEND: f32 = 0.35;
 
@@ -20,6 +22,8 @@ pub struct Block {
     pub kind: usize,
     /// How strongly it weathers, 0 to 1.
     pub rough: f32,
+    /// One of a grid of equal blocks, such as soil that players dig. These merge into one rounded mound.
+    pub grid: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -67,6 +71,13 @@ fn noise(p: Point) -> f32 {
     mix(mix(row(0, 0), row(1, 0), t[1]), mix(row(0, 1), row(1, 1), t[1]), t[2]) * 2.0 - 1.0
 }
 
+/// Great bites out of a rock face, 0 to 1.
+fn bays(p: Point) -> f32 {
+    let n = noise([p[0] * 0.13 + 7.0, p[1] * 0.1, p[2] * 0.13])
+        + noise([p[0] * 0.31, p[1] * 0.23 + 3.0, p[2] * 0.31]) * 0.5;
+    (n * 0.6 + 0.45).clamp(0.0, 1.0)
+}
+
 /// Weathering from -1 to 1: level beds and upright cracks, as in a quarry face, and lumps.
 fn weather(p: Point) -> f32 {
     let bend = noise([p[0] * 0.3, p[1] * 0.3, p[2] * 0.3]);
@@ -83,9 +94,21 @@ fn weather(p: Point) -> f32 {
 fn sample(blocks: &[Block], p: Point) -> (f32, [f32; 4]) {
     let mut near = f32::MAX;
     let mut rough = 0.0;
+    let mut deep = 0.0;
     let mut total = 1e-6;
     let mut kinds = [0.0; 4];
-    for block in blocks {
+    // Grid blocks count by how much of each lies around the point: half means the surface.
+    let mut filled = 0.0;
+    for block in blocks.iter().filter(|block| block.grid) {
+        let away: [f32; 3] = std::array::from_fn(|i| (p[i] - block.at[i]).abs() / (block.half[i] * 2.0));
+        let share: f32 = away.iter().map(|a| (1.0 - a).max(0.0)).product();
+        filled += share;
+        kinds[block.kind] += share;
+        rough += block.rough * share;
+        total += share;
+        near = (0.5 - filled) * block.half[0] * 2.0;
+    }
+    for block in blocks.iter().filter(|block| !block.grid) {
         let d = block.distance(p);
         let h = (BLEND - (near - d).abs()).max(0.0) / BLEND;
         near = near.min(d) - h * h * BLEND * 0.25;
@@ -93,12 +116,17 @@ fn sample(blocks: &[Block], p: Point) -> (f32, [f32; 4]) {
         // Tops stay nearly level, so that what is built on them sits flat.
         let below = ((block.at[1] + block.half[1] - p[1]) / 0.6).clamp(0.0, 1.0);
         rough += block.rough * weight * (0.12 + 0.88 * below * below);
+        if block.kind == 1 {
+            let under = ((block.at[1] + block.half[1] - p[1]) / 2.5).clamp(0.0, 1.0);
+            deep += BAY * block.rough * weight * under;
+        }
         kinds[block.kind] += weight * weight;
         total += weight;
     }
-    if near.abs() < ROUGH * 2.0 {
+    if near.abs() < ROUGH * 2.0 + BAY {
         // Mostly worn away, so that rock seldom bulges into what stands beside it.
         near -= (weather(p) - 0.5) * ROUGH * (rough / total);
+        near += bays(p) * deep / total;
     }
     let sum: f32 = kinds.iter().sum::<f32>().max(1e-6);
     (near, kinds.map(|k| k / sum))
@@ -218,6 +246,7 @@ mod tests {
             turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             kind: 1,
             rough,
+            grid: false,
         }
     }
 
@@ -227,11 +256,20 @@ mod tests {
         assert!(made.points.len() > 500);
         let plain = block([2.0, 1.0, 2.0], 0.0);
         for (point, normal) in made.points.iter().zip(&made.normals) {
-            assert!(plain.distance(*point).abs() < ROUGH * 1.5 + 0.25, "{point:?}");
+            assert!(plain.distance(*point).abs() < ROUGH * 1.5 + BAY + 0.25, "{point:?}");
             assert!(normal.iter().all(|v| v.is_finite()));
         }
         let outward = made.points.iter().zip(&made.normals).filter(|(p, n)| dot(**p, **n) > 0.0).count();
         assert!(outward * 10 > made.points.len() * 9, "{outward} of {}", made.points.len());
+    }
+
+    #[test]
+    fn a_grid_has_no_gaps_inside() {
+        let cell = |x| Block { at: [x as f32, 0.0, 0.0], kind: 3, grid: true, ..block([0.5; 3], 1.0) };
+        let blocks: Vec<Block> = (0..3).map(cell).collect();
+        for i in 0..20 {
+            assert!(sample(&blocks, [i as f32 * 0.1, 0.0, 0.0]).0 < 0.0);
+        }
     }
 
     #[test]

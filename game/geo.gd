@@ -37,6 +37,11 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 		out.append(_box(o + Vector3(-7, 0.91, -4.05), Vector3(2, 0.2, 4.5), "steps", Basis(Vector3.RIGHT, slope)))
 	elif site == "quarry":
 		out.append(_box(o + Vector3(0, 6, -20), Vector3(32, 12, 20), "cliff"))
+		# Shoulders on either side of the face.
+		out.append(_box(o + Vector3(23.5, 4.5, -22), Vector3(15, 9, 16), "cliff"))
+		out.append(_box(o + Vector3(25, 2, -11), Vector3(10, 4, 8), "cliff"))
+		out.append(_box(o + Vector3(-23.5, 5, -21), Vector3(15, 10, 18), "cliff"))
+		out.append(_box(o + Vector3(-25, 2.25, -9), Vector3(10, 4.5, 8), "cliff"))
 		var slope := atan(12.0 / 18.0)
 		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), "ramp", Basis(Vector3.RIGHT, slope)))
 	else:

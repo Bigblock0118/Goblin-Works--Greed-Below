@@ -4,22 +4,27 @@ shader_type spatial;
 
 group_uniforms grass;
 uniform sampler2D grass_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 grass_tint = vec3(1.0);
 uniform sampler2D grass_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 group_uniforms rock;
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 rock_tint = vec3(1.0);
 uniform sampler2D rock_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 group_uniforms gravel;
 uniform sampler2D gravel_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 gravel_tint = vec3(1.0);
 uniform sampler2D gravel_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D gravel_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 group_uniforms earth;
 uniform sampler2D earth_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 earth_tint = vec3(1.0);
 uniform sampler2D earth_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D earth_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 group_uniforms ore;
 uniform sampler2D ore_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 ore_tint = vec3(1.0);
 uniform sampler2D ore_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ore_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 group_uniforms;
@@ -39,7 +44,7 @@ void vertex() {
 	kinds = COLOR;
 }
 
-void layer(sampler2D albedo_map, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
+void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
 		inout vec3 albedo, inout vec3 bump, inout vec3 orm) {
 	if (amount < 0.02) {
 		return;
@@ -55,7 +60,7 @@ void layer(sampler2D albedo_map, sampler2D normal_map, sampler2D orm_map, float 
 		vec2 uv = axis == 0 ? vec2(p.z, -p.y) : (axis == 1 ? p.xz : vec2(p.x, -p.y));
 		vec2 ux = axis == 0 ? vec2(dx.z, -dx.y) : (axis == 1 ? dx.xz : vec2(dx.x, -dx.y));
 		vec2 uy = axis == 0 ? vec2(dy.z, -dy.y) : (axis == 1 ? dy.xz : vec2(dy.x, -dy.y));
-		albedo += textureGrad(albedo_map, uv, ux, uy).rgb * share;
+		albedo += textureGrad(albedo_map, uv, ux, uy).rgb * tint * share;
 		orm += textureGrad(orm_map, uv, ux, uy).rgb * share;
 		vec2 n = textureGrad(normal_map, uv, ux, uy).rg * 2.0 - 1.0;
 		bump += (axis == 0 ? vec3(0.0, n.y, n.x) : (axis == 1 ? vec3(n.x, 0.0, -n.y) : vec3(n.x, n.y, 0.0))) * share;
@@ -91,13 +96,15 @@ void fragment() {
 	vec3 albedo = vec3(0.0);
 	vec3 bump = vec3(0.0);
 	vec3 orm = vec3(0.0);
-	layer(grass_albedo, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
-	layer(rock_albedo, rock_normal, rock_orm, metres.g, k.g, sides, albedo, bump, orm);
-	layer(gravel_albedo, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
-	layer(earth_albedo, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
-	layer(ore_albedo, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	layer(grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
+	layer(rock_albedo, rock_tint, rock_normal, rock_orm, metres.g, k.g, sides, albedo, bump, orm);
+	layer(gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
+	layer(earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
+	layer(ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(up + bump), 0.0)).xyz);
 	AO = orm.r;
-	ROUGHNESS = orm.g;
+	// Open ground is dusty, never wet.
+	ROUGHNESS = max(orm.g, 0.8);
+	SPECULAR = 0.3;
 }

@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3xpp8px6r2bd"
-path.s3tc="res://.godot/imported/iron_bar_normal.jpg-e07c90232c646186be0fb49e52368707.s3tc.ctex"
+uid="uid://bybcxhxgtqhsu"
+path.s3tc="res://.godot/imported/rust_albedo.jpg-279db29ab00c5cbb020f23b8e0935cff.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/textures/iron_bar_normal.jpg"
-dest_files=["res://.godot/imported/iron_bar_normal.jpg-e07c90232c646186be0fb49e52368707.s3tc.ctex"]
+source_file="res://art/textures/rust_albedo.jpg"
+dest_files=["res://.godot/imported/rust_albedo.jpg-279db29ab00c5cbb020f23b8e0935cff.s3tc.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

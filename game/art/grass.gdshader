@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled;
 // Grass blades. Red is how far up the blade, green tells blades apart.
 
-uniform vec3 root : source_color = vec3(0.13, 0.14, 0.06);
-uniform vec3 tip : source_color = vec3(0.38, 0.4, 0.17);
+uniform vec3 root : source_color = vec3(0.16, 0.19, 0.08);
+uniform vec3 tip : source_color = vec3(0.36, 0.43, 0.18);
 uniform vec3 dry : source_color = vec3(0.5, 0.43, 0.25);
 
 void vertex() {

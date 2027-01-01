@@ -1,4 +1,4 @@
-Textures from Poly Haven (https://polyhaven.com), licence CC0. 2K JPG maps.
+Textures from Poly Haven (https://polyhaven.com), licence CC0. Shrunk from the 2K JPG maps to 1K.
 _normal = OpenGL normal (nor_gl). _orm = packed arm map: R=AO, G=roughness, B=metal.
 
 oak_beam
@@ -19,7 +19,7 @@ iron_plate
   Author: Rob Tuytel (All)
   Size:   2 x 2 m
 
-iron_bar
+rust
   Asset:  Rust Coarse 01 (rust_coarse_01)
   Page:   https://polyhaven.com/a/rust_coarse_01
   Author: Dimitrios Savva (Photography), Rico Cilliers (Processing)
@@ -79,9 +79,5 @@ canvas
   Author: colormass (Photography), Rico Cilliers (Processing)
   Size:   0.27 x 0.27 m
 
-charcoal
-  Asset:  Burned Ground 01 (burned_ground_01)
-  Page:   https://polyhaven.com/a/burned_ground_01
-  Author: Rob Tuytel (All)
-  Size:   1 x 1 m
-
+oak_beam is turned a quarter turn so that its grain runs along u. Every other texture here
+is our own, painted by art/textures.

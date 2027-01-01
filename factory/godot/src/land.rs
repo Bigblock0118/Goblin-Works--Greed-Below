@@ -14,7 +14,7 @@ fn plain(v: Vector3) -> [f32; 3] {
 
 #[godot_api]
 impl GoblinLand {
-    /// `blocks` are dictionaries of `xf`, `half`, `kind` and `rough`. Returns arrays for
+    /// `blocks` are dictionaries of `xf`, `half`, `kind`, `rough` and `grid`. Returns arrays for
     /// `ArrayMesh.add_surface_from_arrays`, with the kinds as vertex colors, or an empty array.
     #[func]
     fn surface(blocks: Array<VarDictionary>, from: Vector3, to: Vector3, step: f32) -> VarArray {
@@ -25,6 +25,7 @@ impl GoblinLand {
                 half: plain(dict.get("half")?.try_to().ok()?),
                 turn: [plain(xf.basis.col_a()), plain(xf.basis.col_b()), plain(xf.basis.col_c())],
                 kind: dict.get("kind")?.try_to::<i64>().ok()?.clamp(0, 3) as usize,
+                grid: dict.get("grid")?.try_to().ok()?,
                 rough: dict.get("rough")?.try_to().ok()?,
             })
         };

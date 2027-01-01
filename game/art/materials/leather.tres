@@ -6,9 +6,10 @@
 
 [resource]
 resource_name = "leather"
+albedo_color = Color(1, 1, 1, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
 normal_texture = ExtResource("2")
-uv1_scale = Vector3(1, 1, 1)
+uv1_scale = Vector3(2.5, 2.5, 1)
 texture_filter = 5

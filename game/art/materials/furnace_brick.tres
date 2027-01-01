@@ -6,9 +6,10 @@
 
 [resource]
 resource_name = "furnace_brick"
+albedo_color = Color(0.72, 0.64, 0.6, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
 normal_texture = ExtResource("2")
-uv1_scale = Vector3(1, 1, 1)
+uv1_scale = Vector3(0.625, 0.625, 1)
 texture_filter = 5

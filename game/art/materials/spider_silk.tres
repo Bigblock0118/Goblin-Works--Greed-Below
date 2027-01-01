@@ -6,6 +6,7 @@
 
 [resource]
 resource_name = "spider_silk"
+albedo_color = Color(1, 1, 1, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true

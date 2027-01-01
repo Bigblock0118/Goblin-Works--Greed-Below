@@ -4,7 +4,7 @@ class_name Land
 
 const Geo := preload("res://geo.gd")
 const KINDS := {"ground": 0, "cliff": 1, "cell": 3}
-const ROUGH := {"ground": 0.9, "cliff": 1.0, "cell": 0.45}
+const ROUGH := {"ground": 0.9, "cliff": 1.0, "cell": 1.3}
 const REACH := 95.0
 
 static var _made: Dictionary = {}
@@ -19,11 +19,14 @@ static func material() -> ShaderMaterial:
 		var layers := {"grass": "grass", "rock": "quarry_rock", "gravel": "gravel", "earth": "earth", "ore": "ore_ground"}
 		for i in layers.size():
 			var slot: String = layers.keys()[i]
-			var source: ShaderMaterial = Art.material(layers[slot])
+			var source: BaseMaterial3D = Art.material(layers[slot])
 			for map: String in ["albedo", "normal", "orm"]:
-				_material.set_shader_parameter("%s_%s" % [slot, map], source.get_shader_parameter(map + "_texture"))
+				_material.set_shader_parameter("%s_%s" % [slot, map], source.get(map + "_texture"))
+			# In the shader's own light-linear terms, as the plain material does it.
+			var tint := source.albedo_color.srgb_to_linear()
+			_material.set_shader_parameter(slot + "_tint", Vector3(tint.r, tint.g, tint.b))
 			if i < 4:
-				metres[i] = source.get_shader_parameter("metres")
+				metres[i] = 1.0 / source.uv1_scale.x
 		_material.set_shader_parameter("metres", metres)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 	return _material
@@ -57,7 +60,7 @@ static func _blocks(boxes: Array[Dictionary], shift: Vector3) -> Array[Dictionar
 	for box in boxes:
 		var tag: String = box.tag.get_slice(":", 0)
 		if KINDS.has(tag):
-			out.append({"xf": box.xf.translated(-shift), "half": box.half, "kind": KINDS[tag], "rough": ROUGH[tag]})
+			out.append({"xf": box.xf.translated(-shift), "half": box.half, "kind": KINDS[tag], "rough": ROUGH[tag], "grid": tag == "cell"})
 	return out
 
 
@@ -79,7 +82,12 @@ static func soil(boxes: Array[Dictionary]) -> ArrayMesh:
 		for box in boxes:
 			bounds = bounds.expand(box.xf.origin)
 		bounds = bounds.grow(1.1)
-		_made[key] = _mesh(GoblinLand.surface(_blocks(boxes, Vector3.ZERO), bounds.position, bounds.end, 0.2), material())
+		# The bottom layer carries on underground.
+		var blocks := _blocks(boxes, Vector3.ZERO)
+		for block: Dictionary in blocks.duplicate():
+			if block.xf.origin.y < 1.0:
+				blocks.append(block.merged({"xf": block.xf.translated(Vector3.DOWN)}, true))
+		_made[key] = _mesh(GoblinLand.surface(blocks, bounds.position, bounds.end, 0.2), material())
 	return _made[key]
 
 
@@ -117,11 +125,11 @@ static func _site_meshes(name: String) -> Array:
 	for gx in 6:
 		for gz in 6:
 			var spots: Array[Transform3D] = []
-			for i in 420:
+			for i in 1500:
 				var at := Vector3(luck.randf_range(-5, 5), 0, luck.randf_range(-5, 5))
 				var middle := Vector3(gx * 10 - 25, 0, gz * 10 - 25)
 				var patchy := noise_at(at + middle + origin)
-				if patchy > -0.1 and clear.call(at + middle, 0.05):
+				if patchy > -0.25 and clear.call(at + middle, 0.05):
 					var size := luck.randf_range(0.6, 1.0) * (0.8 + patchy)
 					spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(1, size, 1)), at - Vector3.UP * 0.06))
 			if not spots.is_empty():
@@ -194,6 +202,9 @@ static func _hills(name: String) -> ArrayMesh:
 			var at := Vector3(x * step - REACH, 0, z * step - REACH)
 			var far := maxf(absf(at.x), absf(at.z))
 			at.y = -0.7 + smoothstep(27.0, 31.0, far) * 0.75 + smoothstep(31.0, 80.0, far) * (13.0 + noise.get_noise_2d(at.x, at.z) * 22.0)
+			if name == "quarry":  # The land behind the cliff is as high as its rim.
+				var behind := smoothstep(-25.0, -29.0, at.z) * smoothstep(50.0, 15.0, absf(at.x))
+				at.y = maxf(at.y, lerpf(-0.7, 11.7 + maxf(0.0, far - 40.0) * 0.1, behind))
 			var rock := clampf(noise.get_noise_2d(at.x * 2.0 + 500.0, at.z * 2.0) * 2.0 + 0.2, 0.0, 1.0) * smoothstep(33.0, 50.0, far)
 			tool.set_color(Color(1.0 - rock, rock, 0, 0))
 			tool.add_vertex(at)
