@@ -1,39 +1,61 @@
 extends Node3D
-## First-person building: aim, preview, place and remove.
+## First-person tools: aim, preview, and turn key presses into world commands.
 
-const BuildModel := preload("res://build_model.gd")
-const SAVE_PATH := "user://build.json"
-const REACH := 8.0
+const Geo := preload("res://geo.gd")
+const World := preload("res://world.gd")
+
+const REACH := 10.0
 const GRID := 0.25
 const TURN := 15
+const PART_KEYS := {KEY_1: "beam", KEY_2: "deck", KEY_3: "hinge", KEY_4: "ram", KEY_5: "winch",
+		KEY_6: "wheel", KEY_7: "miner", KEY_8: "crusher", KEY_9: "smelter", KEY_0: "chest", KEY_B: "bin"}
+const HELP := """1 beam  2 deck  3 hinge  4 ram  5 winch  6 waterwheel  7 miner  8 crusher  9 smelter  0 chest  B bin
+Left place  Right remove  Wheel/R turn  V upright  G snap  [ ] length or setting  ; ' deck width
+L link (source, then target)  O unlink  T run/reverse  P power  I fit silk cable
+F select  N group  U ungroup  K copy to blueprint  J stamp  H next blueprint  Ctrl+Z/Y undo/redo
+E harvest / collect / unlock   X dig   C fill   F1 yard  F2 quarry  F3 grove
+F4 reset quarry test  F6 build example here  F5 save  F9 load  WASD Space  Esc mouse  Tab help"""
 
-var model: BuildModel
+var world: World
 var player: CharacterBody3D
-var camera: Camera3D
+var send: Callable  # Sends a command to the world (or to the co-op host).
 
 var kind := "deck"
 var yaw := 0
 var upright := false
 var snap := true
+var length := 2.0
+var width := 2.0
 var candidate: Dictionary = {}
-var can_place := false
+var problem := ""
 var aimed_id := 0
+var aimed_tag := ""
+var hit_point := Vector3.ZERO
+var hit_normal := Vector3.UP
+var selected: Array = []
+var link_from := 0
+var blueprint := ""
 var message := ""
+var show_help := true
 
-var _ghost := MeshInstance3D.new()
-var _ghost_material := StandardMaterial3D.new()
+var _ghosts := Node3D.new()
 var _hud := Label.new()
+var _good := StandardMaterial3D.new()
+var _bad := StandardMaterial3D.new()
+var _mark := StandardMaterial3D.new()
 
 
 func _ready() -> void:
-	_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ghost.material_override = _ghost_material
-	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_ghost)
+	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_mark, Color(1.0, 0.9, 0.2, 0.3)]]:
+		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pair[0].albedo_color = pair[1]
+	add_child(_ghosts)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	_hud.position = Vector2(12, 12)
+	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hud.add_theme_constant_override("outline_size", 5)
 	layer.add_child(_hud)
 	var crosshair := Label.new()
 	crosshair.text = "+"
@@ -41,24 +63,23 @@ func _ready() -> void:
 	layer.add_child(crosshair)
 
 
-func _physics_process(_delta: float) -> void:
-	aim()
-	_hud.text = "\n".join([
-		"Timber: %d    Part: %s (cost %d)" % [model.timber_left(), kind, BuildModel.KINDS[kind].cost],
-		"Angle: %d    %s    Snap: %s" % [yaw, "upright" if upright else "flat", "on" if snap else "off"],
-		"1 beam  2 deck  |  Left click place  Right click remove",
-		"Wheel/R turn  V upright  G snap  |  Ctrl+Z undo  Ctrl+Y redo",
-		"F5 save  F9 load  |  WASD move  Space jump  Esc free mouse",
-		message,
-	])
+func _ghost(xf: Transform3D, size: Vector3, look: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = look
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.transform = xf
+	_ghosts.add_child(mesh)
 
 
-## Works out where the selected part would go.
 func aim() -> void:
 	candidate = {}
-	can_place = false
 	aimed_id = 0
-	_ghost.visible = false
+	aimed_tag = ""
+	problem = "Nothing in reach."
+	var camera: Camera3D = player.camera
 	var from := camera.global_position
 	var ray := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
 	ray.exclude = [player.get_rid()]
@@ -66,39 +87,99 @@ func aim() -> void:
 	if hit.is_empty():
 		return
 	aimed_id = hit.collider.get_meta("part_id", 0)
-	var size: Vector3 = BuildModel.KINDS[kind].size
-	var turned := BuildModel.part_basis(yaw, upright)
-	var normal: Vector3 = hit.normal
+	aimed_tag = hit.collider.get_meta("tag", "")
+	hit_point = hit.position
+	hit_normal = hit.normal
+	var command := {"c": "place", "k": kind, "p": Vector3.ZERO, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": aimed_id}
+	var spec := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
+	var size := World.size_of(spec)
+	var turned := World.base_of(spec).basis
 	# Push the part out along the surface so that it rests flush against it.
-	var extent := (absf(normal.dot(turned.x)) * size.x + absf(normal.dot(turned.y)) * size.y
-			+ absf(normal.dot(turned.z)) * size.z) / 2.0
-	var at: Vector3 = hit.position + normal * extent
+	var extent := (absf(hit_normal.dot(turned.x)) * size.x + absf(hit_normal.dot(turned.y)) * size.y
+			+ absf(hit_normal.dot(turned.z)) * size.z) / 2.0
+	var at := hit_point + hit_normal * extent
 	if snap:
 		for axis in 3:
-			if absf(normal[axis]) < 0.5:
+			if absf(hit_normal[axis]) < 0.5:
 				at[axis] = snappedf(at[axis], GRID)
-	candidate = {"kind": kind, "position": at, "yaw": yaw, "upright": upright}
-	can_place = model.timber_left() >= int(BuildModel.KINDS[kind].cost) and not _overlaps(size, Transform3D(turned, at))
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	_ghost.mesh = mesh
-	_ghost.global_transform = Transform3D(turned, at)
-	_ghost_material.albedo_color = Color(0.3, 1.0, 0.4, 0.4) if can_place else Color(1.0, 0.25, 0.2, 0.4)
-	_ghost.visible = true
+	command.p = at
+	candidate = command
+	problem = world.place_problem(command)
+	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
+	if problem == "" and Geo.overlap(Transform3D(turned, at), size / 2.0, body, Vector3(0.3, 0.65, 0.3)):
+		problem = "You are standing there."
 
 
-func try_place() -> int:
+func try_place() -> void:
 	aim()
-	if not can_place:
-		message = "Can't place: blocked or not enough timber." if not candidate.is_empty() else "Nothing in reach."
-		return 0
-	message = ""
-	return model.place(candidate)
+	if problem != "":
+		message = problem
+		return
+	message = send.call(candidate)
 
 
-func try_remove() -> bool:
+func _targets() -> Array:
+	if not selected.is_empty():
+		return selected.duplicate()
+	return Array(world.assembly(aimed_id))
+
+
+func _do(command: Dictionary, done := "") -> void:
+	var result: String = send.call(command)
+	message = result if result != "" else done
+
+
+func _draw_preview() -> void:
+	for child in _ghosts.get_children():
+		_ghosts.remove_child(child)
+		child.queue_free()
+	if not candidate.is_empty():
+		var spec := {"k": kind, "len": length, "wid": width, "p": [candidate.p.x, candidate.p.y, candidate.p.z], "yaw": yaw, "up": upright}
+		_ghost(World.base_of(spec), World.size_of(spec), _good if problem == "" else _bad)
+	for id: int in selected:
+		if not world.part(id).is_empty():
+			_ghost(world.pose(id), World.size_of(world.part(id)) * 1.05, _mark)
+	# Travel preview: where an aimed hinge or winch would carry its load.
+	var driver := aimed_id
+	var spec := world.part(aimed_id)
+	if spec.get("k") == "ram":
+		driver = spec.to
+	if world.part(driver).get("k", "") in ["hinge", "winch"] and world.part(driver).to != 0:
+		var shift := world.motion(driver, 1.0)
+		for member in world.assembly(world.part(driver).to):
+			var xf := shift * World.base_of(world.part(member))
+			var size := World.size_of(world.part(member))
+			var clear := world.blocker(xf, size / 2.0, world.assembly(world.part(driver).to) + [driver]) == ""
+			_ghost(xf, size, _mark if clear else _bad)
+
+
+func _physics_process(_delta: float) -> void:
+	selected = selected.filter(func(id: int) -> bool: return not world.part(id).is_empty())
 	aim()
-	return model.remove(aimed_id)
+	_draw_preview()
+	var d := world.data
+	var lines: Array[String] = [
+		"Timber %d   Stone %d   Silk %d   Iron ingots %d   |   Seam %d   Charcoal %d   Power %s" % [
+				world.timber_left(), d.stone, d.silk, d.iron, d.ore, d.charcoal, "on" if d.power else "OFF"],
+		"Holding %s   angle %d   %s   snap %s   size %.1f x %.1f" % [
+				kind, yaw, "upright" if upright else "flat", "on" if snap else "off", length, width],
+		"Next unlock: silk cable (silk %d/%d, iron %d/%d)" % [d.silk, World.SILK_COST, d.iron, World.IRON_COST]
+				if not d.unlocked else "Silk cable unlocked: aim at a winch and press I (faster, lifts more).",
+	]
+	var spec := world.part(aimed_id)
+	if not spec.is_empty():
+		var info := "Aiming at %s #%d  %s" % [spec.k, aimed_id, world.state(aimed_id).status]
+		if spec.k in World.SETTINGS:
+			info += "   setting %.2f" % spec.set
+		if spec.to != 0:
+			info += "   -> %s #%d" % [world.part(spec.to).get("k", "?"), spec.to]
+		lines.append(info)
+	if link_from != 0:
+		lines.append("Linking from #%d: aim at the target and press L." % link_from)
+	if show_help:
+		lines.append(HELP)
+	lines.append(message if message != "" else problem)
+	_hud.text = "\n".join(lines)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -106,32 +187,97 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button != null and button.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		match button.button_index:
 			MOUSE_BUTTON_LEFT: try_place()
-			MOUSE_BUTTON_RIGHT: try_remove()
+			MOUSE_BUTTON_RIGHT:
+				aim()
+				_do({"c": "remove", "ids": selected.duplicate() if aimed_id in selected else [aimed_id]})
 			MOUSE_BUTTON_WHEEL_UP: yaw = posmod(yaw + TURN, 360)
 			MOUSE_BUTTON_WHEEL_DOWN: yaw = posmod(yaw - TURN, 360)
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo:
+	if key != null and key.pressed and not key.echo:
+		press(key.physical_keycode, key.ctrl_pressed)
+
+
+func press(code: Key, ctrl := false) -> void:
+	aim()
+	message = ""
+	if code in PART_KEYS:
+		kind = PART_KEYS[code]
+		var size: Vector3 = World.KINDS[kind].size
+		length = size.x
+		width = size.z
 		return
-	match key.physical_keycode:
-		KEY_1: kind = "beam"
-		KEY_2: kind = "deck"
+	match code:
 		KEY_R: yaw = posmod(yaw + TURN, 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
+		KEY_TAB: show_help = not show_help
+		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_SEMICOLON, KEY_APOSTROPHE:
+			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
+			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
+			if aimed_id != 0:
+				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
+			elif wide:
+				width = clampf(width + direction * 0.5, 0.5, 6.0)
+			else:
+				length = clampf(length + direction * 0.5, 0.5, 8.0)
+		KEY_L:
+			if link_from == 0:
+				link_from = aimed_id
+			else:
+				_do({"c": "link", "from": link_from, "to": aimed_id}, "Linked.")
+				link_from = 0
+		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Unlinked.")
+		KEY_T: _do({"c": "toggle", "id": aimed_id})
+		KEY_P: _do({"c": "power"})
+		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
+		KEY_F:
+			if aimed_id in selected:
+				selected.erase(aimed_id)
+			elif aimed_id != 0:
+				selected.append(aimed_id)
+		KEY_N:
+			_do({"c": "group", "ids": selected.duplicate()}, "Grouped.")
+			selected.clear()
+		KEY_U: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
+		KEY_K:
+			blueprint = "design %d" % (world.data.blueprints.size() + 1)
+			_do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved " + blueprint + ".")
+			selected.clear()
+		KEY_H:
+			var titles: Array = world.data.blueprints.keys()
+			if not titles.is_empty():
+				blueprint = titles[(titles.find(blueprint) + 1) % titles.size()]
+				message = "Blueprint: " + blueprint
+		KEY_J:
+			if not candidate.is_empty():
+				# The first copied part lands where the ghost is.
+				_do({"c": "stamp", "name": blueprint, "p": candidate.p, "yaw": yaw}, "Stamped.")
 		KEY_Z:
-			if key.ctrl_pressed:
-				model.undo()
+			if ctrl:
+				_do({"c": "undo"})
 		KEY_Y:
-			if key.ctrl_pressed:
-				model.redo()
-		KEY_F5: message = "Saved." if model.save_to(SAVE_PATH) else "Save failed."
-		KEY_F9: message = "Loaded." if model.load_from(SAVE_PATH) else "No usable save found."
-
-
-func _overlaps(size: Vector3, where: Transform3D) -> bool:
-	var box := BoxShape3D.new()
-	box.size = size - Vector3.ONE * 0.02  # Touching is allowed.
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = box
-	query.transform = where
-	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+			if ctrl:
+				_do({"c": "redo"})
+		KEY_E:
+			if aimed_tag.begins_with("web:"):
+				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
+			elif aimed_tag == "bench":
+				_do({"c": "unlock"}, "Silk cable unlocked!")
+			else:
+				_do({"c": "collect", "id": aimed_id}, "Collected.")
+		KEY_X:
+			if aimed_tag.begins_with("cell:"):
+				var at := aimed_tag.get_slice(":", 1).split(",")
+				_do({"c": "dig", "site": Geo.site_at(hit_point), "cell": Vector3i(int(at[0]), int(at[1]), int(at[2]))})
+		KEY_C:
+			var site := Geo.site_at(hit_point)
+			if Geo.PATCHES.has(site) and aimed_tag != "":
+				var local: Vector3 = hit_point + hit_normal * 0.5 - Geo.origin(site) - Geo.PATCHES[site].origin
+				_do({"c": "fill", "site": site, "cell": Vector3i(local.floor())})
+		KEY_F1, KEY_F2, KEY_F3:
+			player.position = Geo.SPAWNS[code - KEY_F1]
+			player.velocity = Vector3.ZERO
+		KEY_F4: _do({"c": "reset_test"}, "Quarry test stock reset.")
+		KEY_F5: _do({"c": "save"}, "Saved.")
+		KEY_F9: _do({"c": "load"}, "Loaded.")
+		KEY_F6: _do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")

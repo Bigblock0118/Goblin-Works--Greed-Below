@@ -1,0 +1,320 @@
+extends SceneTree
+## godot --headless --fixed-fps 60 --path game --script res://tests/run_tests.gd
+## Without --headless, add "-- --shots=<folder>" to also capture pictures.
+
+const Geo := preload("res://geo.gd")
+const World := preload("res://world.gd")
+const Examples := preload("res://examples.gd")
+const PATH := "user://test_save.json"
+const TICK := 1.0 / 60.0
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	print("%s  %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		failures += 1
+
+
+func new_world() -> World:
+	var w := World.new()
+	w.save_path = PATH
+	return w
+
+
+func sim(w: World, seconds: float) -> void:
+	for i in roundi(seconds * 60.0):
+		w.step(TICK)
+
+
+func snapshot(w: World) -> String:
+	return JSON.stringify(w.data, "", true, true)
+
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _run() -> void:
+	m1_building()
+	m2_machines()
+	m3_quarry()
+	m4_terrain()
+	m5_blueprints_and_unlock()
+	await scene_checks()
+	await coop()
+	DirAccess.remove_absolute(PATH)
+	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
+	quit(0 if failures == 0 else 1)
+
+
+func m1_building() -> void:
+	print("-- M1 building")
+	var w := new_world()
+	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and w.timber_left() == World.TIMBER - 2, "place a deck and pay for it")
+	var deck := w.last_id
+	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) != "", "overlapping parts are refused")
+	w.execute({"c": "place", "k": "beam", "p": Vector3(0, 1.65, -3), "up": true, "yaw": 45, "on": deck})
+	var post := w.last_id
+	check(w.execute({"c": "adjust", "id": deck, "dir": 1}) == "" and w.part(deck).len == 2.5, "lengthen a placed deck")
+	w.execute({"c": "group", "ids": [deck, post]})
+	check(w.assembly(post).size() == 2, "group two parts")
+	w.execute({"c": "ungroup", "ids": [deck, post]})
+	var before := snapshot(w)
+	check(w.execute({"c": "remove", "ids": [deck]}) == "" and w.execute({"c": "undo"}) == "" and snapshot(w) == before, "remove then undo restores exactly")
+	check(w.execute({"c": "redo"}) == "" and w.part(deck).is_empty() and w.execute({"c": "undo"}) == "", "redo")
+	check(w.save_game(), "save")
+	w.execute({"c": "remove", "ids": [deck, post]})
+	check(w.load_game() and snapshot(w) == before, "reload gives identical parts, groups and material counts")
+	var file := FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string("{\"version\": 2, \"parts\": {\"1\": {\"k\": \"gold\"}}}")
+	file.close()
+	check(not w.load_game() and snapshot(w) == before, "damaged save is refused")
+
+
+func m2_machines() -> void:
+	print("-- M2 moving machines")
+	var w := new_world()
+	var b := Examples.drawbridge(w)
+	check(is_equal_approx(snappedf(rad_to_deg(w.swing_angle(b.hinge)), 1.0), 60.0), "0.88 m ram stroke gives 60 degrees")
+	for i in 20:
+		w.execute({"c": "toggle", "id": b.hinge})
+		sim(w, 4)
+		w.execute({"c": "toggle", "id": b.hinge})
+		sim(w, 4)
+	check(w.state(b.hinge).cycles == 20 and w.state(b.hinge).prog == 0.0, "drawbridge finishes 20 cycles")
+	w.execute({"c": "place", "k": "beam", "p": Vector3(-1.5, 4.5, -8), "yaw": 90})
+	var obstacle := w.last_id
+	check(obstacle != 0 and w.state(b.hinge).prog == 0.0, "put a beam in the bridge's path")
+	w.execute({"c": "toggle", "id": b.hinge})
+	sim(w, 6)
+	check(w.state(b.hinge).status == "jammed by beam" and w.state(b.hinge).prog < 1.0, "bridge stops and says what jammed it")
+	check(w.execute({"c": "remove", "ids": [b.deck]}) != "", "cannot edit a machine part-way through its travel")
+	var held: float = w.state(b.hinge).prog
+	check(w.save_game() and w.load_game() and w.state(b.hinge).prog == held, "reload keeps the jammed position")
+	w.data.parts.erase(str(obstacle))
+	w.data.state.erase(str(obstacle))
+	w.revision += 1
+	sim(w, 4)
+	check(w.state(b.hinge).prog == 1.0, "bridge finishes once the obstruction is gone")
+	w.execute({"c": "power"})
+	w.execute({"c": "toggle", "id": b.hinge})
+	sim(w, 2)
+	check(w.state(b.hinge).status == "no power" and w.state(b.hinge).prog == 1.0, "no power: holds position")
+
+	w = new_world()
+	var lift := Examples.lift(w)
+	w.data.ore = 0
+	w.state(lift.bin).in = 4
+	for i in 20:
+		sim(w, 30)
+		if w.state(lift.winch).cycles > i:
+			w.state(lift.bin).in = 4
+			w.state(lift.crusher).in = 0
+	check(w.state(lift.winch).cycles >= 20, "loaded lift finishes 20 cycles (%d)" % w.state(lift.winch).cycles)
+
+
+func m3_quarry() -> void:
+	print("-- M3 quarry")
+	for entry: Array in [["lift", 20], ["ramp", 20]]:
+		var w := new_world()
+		var built: Dictionary = Examples.lift(w) if entry[0] == "lift" else Examples.ramp(w)
+		sim(w, 300)
+		var made: int = w.state(built.chest).in
+		check(made >= entry[1], "%s delivers %d ingots in 5 minutes (target 20)" % [entry[0], made])
+		check(w.iron_total() == World.ORE, "%s: all 60 iron accounted for" % entry[0])
+
+		# Fault run: full chest, power cut with a load in the air, save and reload.
+		w = new_world()
+		built = Examples.lift(w) if entry[0] == "lift" else Examples.ramp(w)
+		w.execute({"c": "adjust", "id": built.chest, "dir": -1})
+		for i in 25:
+			w.execute({"c": "adjust", "id": built.chest, "dir": -1})
+		sim(w, 150)
+		check(w.state(built.chest).in == 5, "%s: output chest fills" % entry[0])
+		if entry[0] == "lift":
+			for i in 60 * 90:
+				w.step(TICK)
+				if w.state(built.winch).prog > 0.4 and w.state(built.bin).in > 0:
+					break
+		w.execute({"c": "power"})
+		var frozen := snapshot(w)
+		sim(w, 5)
+		if entry[0] == "lift":
+			check(w.state(built.winch).status == "no power" and w.state(built.bin).in > 0, "lift: load hangs in place without power")
+		check(w.save_game() and w.load_game() and w.iron_total() == World.ORE, "%s: reload conserves iron" % entry[0])
+		w.execute({"c": "power"})
+		w.execute({"c": "collect", "id": built.chest})
+		sim(w, 90)
+		check(w.state(built.chest).in > 0 and w.iron_total() == World.ORE, "%s: recovers when power and outlet return" % entry[0])
+
+
+func m4_terrain() -> void:
+	print("-- M4 terrain")
+	var w := new_world()
+	var cell := Vector3i(4, 2, 0)
+	check(w.execute({"c": "dig", "site": "quarry", "cell": cell}) == "" and not w.patch_cell_solid("quarry", cell), "dig a block")
+	check(w.execute({"c": "fill", "site": "quarry", "cell": Vector3i(0, 3, 0)}) == "" and w.data.stone == 0, "build it back elsewhere")
+	var before := snapshot(w)
+	check(w.save_game(), "save terrain")
+	w = new_world()
+	check(w.load_game() and snapshot(w) == before, "terrain survives reload")
+
+
+func m5_blueprints_and_unlock() -> void:
+	print("-- M5 blueprints and progression")
+	var w := new_world()
+	var b := Examples.drawbridge(w)
+	check(w.execute({"c": "blueprint", "name": "bridge", "ids": [b.deck, b.hinge, b.ram, b.wheel]}) == "", "save a machine as a blueprint")
+	var count: int = w.data.parts.size()
+	check(w.execute({"c": "stamp", "name": "bridge", "p": Vector3(0, 0.075, 12), "yaw": 0}) == "" and w.data.parts.size() == count + 4, "stamp a working copy")
+	var copy := w.last_id
+	var hinge := copy + 1
+	check(w.part(hinge).to == copy and w.ram_of(hinge) == copy + 2, "copy keeps its own links")
+	check(w.execute({"c": "adjust", "id": copy, "dir": -1}) == "", "copy is editable")
+	w.execute({"c": "toggle", "id": hinge})
+	sim(w, 4)
+	check(w.state(hinge).prog == 1.0 and w.state(b.hinge).prog == 0.0, "copy runs independently")
+
+	w = new_world()
+	var line := Examples.lift(w)
+	check(w.execute({"c": "silk", "id": line.winch}) != "" and w.execute({"c": "unlock"}) != "", "silk cable starts locked")
+	sim(w, 120)
+	w.execute({"c": "collect", "id": line.chest})
+	for i in World.SILK_COST:
+		w.execute({"c": "harvest", "web": i})
+	check(w.execute({"c": "unlock"}) == "" and w.data.unlocked, "earn it with quarry iron and grove silk")
+	for i in 60 * 60:
+		if w.state(line.winch).prog == 0.0:
+			break
+		w.step(TICK)
+	check(w.execute({"c": "silk", "id": line.winch}) == "" and w.capacity_of(line.winch) == 18, "retrofit the working lift")
+	var cycles: int = w.state(line.winch).cycles
+	sim(w, 90)
+	check(w.state(line.winch).cycles > cycles and w.iron_total() == World.ORE, "retrofitted line keeps working, iron conserved")
+
+
+func scene_checks() -> void:
+	print("-- In the 3D scene")
+	var yard: Node3D = load("res://main.tscn").instantiate()
+	yard.world.save_path = PATH
+	root.add_child(yard)
+	var player: CharacterBody3D = yard.player
+	var builder = yard.builder
+	await frames(30)
+	player.camera.rotation.x = -0.4
+	await frames(3)
+	builder.try_place()
+	await frames(3)
+	check(yard.world.data.parts.size() == 1 and yard.view.nodes.size() == 1, "aim and click places a deck")
+	builder.try_place()
+	check(yard.world.data.parts.size() == 2, "a second one stacks on it")
+	builder.press(KEY_Z, true)
+	builder.press(KEY_Z, true)
+	check(yard.world.data.parts.is_empty(), "Ctrl+Z from the keyboard handler")
+
+	# Ride the quarry lift with the ore cycle switched off.
+	var lift := Examples.lift(yard.world)
+	yard.world.data.ore = 0
+	player.position = Geo.origin("quarry") + Vector3(-3.4, 0.3, -8.9)
+	await frames(60)
+	check(yard.view.site == "quarry" and yard.view.nodes.size() == yard.world.data.parts.size(), "quarry streams in")
+	yard.world.execute({"c": "toggle", "id": lift.winch})
+	var worst := 0.0
+	var top := 0.0
+	for i in 60 * 10:
+		await physics_frame
+		var deck_top: float = yard.view.nodes[lift.deck].global_position.y + 0.075
+		worst = maxf(worst, absf(player.global_position.y - deck_top))
+		top = maxf(top, deck_top)
+	check(top > 12.0 and worst < 0.2, "player rides the built lift 12 m (worst gap %.3f m)" % worst)
+	var cycles: int = yard.world.state(lift.winch).cycles
+	yard.world.data.ore = 30
+	player.position = Geo.SPAWNS[0]
+	await frames(60 * 40)
+	check(yard.view.site == "yard" and yard.view.nodes.is_empty(), "quarry streams out when you leave")
+	check(yard.world.state(lift.winch).cycles > cycles, "lift keeps working while you are away")
+	player.position = Geo.SPAWNS[1]
+	await frames(30)
+	check(yard.view.nodes.size() == yard.world.data.parts.size() and yard.world.iron_total() == 30, "machines and cargo intact on return")
+
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			await shots(yard, arg.get_slice("=", 1))
+	root.remove_child(yard)
+	yard.queue_free()
+
+
+func shots(yard: Node3D, folder: String) -> void:
+	var views := [["quarry", Vector3(212, 9, 14), 0.75, -0.2], ["yard", Vector3(-1, 4.5, 4), 0.2, -0.15]]
+	yard.world.data = World.fresh()
+	yard.world.revision += 1
+	Examples.lift(yard.world)
+	Examples.ramp(yard.world)
+	var bridge := Examples.drawbridge(yard.world)
+	yard.world.execute({"c": "toggle", "id": bridge.hinge})
+	sim(yard.world, 45)
+	yard.player.set_physics_process(false)
+	for view: Array in views:
+		yard.player.position = view[1]
+		yard.player.rotation.y = view[2]
+		yard.player.camera.rotation.x = view[3]
+		await frames(120)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(folder.path_join(view[0] + ".png"))
+
+
+## A real host and guest over the local network, each with its own game scene.
+func coop() -> void:
+	print("-- M4 co-op")
+	var games: Array[Node] = []
+	for title: String in ["HostGame", "GuestGame"]:
+		var holder := Node.new()
+		holder.name = title
+		root.add_child(holder)
+		set_multiplayer(SceneMultiplayer.new(), holder.get_path())
+		var game: Node3D = load("res://main.tscn").instantiate()
+		game.world.save_path = PATH
+		holder.add_child(game)
+		games.append(game)
+	var host = games[0]
+	var guest = games[1]
+	var lift := Examples.lift(host.world)
+	check(host.net.host(24599) == OK and guest.net.join("127.0.0.1", 24599) == OK, "host and guest start")
+	await frames(60)
+	check(guest.net.connected() and guest.world.data.parts.size() == host.world.data.parts.size(), "guest receives the world")
+	guest.send({"c": "dig", "site": "quarry", "cell": Vector3i(0, 2, 0)})
+	guest.send({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
+	await frames(30)
+	check(host.world.data.parts.size() == guest.world.data.parts.size() and host.world.data.dug.size() == 1, "guest's build and digging reach the host")
+	host.send({"c": "toggle", "id": lift.winch})
+	await frames(600)
+	check(absf(host.world.state(lift.winch).prog - guest.world.state(lift.winch).prog) < 0.05, "both see the same lift position")
+	guest.net.leave()
+	await frames(60 * 20)
+	host.send({"c": "save"})
+	host.send({"c": "load"})
+	var holder: Node = guest.get_parent()
+	holder.remove_child(guest)
+	guest.queue_free()
+	set_multiplayer(SceneMultiplayer.new(), holder.get_path())
+	guest = load("res://main.tscn").instantiate()
+	holder.add_child(guest)
+	check(guest.net.join("127.0.0.1", 24599) == OK, "guest reconnects after save and reload")
+	await frames(90)
+	# Freeze both simulations so the comparison is of one moment.
+	host.set_physics_process(false)
+	await frames(30)
+	guest.set_physics_process(false)
+	host.net._sent = 0
+	await frames(30)
+	check(snapshot(host.world) == snapshot(guest.world), "same terrain, machines and inventory on both")
+	check(host.world.iron_total() == World.ORE, "iron conserved across the co-op session")
+	guest.net.leave()
+	host.net.leave()
