@@ -21,6 +21,8 @@ const COLORS := {
 ## Each runs from -1 to 1, and 0 is the goblin as it was modelled.
 const SHAPES: Array[String] = ["ears", "nose", "head", "belly", "height"]
 const TALLER := 0.12
+const HEAD_GROWS := 0.22
+const NECK := Vector3(0, 1.0, 0.05)  # The head grows from here.
 
 static var _mesh: ArrayMesh
 static var _gear: Dictionary = {}
@@ -74,23 +76,24 @@ static func load_saved(path := SAVE) -> Dictionary:
 
 static func save(look: Dictionary, path := SAVE) -> bool:
 	var file := FileAccess.open(path, FileAccess.WRITE)
-	return file != null and file.store_string(JSON.stringify(look))
+	return file != null and file.store_string(JSON.stringify(look, "", true, true))
 
 
 ## Puts a look on a goblin. Call it again with another look to change it.
-static func dress(goblin: MeshInstance3D, look: Dictionary) -> void:
-	if goblin.mesh != _shaped():
-		goblin.mesh = _shaped()
-		goblin.material_override = _material()
-	var material: ShaderMaterial = goblin.material_override
+static func dress(goblin: Goblin, look: Dictionary) -> void:
+	var body := goblin.body
+	if body.mesh != _shaped():
+		body.mesh = _shaped()
+		body.material_override = _material()
+	var material: ShaderMaterial = body.material_override
 	for part: String in COLORS:
 		var color: Color = COLORS[part][look[part]][1]
 		color.a = 0.0 if look[part] == 0 else 1.0
 		material.set_shader_parameter(part, color)
 	for i in 4:
-		goblin.set_blend_shape_value(i, look[SHAPES[i]])
+		body.set_blend_shape_value(i, look[SHAPES[i]])
 	goblin.scale = Vector3.ONE * (1.0 + TALLER * look.height)
-	_wear(goblin, look)
+	_wear(goblin.skeleton, look)
 
 
 static func _material() -> ShaderMaterial:
@@ -105,18 +108,23 @@ static func _material() -> ShaderMaterial:
 	return material
 
 
-static func _wear(goblin: MeshInstance3D, look: Dictionary) -> void:
-	var rack := goblin.get_node_or_null("Gear") as Node3D
+static func _wear(skeleton: Skeleton3D, look: Dictionary) -> void:
+	var rack := skeleton.get_node_or_null("Gear/Rack") as Node3D
 	if rack == null:
+		var head := BoneAttachment3D.new()
+		head.name = "Gear"
+		skeleton.add_child(head)
+		head.bone_name = "head"
 		rack = Node3D.new()
-		rack.name = "Gear"
-		goblin.add_child(rack)
+		rack.name = "Rack"
+		head.add_child(rack)
 		for slot: String in GoblinGear.SLOTS:
 			var item := MeshInstance3D.new()
 			item.name = slot
 			rack.add_child(item)
-	# Gear is modelled in place on the plain goblin, so it grows with the head.
-	rack.transform = Transform3D(Basis.from_scale(Vector3.ONE * (1.0 + HEAD_GROWS * look.head)), NECK * -HEAD_GROWS * look.head)
+	# Gear is modelled in place on the plain goblin, so undo where the head is and grow with it.
+	var grown := Transform3D(Basis.from_scale(Vector3.ONE * (1.0 + HEAD_GROWS * look.head)), NECK * -HEAD_GROWS * look.head)
+	rack.transform = skeleton.get_bone_global_rest(skeleton.find_bone("head")).affine_inverse() * grown
 	for slot: String in GoblinGear.SLOTS:
 		var item: MeshInstance3D = rack.get_node(slot)
 		var kind: String = look[slot]
@@ -130,10 +138,6 @@ static func _hair_material(pick: int) -> Material:
 	var material: StandardMaterial3D = Art.material("goblin_hair").duplicate()
 	material.albedo_color = COLORS.hair[pick][1]
 	return material
-
-
-const NECK := Vector3(0, 1.0, 0.05)
-const HEAD_GROWS := 0.22
 
 
 ## The goblin with a blend shape for each part of the body that can change size.

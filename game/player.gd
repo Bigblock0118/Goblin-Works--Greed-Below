@@ -6,6 +6,7 @@ const JUMP_SPEED := 4.5
 const MOUSE_SENSITIVITY := 0.0025
 
 var camera: Camera3D
+var frozen := false  # Ignores the keyboard, for example while a screen is open.
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -39,12 +40,12 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
-	).limit_length()
+	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
 	velocity.x = direction.x * SPEED
 	velocity.z = direction.z * SPEED
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif Input.is_physical_key_pressed(KEY_SPACE):
+	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 		velocity.y = JUMP_SPEED
 	move_and_slide()

@@ -14,7 +14,7 @@ Left place  Right remove  Wheel/R turn  V upright  G snap  [ ] length or setting
 L link (source, then target)  O unlink  T run/reverse  P power  I fit silk cable
 F select  N group  U ungroup  K copy to blueprint  J stamp  H next blueprint  Ctrl+Z/Y undo/redo
 E harvest / collect / unlock   X dig   C fill   F1 yard  F2 quarry  F3 grove
-F4 reset quarry test  F6 build example here  F5 save  F9 load  WASD Space  Esc mouse  Tab help"""
+F4 reset quarry test  F6 build example here  F5 save  F9 load  M your goblin  WASD Space  Esc mouse  Tab help"""
 
 var world: World
 var player: CharacterBody3D

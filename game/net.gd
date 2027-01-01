@@ -4,12 +4,14 @@ extends Node
 signal refused(reason: String)
 signal peer_moved(id: int, at: Vector3, yaw: float)
 signal peer_left(id: int)
+signal peer_dressed(id: int, look: Dictionary)
 
 const PORT := 24567
 
 var main: Node  # Provides `world` and run(command).
 var is_guest := false
 var online := false
+var look := {}  # This player's goblin, sent to everyone who connects.
 var _ticks := 0
 var _sent := 0
 
@@ -22,6 +24,7 @@ func host(port := PORT) -> Error:
 	multiplayer.multiplayer_peer = peer
 	online = true
 	multiplayer.peer_connected.connect(func(id: int) -> void: _state.rpc_id(id, main.world.data))
+	multiplayer.peer_connected.connect(_send_look)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	return OK
 
@@ -34,6 +37,7 @@ func join(address: String, port := PORT) -> Error:
 	multiplayer.multiplayer_peer = peer
 	is_guest = true
 	online = true
+	multiplayer.peer_connected.connect(_send_look)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	multiplayer.server_disconnected.connect(func() -> void: refused.emit("Lost the host."))
 	return OK
@@ -59,6 +63,17 @@ func request(command: Dictionary) -> String:
 func send_position(at: Vector3, yaw: float) -> void:
 	if connected():
 		_position.rpc(at, yaw)
+
+
+## Changes this player's goblin for everyone.
+func wear(new_look: Dictionary) -> void:
+	look = new_look
+	if connected():
+		_look.rpc(look)
+
+
+func _send_look(id: int) -> void:
+	_look.rpc_id(id, look)
 
 
 func _physics_process(_delta: float) -> void:
@@ -97,3 +112,8 @@ func _refuse(reason: String) -> void:
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _position(at: Vector3, yaw: float) -> void:
 	peer_moved.emit(multiplayer.get_remote_sender_id(), at, yaw)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _look(worn: Dictionary) -> void:
+	peer_dressed.emit(multiplayer.get_remote_sender_id(), worn)
