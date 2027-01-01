@@ -79,12 +79,22 @@ Block asked for gears that carry power and change its direction, driveshafts, si
 
 **Turning**
 
-- Every turning part has a speed, compared with a waterwheel, and a direction. Half the speed gives a winch twice the strength. Backwards, a winch, ram or powered hinge moves the other way. Miners and crushers work either way, faster or slower.
+- Every turning part has a speed in turns a minute (rpm) and a direction. Half the speed gives a winch twice the strength. Backwards, a winch, ram or powered hinge moves the other way. Miners and crushers work either way, faster or slower.
 - **Gears** are 0.5 to 2 m wide and mesh when pointed at each other's rims. **Bevel gears** turn a corner. **Driveshafts** carry turning in a straight line, through gears and into waterwheels, clutches, pulleys, winches, hinges and machines. Two **universal joints** run a driveshaft at up to 45 degrees, and to things that move.
 - A belt runs across a driveshaft, never along it.
 - Two paths that would turn a part at different speeds stop everything they join. The screen says so. That is why a gearbox needs clutches.
-- **One waterwheel has a strength of 10.** At normal speed a miner, crusher or winch takes 2, and a ram, hinge or smelter's conveyor takes 1, whether busy or not. Twice the speed takes twice as much. An overloaded wheel slows everything down. That limit is Block's choice, so that speed costs power.
-- **Waterwheels chain together** and add up their strength: side by side on one axle, by a belt, or through shafts and gears. They must all turn the same way at the same speed.
+- **One waterwheel turns at 20 rpm and gives 100 power.** Speed costs power (Block's choice): what a machine takes is its rpm times the number below, whether busy or not. Gears, belts and shafts take none. If the machines need more than their waterwheels give, everything slows by the same share: 200 needed of 100 given runs at half speed.
+- **Every machine has a least and a most speed**, and so a least and a most power (Block asked for both, and for sums that are easy to do). Outside them it stops and says "too slow" or "too fast". It still takes power, because it still turns. Aiming at a part shows its range, its rpm, what it takes, and how much of its waterwheels' power is used.
+
+| Machine | Runs at | Power per rpm | Power |
+| :--- | :--- | :--- | :--- |
+| Miner, crusher | 10 to 40 rpm | 1 | 10 to 40 |
+| Winch | 5 to 60 rpm | 1 | 5 to 60 |
+| Ram, powered hinge, smelter's conveyor | 10 to 40 rpm | 0.5 | 5 to 20 |
+
+These numbers are in `parts.rs` and will be tuned by playtesting.
+
+- **Waterwheels chain together** and add up their power: side by side on one axle, by a belt, or through shafts and gears. They must all turn the same way at the same speed.
 
 **Logic**
 

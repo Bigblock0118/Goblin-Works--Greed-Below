@@ -82,14 +82,29 @@ pub(crate) struct Gearing {
 /// Everything that one or more waterwheels turn together right now.
 #[derive(Clone, Copy, Debug, Default)]
 struct Net {
-    load: f64,
-    strength: f64,
+    /// The power that everything on it needs at the speed it is geared to, and what the waterwheels give.
+    needs: f64,
+    gives: f64,
     stuck: bool,
+    /// The share of its geared speed that everything turns at: less than 1 if overloaded.
+    pace: f64,
+}
+
+/// What the player is told about a part's turning. All of it is known with the waterwheels stopped.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Power {
+    /// Turns a minute now, and if its waterwheels were not stopped or overloaded.
+    pub rpm: f64,
+    pub geared: f64,
+    /// What this takes, what everything turned with it takes, and what the waterwheels give.
+    pub takes: f64,
+    pub needs: f64,
+    pub gives: f64,
 }
 
 #[derive(Default)]
 pub(crate) struct Spins {
-    /// The speed of each set, and the net it is in.
+    /// The speed each set is geared to, and the net it is in.
     sets: Vec<(f64, Option<usize>)>,
     nets: Vec<Net>,
 }
@@ -223,6 +238,11 @@ fn mesh(a: &Axle, b: &Axle, (a_pose, b_pose): (&Pose, &Pose), meet: Vec3) -> (f6
     (ratio, Fit { a: side(a, a_pose, out_a), b: side(b, b_pose, out_b) })
 }
 
+/// The power a machine takes at this speed, whether it is busy or not.
+fn takes(kind: Kind, speed: f64) -> f64 {
+    kind.needs().map_or(0.0, |needs| needs.per_rpm * speed.abs() * WHEEL_RPM)
+}
+
 impl World {
     // ------------------------------------------------------------ When the build changes
 
@@ -351,12 +371,12 @@ impl World {
             let set = gearing.set[at * 2];
             let speed = 1.0 / gearing.rate[at * 2];
             if let (known, Some(net)) = sets[set] {
-                nets[net].strength += WHEEL_STRENGTH;
+                nets[net].gives += WHEEL_POWER;
                 nets[net].stuck |= differ(known, speed);
                 continue;
             }
             let net = nets.len();
-            let mut found = Net { strength: WHEEL_STRENGTH, ..Net::default() };
+            let mut found = Net { gives: WHEEL_POWER, ..Net::default() };
             sets[set] = (speed, Some(net));
             let mut next = vec![set];
             while let Some(set) = next.pop() {
@@ -389,16 +409,17 @@ impl World {
         for (at, machine) in self.save.machines.iter().enumerate() {
             let end = at * 2;
             if let (speed, Some(net)) = sets[gearing.set[end]] {
-                nets[net].load += machine.part.kind.effort() * (speed * gearing.rate[end]).abs();
+                nets[net].needs += takes(machine.part.kind, speed * gearing.rate[end]);
             }
         }
-        for (speed, net) in &mut sets {
-            let Some(net) = net.map(|net| nets[net]) else { continue };
-            if net.stuck || !self.save.stock.power {
-                *speed = 0.0;
-            } else if net.load > net.strength {
-                *speed *= net.strength / net.load;
-            }
+        for net in &mut nets {
+            net.pace = if net.stuck || !self.save.stock.power {
+                0.0
+            } else if net.needs > net.gives {
+                net.gives / net.needs
+            } else {
+                1.0
+            };
         }
         self.spins = Spins { sets, nets };
     }
@@ -413,10 +434,49 @@ impl World {
         if self.part_at(at).kind == Kind::Clutch && self.state_at(at).goal != 0 {
             return 0.0;
         }
-        let gearing = &self.wiring.gearing;
         let end = self.end_of(at);
-        let Some(&set) = gearing.set.get(end) else { return 0.0 };
-        self.spins.sets.get(set).map_or(0.0, |(speed, _)| speed * gearing.rate[end])
+        self.geared(end) * self.set_of(end).map_or(0.0, |set| self.pace(set))
+    }
+
+    fn set_of(&self, end: End) -> Option<usize> {
+        self.wiring.gearing.set.get(end).copied()
+    }
+
+    /// How fast an end turns if the waterwheels are neither stopped nor overloaded.
+    fn geared(&self, end: End) -> f64 {
+        let set = self.set_of(end).and_then(|set| self.spins.sets.get(set));
+        set.map_or(0.0, |(speed, _)| speed * self.wiring.gearing.rate[end])
+    }
+
+    fn pace(&self, set: usize) -> f64 {
+        let net = self.spins.sets.get(set).and_then(|(_, net)| *net);
+        net.map_or(0.0, |net| self.spins.nets[net].pace)
+    }
+
+    /// How fast a machine works: as it turns, or not at all if that is too slow or too fast for it.
+    pub(crate) fn runs_at(&self, at: usize) -> f64 {
+        if self.out_of_range(at).is_some() { 0.0 } else { self.spin_at(at) }
+    }
+
+    pub(crate) fn out_of_range(&self, at: usize) -> Option<Status> {
+        let Needs { min, max, .. } = self.part_at(at).kind.needs()?;
+        let rpm = self.spin_at(at).abs() * WHEEL_RPM;
+        if rpm == 0.0 {
+            None
+        } else if rpm < min - 0.01 {
+            Some(Status::TooSlow { rpm, min })
+        } else {
+            (rpm > max + 0.01).then_some(Status::TooFast { rpm, max })
+        }
+    }
+
+    /// The numbers behind a part's turning, or nothing if no waterwheel is joined to it.
+    pub fn power(&self, id: Id) -> Option<Power> {
+        let at = self.find(id)?;
+        let Net { needs, gives, .. } = self.net_at(at)?;
+        let geared = self.geared(at * 2) * WHEEL_RPM;
+        let takes = takes(self.part_at(at).kind, self.geared(at * 2));
+        Some(Power { rpm: self.spin_at(at) * WHEEL_RPM, geared, takes, needs, gives })
     }
 
     fn net_at(&self, at: usize) -> Option<Net> {
@@ -427,8 +487,8 @@ impl World {
     /// Why something that could turn does not, or how it turns.
     pub(crate) fn turning_status(&self, at: usize) -> Status {
         self.stopped(at).unwrap_or_else(|| match (self.part_at(at).kind, self.net_at(at)) {
-            (Kind::Wheel, Some(Net { load, strength, .. })) => {
-                Status::Driving { load: (load - 0.001).ceil() as i64, strength: strength as i64 }
+            (Kind::Wheel, Some(Net { needs, gives, .. })) => {
+                Status::Driving { rpm: self.spin_at(at) * WHEEL_RPM, needs, gives }
             }
             _ => Status::Turning(self.spin_at(at)),
         })
@@ -437,7 +497,7 @@ impl World {
     /// Why something that needs turning is not, if it isn't.
     pub(crate) fn stopped(&self, at: usize) -> Option<Status> {
         if self.spin_at(at) != 0.0 {
-            return None;
+            return self.out_of_range(at);
         }
         Some(Status::Says(if self.stuck(at) {
             STUCK
@@ -479,7 +539,7 @@ impl World {
         let own =
             Axle::of(self.part_at(at)).map_or(1.0, |a| if a.own.dot(a.line) > 0.0 { 1.0 } else { -1.0 });
         // A clutch that is let out may still be turned from its other end.
-        let speed = self.spins.sets.get(set).map_or(0.0, |(speed, _)| *speed);
+        let speed = self.spins.sets.get(set).map_or(0.0, |(speed, _)| *speed) * self.pace(set);
         let first = gearing.first[set];
         let first = self.save.machines[first / 2].id * 2 + (first % 2) as Id;
         Some((first, gearing.rate[end] * own, gearing.start[end], speed))

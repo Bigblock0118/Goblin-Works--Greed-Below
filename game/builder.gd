@@ -185,10 +185,30 @@ func _joined(id: int) -> String:
 	return " ".join(said)
 
 
-## How fast and which way, such as " backwards at 0.5x speed".
+## How fast and which way, such as " backwards at 10 rpm".
 func _pace(speed: float) -> String:
-	var times := snappedf(absf(speed), 0.01)
-	return (" backwards" if speed < 0.0 else "") + ("" if times == 1.0 else " at %sx speed" % times)
+	return (" backwards" if speed < 0.0 else "") + " at %s rpm" % Hud.number(speed * World.WHEEL_RPM)
+
+
+## The sums for an aimed part: what it takes, and how much of its waterwheels' power is used.
+func _power_lines(id: int) -> Array[String]:
+	var lines: Array[String] = []
+	var k: String = world.part(id).k
+	var power := world.power(id)
+	if World.NEEDS.has(k) and not power.is_empty():
+		var lifts := ", lifts up to %d" % world.capacity_of(id) if k == "winch" and world.speed(id) != 0.0 else ""
+		lines.append("Takes %s power at %s rpm%s.   %s" % [Hud.number(power.takes), Hud.number(power.geared), lifts, Hud.needs(k)])
+	elif World.NEEDS.has(k) and k != "hinge":
+		lines.append(Hud.needs(k))
+	if power.is_empty():
+		return lines
+	if power.needs > power.gives:
+		lines.append("Waterwheels overloaded: %s power needed, %s given. Everything runs at %d%% speed." % [Hud.number(power.needs), Hud.number(power.gives), roundi(100.0 * power.gives / power.needs)])
+		if k == "wheel":
+			lines.append("Put another waterwheel beside it, or join one with L.")
+	elif k != "wheel" or not world.stock().power:
+		lines.append("Waterwheel power used: %s of %s" % [Hud.number(power.needs), Hud.number(power.gives)])
+	return lines
 
 
 ## How T works on what this moves.
@@ -328,12 +348,13 @@ func aim_text() -> String:
 	if spec.k == "linkage":
 		lines.append("Pulls when %s" % WHEN[int(spec.set)] if spec.set < 4 else "Changes each time a rod is pulled")
 	lines.append_array(_rod_lines(spec))
-	if spec.k == "winch" and world.speed(aimed_id) != 0.0:
-		lines.append("Turns%s, lifts up to %d" % [_pace(world.speed(aimed_id)), world.capacity_of(aimed_id)])
+	lines.append_array(_power_lines(aimed_id))
 	if status.begins_with("stuck"):
 		lines.append("Two paths turn it at different speeds or ways. Let out a clutch or take a gear away.")
-	elif status.begins_with("slowed"):
-		lines.append("It turns more than it can. Put another waterwheel beside it, or join one with L.")
+	elif status.begins_with("too slow") and world.power(aimed_id).needs <= world.power(aimed_id).gives:
+		lines.append("Speed it up: a bigger gear turning a smaller one.")
+	elif status.begins_with("too fast"):
+		lines.append("Slow it down: a smaller gear turning a bigger one.")
 	if status == "no belt" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
 		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":
@@ -359,7 +380,7 @@ func aim_text() -> String:
 		keys.append("E   collect")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
 		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
-				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%.2fx speed" % spec.set if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
+				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
 	lines.append("      ".join(keys))
 	return "\n".join(lines)
 

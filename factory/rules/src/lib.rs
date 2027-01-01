@@ -15,4 +15,5 @@ mod wiring;
 mod world;
 
 pub use commands::{Command, Place};
+pub use spin::Power;
 pub use world::{Machine, Save, Stock, World};
