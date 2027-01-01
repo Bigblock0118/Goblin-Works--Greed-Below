@@ -1,0 +1,13 @@
+[package]
+name = "trial-land-godot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "trial_land"
+crate-type = ["cdylib"]
+
+[dependencies]
+trial-land = { path = "../land" }
+godot = "=0.5.6"

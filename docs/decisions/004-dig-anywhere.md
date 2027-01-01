@@ -1,7 +1,7 @@
 # Decision 004: Dig anywhere
 
 **Decision date:** 2027-01-01
-**Status:** The goal is decided. The method is proposed until trial `GW-003` passes.
+**Status:** The goal is decided. The method passed every `GW-003` check that runs without a graphics card, and still needs a playtest and a run on the reference PC.
 **Replaces:** the bounded digging areas in [Decision 001](001-engine-and-physics.md) section 3, and "shrink terrain first" in [Decision 003](003-quarry-and-network.md) section 2
 **Related:** [ROADMAP](../../ROADMAP.md) · [M3 Quarry](../roadmap/m3-quarry-vertical-slice.md) · [M4 Shared World](../roadmap/m4-shared-world-and-coop.md)
 
@@ -14,7 +14,7 @@ Players can dig anywhere in the world, not only in marked quarries. The world is
 - **The quarry takes longer.** The prototype's ground has to be replaced before the quarry can be finished, because every rule that touches the ground depends on it: placing parts, belt routes, lifts, collisions and where a miner finds ore.
 - **New regions and creatures wait longer.** They need a world that loads in pieces as players move, and that comes after the quarry.
 - **Nothing can count on the ground staying put.** A player can undermine any machine, wall or landmark. Each one needs a rule for when its ground goes.
-- **Saves and joining grow with digging.** In the trial below, a 100 m tunnel changed about 92 KB of land before compression.
+- **Saves and joining grow with digging.** In the trial below, 100 m of tunnel added 21 KB to a save.
 - **Four players can be in four places.** The host must keep the land around each of them loaded.
 
 ## Why the prototype's digging can't be stretched to fit
@@ -31,7 +31,7 @@ So replace the ground **before** building the full quarry map. Building the quar
 ## The proposed method
 
 - **One kind of land.** The ground, cliffs and loose earth become one solid that is stored as distances to the surface, every 0.5 m. Its surface is smooth, and it is both what you see and what you bump into.
-- **Small chunks.** The land is split into 8 m cubes. A dig rebuilds only the chunks it touches, off the main thread.
+- **Small chunks.** The land is split into 8 m cubes. A dig rebuilds only the chunks it touches, a few each tick.
 - **Save only what changed.** Untouched land comes from the hand-made map, which every player already has. Saves hold only dug or filled chunks.
 - **Rust does the work.** Storing, digging and surfacing the land join the factory rules in [`factory/`](../../factory/). Decision 001 already names this as the first candidate for Rust.
 - **The host decides.** A guest asks to dig. The host checks it, then sends the accepted dig to everyone. Players who join later get the changed chunks.
@@ -43,18 +43,21 @@ The quarry uses this method from the start, over its whole map. Loading the land
 
 ## What was measured
 
-A small Rust trial on 2027-01-01, on a 4-core cloud server, using one thread:
+[`GW-003`](../../trials/gw-003/) ran on 2027-01-01 on a 4-core cloud server without a graphics card. Everything it could test there passed:
 
-| Work | Time |
+| Work | Result |
 | --- | --- |
-| Rebuild the surface of one 8 m chunk | 0.06 ms typical, 0.3 ms at worst |
-| Work out one chunk of test hills from scratch | 1.0 ms typical, 3.3 ms at worst |
+| A 1 m scoop, with its picture and collision | 2.1 ms typically, under 2.7 ms in 95% of digs. The budget is 6 ms. |
+| A dig sent to the other players | 15 bytes |
+| 100 m of tunnel in a save | 108 KB, or 21 KB compressed |
+| 1 km of hills, coarser in the distance | 742,000 triangles, 15 MB |
 
-The budget is 6 ms for a rebuild, so making the surface isn't the risk. These are still unmeasured, and `GW-003` must cover them on the reference PC:
+Two things are left before this is locked:
 
-- Building the collision shape in Godot, which could cost more than the surface.
-- Drawing far land. At full detail, a 1 km square would be about 18 million triangles, so distant land needs simpler shapes.
-- Checking machines against smooth land instead of boxes.
+- Someone plays it and says whether digging feels good.
+- It runs on the reference PC, including drawing 1 km of land.
+
+Ore inside the land, a stored hand-made map, and Windows and Linux players together were not part of the trial. Cover them while building M3.
 
 ## What gives way if it runs too slowly
 
