@@ -11,6 +11,9 @@ const TURN := 15
 const DIG_EVERY := 0.25  # Seconds between scoops while X is held.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
+const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
+const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
+const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 
 var world: World
 var player: CharacterBody3D
@@ -92,7 +95,19 @@ func aim() -> void:
 	aimed_tag = hit.collider.get_meta("tag", "")
 	hit_point = hit.position
 	hit_normal = hit.normal
+	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 	var command := {"c": "place", "k": kind, "p": Vector3.ZERO, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": aimed_id}
+	# Gears mesh and shafts line up by themselves.
+	for mount: Dictionary in world.mounts(command, hit_point, hit_normal):
+		candidate = mount
+		problem = world.place_problem(mount)
+		var xf := World.base_of(_candidate_spec())
+		if problem == "" and Geo.overlap(xf, World.size_of(mount) / 2.0, body, Vector3(0.3, 0.65, 0.3)):
+			problem = "You are standing there."
+		if problem == "":
+			break
+	if not candidate.is_empty():
+		return
 	var spec := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
 	var size := World.size_of(spec)
 	var turned := World.base_of(spec).basis
@@ -111,11 +126,15 @@ func aim() -> void:
 		command.p = at
 		candidate = command
 		problem = world.place_problem(command)
-		var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 		if problem == "" and Geo.overlap(Transform3D(turned, at), size / 2.0, body, Vector3(0.3, 0.65, 0.3)):
 			problem = "You are standing there."
 		if problem == "":
 			return
+
+
+func _candidate_spec() -> Dictionary:
+	var at: Vector3 = candidate.p
+	return {"k": kind, "len": length, "wid": width, "p": [at.x, at.y, at.z], "yaw": candidate.yaw, "up": candidate.up}
 
 
 ## Ways to face the new part, best first, each with the point it should touch. Usually only
@@ -161,14 +180,22 @@ func _joined(id: int) -> String:
 		said.append("Connected to the %s." % _name(spec.to))
 	if spec.from != 0:
 		said.append("Its belt runs to the %s." % _name(spec.from))
+	elif spec.k in TURNING and world.speed(id) != 0.0:
+		said.append("It turns%s." % _pace(world.speed(id)))
 	return " ".join(said)
+
+
+## How fast and which way, such as " backwards at 0.5x speed".
+func _pace(speed: float) -> String:
+	var times := snappedf(absf(speed), 0.01)
+	return (" backwards" if speed < 0.0 else "") + ("" if times == 1.0 else " at %sx speed" % times)
 
 
 ## How T works on what this moves.
 func _how_to_move(mover: int) -> String:
 	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" else mover
 	if engine == 0:
-		return "press T to move it" if world.part(mover).from != 0 else "hold T to push it"
+		return "press T to move it" if world.part(mover).from != 0 or world.speed(mover) != 0.0 else "hold T to push it"
 	return "hold T to crank it" if world.part(engine).k == "winch" and not world.turning(engine) else "press T to move it"
 
 
@@ -214,7 +241,7 @@ func _draw_preview() -> void:
 		_ghosts.remove_child(child)
 		child.queue_free()
 	if not candidate.is_empty():
-		var spec := {"k": kind, "len": length, "wid": width, "p": [candidate.p.x, candidate.p.y, candidate.p.z], "yaw": yaw, "up": upright}
+		var spec := _candidate_spec()
 		if problem == "" or not _just_told():
 			_ghost(World.base_of(spec), spec, _good if problem == "" else _bad)
 	for id: int in selected:
@@ -294,31 +321,74 @@ func aim_text() -> String:
 		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(load if load != 0 else spec.to)])
 	elif mover != 0:
 		lines.append("Moved by the %s" % _name(mover))
-	if spec.from != 0:
+	if spec.k == "joint":
+		lines.append("Press L on this and another universal joint to run a driveshaft between them." if not _has_driveshaft(aimed_id) else "Holds one end of a driveshaft")
+	elif spec.from != 0:
 		lines.append("Belt from the %s" % _name(spec.from))
-	if status == "no belt" or spec.k == "ram" and spec.from == 0:
-		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one.")
+	if spec.k == "linkage":
+		lines.append("Pulls when %s" % WHEN[int(spec.set)] if spec.set < 4 else "Changes each time a rod is pulled")
+	lines.append_array(_rod_lines(spec))
+	if spec.k == "winch" and world.speed(aimed_id) != 0.0:
+		lines.append("Turns%s, lifts up to %d" % [_pace(world.speed(aimed_id)), world.capacity_of(aimed_id)])
+	if status.begins_with("stuck"):
+		lines.append("Two paths turn it at different speeds or ways. Let out a clutch or take a gear away.")
+	elif status.begins_with("slowed"):
+		lines.append("It turns more than it can. Put another waterwheel beside it, or join one with L.")
+	if status == "no belt" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
+		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":
 		lines.append("Press P to start the waterwheels." if not power else "Follow its belt: a clutch is let out, or no waterwheel is connected.")
-	elif spec.k == "winch" and spec.from == 0:
+	elif spec.k == "winch" and spec.from == 0 and world.speed(aimed_id) == 0.0:
 		lines.append("Turned by hand. Press L on it and a waterwheel, pulley or clutch to give it a belt.")
 	var keys: Array[String] = []
-	if spec.k == "clutch":
+	if spec.k == "lever":
+		keys.append("T   pull" if world.state(aimed_id).goal == 0 else "T   push back")
+	elif spec.k in PULLS or not spec.rods.is_empty():
+		pass  # A rod works it, not a hand.
+	elif spec.k == "clutch":
 		keys.append("T   %s" % ("let it in" if world.state(aimed_id).goal != 0 else "let it out"))
 	elif mover != 0 and not locked:
 		keys.append(_how_to_move(mover).replace("press T to", "T  ").replace("hold T to", "Hold T  "))
 	if hinge != 0 and world.load_of(hinge) != 0 and spec.k != "chest":
 		keys.append("E   %s the hinge" % ("unlock" if locked else "lock"))
 	keys.append("L   connect")
-	if spec.to != 0 or spec.from != 0:
-		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off the belt"))
+	if spec.to != 0 or spec.from != 0 or not spec.rods.is_empty() or spec.k == "joint" and _has_driveshaft(aimed_id):
+		var off := "take off the driveshaft" if spec.k == "joint" else "take off the belt"
+		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "chest":
 		keys.append("E   collect")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
-		keys.append("[ ]   %s %s" % [{"winch": "lift", "ram": "push"}.get(spec.k, "holds"),
-				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else str(int(spec.set))])
+		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
+				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%.2fx speed" % spec.set if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
 	lines.append("      ".join(keys))
 	return "\n".join(lines)
+
+
+func _has_driveshaft(joint: int) -> bool:
+	if world.part(joint).from != 0:
+		return true
+	for id in world.ids():
+		if world.part(id).from == joint:
+			return true
+	return false
+
+
+## What its rods come from, and what it pulls.
+func _rod_lines(spec: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	var sources: Array = spec.rods.map(func(id: int) -> String: return _name(id) + (" (pulled)" if world.rod_is_pulled(id, aimed_id) else ""))
+	if not sources.is_empty():
+		lines.append("Worked by the %s" % ", ".join(sources))
+	if spec.k in PULLS + ["bin", "chest"]:
+		var pulled: Array[String] = []
+		for id in world.ids():
+			if aimed_id in world.part(id).rods:
+				pulled.append(_name(id))
+		if not pulled.is_empty():
+			lines.append("Pulls the %s%s" % [", ".join(pulled), " when full" if spec.k in ["bin", "chest"] else ""])
+		elif spec.k in PULLS:
+			lines.append("Press L on it and a clutch, winch, ram, hinge, linkage or timer to join them with a rod.")
+	return lines
 
 
 func _physics_process(delta: float) -> void:
@@ -366,6 +436,10 @@ func shape_text() -> String:
 	var size := ""
 	if kind == "beam":
 		size = "%.1f m   " % length
+	elif kind == "shaft":
+		size = "%.1f m   " % length
+	elif kind in ["gear", "bevel"]:
+		size = "%.1f m wide, %d teeth   " % [length, roundi(length * 16.0)]
 	elif kind == "deck":
 		size = "%.1f x %.1f m   " % [length, width]
 	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
@@ -376,6 +450,8 @@ func shape_text() -> String:
 func hint_text() -> String:
 	if link_from != 0 or candidate.is_empty() or _just_told():
 		return ""
+	if problem == "" and kind in TURNING and world.part(aimed_id).get("k", "") == kind and kind in ["gear", "bevel"]:
+		return "Click: these two gears will turn each other"
 	if problem != "":
 		return "Can't place here: " + problem
 	var onto := world.part(aimed_id)
@@ -433,7 +509,8 @@ func press(code: Key, ctrl := false) -> void:
 			elif wide:
 				width = clampf(width + direction * 0.5, 0.5, 6.0)
 			else:
-				length = clampf(length + direction * 0.5, 0.5, 8.0)
+				var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
+				length = clampf(length + direction * 0.5, limits[0], limits[1])
 		KEY_L:
 			if link_from == 0:
 				link_from = aimed_id
@@ -449,7 +526,7 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
 			_do({"c": "toggle", "id": aimed_id})
-			_pushing = world.mover_of(aimed_id)
+			_pushing = 0 if world.part(aimed_id).get("k", "") in ["lever", "clutch"] else world.mover_of(aimed_id)
 			_next_push = PUSH_EVERY
 		KEY_P: _do({"c": "power"})
 		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")

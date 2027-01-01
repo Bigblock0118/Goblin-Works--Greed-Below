@@ -91,9 +91,17 @@ impl GoblinFactory {
                 settings.set(kind.name(), &varray![default, min, max, step]);
             }
         }
+        let lengths: VarDictionary = Kind::ALL
+            .iter()
+            .filter_map(|kind| {
+                let (shortest, longest) = kind.lengths()?;
+                Some((kind.name().to_variant(), varray![shortest, longest].to_variant()))
+            })
+            .collect();
         let titles: VarDictionary =
             Kind::ALL.iter().map(|kind| (kind.name().to_variant(), kind.title().to_variant())).collect();
-        vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles }
+        vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles,
+        "lengths" => &lengths }
     }
 
     /// An empty world, as saved.
@@ -263,6 +271,41 @@ impl GoblinFactory {
     #[func]
     fn turning(&self, id: i64) -> bool {
         self.world.turning(id)
+    }
+
+    /// How fast a part turns, in turns of a waterwheel. Negative is backwards.
+    #[func]
+    fn speed(&self, id: i64) -> f64 {
+        self.world.speed(id)
+    }
+
+    /// For drawing a turning part: [what it turns with, its speed about its own axle compared
+    /// with that, its angle at the start, the speed of what it turns with].
+    #[func]
+    fn spin_of(&self, id: i64) -> PackedFloat64Array {
+        let (with, rate, start, speed) = self.world.spin_of(id).unwrap_or_default();
+        [with as f64, rate, start, speed].into_iter().collect()
+    }
+
+    /// Is the rod between two parts pulled?
+    #[func]
+    fn rod_is_pulled(&self, from: i64, to: i64) -> bool {
+        self.world.rod_is_pulled(from, to)
+    }
+
+    /// Commands that place a part so that it turns with the one aimed at, best first.
+    #[func]
+    fn mounts(&self, command: VarDictionary, hit: Vector3, normal: Vector3) -> Array<VarDictionary> {
+        let Some(place) = read_place(&command) else { return Array::new() };
+        let mounts = self.world.mounts(&place, from_vector(hit), from_vector(normal));
+        let changed = mounts.into_iter().map(|place| {
+            let mut out = command.duplicate_shallow();
+            out.set("p", vector(place.at));
+            out.set("yaw", place.yaw.rem_euclid(360));
+            out.set("up", place.up);
+            out
+        });
+        changed.collect()
     }
 
     /// Where a rope or ram's rod runs, as points from the machine to what it holds.

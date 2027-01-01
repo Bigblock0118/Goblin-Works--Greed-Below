@@ -101,7 +101,10 @@ func run(command: Dictionary) -> String:
 	var before: int = world.data.parts.size()
 	var site: String = command.get("site", "")
 	if site == "yard":
-		Examples.drawbridge(world)
+		if Examples.has_bridge(world):
+			Examples.gearbox(world)
+		else:
+			Examples.drawbridge(world)
 	elif site == "quarry":
 		Examples.lift(world)
 	else:

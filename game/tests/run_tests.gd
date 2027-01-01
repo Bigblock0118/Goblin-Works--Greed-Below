@@ -80,6 +80,7 @@ func _run() -> void:
 	goblin_looks()
 	m1_building()
 	m2_machines()
+	gears_and_logic()
 	m3_quarry()
 	m4_terrain()
 	m5_blueprints_and_unlock()
@@ -229,6 +230,32 @@ func m2_machines() -> void:
 			w.state(lift.bin).in = 4
 			w.state(lift.crusher).in = 0
 	check(w.state(lift.winch).cycles >= 20, "loaded lift finishes 20 cycles (%d)" % w.state(lift.winch).cycles)
+
+
+func gears_and_logic() -> void:
+	print("-- Gears and mechanical logic")
+	var w := new_world()
+	var b := Examples.gearbox(w)
+	check(not b.values().has(0), "every part of the example gearbox fits")
+	sim(w, 0.1)
+	check(is_equal_approx(w.speed(b.winch), 1.0) and w.capacity_of(b.winch) == 12, "first gear: full speed")
+	var turns := 0
+	var last: int = w.state(b.winch).goal
+	for i in 60 * 40:
+		w.step(TICK)
+		turns += int(w.state(b.winch).goal != last)
+		last = w.state(b.winch).goal
+	check(turns >= 4, "trip plates send the lift back by themselves (%d times)" % turns)
+	w.execute({"c": "toggle", "id": b.lever})
+	sim(w, 0.1)
+	check(absf(w.speed(b.winch) - 1.0 / 3.0) < 0.001 and w.capacity_of(b.winch) == 36, "the lever shifts it to a third of the speed and three times the strength")
+	var before := snapshot(w)
+	check(w.save_game() and w.load_game() and snapshot(w) == before and absf(w.speed(b.winch) - 1.0 / 3.0) < 0.001, "gears, rods and the lever survive reload")
+	w.save_game()
+	var save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	for id: String in save.parts:
+		save.parts[id].erase("rods")
+	check(w.restore(save), "a save from before rods still loads")
 
 
 func m3_quarry() -> void:
@@ -394,6 +421,32 @@ func scene_checks() -> void:
 	builder.press(KEY_L)
 	check(yard.world.driver_of(bridge) == hinge and builder.link_from == 0, "either part can be picked first")
 	check(builder.aim_text().contains("Moves the deck"), "the screen says what the hinge does")
+	while not yard.world.data.parts.is_empty():
+		builder.press(KEY_Z, true)
+
+	# Gears: a waterwheel, a driveshaft out of it, a gear on that, and another beside it.
+	yard.world.execute({"c": "place", "k": "wheel", "p": Vector3(0, 1.5, 4)})
+	builder.hold("shaft")
+	await aim_from(player, Vector3(0.6, 0.05, 7.5), Vector3(0, 1.5, 4.25))
+	builder.try_place()
+	var shaft: int = yard.world.last_id
+	check(yard.world.part(shaft).k == "shaft" and yard.world.speed(shaft) == 1.0, "a driveshaft placed on a waterwheel turns with it")
+	builder.hold("gear")
+	await aim_from(player, Vector3(2.5, 0.05, 5.2), Vector3(0, 1.5, 5.25))
+	builder.try_place()
+	var gear: int = yard.world.last_id
+	builder.length = 1.5
+	await aim_from(player, Vector3(3.0, 0.05, 5.2), Vector3(0.45, 1.5, 5.25))
+	builder.message = ""
+	check(builder.hint_text().contains("turn each other"), "the screen says that two gears will mesh")
+	builder.try_place()
+	check(yard.world.part(gear).k == "gear" and is_equal_approx(yard.world.speed(yard.world.last_id), -2.0 / 3.0), "a bigger gear placed at its rim turns slower and backwards")
+	check(builder.message.contains("backwards at 0.67x"), "and the screen says so")
+	yard.world.execute({"c": "place", "k": "lever", "p": Vector3(-3, 0.4, 6)})
+	var lever: int = yard.world.last_id
+	await aim_from(player, Vector3(-3, 0.05, 8), Vector3(-3, 0.3, 6))
+	builder.press(KEY_T)
+	check(yard.world.state(lever).goal == 1 and builder._pushing == 0, "T pulls a lever")
 	while not yard.world.data.parts.is_empty():
 		builder.press(KEY_Z, true)
 
