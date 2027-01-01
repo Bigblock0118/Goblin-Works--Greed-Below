@@ -15,6 +15,7 @@ pub const fn vec3(x: f32, y: f32, z: f32) -> Vec3 {
 
 impl Vec3 {
     pub const UP: Vec3 = vec3(0.0, 1.0, 0.0);
+    pub const RIGHT: Vec3 = vec3(1.0, 0.0, 0.0);
     pub const BACK: Vec3 = vec3(0.0, 0.0, 1.0);
     pub const ONE: Vec3 = vec3(1.0, 1.0, 1.0);
 

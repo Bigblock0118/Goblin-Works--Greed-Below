@@ -6,7 +6,10 @@ use crate::{
     parts::*,
     world::{Machine, World},
 };
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    f64::consts::PI,
+};
 
 /// A short downhill chute, or a powered belt.
 #[derive(Clone, Copy, Debug)]
@@ -39,54 +42,49 @@ pub(crate) struct Node {
     pub route: Route,
 }
 
-/// A linked winch or hinge.
+/// A linked winch, hinge or ram.
 pub(crate) struct Drive {
     pivot: Pose,
-    /// How far a winch lifts, or the axis and full turn of a hinge.
-    lift: Option<f64>,
+    /// How far a winch or ram moves its load, or the axis and full turn of a hinge.
+    slide: Option<Vec3>,
     axis: Vec3,
     turn: f64,
-    pub has_ram: bool,
-    /// Everything on the load, and the part of it that this driver really moves
-    /// (the last driver wins when two share a load).
-    pub members: Vec<usize>,
-    carried: Vec<usize>,
+    /// A hinge with no ram or winch on it is pushed by hand.
+    pub has_motor: bool,
+    /// The parts it holds itself, and those plus everything they move in turn.
+    pub carried: Vec<usize>,
+    pub moves: Vec<usize>,
     /// The only things its load could ever bump into: (site, solid) and parts.
     near_solids: Vec<(usize, usize)>,
     near_parts: Vec<usize>,
 }
 
 impl Drive {
+    /// Movement of the load at this progress, leaving out whatever moves the driver.
     pub fn motion(&self, progress: f64) -> Pose {
-        if let Some(lift) = self.lift {
-            return Pose::at(Vec3::UP * lift as f32 * progress as f32);
+        if let Some(slide) = self.slide {
+            return Pose::at(slide * progress as f32);
         }
         let turn = Basis::turn(self.axis, (self.turn * progress) as f32);
         Pose { basis: turn, origin: self.pivot.origin - turn * self.pivot.origin }
     }
 
-    /// Winch: metres. Hinge: degrees.
+    /// Winch or ram: metres. Hinge: degrees.
     pub fn travel(&self) -> f64 {
-        self.lift.unwrap_or(self.turn.abs() * (180.0 / std::f64::consts::PI))
+        self.slide.map_or(self.turn.abs() * (180.0 / PI), |slide| slide.length().into())
     }
 
-    /// Everywhere a part on this driver can be at any point of the movement.
-    fn sweep(&self, node: &Node) -> Bounds {
-        let centre = node.base.origin;
-        let reach = node.half.length();
-        match self.lift {
-            Some(lift) => {
-                let mut bounds = Bounds::around(centre, Vec3::ONE * reach);
-                bounds.high.y += lift as f32;
-                bounds
-            }
-            None => {
-                let arm = centre.distance_to(self.pivot.origin);
-                Bounds::around(self.pivot.origin, Vec3::ONE * (arm + reach))
-            }
+    /// A ball that holds `radius` around `centre` at any point of the movement.
+    fn sweep(&self, (centre, radius): (Vec3, f32)) -> (Vec3, f32) {
+        match self.slide {
+            Some(slide) => (centre + slide * 0.5, radius + slide.length() * 0.5),
+            None => (self.pivot.origin, radius + centre.distance_to(self.pivot.origin)),
         }
     }
 }
+
+/// How far a hinge opens without a ram to set it: a quarter turn.
+const BY_HAND: f64 = PI / 2.0;
 
 pub(crate) fn ram_swing(stroke: f64) -> f64 {
     2.0 * (stroke / (2.0 * RAM_ARM)).min(1.0).asin()
@@ -103,22 +101,36 @@ pub(crate) struct Wiring {
 }
 
 impl Wiring {
+    /// A part, its group, and everything built on top of those.
     pub fn assembly(&self, machines: &[Machine], at: usize) -> Vec<usize> {
-        if let Some(group) = self.groups.get(&machines[at].part.group) {
-            return group.clone();
-        }
         let mut out = vec![at];
         let mut seen = HashSet::from([at]);
         let mut next = 0;
         while next < out.len() {
-            for &above in self.on_top.get(&machines[out[next]].id).into_iter().flatten() {
-                if seen.insert(above) {
-                    out.push(above);
+            let Machine { id, part, .. } = &machines[out[next]];
+            let (group, above) = (self.groups.get(&part.group), self.on_top.get(id));
+            for &joined in group.into_iter().chain(above).flatten() {
+                if seen.insert(joined) {
+                    out.push(joined);
                 }
             }
             next += 1;
         }
         out
+    }
+
+    /// What moves a part, then what moves that, and so on.
+    pub fn drivers(&self, at: usize) -> impl Iterator<Item = usize> {
+        std::iter::successors(self.nodes[at].driver, |&driver| self.nodes[driver].driver)
+    }
+
+    /// Everywhere a part can ever be.
+    fn reach(&self, at: usize) -> Bounds {
+        let node = &self.nodes[at];
+        let drives = self.drivers(at).filter_map(|driver| self.nodes[driver].drive.as_ref());
+        let (centre, radius) =
+            drives.fold((node.base.origin, node.half.length()), |ball, drive| drive.sweep(ball));
+        Bounds::around(centre, Vec3::ONE * radius)
     }
 
     pub fn touches(&self, at: usize, pose: &Pose, half: Vec3, bounds: &Bounds) -> bool {
@@ -184,43 +196,87 @@ impl World {
 
     fn wire_drives(&self, wiring: &mut Wiring) {
         let machines = &self.save.machines;
-        let mut rams: HashMap<Id, f64> = HashMap::new();
-        for Machine { part, .. } in machines {
-            if part.kind == Kind::Ram {
-                rams.entry(part.to).or_insert(part.set);
+        let is_hinge = |at: usize| machines[at].part.kind == Kind::Hinge;
+        // The ram or winch on each hinge, and how far it opens it.
+        let mut motors: HashMap<usize, f64> = HashMap::new();
+        // What each driver was linked to, with everything attached to that.
+        let mut loads: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (at, Machine { part, .. }) in machines.iter().enumerate() {
+            let Some(to) = wiring.nodes[at].to.filter(|_| part.kind.drives()) else { continue };
+            if part.kind.is_motor() && is_hinge(to) {
+                let turn = if part.kind == Kind::Ram { ram_swing(part.set) } else { BY_HAND };
+                motors.entry(to).or_insert(turn);
+                continue;
+            }
+            let mut load = wiring.assembly(machines, to);
+            load.retain(|&member| member != at);
+            // When one driver rides on another's load, the inner one holds the part.
+            for &member in &load {
+                let holder = &mut wiring.nodes[member].driver;
+                let inner = holder.is_some_and(|held_by| load.contains(&held_by));
+                if !inner {
+                    *holder = Some(at);
+                }
+            }
+            loads.insert(at, load);
+        }
+        // Nothing can move itself, however roundabout. Links are refused if they would do
+        // this, but a save could hold anything.
+        for at in 0..wiring.nodes.len() {
+            if wiring.drivers(at).take(machines.len() + 1).any(|driver| driver == at) {
+                wiring.nodes[at].driver = None;
             }
         }
-        for (at, Machine { id, part, .. }) in machines.iter().enumerate() {
-            let Some(to) = wiring.nodes[at].to.filter(|_| part.kind.drives()) else { continue };
-            let members = wiring.assembly(machines, to);
-            for &member in members.iter().filter(|&&member| member != at) {
-                wiring.nodes[member].driver = Some(at);
-            }
+        for &at in loads.keys() {
+            let part = &machines[at].part;
+            let Some(to) = wiring.nodes[at].to else { continue };
             let pivot = wiring.nodes[at].base;
-            let axis = pivot.basis.columns()[2].normalized();
-            let ram = rams.get(id);
-            // Swing whichever way lifts the load.
+            let [_, along, axis] = pivot.basis.columns();
             let load_at = wiring.nodes[to].base.origin - pivot.origin;
-            let sense = if axis.cross(load_at).y >= 0.0 { 1.0 } else { -1.0 };
+            let (axis, along) = (axis.normalized(), along.normalized());
+            // Swing whichever way lifts the load, and push away from the ram.
+            let sense = if axis.cross(load_at).y >= -0.0001 { 1.0 } else { -1.0 };
+            let away = if along.dot(load_at) >= 0.0 { 1.0 } else { -1.0 };
+            let motor = motors.get(&at);
             wiring.nodes[at].drive = Some(Box::new(Drive {
                 pivot,
-                lift: (part.kind == Kind::Winch).then_some(part.set),
+                slide: match part.kind {
+                    Kind::Winch => Some(Vec3::UP * part.set as f32),
+                    Kind::Ram => Some(along * (away * part.set as f32)),
+                    _ => None,
+                },
                 axis,
-                turn: sense * ram.map_or(0.0, |&stroke| ram_swing(stroke)),
-                has_ram: ram.is_some(),
-                members,
+                turn: sense * motor.copied().unwrap_or(BY_HAND),
+                has_motor: motor.is_some(),
                 carried: Vec::new(),
+                moves: Vec::new(),
                 near_solids: Vec::new(),
                 near_parts: Vec::new(),
             }));
         }
         for at in 0..wiring.nodes.len() {
-            if let Some(driver) = wiring.nodes[at].driver
-                && let Some(drive) = &mut wiring.nodes[driver].drive
-            {
-                drive.carried.push(at);
+            let chain: Vec<usize> = wiring.drivers(at).collect();
+            for (i, &driver) in chain.iter().enumerate() {
+                if let Some(drive) = &mut wiring.nodes[driver].drive {
+                    drive.moves.push(at);
+                    if i == 0 {
+                        drive.carried.push(at);
+                    }
+                }
             }
         }
+    }
+
+    /// How far a part has been moved from where it was built, by everything that moves it.
+    /// `suppose` gives one driver a different progress.
+    pub(crate) fn shift(&self, at: usize, suppose: Option<(usize, f64)>) -> Pose {
+        let Some(driver) = self.wiring.nodes[at].driver else { return Pose::IDENTITY };
+        let Some(drive) = &self.wiring.nodes[driver].drive else { return Pose::IDENTITY };
+        let progress = match suppose {
+            Some((which, progress)) if which == driver => progress,
+            _ => self.state_at(driver).progress,
+        };
+        self.shift(driver, suppose) * drive.motion(progress)
     }
 
     pub(crate) fn repose_all(&mut self) {
@@ -231,11 +287,18 @@ impl World {
 
     /// Moves a driver's load to match its progress.
     pub(crate) fn repose(&mut self, at: usize) {
+        if self.wiring.nodes[at].drive.is_some() {
+            self.repose_from(at, self.shift(at, None));
+        }
+    }
+
+    fn repose_from(&mut self, at: usize, shift: Pose) {
         let Some(drive) = self.wiring.nodes[at].drive.take() else { return };
-        let shift = drive.motion(self.state_at(at).progress);
+        let shift = shift * drive.motion(self.state_at(at).progress);
         for &member in &drive.carried {
             let node = &mut self.wiring.nodes[member];
             node.pose = shift * node.base;
+            self.repose_from(member, shift);
         }
         self.wiring.nodes[at].drive = Some(drive);
     }
@@ -278,6 +341,10 @@ impl World {
     /// How material gets from one machine to another.
     pub(crate) fn route(&self, from: usize, to: usize) -> Result<Path, NoRoute> {
         let (a, b) = (self.wiring.nodes[from].pose.origin, self.wiring.nodes[to].pose.origin);
+        self.route_between(from, a, to, b)
+    }
+
+    pub(crate) fn route_between(&self, from: usize, a: Vec3, to: usize, b: Vec3) -> Result<Path, NoRoute> {
         let length = f64::from(a.distance_to(b));
         if length <= 3.0 && f64::from(b.y) <= f64::from(a.y) + 0.2 {
             return Ok(Path { chute: true, length });
@@ -305,18 +372,10 @@ impl World {
 
     fn wire_obstacles(&mut self) {
         let nodes = &self.wiring.nodes;
-        let reach: Vec<Bounds> = nodes
-            .iter()
-            .map(|node| match node.driver.and_then(|driver| nodes[driver].drive.as_ref()) {
-                Some(drive) => drive.sweep(node),
-                None => Bounds::around(node.base.origin, Vec3::ONE * node.half.length()),
-            })
-            .collect();
+        let reach: Vec<Bounds> = (0..nodes.len()).map(|at| self.wiring.reach(at)).collect();
         for at in 0..nodes.len() {
             let Some(mut drive) = self.wiring.nodes[at].drive.take() else { continue };
-            let sweeps: Vec<Bounds> =
-                drive.members.iter().map(|&m| drive.sweep(&self.wiring.nodes[m])).collect();
-            let in_the_way = |bounds: &Bounds| sweeps.iter().any(|sweep| sweep.near(bounds));
+            let in_the_way = |bounds: &Bounds| drive.moves.iter().any(|&member| reach[member].near(bounds));
             let solids = self.wiring.solids.iter().enumerate();
             drive.near_solids = solids
                 .flat_map(|(site, solids)| {
@@ -325,19 +384,26 @@ impl World {
                 .filter(|(_, solid)| in_the_way(&solid.bounds))
                 .map(|(key, _)| key)
                 .collect();
+            // Its own ram or winch makes room for it.
+            let is_motor =
+                |other: usize| self.part_at(other).kind.is_motor() && self.wiring.nodes[other].to == Some(at);
             drive.near_parts = (0..reach.len())
-                .filter(|&other| other != at && in_the_way(&reach[other]) && !drive.members.contains(&other))
+                .filter(|&other| {
+                    other != at
+                        && in_the_way(&reach[other])
+                        && !drive.moves.contains(&other)
+                        && !is_motor(other)
+                })
                 .collect();
             self.wiring.nodes[at].drive = Some(drive);
         }
     }
 
     /// What the load would hit if its driver moved to this progress.
-    pub(crate) fn jam(&self, drive: &Drive, progress: f64) -> Option<Blocker> {
-        let shift = drive.motion(progress);
-        drive.members.iter().find_map(|&member| {
+    pub(crate) fn jam(&self, at: usize, drive: &Drive, progress: f64) -> Option<Blocker> {
+        drive.moves.iter().find_map(|&member| {
             let node = &self.wiring.nodes[member];
-            let pose = shift * node.base;
+            let pose = self.shift(member, Some((at, progress))) * node.base;
             let bounds = Bounds::around(pose.origin, Vec3::ONE * node.half.length());
             let site = self.layout.site_at(pose.origin);
             let solid = drive.near_solids.iter().filter(|(at, _)| *at == site).find_map(|&(_, i)| {

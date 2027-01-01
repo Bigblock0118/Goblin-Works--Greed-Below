@@ -51,3 +51,15 @@ Every actuator, shaft, and machine broadcasts exactly one canonical state using 
 | **`Blocked`** | Swept obstruction or full output buffer | Paused flush against stop/item, pulsing X/stop-gate icon | Sharp clunk/bump + hiss or latch rattle |
 
 Every `Stalled` or `Blocked` assembly exposes a **Safe Reset** action that clears the latch and returns safely without deleting any inventory.
+
+## 5. How Parts Connect (added 2027-01-01, after the first playtest)
+
+In the first playtest, Block could place parts but couldn't work out how to connect them, and asked that parts combine freely enough for unpredictable designs. So:
+
+- **Placing connects.** A part placed against an empty hinge or ram is moved by it. A winch takes the deck or bin below it. Machines pass material to the nearest one that accepts it. One undo takes back the part and its connections. `L` connects by hand, and either part can be picked first.
+- **Moving parts carry moving parts.** A hinge can stand on a lift, and an arm can have several joints. Each part is held by its nearest hinge, winch or ram, and everything further up moves it too. A part can't move itself, and two that don't ride on each other can't move the same part.
+- **A hinge works alone.** With no ram or winch, it is pushed by hand through a quarter turn, needs no power and moves up to 12 weight. A ram or winch powers it and lifts that limit. Stood upright, it swings like a door.
+- **A ram also pushes** whatever is against its end, in a straight line.
+- **The screen says what to do next** for the part under the crosshair, and marks everything it could connect to.
+
+Bins carry only raw ore for now, so a lift can't yet carry crushed ore or ingots.

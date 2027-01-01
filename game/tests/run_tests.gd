@@ -240,7 +240,7 @@ func m5_blueprints_and_unlock() -> void:
 	check(w.execute({"c": "stamp", "name": "bridge", "p": Vector3(0, 0.075, 12), "yaw": 0}) == "" and w.data.parts.size() == count + 4, "stamp a working copy")
 	var copy := w.last_id
 	var hinge := copy + 1
-	check(w.part(hinge).to == copy and w.ram_of(hinge) == copy + 2, "copy keeps its own links")
+	check(w.part(hinge).to == copy and w.motor_of(hinge) == copy + 2, "copy keeps its own links")
 	check(w.execute({"c": "adjust", "id": copy, "dir": -1}) == "", "copy is editable")
 	w.execute({"c": "toggle", "id": hinge})
 	sim(w, 4)
@@ -283,23 +283,35 @@ func scene_checks() -> void:
 	builder.press(KEY_Z, true)
 	check(yard.world.data.parts.is_empty(), "Ctrl+Z from the keyboard handler")
 
-	# Hinge a deck to the edge of the ledge by hand, with snapping on.
+	# Build a drawbridge from the ledge: place a hinge, place a deck on it, press T.
 	builder.press(KEY_3)
-	await aim_from(player, Vector3(-6.5, 2.05, -8), Vector3(-4.08, 2, -8))
+	await aim_from(player, Vector3(-6.5, 2.05, -7.5), Vector3(-4.08, 2, -8))
 	builder.try_place()
+	var hinge: int = yard.world.last_id
 	builder.press(KEY_2)
 	builder.length = 4.5
-	await aim_from(player, Vector3(-2, 0.05, -6), Vector3(-3.925, 2.06, -8))
+	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-4.0, 2.15, -8))
 	builder.try_place()
-	check(yard.world.data.parts.size() == 2, "a snapped deck lines up with the hinge it meets")
+	var bridge: int = yard.world.last_id
+	check(yard.world.driver_of(bridge) == hinge, "a deck placed on a hinge is connected to it")
+	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-2.5, 2.15, -8))
+	builder.press(KEY_T)
+	await frames(180)
+	check(yard.world.pose(bridge).origin.y > 4.0, "T swings it with no other parts")
+	builder.press(KEY_T)
+	await frames(180)
+
+	# Connect by hand instead, from the deck to the hinge, with a press that misses.
+	yard.world.execute({"c": "unlink", "id": hinge})
 	builder.press(KEY_L)
 	player.camera.rotation.x = 1.5
 	await frames(3)
 	builder.press(KEY_L)
-	check(builder.link_from != 0, "a link survives a press that misses")
-	await aim_from(player, Vector3(-6.5, 2.05, -8), Vector3(-2, 2.1, -8))
+	check(builder.link_from == bridge and hinge in builder._find_partners(), "a link survives a miss, and the hinge is marked")
+	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-4.0, 2.15, -8))
 	builder.press(KEY_L)
-	check(yard.world.part(yard.world.last_id - 1).to == yard.world.last_id, "hinge linked to the deck by hand")
+	check(yard.world.driver_of(bridge) == hinge and builder.link_from == 0, "either part can be picked first")
+	check(builder.aim_text().contains("Moves the deck"), "the screen says what the hinge does")
 	while not yard.world.data.parts.is_empty():
 		builder.press(KEY_Z, true)
 
