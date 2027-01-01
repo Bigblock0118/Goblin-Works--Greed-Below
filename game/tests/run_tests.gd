@@ -12,6 +12,14 @@ var failures := 0
 
 
 func _initialize() -> void:
+	# In a visible window, real input would turn the camera in the middle of a test.
+	root.gui_disable_input = true
+	root.unfocusable = true
+	# Closing that window must not look like a pass.
+	auto_accept_quit = false
+	root.close_requested.connect(func() -> void:
+		print("RESULT: FAIL (window closed before the tests finished)")
+		quit(1))
 	_run()
 
 
@@ -207,6 +215,7 @@ func scene_checks() -> void:
 	root.add_child(yard)
 	var player: CharacterBody3D = yard.player
 	var builder = yard.builder
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await frames(30)
 	player.camera.rotation.x = -0.4
 	await frames(3)

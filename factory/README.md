@@ -31,4 +31,4 @@ cargo test -p factory-rules
 godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
 ```
 
-The first needs no Godot and takes seconds. The second is the game's own full test.
+The first needs no Godot and takes seconds. The second is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.
