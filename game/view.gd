@@ -106,6 +106,7 @@ func _sync_parts() -> void:
 				label.outline_size = 10
 				label.position.y = World.size_of(spec).y / 2.0 + 0.3
 				label.name = "Status"
+				label.visibility_range_begin = 3.5  # Any closer, and the crosshair says it instead.
 				body.add_child(label)
 			add_child(body)
 			nodes[id] = body

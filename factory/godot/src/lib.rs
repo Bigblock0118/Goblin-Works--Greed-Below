@@ -215,9 +215,22 @@ impl GoblinFactory {
         self.world.assembly(id).into_iter().collect()
     }
 
+    /// The ram or winch that powers a hinge, or 0.
     #[func]
-    fn ram_of(&self, hinge: i64) -> i64 {
-        self.world.ram_of(hinge)
+    fn motor_of(&self, hinge: i64) -> i64 {
+        self.world.motor_of(hinge)
+    }
+
+    /// The hinge, winch or ram that moves a part, or 0.
+    #[func]
+    fn driver_of(&self, id: i64) -> i64 {
+        self.world.driver_of(id)
+    }
+
+    /// Everything a hinge, winch or ram moves.
+    #[func]
+    fn moves(&self, driver: i64) -> Array<i64> {
+        self.world.moves(driver).into_iter().collect()
     }
 
     #[func]
@@ -225,9 +238,16 @@ impl GoblinFactory {
         self.world.swing_angle(hinge)
     }
 
+    /// Where a part would be if this driver were at progress 0 to 1.
     #[func]
-    fn motion(&self, driver: i64, progress: f64) -> Transform3D {
-        transform(self.world.motion(driver, progress))
+    fn pose_if(&self, id: i64, driver: i64, progress: f64) -> Transform3D {
+        self.world.pose_if(id, driver, progress).map_or(Transform3D::IDENTITY, transform)
+    }
+
+    /// Why two parts cannot be connected, or "".
+    #[func]
+    fn link_problem(&self, from: i64, to: i64) -> String {
+        self.world.link_problem(from, to).err().unwrap_or_default()
     }
 
     #[func]
