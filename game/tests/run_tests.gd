@@ -128,8 +128,7 @@ func art() -> void:
 		for box in Geo.static_boxes(site):
 			var mesh := Models.place(box.tag, box.half * 2.0)
 			if mesh == null:
-				if not Land.KINDS.has(box.tag.get_slice(":", 0)):
-					bare.append(box.tag)
+				bare.append(box.tag)
 			elif box.tag not in ["ramp", "steps"]:  # Trestles and treads reach below their slope.
 				look_over.call(box.tag, mesh, box.half * 2.0, 0.15)
 	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
@@ -270,13 +269,38 @@ func m3_quarry() -> void:
 func m4_terrain() -> void:
 	print("-- M4 terrain")
 	var w := new_world()
-	var cell := Vector3i(4, 2, 0)
-	check(w.execute({"c": "dig", "site": "quarry", "cell": cell}) == "" and not w.patch_cell_solid("quarry", cell), "dig a block")
-	check(w.execute({"c": "fill", "site": "quarry", "cell": Vector3i(0, 3, 0)}) == "" and w.data.stone == 0, "build it back elsewhere")
+	var quarry := Geo.origin("quarry")
+	var wall := quarry + Vector3(-9, 1, -10)
+	var untouched := w.land_checksum()
+	check(w.execute({"c": "fill", "p": quarry, "size": 1.0}) != "", "no stone, nothing to fill with")
+	for deep in 5:  # A tunnel into the cliff.
+		w.execute({"c": "dig", "p": wall + Vector3.FORWARD * deep, "size": 1.25})
+	check(w.land_distance(wall + Vector3.FORWARD * 4) > 0.5 and w.data.stone > 10000, "dig a tunnel and keep the stone (%d litres)" % w.data.stone)
+	check(w.land_distance(wall + Vector3(0, 4, -4)) < -0.5, "the cliff above it stays")
+	var stone: int = w.data.stone
+	check(w.execute({"c": "fill", "p": quarry + Vector3(0, 0.5, 12), "size": 1.0}) == "" and w.data.stone < stone, "build a heap elsewhere")
+	check(w.execute({"c": "level", "p": quarry + Vector3(-12.5, 0, 0), "size": 3.0}) == "" and absf(w.land_distance(quarry + Vector3(-12.5, 0, 0))) < 0.1, "level the earth heap")
+	check(w.execute({"c": "grade", "from": quarry + Vector3(8, 0, 14), "to": quarry + Vector3(18, -4, 14), "size": 2.0}) == "" and absf(w.land_distance(quarry + Vector3(13, -2, 14))) < 0.15, "cut a ramp down into the ground")
 	var before := snapshot(w)
-	check(w.save_game(), "save terrain")
+	var dug := w.land_checksum()
+	check(w.save_game() and dug != untouched, "save the land")
 	w = new_world()
-	check(w.load_game() and snapshot(w) == before, "terrain survives reload")
+	check(w.land_checksum() == untouched and w.load_game() and snapshot(w) == before and w.land_checksum() == dug, "the land survives reload")
+	var save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	var file: FileAccess
+	for broken: String in [save.land.left(save.land.length() / 8 * 4), "not land"]:
+		save.land = broken
+		file = FileAccess.open(PATH, FileAccess.WRITE)
+		file.store_string(JSON.stringify(save))
+		file.close()
+		check(not w.load_game() and w.land_checksum() == dug, "damaged land is refused")
+	save.erase("land")
+	save.dug = {"quarry": ["4,2,0"]}
+	save.filled = {}
+	file = FileAccess.open(PATH, FileAccess.WRITE)
+	file.store_string(JSON.stringify(save))
+	file.close()
+	check(w.load_game() and w.land_checksum() == untouched, "a save from before the new land still loads")
 
 
 func m5_blueprints_and_unlock() -> void:
@@ -402,6 +426,29 @@ func scene_checks() -> void:
 	yard._creator._set_one("hat", "helmet")
 	yard._creator.closed.emit(yard._creator._before)
 	check(GoblinLook.load_saved(LOOK_PATH).hat == "pot" and yard.net.look.ears == 1.0, "Cancel keeps the goblin as it was")
+	# Dig down where you stand, then bury yourself.
+	var quarry := Geo.origin("quarry")
+	yard.world.data.stone = 0
+	await aim_from(player, quarry + Vector3(3, 0.1, 15), quarry + Vector3(3, 0, 13.5))
+	check(builder.aimed_tag == "land" and player.is_on_floor(), "stand on the land and aim at it")
+	builder.dig_size = 1.5
+	builder.press(KEY_X)
+	await frames(5)
+	builder.press(KEY_X)
+	await frames(5)
+	player.position = quarry + Vector3(3, 0.1, 13.5)
+	await frames(60)
+	check(player.position.y < -1.5 and player.is_on_floor(), "stand at the bottom of the hole (%.2f m)" % player.position.y)
+	yard.world.execute({"c": "fill", "p": player.position, "size": 1.5})
+	await frames(60)
+	check(yard.world.land_distance(player.position + Vector3.UP * 0.3) > 0.0 and player.is_on_floor(), "filling it lifts you out (%.2f m)" % player.position.y)
+	# Walk into a tunnel, across the seams between chunks.
+	for deep in 9:
+		yard.world.execute({"c": "dig", "p": quarry + Vector3(-9, 1, -10 - deep), "size": 1.5})
+	yard.world.execute({"c": "grade", "from": quarry + Vector3(-9, 0, -8), "to": quarry + Vector3(-9, 0, -18), "size": 2.0})
+	player.position = quarry + Vector3(-9, 0.3, -17)
+	await frames(60)
+	check(player.is_on_floor() and absf(player.position.y) < 0.3, "stand in a tunnel in the cliff (%.2f m)" % player.position.y)
 
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
@@ -455,10 +502,10 @@ func coop() -> void:
 	await frames(10)
 	var seen: Goblin = host._avatars[guest_id]
 	check(host._looks[guest_id].skin == 4 and seen.scale.y > 1.1 and seen.skeleton.get_node("Gear/Rack/hat").mesh != null, "a change of goblin shows on a friend's screen")
-	guest.send({"c": "dig", "site": "quarry", "cell": Vector3i(0, 2, 0)})
+	guest.send({"c": "dig", "p": Geo.origin("quarry") + Vector3(-12, 1, 2.3), "size": 1.25})
 	guest.send({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
 	await frames(30)
-	check(host.world.data.parts.size() == guest.world.data.parts.size() and host.world.data.dug.size() == 1, "guest's build and digging reach the host")
+	check(host.world.data.parts.size() == guest.world.data.parts.size() and host.world.data.stone > 0 and host.world.land_checksum() == guest.world.land_checksum(), "guest's build and digging reach the host")
 	host.send({"c": "toggle", "id": lift.winch})
 	await frames(600)
 	check(absf(host.world.state(lift.winch).prog - guest.world.state(lift.winch).prog) < 0.05, "both see the same lift position")
@@ -481,7 +528,7 @@ func coop() -> void:
 	guest.set_physics_process(false)
 	host.net._sent = 0
 	await frames(30)
-	check(snapshot(host.world) == snapshot(guest.world), "same terrain, machines and inventory on both")
+	check(snapshot(host.world) == snapshot(guest.world) and host.world.land_checksum() == guest.world.land_checksum(), "same terrain, machines and inventory on both")
 	check(host.world.iron_total() == World.ORE, "iron conserved across the co-op session")
 	guest.net.leave()
 	host.net.leave()

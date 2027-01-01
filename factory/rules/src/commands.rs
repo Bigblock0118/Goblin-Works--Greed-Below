@@ -1,10 +1,10 @@
 //! Everything a player can do. Undo and co-op both depend on every change coming through here.
 use crate::{
-    layout::Cell,
-    maths::{Basis, Pose, Vec3, overlap},
+    maths::{Basis, Vec3},
     parts::*,
     world::{Machine, World, iron_in},
 };
+use factory_land::Tool;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -22,8 +22,8 @@ pub enum Command {
     Redo,
     Blueprint { name: String, ids: Vec<Id> },
     Stamp { name: String, at: Vec3, yaw: i64 },
-    Dig { site: String, cell: Cell },
-    Fill { site: String, cell: Cell },
+    /// Any change to the land: digging, filling, levelling or cutting a ramp.
+    Dig(Tool),
     Harvest { web: i64 },
     Collect(Id),
     Unlock,
@@ -125,8 +125,7 @@ impl World {
             Command::Redo => self.step_history(Way::Forward),
             Command::Blueprint { name, ids } => self.save_blueprint(name, &ids),
             Command::Stamp { name, at, yaw } => self.stamp(&name, at, yaw),
-            Command::Dig { site, cell } => self.dig(&site, cell),
-            Command::Fill { site, cell } => self.fill(&site, cell),
+            Command::Dig(tool) => self.dig(tool),
             Command::Harvest { web } => {
                 let new = (0..self.layout.webs).contains(&web) && self.save.webs.insert(web);
                 ensure(new, "Already harvested.")?;
@@ -303,6 +302,7 @@ impl World {
                 }
                 (Some(at), None) => {
                     let gone = self.save.machines.remove(at);
+                    self.save.loose.remove(&id);
                     self.save.stock.salvage += iron_in(gone.part.kind, &gone.state);
                 }
                 (None, Some(part)) => {
@@ -426,44 +426,6 @@ impl World {
         self.save.stock.next += count + 1;
         self.last_id = first;
         self.commit(changes)
-    }
-
-    fn dig(&mut self, site: &str, cell: Cell) -> Outcome {
-        let site = self.layout.site_named(site).filter(|&site| self.cell_solid(site, cell));
-        let Some(site) = site else { return refuse("Nothing to dig there.") };
-        if !self.save.filled.remove(&(site, cell)) {
-            self.save.dug.insert((site, cell));
-        }
-        self.save.stock.stone += 1;
-        self.build_changed();
-        Ok(())
-    }
-
-    fn fill(&mut self, site: &str, cell: Cell) -> Outcome {
-        let place = self
-            .layout
-            .site_named(site)
-            .and_then(|site| Some((site, self.layout.sites[site].patch?, self.cell_centre(site, cell)?)));
-        let Some((site, patch, centre)) = place else {
-            return refuse("You can only fill inside a dig patch.");
-        };
-        let inside = (0..patch.size[0]).contains(&cell[0])
-            && (0..patch.size[1] + 2).contains(&cell[1])
-            && (0..patch.size[2]).contains(&cell[2]);
-        ensure(inside && !self.cell_solid(site, cell), "You can only fill empty space inside a dig patch.")?;
-        ensure(self.save.stock.stone >= 1, "Dig some stone first.")?;
-        let clear = !self
-            .wiring
-            .nodes
-            .iter()
-            .any(|node| overlap(&Pose::at(centre), Vec3::ONE * 0.5, &node.pose, node.half));
-        ensure(clear, "A part is in the way.")?;
-        if !self.save.dug.remove(&(site, cell)) {
-            self.save.filled.insert((site, cell));
-        }
-        self.save.stock.stone -= 1;
-        self.build_changed();
-        Ok(())
     }
 
     /// Restores the quarry test's starting stock without touching the build.

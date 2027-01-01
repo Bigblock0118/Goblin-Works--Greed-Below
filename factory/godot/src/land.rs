@@ -1,54 +1,103 @@
-//! Lets Godot ask for the natural surface of the map's blocks.
-use factory_land::{Block, surface};
+//! The land's side of `GoblinFactory`: its surface, and what was dug.
+use crate::GoblinFactory;
+use factory_land::{Cell, Mesh, Tool};
 use godot::classes::mesh::ArrayType;
 use godot::obj::EngineEnum;
 use godot::prelude::*;
 
-#[derive(GodotClass)]
-#[class(no_init, base = RefCounted)]
-pub struct GoblinLand {}
-
-fn plain(v: Vector3) -> [f32; 3] {
-    [v.x, v.y, v.z]
+fn place(chunk: Cell) -> Vector3i {
+    Vector3i::new(chunk[0], chunk[1], chunk[2])
 }
 
-#[godot_api]
-impl GoblinLand {
-    /// `blocks` are dictionaries of `xf`, `half`, `kind`, `rough` and `grid`. Returns arrays for
-    /// `ArrayMesh.add_surface_from_arrays`, with the kinds as vertex colors, or an empty array.
+fn vectors(list: &[[f32; 3]]) -> PackedVector3Array {
+    list.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect()
+}
+
+/// For `ArrayMesh.add_surface_from_arrays`, with the kinds of ground as vertex colors.
+fn arrays(mesh: &Mesh) -> VarArray {
+    let mut out = VarArray::new();
+    out.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    let colors: PackedColorArray =
+        mesh.kinds.iter().map(|k| Color::from_rgba(k[0], k[1], k[2], k[3])).collect();
+    let indices: PackedInt32Array = mesh.triangles.iter().copied().collect();
+    out.set(ArrayType::VERTEX.ord() as usize, &vectors(&mesh.points).to_variant());
+    out.set(ArrayType::NORMAL.ord() as usize, &vectors(&mesh.normals).to_variant());
+    out.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
+    out.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
+    out
+}
+
+#[godot_api(secondary)]
+impl GoblinFactory {
+    /// Every chunk of a site's land.
     #[func]
-    fn surface(blocks: Array<VarDictionary>, from: Vector3, to: Vector3, step: f32) -> VarArray {
-        let read = |dict: VarDictionary| {
-            let xf: Transform3D = dict.get("xf")?.try_to().ok()?;
-            Some(Block {
-                at: plain(xf.origin),
-                half: plain(dict.get("half")?.try_to().ok()?),
-                turn: [plain(xf.basis.col_a()), plain(xf.basis.col_b()), plain(xf.basis.col_c())],
-                kind: dict.get("kind")?.try_to::<i64>().ok()?.clamp(0, 3) as usize,
-                grid: dict.get("grid")?.try_to().ok()?,
-                rough: dict.get("rough")?.try_to().ok()?,
-            })
-        };
-        let Some(blocks) = blocks.iter_shared().map(read).collect::<Option<Vec<_>>>() else {
-            godot_error!("The land could not read its blocks.");
-            return VarArray::new();
-        };
-        let made = surface(&blocks, plain(from), plain(to), step.max(0.05));
-        if made.triangles.is_empty() {
-            return VarArray::new();
+    fn land_chunks(&self, site: GString) -> Array<Vector3i> {
+        let site = self.world.layout().site_named(&site.to_string());
+        let chunks = site.map_or(Vec::new(), |site| self.world.land().map().site_chunks(site));
+        chunks.into_iter().map(place).collect()
+    }
+
+    /// A chunk's surface in world metres: first for `ArrayMesh`, then for
+    /// `ConcavePolygonShape3D`. Empty where there is no surface.
+    #[func]
+    fn land_surface(&self, chunk: Vector3i) -> VarArray {
+        let made = self.world.land().surface([chunk.x, chunk.y, chunk.z]);
+        let mut out = VarArray::new();
+        if !made.triangles.is_empty() {
+            out.push(&arrays(&made).to_variant());
+            out.push(&vectors(&made.faces()).to_variant());
         }
-        let vectors = |list: &[[f32; 3]]| -> PackedVector3Array {
-            list.iter().map(|p| Vector3::new(p[0], p[1], p[2])).collect()
-        };
-        let colors: PackedColorArray =
-            made.kinds.iter().map(|k| Color::from_rgba(k[0], k[1], k[2], k[3])).collect();
-        let mut arrays = VarArray::new();
-        arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-        let indices: PackedInt32Array = made.triangles.iter().copied().collect();
-        arrays.set(ArrayType::VERTEX.ord() as usize, &vectors(&made.points).to_variant());
-        arrays.set(ArrayType::NORMAL.ord() as usize, &vectors(&made.normals).to_variant());
-        arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
-        arrays.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
-        arrays
+        out
+    }
+
+    /// Chunks that changed since this was last asked.
+    #[func]
+    fn take_remade(&mut self) -> Array<Vector3i> {
+        self.world.take_remade().into_iter().map(place).collect()
+    }
+
+    /// Digs accepted since this was last asked, as bytes for the other players.
+    #[func]
+    fn take_digs(&mut self) -> Array<PackedByteArray> {
+        self.world.take_digs().into_iter().map(|tool| PackedByteArray::from(tool.write())).collect()
+    }
+
+    /// Repeats a dig that the host accepted.
+    #[func]
+    fn follow_dig(&mut self, tool: PackedByteArray) {
+        if let Some(tool) = Tool::read(tool.as_slice()) {
+            self.world.follow(tool);
+        }
+    }
+
+    /// Everything that was dug or filled. Compress it before saving or sending.
+    #[func]
+    fn land_save(&self) -> PackedByteArray {
+        self.world.land().save().into()
+    }
+
+    /// False, with nothing changed, if it is damaged.
+    #[func]
+    fn land_restore(&mut self, save: PackedByteArray) -> bool {
+        self.world.restore_land(save.as_slice())
+    }
+
+    /// The same text on two computers means the same land.
+    #[func]
+    fn land_checksum(&self) -> GString {
+        GString::from(&format!("{:016x}", self.world.land().checksum()))
+    }
+
+    /// Metres from a place to the surface of the land, up to 1. Negative inside.
+    #[func]
+    fn land_distance(&self, at: Vector3) -> f32 {
+        self.world.land().distance([at.x, at.y, at.z])
+    }
+
+    /// 1 for each place that is at the surface of the land, otherwise 0.
+    #[func]
+    fn on_ground(&self, places: PackedVector3Array) -> PackedByteArray {
+        let land = self.world.land();
+        places.as_slice().iter().map(|p| u8::from(land.distance([p.x, p.y, p.z]).abs() < 0.15)).collect()
     }
 }

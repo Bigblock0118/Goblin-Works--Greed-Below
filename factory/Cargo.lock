@@ -9,6 +9,9 @@ version = "0.1.0"
 [[package]]
 name = "factory-rules"
 version = "0.1.0"
+dependencies = [
+ "factory-land",
+]
 
 [[package]]
 name = "gdextension-api"

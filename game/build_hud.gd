@@ -32,7 +32,13 @@ COPY
 F   select                N   group      U   ungroup
 K   copy                  J   paste      H   next copy""", """WORLD
 WASD   walk               Space   jump
-X   dig                   C   fill       E   use or collect
+E   use or collect
+
+DIG
+X   dig, hold to go on    C   fill
+M   level to your feet    , .   size
+Q   ramp: press at one end, then at the other
+
 F1 yard   F2 quarry   F3 grove
 F5 save   F9 load   F4 restart the quarry test
 F6   build a finished example here
