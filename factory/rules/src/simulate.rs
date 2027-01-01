@@ -38,11 +38,11 @@ impl World {
         let Part { kind, .. } = *self.part_at(at);
         let node = &self.wiring.nodes[at];
         let Some(drive) = &node.drive else {
-            self.state_mut(at).status = Status::Says(match (node.load, node.to) {
-                (Some(_), _) => "moves a hinge",
-                (None, Some(_)) => "its rope holds nothing",
-                _ => "not connected",
-            });
+            self.state_mut(at).status = match (node.load, node.to) {
+                (Some(hinge), _) => self.state_at(hinge).status.clone(), // It works as one with that.
+                (None, Some(_)) => Status::Says("its rope holds nothing"),
+                _ => Status::Says("not connected"),
+            };
             return;
         };
         let State { progress, mut goal, hand, free, .. } = *self.state_at(at);

@@ -404,22 +404,43 @@ impl World {
         }
     }
 
+    /// A part as it was built, less the last bit next to the hinge that swings it. A hinge
+    /// is never exactly on the corner of a ledge, and that corner must not hold it shut.
+    fn clear_of_hinge(&self, driver: usize, member: usize) -> (Pose, Vec3) {
+        const CLEARANCE: f32 = 0.25;
+        let node = &self.wiring.nodes[member];
+        let hinge = &self.wiring.nodes[driver];
+        if self.part_at(driver).kind != Kind::Hinge || hinge.load != Some(member) {
+            return (node.base, node.half);
+        }
+        let pivot = node.base.inverse() * hinge.base.origin;
+        let (mut middle, mut half) = (Vec3::default(), node.half);
+        let trim = |pivot: f32, middle: &mut f32, half: &mut f32| {
+            if pivot.abs() > *half - 0.01 && *half > CLEARANCE {
+                *middle = -pivot.signum() * CLEARANCE / 2.0;
+                *half -= CLEARANCE / 2.0;
+            }
+        };
+        trim(pivot.x, &mut middle.x, &mut half.x);
+        trim(pivot.z, &mut middle.z, &mut half.z);
+        (Pose { basis: node.base.basis, origin: node.base * middle }, half)
+    }
+
     /// What the load would hit if its driver moved to this progress.
     pub(crate) fn jam(&self, at: usize, drive: &Drive, progress: f64) -> Option<Blocker> {
         drive.moves.iter().find_map(|&member| {
-            let node = &self.wiring.nodes[member];
-            let pose = self.shift(member, Some((at, progress))) * node.base;
-            let bounds = Bounds::around(pose.origin, Vec3::ONE * node.half.length());
+            let (base, half) = self.clear_of_hinge(at, member);
+            let pose = self.shift(member, Some((at, progress))) * base;
+            let bounds = Bounds::around(pose.origin, Vec3::ONE * half.length());
             let site = self.layout.site_at(pose.origin);
             let solid = drive.near_solids.iter().filter(|(at, _)| *at == site).find_map(|&(_, i)| {
                 let solid = &self.wiring.solids[site][i];
-                let hit = solid.bounds.near(&bounds) && overlap(&pose, node.half, &solid.pose, solid.half);
+                let hit = solid.bounds.near(&bounds) && overlap(&pose, half, &solid.pose, solid.half);
                 hit.then(|| Blocker::Ground(solid.name.clone()))
             });
-            let ground = || self.in_ground(&pose, node.half).then(|| Blocker::Ground("ground".into()));
+            let ground = || self.in_ground(&pose, half).then(|| Blocker::Ground("ground".into()));
             solid.or_else(ground).or_else(|| {
-                let part =
-                    drive.near_parts.iter().find(|&&at| self.wiring.touches(at, &pose, node.half, &bounds));
+                let part = drive.near_parts.iter().find(|&&at| self.wiring.touches(at, &pose, half, &bounds));
                 part.map(|&at| Blocker::Part(self.part_at(at).kind))
             })
         })

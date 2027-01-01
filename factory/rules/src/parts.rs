@@ -86,7 +86,7 @@ impl Kind {
             Deck => vec3(2.0, 0.15, 2.0),
             Hinge => vec3(0.15, 0.15, 2.0),
             Ram => vec3(0.3, 1.0, 0.3),
-            Winch => vec3(0.6, 0.6, 0.6),
+            Winch => vec3(0.6, 0.6, 0.9),
             Wheel => vec3(1.5, 1.5, 0.5),
             Miner | Crusher | Smelter => vec3(1.0, 1.0, 1.0),
             Chest => vec3(1.0, 0.8, 1.0),

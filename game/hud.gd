@@ -11,17 +11,20 @@ const World := preload("res://world.gd")
 const PARTS := {
 	"beam": ["Beam", "Posts, frames and arms. V stands it up, [ and ] change its length."],
 	"deck": ["Deck", "Floors, bridges and lift platforms. V stands it up as a wall or door."],
-	"hinge": ["Hinge", "Put it at an edge, then place a part against it. That part swings. V makes it swing like a door."],
-	"ram": ["Ram", "Pushes the part you place against its end, or powers a hinge within 4 m. Needs a waterwheel."],
-	"winch": ["Winch", "Put it up high. It lifts the deck or bin below it, or pulls a hinge open. Needs a waterwheel."],
-	"wheel": ["Waterwheel", "Powers every machine within 30 m. No connecting needed."],
-	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher."],
-	"crusher": ["Crusher", "Crushes ore and passes it to a smelter."],
+	"hinge": ["Hinge", "Put it at an edge, then a part against it. Locked until you press E. Then it swings freely. V stands it up like a door."],
+	"ram": ["Ram", "Pushes the part you place against its end, or swings a hinge within 4 m. Needs a belt."],
+	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt."],
+	"wheel": ["Waterwheel", "Turns machines through belts of up to 15 m. Belts attach by themselves when they can reach."],
+	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
+	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],
+	"sheave": ["Rope pulley", "Hang it above what you want to lift, and lead a winch's rope over it."],
+	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher. Needs a belt."],
+	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
 }
-const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_B]
+const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL, KEY_B]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
@@ -30,15 +33,16 @@ const CARRIED := [
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
 const CONTROLS := [
-	["Build", [["Number keys, B", "Choose a part"], ["Left click", "Place"], ["Right click", "Remove"],
+	["Build", [["1 to =, and B", "Choose a part"], ["Left click", "Place"], ["Right click", "Remove"],
 		["Wheel or R", "Turn"], ["V", "Stand up or lay flat"], ["[  ]", "Length, or a part's setting"],
 		[";  '", "Deck width"], ["G", "Snapping on or off"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
-		["T", "Move it, or send it back"], ["P", "All power on or off"], ["I", "Fit a silk cable"]]],
+		["T", "Move it or send it back. Hold to push or crank"],
+		["E", "Lock or unlock a hinge"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
 	["Dig", [["X", "Dig, hold to go on"], ["C", "Fill"], ["M", "Level to your feet"],
 		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
-	["World", [["WASD, Space", "Walk, jump"], ["E", "Use or collect"],
+	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"],
 		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
 ]
@@ -49,7 +53,8 @@ const GOLD := Color(1.0, 0.77, 0.32)
 const RED := Color(1.0, 0.58, 0.48)
 const BACK := Color(0.08, 0.06, 0.045, 0.82)
 
-var slots: Array = PARTS.keys()  # The part on each of SLOT_KEYS.
+## The part on each of SLOT_KEYS. The others are only in the inventory.
+var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner", "crusher", "smelter", "bin"]
 var pointed := ""  # The part under the mouse in the inventory.
 
 var _chosen := ""
@@ -95,6 +100,10 @@ func _ready() -> void:
 	refresh_slots()
 
 
+static func _key_name(key: Key) -> String:
+	return {KEY_MINUS: "-", KEY_EQUAL: "="}.get(key, OS.get_keycode_string(key))
+
+
 static func title(kind: String) -> String:
 	return PARTS[kind][0].to_lower() if PARTS.has(kind) else kind
 
@@ -129,7 +138,8 @@ func close() -> void:
 
 ## Puts a part on a slot. The part that was there takes its old slot.
 func assign(kind: String, slot: int) -> void:
-	slots[slots.find(kind)] = slots[slot]
+	if kind in slots:
+		slots[slots.find(kind)] = slots[slot]
 	slots[slot] = kind
 	refresh_slots()
 
@@ -159,7 +169,7 @@ func show_stock(stock: Dictionary, timber: int) -> void:
 				"timber": label.text = str(timber)
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(stock[id])
-	_power.text = "Power on" if stock.power else "POWER OFF (P)"
+	_power.text = "Wheels turning" if stock.power else "WHEELS STOPPED (P)"
 	_power.add_theme_color_override("font_color", TEXT if stock.power else RED)
 
 
@@ -250,9 +260,9 @@ func _make_hotbar() -> void:
 	for i in SLOT_KEYS.size():
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
-		stack.custom_minimum_size.x = 78
-		stack.add_child(_label(OS.get_keycode_string(SLOT_KEYS[i]), 15, SOFT))
-		var image := _image("beam", 46)
+		stack.custom_minimum_size.x = 66
+		stack.add_child(_label(_key_name(SLOT_KEYS[i]), 15, SOFT))
+		var image := _image("beam", 42)
 		stack.add_child(image)
 		var text := _label("", 14)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -314,10 +324,10 @@ func _make_items() -> HBoxContainer:
 	columns.add_child(left)
 	left.add_child(_label("Parts", 20, GOLD))
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 5
 	for kind: String in PARTS:
 		var button := _button("")
-		button.custom_minimum_size = Vector2(124, 112)
+		button.custom_minimum_size = Vector2(106, 104)
 		button.mouse_entered.connect(_point.bind(kind))
 		button.mouse_exited.connect(func() -> void:
 			if pointed == kind:
@@ -327,7 +337,7 @@ func _make_items() -> HBoxContainer:
 		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
 		stack.alignment = BoxContainer.ALIGNMENT_CENTER
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.add_child(_image(kind, 70))
+		stack.add_child(_image(kind, 62))
 		var text := _label(PARTS[kind][0], 16)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(text)
@@ -409,7 +419,7 @@ func _point(kind: String) -> void:
 func _describe(kind: String) -> void:
 	var size: Vector3 = World.KINDS[kind].size
 	var cost := World.cost_of({"k": kind, "len": size.x, "wid": size.z})
-	var key := OS.get_keycode_string(SLOT_KEYS[slots.find(kind)])
+	var key := _key_name(SLOT_KEYS[slots.find(kind)]) if kind in slots else "none yet"
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
 	_part_text.text = PARTS[kind][1]

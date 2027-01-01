@@ -13,6 +13,8 @@ static var KINDS := _kinds()  # Size of each kind.
 static var FEEDS: Dictionary = GoblinFactory.rules().feeds
 static var SETTINGS: Dictionary = GoblinFactory.rules().settings  # Default, minimum, maximum, step.
 
+static var TITLES: Dictionary = GoblinFactory.rules().titles
+
 ## The whole state, copied out of the rules each time. For a few totals, use stock().
 var data: Dictionary:
 	get:
@@ -40,6 +42,11 @@ static func _kinds() -> Dictionary:
 	for kind: String in sizes:
 		out[kind] = {"size": sizes[kind]}
 	return out
+
+
+## What players call a kind of part.
+static func title(kind: String) -> String:
+	return TITLES.get(kind, kind)
 
 
 ## Applies one player command. Returns "" on success, otherwise the reason it was refused.

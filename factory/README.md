@@ -20,7 +20,7 @@ After pulling new scripts or art, open `game/` in the Godot editor once, or run 
 
 - `rules/` holds the rules, with no Godot code in them. Start at `world.rs` (the list of machines), then `commands.rs` (what players can do) and `simulate.rs` (what happens as time passes). Sizes, costs and settings are in `parts.rs`.
 - `land/` stores the ground, digs it and works out its surface, which is both what you see and what you stand on. It knows nothing about Godot. Every computer must get the same land from the same digs, so it only adds, subtracts, multiplies, divides and takes square roots. Functions like `sin` can differ between Windows and Linux.
-- `rules/src/links.rs` decides what may connect to what, and makes the plain connections for you as you build.
+- `rules/src/links.rs` decides what may connect to what by belt, rope or contact, and makes the plain connections for you as you build.
 - `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
 - `godot/` is the thin layer that turns Godot's dictionaries into the rules' types and back.
 

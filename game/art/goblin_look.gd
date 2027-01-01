@@ -62,7 +62,7 @@ static func checked(raw: Variant) -> Dictionary:
 	for shape in SHAPES:
 		var amount: Variant = raw.get(shape)
 		if (amount is int or amount is float) and is_finite(amount):
-			look[shape] = clampf(amount, -1.0, 1.0)
+			look[shape] = clampf(snappedf(amount, 0.05), -1.0, 1.0)  # Files round the last digit.
 	for slot: String in GoblinGear.SLOTS:
 		var item: Variant = raw.get(slot)
 		if item is String and GoblinGear.SLOTS[slot].has(item):

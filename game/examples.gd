@@ -28,6 +28,8 @@ static func drawbridge(w: World) -> Dictionary:
 	var wheel := _put(w, "wheel", Vector3(-8, 2.75, -9))
 	_link(w, hinge, deck)
 	_link(w, ram, hinge)
+	_link(w, wheel, ram)
+	w.execute({"c": "lock", "id": hinge})  # Set free, for the ram to move.
 	return {"deck": deck, "hinge": hinge, "ram": ram, "wheel": wheel}
 
 
@@ -49,8 +51,17 @@ static func lift(w: World) -> Dictionary:
 	out.miner = _put(w, "miner", o + Vector3(-6.2, 0.5, -8.9))
 	out.deck = _put(w, "deck", o + Vector3(-4, 0.075, -8.9))
 	out.bin = _put(w, "bin", o + Vector3(-4.4, 0.55, -8.9), {"on": out.deck})
-	out.winch = _put(w, "winch", o + Vector3(-2, 12.3, -10.5))
-	_link(w, out.winch, out.deck)
+	# A mast at the edge of the cliff holds a rope pulley over the lift.
+	_put(w, "beam", o + Vector3(-4, 13.25, -10.3), {"up": true, "len": 2.5})
+	_put(w, "beam", o + Vector3(-4, 14.6, -9.5), {"yaw": 90, "len": 2.0})
+	out.sheave = _put(w, "sheave", o + Vector3(-4, 14.3, -8.9))
+	out.winch = _put(w, "winch", o + Vector3(-1.6, 12.3, -11.5), {"yaw": 270})
+	out.clutch = _put(w, "clutch", o + Vector3(-0.8, 12.3, -13))
+	_put(w, "wheel", o + Vector3(-7.2, 0.75, -6.5), {"yaw": 90})
+	_link(w, out.winch, out.sheave)
+	_link(w, out.sheave, out.deck)
+	_link(w, out.wheel, out.clutch)
+	_link(w, out.clutch, out.winch)
 	_link(w, out.miner, out.bin)
 	_link(w, out.bin, out.crusher)
 	return out
@@ -60,5 +71,6 @@ static func lift(w: World) -> Dictionary:
 static func ramp(w: World) -> Dictionary:
 	var out := _top_line(w, 6)
 	out.miner = _put(w, "miner", Geo.origin("quarry") + Vector3(6, 0.5, 6))
+	_put(w, "wheel", Geo.origin("quarry") + Vector3(9, 0.75, 7), {"yaw": 90})
 	_link(w, out.miner, out.crusher)
 	return out
