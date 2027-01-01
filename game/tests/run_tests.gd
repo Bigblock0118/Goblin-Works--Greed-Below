@@ -107,6 +107,19 @@ func art() -> void:
 		look_over.call(kind, Models.part(kind, World.KINDS[kind].size), World.KINDS[kind].size, 0.06)
 	var goblin := Models.goblin().get_aabb() if Models.goblin() != null else AABB()
 	check(absf(goblin.position.y) < 0.02 and absf(goblin.size.y - 1.3) < 0.05, "the goblin stands on the ground at goblin height")
+	var walker := Goblin.new()
+	root.add_child(walker)
+	walker.go(Vector3.ZERO, 0.0)
+	var knee := walker.skeleton.find_bone("left_shin")
+	var bends := 0.0
+	var gap := 0.0
+	for i in 60:
+		walker.go(Vector3(0, 0, -i / 15.0), 0.0)
+		walker._process(1.0 / 60.0)
+		bends = maxf(bends, walker.skeleton.get_bone_pose_rotation(knee).get_angle())
+		gap = maxf(gap, absf(walker.sole()))
+	check(bends > 0.6 and gap < 0.01, "a moving goblin walks with its boots on the ground")
+	walker.free()
 	look_over.call("long beam", Models.part("beam", Vector3(6, 0.2, 0.2)), Vector3(6, 0.2, 0.2), 0.06)
 	for site: String in Geo.SITES:
 		for box in Geo.static_boxes(site):
