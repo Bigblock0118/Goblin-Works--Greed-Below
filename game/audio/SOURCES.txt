@@ -1,0 +1,23 @@
+All sounds in this folder were synthesized for Goblinworks on 2027-01-01.
+Maker: original procedural audio, written as make_sounds.gd in this folder.
+How: additive tones, filtered noise, envelopes and simple resonances, written as 16-bit mono WAV at 22050 Hz.
+Outside source: none.
+Licence: original work for this project; a game that uses it may be sold.
+Watermark or generator metadata: none.
+
+footsteps_grass.wav     three grass steps, dull thud and blade rustle
+footsteps_stone.wav     three stone steps, hard click and grit
+footsteps_wood.wav      three wood steps, hollow board knock
+digging.wav             shovel bite, scrape, and dirt toss
+placing_part.wav        oak thunk with a small iron tap
+wood_creaking.wav       strained timber, stick-slip and slow bend
+waterwheel.wav          looping paddles, water splash, axle
+crusher.wav             looping jaw crush and stone grind
+furnace.wav             looping fire roar and crackle
+blocked_machine.wav     clunk, latch rattle, and hiss
+goblin_grunts.wav       four short goblin vocal grunts
+
+Regenerate with:
+godot --headless --path game --script res://audio/make_sounds.gd
+
+Hear them in game/audio/demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
