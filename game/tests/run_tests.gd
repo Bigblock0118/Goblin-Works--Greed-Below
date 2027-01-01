@@ -12,6 +12,14 @@ var failures := 0
 
 
 func _initialize() -> void:
+	# In a visible window, real input would turn the camera in the middle of a test.
+	root.gui_disable_input = true
+	root.unfocusable = true
+	# Closing that window must not look like a pass.
+	auto_accept_quit = false
+	root.close_requested.connect(func() -> void:
+		print("RESULT: FAIL (window closed before the tests finished)")
+		quit(1))
 	_run()
 
 
@@ -39,6 +47,7 @@ func snapshot(w: World) -> String:
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # Each player captures the mouse as it starts.
 
 
 func _run() -> void:
