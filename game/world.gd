@@ -2,18 +2,12 @@ extends GoblinFactory
 ## The whole game state and every rule that changes it. `data` is what gets saved
 ## and sent to co-op players; every player action is a command passed to execute().
 ##
-## The rules themselves are in Rust, in ../factory. This adds the map, the colours and
+## The rules themselves are in Rust, in ../factory. This adds the map and
 ## saving to disk. Read a machine with part(), state() and pose().
 
 const Geo := preload("res://geo.gd")
 
-const COLORS := {
-	"beam": Color(0.42, 0.26, 0.12), "deck": Color(0.55, 0.36, 0.17), "hinge": Color(0.2, 0.2, 0.22),
-	"ram": Color(0.75, 0.45, 0.2), "winch": Color(0.25, 0.25, 0.3), "wheel": Color(0.2, 0.4, 0.6),
-	"miner": Color(0.6, 0.2, 0.15), "crusher": Color(0.35, 0.35, 0.35), "smelter": Color(0.8, 0.35, 0.05),
-	"chest": Color(0.7, 0.6, 0.15), "bin": Color(0.35, 0.22, 0.1),
-}
-static var KINDS := _kinds()  # Size and color of each kind.
+static var KINDS := _kinds()  # Size of each kind.
 static var FEEDS: Dictionary = GoblinFactory.rules().feeds
 static var SETTINGS: Dictionary = GoblinFactory.rules().settings  # Default, minimum, maximum, step.
 
@@ -38,7 +32,7 @@ static func _kinds() -> Dictionary:
 	var out := {}
 	var sizes: Dictionary = GoblinFactory.rules().sizes
 	for kind: String in sizes:
-		out[kind] = {"size": sizes[kind], "color": COLORS[kind]}
+		out[kind] = {"size": sizes[kind]}
 	return out
 
 
@@ -47,7 +41,7 @@ func terrain_boxes(site: String) -> Array[Dictionary]:
 	for cell in solid_cells(site):
 		var at: Vector3 = Geo.origin(site) + Geo.PATCHES[site].origin + Vector3(cell) + Vector3.ONE * 0.5
 		out.append({"xf": Transform3D(Basis.IDENTITY, at), "half": Vector3.ONE * 0.5,
-				"color": Color(0.4, 0.28, 0.16), "tag": "cell:%d,%d,%d" % [cell.x, cell.y, cell.z]})
+				"tag": "cell:%d,%d,%d" % [cell.x, cell.y, cell.z]})
 	return out
 
 

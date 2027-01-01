@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Texture2D" path="res://art/textures/gravel_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://art/textures/gravel_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://art/textures/gravel_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://art/textures/patches.jpg" id="5"]
+[ext_resource type="Shader" path="res://art/ground.gdshader" id="6"]
+
+[resource]
+resource_name = "gravel"
+shader = ExtResource("6")
+shader_parameter/albedo_texture = ExtResource("1")
+shader_parameter/normal_texture = ExtResource("2")
+shader_parameter/orm_texture = ExtResource("3")
+shader_parameter/patches = ExtResource("5")
+shader_parameter/metres = 2.0

@@ -1,0 +1,13 @@
+[package]
+name = "goblin-textures"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+
+[profile.release]
+opt-level = 3
+
+[workspace]

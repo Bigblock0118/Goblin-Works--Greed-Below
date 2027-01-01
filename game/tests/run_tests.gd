@@ -42,6 +42,7 @@ func frames(count: int) -> void:
 
 
 func _run() -> void:
+	art()
 	m1_building()
 	m2_machines()
 	m3_quarry()
@@ -52,6 +53,27 @@ func _run() -> void:
 	DirAccess.remove_absolute(PATH)
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	quit(0 if failures == 0 else 1)
+
+
+## Nothing may reach the game without a texture.
+func art() -> void:
+	print("-- Art")
+	var looks: Array = Art.PARTS.values() + Art.PLACES.values() + [
+		{"face": Art.SILK, "ground": "ore_ground", "ore": "iron_ore", "ingot": "iron_ingot", "goblin": "goblin_skin"}]
+	var unmade: Array = []
+	for look: Dictionary in looks:
+		unmade.append_array(look.values().filter(func(name: String) -> bool: return not ResourceLoader.exists(Art.FOLDER % name)))
+	check(unmade.is_empty(), "every material used exists %s" % [unmade])
+	var bare: Array = World.KINDS.keys().filter(func(kind: String) -> bool: return not Art.PARTS.has(kind))
+	check(bare.is_empty(), "every part has a look in Art.PARTS %s" % [bare])
+	var plain: Array = []
+	for site: String in Geo.SITES:
+		for box in Geo.static_boxes(site):
+			if not Art.PLACES.has(box.tag.get_slice(":", 0)):
+				plain.append(box.tag)
+	check(plain.is_empty(), "every place has a look in Art.PLACES %s" % [plain])
+	var long := Art.part("beam", Vector3(6, 0.2, 0.2)).get_aabb().size
+	check(long.is_equal_approx(Vector3(6, 0.2, 0.2)), "a beam's mesh is the size it was cut to")
 
 
 func m1_building() -> void:

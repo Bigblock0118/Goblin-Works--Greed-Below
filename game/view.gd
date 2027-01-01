@@ -15,8 +15,6 @@ var _scenery := Node3D.new()
 var _moving := Node3D.new()  # Belt items and cables, redrawn every frame.
 var _lines := ImmediateMesh.new()
 var _built_revision := -1
-var _materials: Dictionary = {}
-var _cube := BoxMesh.new()
 
 
 func _ready() -> void:
@@ -30,27 +28,15 @@ func _ready() -> void:
 	ink.albedo_color = Color(0.08, 0.06, 0.04)
 	lines.material_override = ink
 	add_child(lines)
-	_cube.size = Vector3.ONE * 0.3
 
 
-func material(color: Color) -> StandardMaterial3D:
-	if not _materials.has(color):
-		var made := StandardMaterial3D.new()
-		made.albedo_color = color
-		_materials[color] = made
-	return _materials[color]
-
-
-func _fill_body(body: CollisionObject3D, size: Vector3, color: Color) -> void:
+func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
 	shape.shape = box
 	body.add_child(shape)
 	var mesh := MeshInstance3D.new()
-	var visual := BoxMesh.new()
-	visual.size = size
-	visual.material = material(color)
 	mesh.mesh = visual
 	body.add_child(mesh)
 
@@ -59,7 +45,7 @@ func _static(parent: Node3D, box: Dictionary) -> void:
 	var body := StaticBody3D.new()
 	body.transform = box.xf
 	body.set_meta("tag", box.tag)
-	_fill_body(body, box.half * 2.0, box.color)
+	_fill_body(body, box.half * 2.0, Art.place(box.tag, box.half * 2.0, box.xf.origin))
 	parent.add_child(body)
 
 
@@ -78,11 +64,8 @@ func refresh() -> void:
 			_static(_scenery, box)
 		if site == "quarry":
 			var zone := MeshInstance3D.new()
-			var plane := PlaneMesh.new()
-			plane.size = Geo.ORE_ZONE.size
-			plane.material = material(Color(0.24, 0.17, 0.15))
-			zone.mesh = plane
-			zone.position = Geo.origin(site) + Vector3(Geo.ORE_ZONE.get_center().x, 0.005, Geo.ORE_ZONE.get_center().y)
+			zone.mesh = Art.box(Vector3(Geo.ORE_ZONE.size.x, 0.01, Geo.ORE_ZONE.size.y), {"face": "ore_ground"}, Vector3.ZERO, 0.0)
+			zone.position = Geo.origin(site) + Vector3(Geo.ORE_ZONE.get_center().x, 0.0, Geo.ORE_ZONE.get_center().y)
 			_scenery.add_child(zone)
 		_built_revision = -1
 	if _built_revision != world.revision:
@@ -118,8 +101,7 @@ func _sync_parts() -> void:
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
 			body.set_meta("part_id", id)
-			var color: Color = World.KINDS[spec.k].color
-			_fill_body(body, World.size_of(spec), Color(0.85, 0.85, 0.9) if spec.silk else color)
+			_fill_body(body, World.size_of(spec), Art.part(spec.k, World.size_of(spec), spec.silk))
 			if not spec.k in ["beam", "deck", "hinge"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -165,8 +147,7 @@ func _process(_delta: float) -> void:
 			var length := maxf(a.distance_to(b), 0.01)
 			for travelled: float in world.state(id).belt:
 				var item := MeshInstance3D.new()
-				item.mesh = _cube
-				item.material_override = material(Color(0.85, 0.8, 0.7) if spec.k == "smelter" else Color(0.45, 0.25, 0.2))
+				item.mesh = Art.box(Vector3.ONE * 0.3, {"face": "iron_ingot" if spec.k == "smelter" else "iron_ore"})
 				item.position = (a + Vector3.UP * 0.5).lerp(b + Vector3.UP * 0.5, travelled / length)
 				_moving.add_child(item)
 	if not segments.is_empty():
