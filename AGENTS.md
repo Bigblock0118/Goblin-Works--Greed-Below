@@ -25,6 +25,21 @@ Run these from the workshop folder, on its `main`:
 3. When the task is finished and works, merge it into this folder's `main` and run `powershell -ExecutionPolicy Bypass -File tools/goblinworks.ps1 finish`. It brings in the newest game, builds, runs every test, and puts the work on GitHub's `main` only if all of them pass.
 4. If it stops, nothing was sent. Fix what it names and run it again. Don't push any other way, force a push, or change a test to get past it.
 
+### If you can't use git
+
+You can still do a task, as long as you can read and change files in the workshop folder. `tools/goblinworks.ps1 sync` does the git work for you. It usually runs by itself every 5 minutes.
+
+1. Read `handoff/STATUS.txt`. Start only if its first line is `READY` and its "Checked" time is less than 15 minutes ago. Otherwise the folder may be out of date: stop, and ask for `sync` to be run.
+2. If `handoff/WORKING.txt` or `handoff/FINISHED.txt` exists, another agent has the folder. Wait. If not, create `WORKING.txt` with your name and the task in its first line. Then read `STATUS.txt` again, and go on only if it still says `READY`. The folder isn't updated while your file is there.
+3. Do that one task. Put new work in new files where you can, and add checks for it to the tests.
+4. When it is finished, rename `WORKING.txt` to `FINISHED.txt`. Its first line must say what you changed, because it becomes the description on GitHub. Change nothing after that.
+5. The next `sync` adds the newest game, builds, runs every test, and puts the work on GitHub's `main` if all of them pass. Then `STATUS.txt` says `READY`. The task is done only when it does.
+6. If it says `NEEDS WORK`, nothing was sent and your file is called `WORKING.txt` again. Fix what it names (`handoff/log.txt` has the details) and go back to step 4.
+
+Somebody with git has to send a task that changes existing tests, `tools/` or these rules, or that clashes with newer work. If you give up on a task, say so and leave `WORKING.txt` in place, so that half-done work is not sent.
+
+If you can't reach the folder at all, work from the newest `main` on GitHub's website and name the commit you used. Give your changes to somebody who can put them in the workshop folder this way. Until then the task isn't finished.
+
 ## Everywhere else: keep GitHub current
 
 1. Start a branch from the latest `origin/main`. Don't commit to `main` directly.
