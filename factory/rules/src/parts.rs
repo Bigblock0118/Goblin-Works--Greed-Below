@@ -84,6 +84,15 @@ impl Kind {
         }
     }
 
+    /// Timber for one of this length and width.
+    pub fn cost(self, len: f64, wid: f64) -> i64 {
+        match self {
+            Beam => (len / 3.0).ceil() as i64,
+            Deck => (len * wid / 2.0).ceil() as i64,
+            _ => 0,
+        }
+    }
+
     pub fn setting(self) -> Option<Setting> {
         let (default, min, max, step) = match self {
             Winch => (12.0, 0.5, 14.0, 0.5),
@@ -150,11 +159,7 @@ impl Part {
     }
 
     pub fn cost(&self) -> i64 {
-        match self.kind {
-            Beam => (self.len / 3.0).ceil() as i64,
-            Deck => (self.len * self.wid / 2.0).ceil() as i64,
-            _ => 0,
-        }
+        self.kind.cost(self.len, self.wid)
     }
 
     /// Where it was built, before any movement.

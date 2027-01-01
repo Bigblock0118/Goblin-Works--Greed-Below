@@ -186,10 +186,18 @@ pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
 
 /// The size of a part, which may not be placed yet.
 pub fn read_size(dict: &VarDictionary) -> Option<Vec3> {
-    let length = |key: &str| dict.get(key).and_then(|value| number(&value));
-    Some(
-        Kind::named(&text(&dict.get("k")?)?)?.cut(length("len").unwrap_or(0.0), length("wid").unwrap_or(0.0)),
-    )
+    let (kind, len, wid) = read_cut(dict)?;
+    Some(kind.cut(len, wid))
+}
+
+pub fn read_cost(dict: &VarDictionary) -> Option<i64> {
+    let (kind, len, wid) = read_cut(dict)?;
+    Some(kind.cost(len, wid))
+}
+
+fn read_cut(dict: &VarDictionary) -> Option<(Kind, f64, f64)> {
+    let length = |key: &str| dict.get(key).and_then(|value| number(&value)).unwrap_or(0.0);
+    Some((Kind::named(&text(&dict.get("k")?)?)?, length("len"), length("wid")))
 }
 
 /// Where a part was built, which may not be placed yet.

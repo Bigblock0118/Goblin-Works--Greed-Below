@@ -106,6 +106,12 @@ impl GoblinFactory {
         read_size(&spec).map_or(Vector3::ZERO, vector)
     }
 
+    /// The timber a part takes, placed or not. Needs only k, len and wid.
+    #[func]
+    fn cost_of(spec: VarDictionary) -> i64 {
+        read_cost(&spec).unwrap_or(0)
+    }
+
     /// Where a part was built, before any movement. Needs only k, p, yaw and up.
     #[func]
     fn base_of(spec: VarDictionary) -> Transform3D {
