@@ -1,0 +1,53 @@
+# M5b · Something Lurks Below
+
+**Status:** Planned. The main rules are decided (2027-01-01).
+**Goal:** Digging deep wakes creatures, so going down for richer ore becomes a risk you build for and fight through.
+**Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed. Creatures need deep ground, and land that loads around each player.
+**Decisions:** [004 Dig Anywhere](../decisions/004-dig-anywhere.md) · [002 Building & Parts](../decisions/002-building-and-parts.md)
+**Back to:** [ROADMAP](../../ROADMAP.md)
+
+---
+
+The quarry has no creatures. It is finished first, and its scored test stays free of them.
+
+## Decided
+
+- **Digging deep wakes creatures.**
+- **Goblins build defenses and fight by hand.** Gates, traps and contraptions come from the normal parts, and goblins also carry hand weapons.
+- **Creatures jam and break machines, and it can always be repaired.** They stop machines and knock parts loose. Players fix them on the spot and never lose the build or its cargo.
+
+## What it costs
+
+Fighting by hand adds a whole combat system: aiming, hits, health and weapons, all kept in step between up to four players. Together with creatures that can walk through tunnels players keep changing, this is one of the largest pieces of work in the plan. It doesn't slow the quarry, because nothing in the quarry depends on it.
+
+## Still to settle before work starts
+
+| Question | Proposed |
+| --- | --- |
+| What wakes creatures besides depth? | Noise from machines and digging. |
+| Is anywhere safe? | Yes. Shallow digging never wakes anything. |
+| What happens when a goblin is beaten? | They come round at the last camp, and a friend can get them up sooner. Nothing they carried is lost. |
+| What are the weapons? | Goblin-made tools, such as a pickaxe, a wrench and something that should not be lit indoors. |
+
+## Work packages
+
+- **`M5b.1` One creature in dug ground (`GW-006`):** Prove that one creature can find its way through tunnels that players keep changing, with the host in charge and four players connected. Do this before making more.
+- **`M5b.2` One fight (`GW-007`):** One weapon, one creature and two players on separate computers. Hits must feel right for the guest as well as the host. Do this before adding weapons.
+- **`M5b.3` Waking and warning:** Dust, sounds and shaking lamps give warning before anything appears.
+- **`M5b.4` Defenses from the normal kit:** Gates, barriers and traps driven by the same hinges, winches and power as everything else. No separate turret system.
+- **`M5b.5` Weapons, health and recovery:** A small set of hand weapons, and a clear result when a goblin is beaten.
+- **`M5b.6` Damage and repair:** Jammed and loosened parts show what is wrong and how to fix it. The iron count still adds up after an attack.
+- **`M5b.7` Look and sound:** Creatures follow the [art style](../art-style.md). They should be frightening enough that a goblin's panic is funny.
+
+## Exit gate
+
+Two players dig deep, get a warning and wake a creature. They hold it off with something they built and by fighting. They repair the damage and carry on. Save, reload and reconnect during the attack leave every player with the same creature, the same damage and the same cargo. The frame stays within the budgets in [Decision 001](../decisions/001-engine-and-physics.md).
+
+## Fallback
+
+- If creatures can't follow changing tunnels reliably, let them come out of the rock at set spots near the players instead of walking long distances.
+- If fighting feels poor for guests in co-op, use fewer, slower creatures with clear wind-ups before cutting hand weapons.
+
+## Regression test added
+
+`test_creature_attack.gd`: wake a creature, block it, beat it, save and reload during the attack, and count the cargo.

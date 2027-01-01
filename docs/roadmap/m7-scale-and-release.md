@@ -2,7 +2,7 @@
 
 **Status:** Planned
 **Goal:** Harden performance, save compatibility, accessibility, and multi-hour solo/4P co-op reliability for launch.
-**Dependencies:** [M5](m5-progression-and-blueprints.md) and [M6](m6-vehicles-and-docking.md) exit gates passed
+**Dependencies:** [M5](m5-progression-and-blueprints.md), [M5b](m5b-something-lurks-below.md) and [M6](m6-vehicles-and-docking.md) exit gates passed
 **Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [002 Building & Parts](../decisions/002-building-and-parts.md) · [003 Quarry & Network](../decisions/003-quarry-and-network.md)
 **Back to:** [ROADMAP](../../ROADMAP.md)
 

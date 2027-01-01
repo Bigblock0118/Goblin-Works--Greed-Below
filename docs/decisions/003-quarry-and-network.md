@@ -1,6 +1,6 @@
 # Decision 003 — Quarry Fixture, Scope Cut Priority & 4-Player Co-op Network Model
 
-**Decision date:** 2026-12-31
+**Decision date:** 2026-12-31 · **Updated:** 2027-01-01, terrain is no longer the first thing to cut
 **Status:** Locked for `M0`–`M4` (Quarry fixture figures remain provisional until first playtest review, kept synced with [The Goblin Quarry](../quarry-test.md))
 **Related:** [ROADMAP](../../ROADMAP.md) · [The Goblin Quarry](../quarry-test.md) · [M3 Quarry Vertical Slice](../roadmap/m3-quarry-vertical-slice.md) · [M4 Shared World & Co-op](../roadmap/m4-shared-world-and-coop.md)
 
@@ -16,13 +16,13 @@
 
 > *What should we shrink first if editable terrain, moving assemblies or co-op exceed the prototype budget?*
 
-**Shrink terrain scope first.** Keep deformable terrain inside **bounded editable quarries/basins** before investing in whole-world streaming deformation. Protect **freeform moving assemblies** and **host-authoritative co-op** — those two pillars define *Goblinworks*' identity.
+**Shrink the detail of the land first, never where players can dig.** The first answer was to keep digging inside bounded quarries. Since 2027-01-01, digging anywhere is a pillar of the game, next to **freeform moving assemblies** and **host-authoritative co-op**. [Decision 004](004-dig-anywhere.md) has the new order of cuts.
 
 ## 3. Locked M3 Quarry Fixture & Conservation Math
 
 Synced with [The Goblin Quarry](../quarry-test.md):
 
-- **Geometry:** `12 m` vertical rise, exposed iron vein, bounded deformable SDF patch, fixed stream PTO, empty rim receiving chest, editable starter kit + optional editable example.
+- **Geometry:** `12 m` vertical rise, exposed iron vein, smooth SDF land that can be dug across the whole quarry map, fixed stream PTO, empty rim receiving chest, editable starter kit + optional editable example.
 - **Starting fixture (reset after dry runs):** `60` accessible raw ore, `30` charcoal in smelter, empty buffers, `0` delivered ingots.
 - **Processing rates & recipes:**
   - Powered miner: `12 ore/min`

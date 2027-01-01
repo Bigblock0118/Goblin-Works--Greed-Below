@@ -1,9 +1,9 @@
-# M4 · Prove a Shared World (Streaming, Off-Screen Sim & 4-Player Co-op)
+# M4 · Dig Anywhere, Together (Streaming, Off-Screen Sim & 4-Player Co-op)
 
 **Status:** Planned
-**Goal:** Scale from one bounded quarry to a persistent, streamed, 4-player cooperative world **before** multiplying content and biomes.
+**Goal:** Scale from the two-player quarry to a persistent, streamed, 4-player cooperative world that can be dug anywhere, **before** multiplying content and biomes.
 **Dependencies:** [M3 exit gate](m3-quarry-vertical-slice.md) passed
-**Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [003 Quarry & Network](../decisions/003-quarry-and-network.md)
+**Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [003 Quarry & Network](../decisions/003-quarry-and-network.md) · [004 Dig Anywhere](../decisions/004-dig-anywhere.md)
 **Back to:** [ROADMAP](../../ROADMAP.md)
 
 ---
@@ -12,11 +12,13 @@
 
 - **`M4.1` Chunk Streaming & Persistent Terrain/Assemblies:**
   - Stream sparse SDF terrain deltas, anchored assemblies, and moving mechanisms by region distance.
+  - The land is stored as in `M3`. New here: loading it in pieces, keeping it loaded around four separate players, and simpler shapes for far land.
+  - The world is one hand-made map with edges and a bottom. Choose its size from what `GW-003` measures.
   - Explicit border rules for structures, belts, and lifts spanning chunk boundaries (single owner-chunk + border-pinning contract so parts never duplicate or tear at seams).
 - **`M4.2` Off-Screen Factory Simulation:**
   - Unloaded machine networks execute deterministic rate/event ticks on the exact same `WorldLedger` and recipe definitions as live machines.
   - Seamless handoff back to visual/kinematic animation when a player returns — no stall artifacts, no burst duplication.
-- **`M4.3` 4-Player Listen-Server Co-op:**
+- **`M4.3` 4-Player Listen-Server Co-op** *(extends the two-player co-op from `M3.6`)*:
   - Host runs authoritative `WorldAuthority` and `WorldLedger`; up to 3 remote clients send serialized `BuildCommand` / `ControlCommand` requests via `ENetMultiplayerPeer`.
   - Host broadcasts accepted deltas + interpolated actuator phases (keeping terrain sync packets compact via sparse SDF delta chunks).
   - **Contested-edit safety:** Soft-lock **only** the assembly actively being edited and display the teammate's ownership indicator (name/color/icon); never freeze unrelated building.
@@ -30,7 +32,7 @@ In a multi-player quarry test (2P minimum live + 4P scripted load): carve SDF te
 
 ## Fallback Trigger
 
-If streaming active moving mechanisms across arbitrary chunk borders proves unstable, keep active factories pinned inside slightly larger bounded editable basins connected by dedicated transport corridors, and simulate off-screen basins purely analytically.
+If streaming active moving mechanisms across arbitrary chunk borders proves unstable, keep the land around active factories loaded at all times and limit how many can be active at once. Simulate the rest purely analytically. Digging stays allowed everywhere.
 
 ## Regression Test Added
 

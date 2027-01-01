@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | **`GW-001`** | Code-driven `12 m` lift + goblin + 3 crates | Headless pass on `main` (PR #2) | Close manual playtest checklist below: walk, sprint, jump, and board/alight moving deck at `0.2 m` and `12.2 m` without clipping or launching. |
 | **`GW-002`** | Compound `Assembly` + Hinge & Winch/Ram + Obstruction + Mid-cycle Reload | Next | Same kit builds hinged drawbridge + loaded lift; 20 cycles each; obstacle triggers clean stall (`<= 2` ticks, no tunneling); reload resumes exact phase (`< 0.001 m` / `< 0.05°`) with zero cargo loss. |
-| **`GW-003`** | Smooth SDF terrain patch (`24 × 16 × 24 m`) + Flatten/Grade + Anchor Contract | Planned | Carve diagonal shelf + vertical shaft; chunk remesh + collision rebuild `<= 6.0 ms` main-thread (or async); digging under anchor triggers defined warning/pause; sparse delta save/reload is lossless. |
+| **`GW-003`** | Smooth SDF land in Rust, across several chunks, + Flatten/Grade + Anchor Contract + digging in co-op | Planned, **do first** | Carve diagonal shelf + vertical shaft; chunk remesh + collision rebuild `<= 6.0 ms` main-thread (or async); digging under anchor triggers defined warning/pause; sparse delta save/reload is lossless. |
 | **`GW-004`** | Headless + grey-box mass-conserving line (`WorldLedger`) | Planned | `Miner -> Hopper/Belt -> Crusher -> Smelter -> Chest` at Quarry Test rates; `total_ore_equivalents == 60` asserted every tick; power cut + reload + recovery passes; `>= 20 ingots` in `<= 300 s`. |
 | **`GW-005`** | Listen-server co-op lift + edit conflict + reconnect | Planned | Host + 1–3 local clients ride moving lift; simultaneous stop-edit + start-lift resolves identically on all peers; per-assembly lock rejects concurrent edit; mid-cycle reconnect matches cargo recount. |
 | **`M0.Docs`** | Three signed-off decision briefs in `docs/decisions/` | Added in this branch | `001`, `002`, and `003` merged to `main`. |
@@ -24,7 +24,7 @@
 - **Exit Gate:** All five trials pass on the locked reference PC with recorded frame-time and memory metrics; all three decision briefs merged to `main`.
 - **Fallback Triggers:**
   - If dynamic multi-body constraints jitter or exceed `4.0 ms` in `GW-002` → lock strictly to compound assemblies + parametric actuators.
-  - If pure GDScript SDF meshing misses `6.0 ms` in `GW-003` → test a focused C# or GDExtension mesher first; if meshing or Flatten/Grade UX still fails the gate → switch to **0.5 m sub-blocks + player-built timber/stone ramps**.
+  - If smooth SDF land in Rust misses `6.0 ms` in `GW-003`, or Flatten/Grade UX fails the gate → store it as **0.5 m blocks under the same smooth skin + player-built timber/stone ramps**.
 
 ---
 
@@ -101,11 +101,14 @@ godot --headless --fixed-fps 60 --path trials/gw-002 -- --gw002-test
 
 ### `GW-003` · Smooth SDF Terrain, Flatten/Grade & Anchor Contract
 
-**Purpose:** Prove that **Option A (Smooth SDF deformable terrain)** hits the `<= 6.0 ms` remesh+collision budget, feels good to carve **and** flatten for machine pads, cleanly enforces the anchor contract when dug underneath, and saves/reloads compactly.
+**Updated 2027-01-01** for [Decision 004](../decisions/004-dig-anywhere.md): the land is no longer a bounded patch, and the quarry is built on the result.
+
+**Purpose:** Prove that **smooth SDF land that can be dug anywhere** hits the `<= 6.0 ms` remesh+collision budget, feels good to carve **and** flatten for machine pads, cleanly enforces the anchor contract when dug underneath, and saves/reloads compactly.
 
 **Scope & geometry:**
 
-- Bounded patch: **`24 × 16 × 24 m`**, `0.5 m` voxel spacing, partitioned into `16³` chunks (`8 × 8 × 8 m` per chunk).
+- Land: **`64 × 32 × 64 m`**, `0.5 m` voxel spacing, partitioned into `16³` chunks (`8 × 8 × 8 m` per chunk). That is a quarry-sized map with its `12 m` cliff made of the same land. Every part of it can be dug except its edges and bottom.
+- Storing, digging and surfacing the land are in Rust. The collision is made from the same surface that is drawn.
 - Brush tools: **Free Carve** (sphere subtract/add), **Flatten Pad** (plane-aligned cut/fill locked to initial hit height), **Grade Ramp** (angled plane locked to player-chosen pitch between two points).
 - Crumb cleanup: connected-component flood fill removes isolated islands below `0.25 m³` volume and converts them to spoil counter.
 - Anchor contract: one mounted lift frame with 4 auto-embedding support legs anchored in SDF rock.
@@ -125,10 +128,14 @@ godot --headless --fixed-fps 60 --path trials/gw-003 -- --gw003-test
 | **3** | Anchor contract | Digging beneath 2 of 4 legs keeps assembly braced with warning flag; digging beneath **all 4 anchors** triggers defined state (`&"unanchored_paused"`, warning emitted, no NaN/explosion) |
 | **4** | Crumb cleanup | Carving an undercut island below threshold removes floating geometry and increments `spoil_mined` deterministically |
 | **5** | Sparse delta save/reload | Serialize only modified SDF cells/chunks → reload → SDF field hash matches bit-for-bit, file size recorded |
+| **6** | Chunk borders | Dig across a corner where eight chunks meet → no gaps in the surface or the collision, and all changed chunks rebuild within the same limit as check 2 |
+| **7** | Digging in co-op | Host and guest dig the same spot at once, and a third player joins afterwards → land hash matches on all three, bytes sent per dig recorded |
+| **8** | Machines against land | A belt, a lift and a placed deck are each refused or stopped by smooth land as they are by boxes today |
+| **9** | Far land | Draw `1 km` of land with simpler distant chunks on the reference PC → frame stays within `16.6 ms`, memory recorded |
 
 **Fallback trigger:**
-1. If pure GDScript meshing exceeds `6.0 ms` p95 → re-run the **exact same test** with a small **C# or GDExtension Marching Cubes mesher** before altering design.
-2. If meshing **still** misses `6.0 ms`, **or** manual testers report building on Flatten/Grade pads feels slow/fiddly compared to contraption assembly → pivot `M3` terrain to **0.5 m sub-block voxels + player-built timber/stone ramps**.
+1. If a rebuild exceeds `6.0 ms` p95 → build the collision off the main thread, then try the coarser spacing in [Decision 004](../decisions/004-dig-anywhere.md).
+2. If it **still** misses `6.0 ms`, **or** manual testers report building on Flatten/Grade pads feels slow/fiddly compared to contraption assembly → store `M3` land as **0.5 m blocks under the same smooth skin + player-built timber/stone ramps**.
 
 ---
 
