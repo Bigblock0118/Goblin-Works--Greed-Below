@@ -1247,6 +1247,18 @@ static func fitting(kind: String) -> Mesh:
 				kit.bar(Vector3(-0.17, 0.085, 0), Vector3(0.17, 0.085, 0), 0.07, 0.035, Y, "brass", 0.0)
 				for x: float in [-0.12, 0.12]:
 					kit.bar(Vector3(x, 0.08, -0.06), Vector3(x, 0.08, -0.06 + 0.12), 0.03, 0.07, Y, "iron_bar", 0.0)
+			"signal_post":
+				kit.pipe(Vector3(0, -0.04, 0), Vector3(0, 0.40, 0), 0.016, "iron_bar", 8)
+				kit.turned(Vector3(0, -0.01, 0), Y, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.02, 0.05), Vector2(0.03, 0.02)], "iron_bar", 10)
+				kit.hoop(Vector3(0, 0.45, 0), Y, 0.046, 0.012, 0.012, "iron_bar", 10)
+				kit.turned(Vector3(0, 0.50, 0), Y, [Vector2(0, 0), Vector2(0, 0.06), Vector2(0.035, 0.0)], "iron_bar", 10)
+			"signal_arm":
+				# Painted canvas on a batten, so it stands out from both stone and sky.
+				kit.bar(Vector3(-0.06, 0, 0), Vector3(0.36, 0, 0), 0.03, 0.018, Y, "iron_bar", 0.0)
+				kit.bar(Vector3(0.10, 0, 0.012), Vector3(0.36, 0, 0.012), 0.11, 0.012, Y, "canvas", 0.0)
+				kit.bar(Vector3(0.20, 0, 0.016), Vector3(0.27, 0, 0.016), 0.112, 0.014, Y, "iron_bar", 0.0)
+			"signal_lamp":
+				kit.turned(Vector3(0, -0.04, 0), Y, [Vector2(0, 0), Vector2(0, 0.034), Vector2(0.04, 0.042), Vector2(0.08, 0.034), Vector2(0.085, 0)], "brass", 12)
 			"gauge_dial":
 				kit.turned(-Z * 0.02, Z, [Vector2(0, 0.0), Vector2(0, 0.13), Vector2(0.035, 0.13), Vector2(0.04, 0.115), Vector2(0.04, 0.0)], "brass", 20)
 				kit.hoop(Vector3(0, 0, 0.018), Z, 0.125, 0.014, 0.016, "iron_bar", 20)

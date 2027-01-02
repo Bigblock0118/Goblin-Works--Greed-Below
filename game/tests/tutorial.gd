@@ -5,11 +5,13 @@ const SAVE := "user://test_tutorial.json"
 const LOOK := "user://test_tutorial_look.json"
 
 const World := preload("res://world.gd")
+const Geo := preload("res://geo.gd")
 
 
 static func run_all(suite: SceneTree) -> void:
 	print("-- Tutorial")
 	await _tidy_piles(suite)
+	await _no_floating_text(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
 		DirAccess.remove_absolute(path)
 
@@ -61,4 +63,30 @@ static func _tidy_piles(suite: SceneTree) -> void:
 		if str(pile.get_meta("tag")).begins_with("scrap:1:"):
 			flint += (pile.get_meta("sids") as Array).size()
 	suite.check(flint >= 20, "there is flint for the tools, a kiln, a crusher and a smelter (%d)" % flint)
+	_close(suite, game)
+
+
+## Words belong on boards and in the HUD. Nothing else in the world carries any.
+static func _no_floating_text(suite: SceneTree) -> void:
+	var game: Node3D = await _game(suite)
+	var w: World = game.world
+	w.execute({"c": "chop_log", "tree": 8, "seg": 1})
+	for sid in range(200, 212):
+		w.execute({"c": "gather", "scrap": sid, "kind": 1, "p": Vector3.ZERO})
+	var refused := w.execute({"c": "place", "k": "kiln", "p": Vector3(16.0, 0.65, -9.0)})
+	suite.check(refused == "", "a kiln for the signal arm to stand on " + refused)
+	var kiln: int = w.last_id
+	await suite.frames(3)
+	for site: String in Geo.SITES:
+		game.player.position = Geo.SPAWNS[Geo.SITES.find(site)]
+		await suite.frames(2)
+		var floating := game.find_children("*", "Label3D", true, false).filter(func(l: Label3D) -> bool: return l.billboard != BaseMaterial3D.BILLBOARD_DISABLED)
+		suite.check(floating.is_empty(), "no text floats in the %s" % site)
+	game.player.position = Vector3(16.3, 0.1, -7.0)
+	await suite.frames(3)
+	var arm: SignalArm = game.view.nodes[kiln].get_node("Signal")
+	suite.check(arm.state == "Idle", "a cold kiln's arm hangs")
+	w.execute({"c": "feed", "id": kiln})
+	await suite.frames(40)
+	suite.check(arm.state == "Powered" and arm._arm.rotation_degrees.z > 30.0, "a burning kiln's arm is up")
 	_close(suite, game)
