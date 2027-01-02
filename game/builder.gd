@@ -4,6 +4,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const Designs := preload("res://designs.gd")
 const Hud := preload("res://hud.gd")
 const Guide := preload("res://guide.gd")
 const Meters := preload("res://meters.gd")
@@ -113,6 +114,8 @@ var link_from := 0
 var assign_worker_id := 0
 var assign_src_id := 0
 var blueprint := ""
+var designs := Designs.new()
+var stamping := false  # A copy is in hand instead of a single part.
 var bp_mirror := false
 var inspector_mode := false
 var dig_size := 0.75  # Radius in metres.
@@ -171,6 +174,7 @@ var _rock_mat: Material
 var _dirt_mat: Material
 var _wood_mat: Material
 var _wire_good := StandardMaterial3D.new()
+var _joins := StandardMaterial3D.new()  # Lines to what a copy will join.
 var _wire_bad := StandardMaterial3D.new()
 var _arm_lag := Vector2.ZERO
 var _arm_speed := Vector2.ZERO  # The arms hang on springs, so they trail and then settle.
@@ -197,6 +201,9 @@ func _ready() -> void:
 	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)], [_wire_bad, Color(1.0, 0.3, 0.25, 0.9)], [_socket_amber, Color(1.0, 0.68, 0.18, 0.9)], [_socket_green, Color(0.35, 1.0, 0.45, 0.9)], [_socket_tan, Color(0.86, 0.72, 0.46, 0.9)]]:
 		wp[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		wp[0].albedo_color = wp[1]
+	_joins.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_joins.albedo_color = Color(1.0, 0.72, 0.28)
+	_joins.no_depth_test = true
 	add_child(hud)
 	hud.is_unlocked = func(k: String) -> bool:
 		return world == null or bool(world.kind_unlocked(k))
@@ -207,9 +214,7 @@ func _ready() -> void:
 		hold(picked)
 		show_inventory(false))
 	hud.copy_picked.connect(func(title: String) -> void:
-		blueprint = title
-		build_mode = true
-		message = "Holding %s. Press J to paste it." % title
+		_take_design(title)
 		show_inventory(false))
 
 
@@ -388,6 +393,9 @@ func _sides() -> Dictionary:
 func try_place() -> void:
 	build_mode = true
 	aim(true)
+	if stamping:
+		_stamp()
+		return
 	if _zoop_active and not _zoop_places.is_empty():
 		var zerr: String = send.call({"c": "zoop", "places": _zoop_places})
 		if zerr != "":
@@ -932,7 +940,9 @@ func _draw_preview() -> void:
 		var zoop_list: Array[Dictionary] = []
 		if _zoop_active:
 			zoop_list = _compute_zoop_places()
-		if not zoop_list.is_empty():
+		if stamping:
+			_draw_design()
+		elif not zoop_list.is_empty():
 			for zp: Dictionary in zoop_list:
 				var zxf := World.base_of({"k": zp.k, "len": zp.len, "wid": zp.wid, "p": [zp.p.x, zp.p.y, zp.p.z], "yaw": zp.yaw, "up": zp.up})
 				var zok: bool = world.place_problem(zp) == ""
@@ -1378,6 +1388,7 @@ func _physics_process(delta: float) -> void:
 		link_from = 0
 	aim()
 	_glow_on_aimed()
+	designs.update(world, delta)
 	_draw_preview()
 	_next_dig -= delta
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1424,7 +1435,7 @@ func _physics_process(delta: float) -> void:
 	tutorial.update(delta)
 	hud.show_tutorial(tutorial.sheet(), player)
 	if build_mode:
-		hud.show_part(kind, shape_text())
+		hud.show_part(kind, shape_text(), blueprint if stamping else "")
 	elif unlocked_tools.is_empty():
 		hud.show_tool("", unlocked_tools, "Empty hands", "E: Gather  •  C: Craft", stock)
 	else:
@@ -1652,6 +1663,8 @@ func _build_arms() -> void:
 ## Takes a part in hand, at its usual size, and enters Build Mode.
 func hold(part: String) -> void:
 	build_mode = true
+	stamping = false
+	designs.forget()
 	hologram_locked = false
 	_locked_candidate = {}
 	kind = part
@@ -1660,10 +1673,86 @@ func hold(part: String) -> void:
 	width = size.z
 
 
+## Copies what is selected, for this game and every other.
+func _save_design() -> void:
+	blueprint = designs.new_name(world)
+	if _do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved %s. Press J to put down a copy, here or in any other game." % blueprint):
+		designs.keep(blueprint)
+	selected.clear()
+
+
+func _next_design() -> void:
+	var titles := designs.all(world).keys()
+	if titles.is_empty():
+		message = "No copies yet. Aim at something you built and press K."
+	else:
+		_take_design(titles[(titles.find(blueprint) + 1) % titles.size()])
+
+
+## Takes a copy in hand, and shows how it would stand where the player aims.
+func _take_design(title: String) -> void:
+	var parts: Array = designs.all(world).get(title, [])
+	if parts.is_empty():
+		message = "That copy is gone."
+		return
+	if not world.data.blueprints.has(title):
+		var refused: String = send.call({"c": "bring_blueprint", "name": title, "parts": parts})
+		if refused != "":
+			message = refused
+			return
+	var first: Dictionary = Designs.foot(parts)
+	hold(str(first.k))
+	length = float(first.len)
+	width = float(first.wid)
+	upright = bool(first.up)
+	blueprint = title
+	stamping = true
+	message = "Holding %s. Click to put it down, M to mirror it." % title
+
+
+func _stamp() -> void:
+	if blueprint == "":
+		message = "No copy in hand. Aim at something you built and press K."
+		return
+	# With a part in hand, J first shows what is about to be built.
+	if not stamping:
+		_take_design(blueprint)
+		return
+	if candidate.is_empty():
+		message = "Aim at the ground or something you built."
+		return
+	designs.look = {}
+	if _do({"c": "stamp", "name": blueprint, "p": _design_start(), "yaw": yaw, "mirror": bp_mirror}, "Built %s%s." % [blueprint, " (mirrored)" if bp_mirror else ""]):
+		_swing = 1.0
+		hologram_locked = false
+		_locked_candidate = {}
+
+
+func _design_start() -> Vector3:
+	var parts: Array = designs.all(world).get(blueprint, [])
+	return candidate.p if parts.is_empty() else Designs.start(parts, candidate.p, yaw, bp_mirror)
+
+
+func _draw_design() -> void:
+	designs.aim(world, blueprint, _design_start(), yaw, bp_mirror)
+	if designs.look.is_empty():
+		return
+	problem = designs.look.problem
+	for part: Dictionary in designs.look.parts:
+		_ghost(World.base_of(part), part, _good if problem == "" else _bad)
+	var lines: ImmediateMesh = designs.lines()
+	if lines != null:
+		var node := MeshInstance3D.new()
+		node.mesh = lines
+		node.material_override = _joins
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghosts.add_child(node)
+
+
 ## While the inventory is open the mouse is free and the goblin stands still.
 func show_inventory(opened: bool) -> void:
 	if opened:
-		hud.open(world.data.blueprints)
+		hud.open(designs.all(world))
 	else:
 		hud.close()
 	player.frozen = opened
@@ -1718,7 +1807,10 @@ func _blueprint_summary(bp_name: String) -> String:
 	if power_need > 0.0 or power_give > 0.0:
 		extra = " • power %s/%s" % [Hud.number(power_need), Hud.number(power_give)] if power_give > 0.0 else " • ~%s power load" % Hud.number(power_need)
 	var mir_s: String = " [MIRRORED]" if bp_mirror else ""
-	return "Blueprint '%s'%s: %d parts • %d timber (have %d)%s — J to stamp, M to mirror" % [bp_name, mir_s, entries.size(), total_timber, world.timber_left(), extra]
+	if not stamping:
+		return "J: put down '%s' (%d parts)" % [bp_name, entries.size()]
+	var said: String = designs.says()
+	return "Copy '%s'%s: %d parts • %d timber (have %d)%s%s" % [bp_name, mir_s, entries.size(), total_timber, world.timber_left(), extra, "" if said == "" else "\n" + said]
 
 
 ## What a click would do here, or why it can't.
@@ -1925,15 +2017,10 @@ func press(code: Key, ctrl := false) -> void:
 			selected.clear()
 		KEY_U: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
 		KEY_K:
-			blueprint = "design %d" % (world.data.blueprints.size() + 1)
-			_do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved " + blueprint + ".")
-			selected.clear()
+			_save_design()
 		KEY_H:
 			if Input.is_physical_key_pressed(KEY_SHIFT) or not build_mode:
-				var titles: Array = world.data.blueprints.keys()
-				if not titles.is_empty():
-					blueprint = titles[(titles.find(blueprint) + 1) % titles.size()]
-					message = "Blueprint: " + blueprint
+				_next_design()
 			elif hologram_locked:
 				hologram_locked = false
 				_locked_candidate = {}
@@ -1945,9 +2032,7 @@ func press(code: Key, ctrl := false) -> void:
 			else:
 				message = "Aim at a surface first to lock the hologram."
 		KEY_J:
-			if not candidate.is_empty():
-				# The first copied part lands where the ghost is.
-				_do({"c": "stamp", "name": blueprint, "p": candidate.p, "yaw": yaw, "mirror": bp_mirror}, "Stamped%s." % (" (mirrored)" if bp_mirror else ""))
+			_stamp()
 		KEY_Z:
 			if ctrl:
 				_do({"c": "undo"})
@@ -2193,9 +2278,7 @@ func _handle_worker_assign_target(target_id: int) -> void:
 func _select_build_preset(slot: int) -> void:
 	var val: String = str(hud.slots[slot])
 	if val.begins_with("bp:"):
-		blueprint = val.trim_prefix("bp:")
-		build_mode = true
-		message = "Blueprint preset: %s (J to stamp)" % blueprint
+		_take_design(val.trim_prefix("bp:"))
 	else:
 		hold(val)
 
@@ -2323,14 +2406,9 @@ func _execute_radial(idx: int) -> void:
 			selected.clear()
 		1: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
 		2:
-			blueprint = "design %d" % (world.data.blueprints.size() + 1)
-			_do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved " + blueprint + ".")
-			selected.clear()
+			_save_design()
 		3:
-			var titles: Array = world.data.blueprints.keys()
-			if not titles.is_empty():
-				blueprint = str(titles[(titles.find(blueprint) + 1) % titles.size()])
-				message = "Blueprint: " + blueprint
+			_next_design()
 		4: press(KEY_H)
 		5:
 			if aimed_id != 0:

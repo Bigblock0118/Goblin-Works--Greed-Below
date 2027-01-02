@@ -24,6 +24,7 @@ pub mod seams;
 mod simulate;
 mod span;
 mod spin;
+pub mod stamps;
 mod walk;
 mod wiring;
 mod world;
