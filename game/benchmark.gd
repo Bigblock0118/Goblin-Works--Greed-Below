@@ -13,6 +13,7 @@ const Geo := preload("res://geo.gd")
 const Examples := preload("res://examples.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Watch := preload("res://benchmark_watch.gd")
+const LightCosts := preload("res://light_costs.gd")
 
 const SAVE := "user://goblinworks_benchmark.json"
 const BUILD_INFO := "res://build_info.json"  # Written when a playtest copy is made.
@@ -77,6 +78,7 @@ var pictures_only := false
 var quit_when_done := false  # For running one thing after another.
 var step := ""  # "2/5" when "Run all measurements.bat" runs this as one of several steps.
 var _stamp := ""
+var _began := 0
 var seconds := 15.0  # Measured in each place.
 var settle := 3.0  # Let a place load before measuring it.
 var quality := "high"
@@ -169,6 +171,7 @@ func _start() -> void:
 	game._daylight.set_quality(quality)  # Its effects too, not only how sharp the edges are.
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 	game.warm_up.again()
+	_began = Time.get_ticks_msec()
 	_next_place()
 
 
@@ -297,9 +300,9 @@ func _process(_delta: float) -> void:
 	var place: Dictionary = views()[_place]
 	var length: float = seconds * float(place.get("time", 1.0))
 	_clock += minf(ms, 100.0) / 1000.0  # A long stall mustn't skip past what comes after it.
-	_label.text = "%s%s, place %d of %d: %s. Leave the mouse and keyboard alone. Esc stops." % [
+	_label.text = "%s%s, place %d of %d: %s. %s left. Leave the mouse and keyboard alone. Esc stops." % [
 		"" if step == "" else "Step %s. " % step.replace("/", " of "), "Pictures" if pictures_only else "Benchmark",
-		_place + 1, views().size(), place.name]
+		_place + 1, views().size(), place.name, LightCosts.about(_time_left())]
 	if pictures_only:
 		game.builder.hud.visible = false
 		_label.visible = _clock < settle - 0.5  # Out of the way before the picture.
@@ -343,6 +346,24 @@ func _process(_delta: float) -> void:
 		_write(text_of(report))
 		_write_pictures()
 		_next_place()
+
+
+## Seconds still to go: what is planned, scaled by how long the places so far really took.
+func _time_left() -> float:
+	var passed := 0.0
+	var left := 0.0
+	var all := views()
+	for i in all.size():
+		if only != "" and not all[i].name in only.split(","):
+			continue
+		var takes := settle + (0.0 if pictures_only else seconds * float(all[i].get("time", 1.0)))
+		if i < _place:
+			passed += takes
+		else:
+			left += takes
+	if passed <= 0.0:
+		return left
+	return left * (Time.get_ticks_msec() - _began) / 1000.0 / passed
 
 
 ## The longest few, longest first.
