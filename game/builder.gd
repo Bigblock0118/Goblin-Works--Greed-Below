@@ -23,14 +23,14 @@ const TOOL_FEEL := {
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
 }
 # Tools in the first-person view, in camera space: where the right hand grips and where the head points.
-const HOLD_ONE: Array[Vector3] = [Vector3(0.30, -0.25, -0.64), Vector3(-0.16, 0.86, -0.46)]
-const HOLD_BOTH: Array[Vector3] = [Vector3(0.31, -0.22, -0.65), Vector3(0.58, 0.62, -0.53)]  # The long, heavy ones.
+const HOLD_ONE: Array[Vector3] = [Vector3(0.31, -0.185, -0.64), Vector3(-0.16, 0.86, -0.46)]
+const HOLD_BOTH: Array[Vector3] = [Vector3(0.33, -0.16, -0.65), Vector3(0.72, 0.48, -0.50)]  # The long, heavy ones.
 const TWO_HANDED := ["dig", "fill", "axe", "level", "ramp"]
 const TOOL_SIZE := 0.85
 const TOOL_GIRTH := 0.72  # Slimmer than long, so that fingers close round the handle.
 const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
-const GRIP_APART := 0.17  # The left hand is this far nearer the end.
-const SWING_ABOUT := Vector3(0.27, -0.36, -0.40)  # A swing turns tool and hands about here.
+const GRIP_APART := 0.16  # The left hand is this far nearer the end.
+const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
