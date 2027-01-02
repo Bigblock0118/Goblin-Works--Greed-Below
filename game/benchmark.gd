@@ -25,6 +25,7 @@ const PLACES := [
 	{"name": "Grove", "spot": "grove"},
 	{"name": "Mountain", "spot": "mountain"},
 	{"name": "Cavern", "spot": "cavern"},
+	{"name": "Gorge and water", "path": [[Vector3(392, 18.2, -152), Vector3(412, 2, -175)], [Vector3(392, 18.2, -152), Vector3(420, 14, -152)], [Vector3(392, 18.2, -152), Vector3(412, 2, -125)]]},
 	{"name": "Workshop", "spot": "workshop"},
 	{"name": "Busy quarry", "build": "factory", "path": [[Vector3(200, 0.1, 18), Vector3(196, 6, -10)], [Vector3(208, 0.1, 6), Vector3(196, 4, -9)], [Vector3(192, 0.1, 8), Vector3(206, 1, 30)]]},
 	{"name": "Busy yard", "path": [[Vector3(4, 0.1, 12), Vector3(6, 3, 0)], [Vector3(-2, 0.1, 6), Vector3(-6, 2, -8)]]},
