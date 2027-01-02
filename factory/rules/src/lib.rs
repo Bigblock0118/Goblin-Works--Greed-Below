@@ -13,6 +13,7 @@ pub mod recipes;
 mod rods;
 mod simulate;
 mod spin;
+mod walk;
 mod wiring;
 mod world;
 

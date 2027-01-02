@@ -475,6 +475,18 @@ impl GoblinFactory {
         self.world.scrap_gathered(scrap)
     }
 
+    /// What a goblin at `at` stands on, or `at.y` if there is nothing under it.
+    #[func]
+    fn floor_under(&self, at: Vector3) -> f64 {
+        f64::from(self.world.floor_under(from_vector(at)).unwrap_or(at.y as f32))
+    }
+
+    /// The places to walk through to get within `near` metres of `to`. Empty if there is no way.
+    #[func]
+    fn walk_route(&self, from: Vector3, to: Vector3, near: f64) -> PackedVector3Array {
+        self.world.walk_route(from_vector(from), from_vector(to), near as f32).into_iter().map(vector).collect()
+    }
+
     #[func]
     fn workers_list(&self) -> VarArray {
         workers_array(&self.world.save().workers)
