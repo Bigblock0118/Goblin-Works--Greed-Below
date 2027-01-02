@@ -18,6 +18,7 @@ const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
 var world := World.new()
@@ -49,6 +50,8 @@ var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
 var look_path := GoblinLook.SAVE
+var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
+var _greet_waiting := false
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
@@ -102,6 +105,7 @@ func _ready() -> void:
 	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
 		view.show_ping(at, label_text)
 		sounds.play_named("placing_part"))
+	GoblinSaves.keep_old(look_path)
 	net.look = GoblinLook.load_saved(look_path)
 	builder.set_look(net.look)
 	add_child(net)
@@ -152,16 +156,16 @@ func _ready() -> void:
 	add_child(workbench_menu)
 	main_menu.settings_manager = settings_manager
 	main_menu.continue_pressed.connect(_continue_game)
-	main_menu.new_game_pressed.connect(start_new_game)
-	main_menu.sandbox_pressed.connect(start_sandbox_game)
-	main_menu.creatures_pressed.connect(start_creature_practice)
+	main_menu.new_game_pressed.connect(_begin.bind(start_new_game))
+	main_menu.sandbox_pressed.connect(_begin.bind(start_sandbox_game))
+	main_menu.creatures_pressed.connect(_begin.bind(start_creature_practice))
 	main_menu.load_slot_pressed.connect(_load_slot)
 	main_menu.save_slot_pressed.connect(_save_slot)
 	main_menu.host_pressed.connect(func() -> void:
 		var err := net.host()
 		main_menu.set_coop_status("Hosting on port %d!" % Net.PORT if err == OK else "Host failed (%d)" % err)
 		if err == OK:
-			start_new_game())
+			_begin(start_new_game))
 	main_menu.join_pressed.connect(func(addr: String) -> void:
 		var err := net.join(addr)
 		main_menu.set_coop_status("Connecting to %s..." % addr if err == OK else "Join failed (%d)" % err))
@@ -186,6 +190,8 @@ func _ready() -> void:
 			_started_game = true
 			player.position = Vector3(16.3, 0.1, 17.5)
 			builder.start_tutorial()
+			if not net.is_guest:  # A guest is asked once the host's game has arrived.
+				open_creator()
 		else:
 			_open_main_menu()
 
@@ -271,8 +277,12 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["goblin"] = net.look.duplicate()
+		meta["game_id"] = game_id
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
+		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
+		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
@@ -298,6 +308,14 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 		_leave_menu_to_player()
 	else:
 		player.frozen = false
+	# Only the first welcome names the game. A later resync of the land doesn't.
+	if host_meta.has("game_id"):
+		game_id = str(host_meta.game_id)
+		var mine := GoblinSaves.coop_look(game_id, look_path)
+		if mine.is_empty():
+			open_creator()
+		else:
+			_wear(mine)
 
 
 func _rebind_world(new_world: World) -> void:
@@ -321,7 +339,7 @@ func _continue_game() -> void:
 		_leave_menu_to_player()
 		builder.message = "Welcome back!"
 	else:
-		start_new_game()
+		_begin(start_new_game)
 
 
 func _load_slot(path: String) -> void:
@@ -337,7 +355,14 @@ func _save_slot(path: String) -> void:
 	world.save_game()
 
 
+## Starting a game from the menu: set it up, then make its goblin before playing.
+func _begin(setup: Callable) -> void:
+	setup.call()
+	open_creator()
+
+
 func start_new_game() -> void:
+	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
 	world.save_path = "user://goblinworks.json"
 	world.execute({"c": "start_campaign"})
@@ -352,14 +377,18 @@ func start_new_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.start_tutorial()
-	if not FileAccess.file_exists(look_path):
-		open_creator()
-	get_tree().create_timer(0.7).timeout.connect(func() -> void:
-		if is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
-			view._yard_grizzle.speak("tut_grizzle_start"))
+	get_tree().create_timer(0.7).timeout.connect(_greet)
+
+
+## Grizzle's first words wait until the creator is closed.
+func _greet() -> void:
+	_greet_waiting = _creator != null
+	if not _greet_waiting and is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
+		view._yard_grizzle.speak("tut_grizzle_start")
 
 
 func start_sandbox_game() -> void:
+	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
 	world.save_path = "user://goblinworks_sandbox.json"
 	_last_iron = 0
@@ -428,8 +457,19 @@ func _on_creator_closed(look: Dictionary) -> void:
 	_creator.queue_free()
 	_creator = null
 	_pause_player(false)
-	if not GoblinLook.save(look, look_path):
+	_wear(look)
+	var kept := GoblinLook.save(look, look_path)  # The next new game starts from this one.
+	if net.is_guest:
+		kept = GoblinSaves.keep_coop_look(game_id, look, look_path) and kept
+	else:
+		kept = GoblinSaves.update_save(world.save_path, game_id, look) and kept
+	if not kept:
 		builder.message = "Could not save your goblin."
+	if _greet_waiting:
+		_greet()
+
+
+func _wear(look: Dictionary) -> void:
 	builder.set_look(look)
 	net.wear(look)
 

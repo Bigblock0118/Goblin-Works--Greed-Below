@@ -9,10 +9,12 @@ const Places := preload("res://audio/places.gd")
 
 const STEP_SPEED := 0.6
 const STEP_GAP := 0.36
-const STEP_LEN := 0.30
-const STEP_AT := [0.06, 0.42, 0.78]
+const STEP_LEN := 0.40
+## Where each take starts in its file. tools/audio/actions.py lays them out this way.
+const STEP_AT := [0.0, 0.45, 0.9, 1.35, 1.8, 2.25]
 const DIG_GAP := 0.25
-const DIG_LEN := 0.22
+const DIG_LEN := 0.85
+const DIG_AT := [0.0, 0.95, 1.9]
 const PLACE_GAP := 0.12
 const BLOCK_GAP := 2.4
 const MANY_PARTS := 3
@@ -56,6 +58,7 @@ var _guest_synced := false
 var _pending_dig := false
 var _step_wait := 0.0
 var _step_i := 0
+var _dig_i := 0
 var _dig_wait := 0.0
 var _place_wait := 0.0
 
@@ -184,7 +187,7 @@ func play_named(sound_name: String, gap := 0.0) -> bool:
 	if sound_name.begins_with("footsteps"):
 		return _play_step(sound_name)
 	if sound_name == "digging":
-		return _play_once(sound_name, gap, 0.0, DIG_LEN)
+		return _play_dig(gap)
 	if sound_name in Library.LOOPS:
 		return false
 	return _play_once(sound_name, gap)
@@ -252,7 +255,7 @@ func _watch_world() -> void:
 		_pending_dig = false
 	if dug and _dig_wait <= 0.0:
 		_stop_named("digging")
-		_play_once("digging", DIG_GAP, 0.0, DIG_LEN)
+		_play_dig(DIG_GAP)
 		_dig_wait = DIG_GAP
 	_remember(ids, stone, land, epoch)
 	_stop_missing(ids)
@@ -453,12 +456,20 @@ func _stop_all_loops() -> void:
 
 
 func _play_step(sound_name: String) -> bool:
-	var from: float = float(STEP_AT[_step_i % STEP_AT.size()])
-	if _play_once(sound_name, 0.0, from, STEP_LEN):
-		_step_i += 1
+	# Any footfall but the one just heard.
+	var take := (_step_i + randi_range(1, STEP_AT.size() - 1)) % STEP_AT.size()
+	if _play_once(sound_name, 0.0, float(STEP_AT[take]), STEP_LEN):
+		_step_i = take
 		return true
 	return false
 
+
+func _play_dig(gap: float) -> bool:
+	var take := (_dig_i + randi_range(1, DIG_AT.size() - 1)) % DIG_AT.size()
+	if _play_once("digging", gap, float(DIG_AT[take]), DIG_LEN):
+		_dig_i = take
+		return true
+	return false
 
 func _cut_slices() -> void:
 	for i in _oneshots.size():
