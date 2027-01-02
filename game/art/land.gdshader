@@ -39,6 +39,11 @@ uniform vec4 seam_zones[16];
 uniform vec2 seam_depths[16];
 uniform vec3 seam_tints[16];  // What the ore's color is multiplied by, for each kind of ore.
 uniform int seam_count = 0;
+// The ore in each seam's veins: its color, then how rough it is, and how much of it is metal.
+uniform vec4 seam_veins[16];
+uniform float seam_metal[16];
+// The same for the iron in the quarry floor.
+uniform vec4 floor_vein = vec4(0.15, 0.032, 0.010, 0.6);
 
 // Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
 uniform vec4 near_player = vec4(0.0);
@@ -95,12 +100,34 @@ varying vec3 spot;
 varying vec3 facing;
 varying vec4 kinds;
 varying float cave;  // 1 where cave.gd found a roof of land.
+varying float lode_stone;  // 1 on a loose boulder that carries iron, which is not part of the land.
+
+// How near a spot is to a sheet of ore. The sheets are tipped through the rock and wander, so the
+// ground, a cliff and a dug face all cut the same ones. x is the ore itself, y the stain beside it.
+vec2 sheet(float along, float apart, float wide) {
+	float away = abs(fract(along / apart + 0.5) - 0.5) * apart;
+	float soft = clamp(fwidth(along), 0.015, 0.35);
+	return vec2(1.0 - smoothstep(wide - soft, wide + soft, away), 1.0 - smoothstep(wide, wide * 4.0 + 0.15, away));
+}
+
+// Ore running through the rock at a spot. `rich` near 1 is a seam that never runs out.
+vec2 veins(vec3 at, float rich) {
+	float wander = (texture(patches, (at.xz + at.y * 0.6) / 11.0).g - 0.85) * 9.0 + (texture(patches, (at.xy + at.z * 0.7) / 3.1).b - 0.85) * 2.2;
+	float swell = texture(patches, (at.zy + at.x * 0.8) / 5.3).g;
+	float thick = smoothstep(0.72, 0.98, swell);
+	// Steep enough that flat ground cuts them as narrow lines, not broad pools.
+	vec2 main = sheet(dot(at, vec3(0.72, 0.42, 0.55)) + wander, mix(3.1, 2.3, rich), mix(0.025, 0.05, rich) + thick * mix(0.08, 0.15, rich));
+	// Thinner stringers crossing them, which pinch out.
+	vec2 side = sheet(dot(at, vec3(-0.70, 0.42, 0.58)) - wander * 0.6, mix(4.3, 2.9, rich), 0.02 + thick * 0.07) * smoothstep(0.80, 0.90, swell);
+	return max(main, side);
+}
 
 void vertex() {
 	spot = VERTEX;
 	facing = NORMAL;
 	kinds = COLOR;
 	cave = UV.x;
+	lode_stone = UV.y;
 }
 
 void layer(vec3 at, sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
@@ -286,25 +313,35 @@ void fragment() {
 	}
 	float ore = 0.0;
 	vec3 tint = ore_tint;
-	if (ore_zone.z > 0.0 || seam_count > 0) {
+	vec2 vein = vec2(0.0);
+	vec4 ore_look = floor_vein;
+	float ore_metal = 0.25;
+	if (ore_zone.z > 0.0 || seam_count > 0 || lode_stone > 0.5) {
 		float ragged = (blotch - 0.85) * 8.0 + (texture(patches, spot.xz / 13.0).g - 0.85) * 10.0;
-		ore = inside(ore_zone, ragged) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
-		// Out on open ground a seam shows in streaks. Underground it shows in rock too.
-		float streaks = smoothstep(0.90, 0.80, texture(patches, spot.xz / 6.0).g);
+		float here = inside(ore_zone, ragged) * smoothstep(0.7, 0.2, spot.y);
+		float rich = lode_stone;
+		here = max(here, lode_stone);
 		for (int i = 0; i < seam_count; i++) {
 			vec2 y = seam_depths[i];
 			float deep = smoothstep(y.x - 0.5, y.x + 0.5, spot.y) * smoothstep(y.y + 0.5, y.y - 1.0, spot.y);
-			float here = inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y));
-			if (here > ore) {
-				ore = here;
+			float seam = inside(seam_zones[i], ragged) * deep;
+			if (seam > 0.0 && seam >= here) {
+				here = seam;
+				rich = 1.0;
+				ore_look = seam_veins[i];
+				ore_metal = seam_metal[i];
 				tint = ore_tint * seam_tints[i];
 			}
 		}
-		k *= 1.0 - ore;
-		// Rusty ground shows through trodden grit rather than lying like a carpet.
-		float grit = ore * smoothstep(0.93, 0.80, texture(patches, spot.zx / 19.0).g) * 0.45;
-		ore -= grit;
-		k.b += grit;
+		if (here > 0.01) {
+			vein = veins(spot * (1.0 + lode_stone * 1.4), rich) * smoothstep(0.05, 0.5, here);  // Finer on a boulder.
+			// Where a seam reaches open ground its rock breaks through the soil.
+			float bare = here * rich * smoothstep(0.76, 0.88, texture(patches, spot.xz / 7.0).g + vein.y * 0.14);
+			k = mix(k, vec4(0.0, 1.0, 0.0, 0.0), bare);
+			// Broken ore lies along a vein that runs under loose ground.
+			ore = vein.x * (1.0 - k.g) * 0.7;
+			k *= 1.0 - ore;
+		}
 	}
 	// Carts keep to the same lines and churn the road to mud.
 	float mud = 0.0;
@@ -510,6 +547,19 @@ void fragment() {
 		woods *= 1.0 - land.a * 0.75;
 	}
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
+	// Ore in the rock: a stain beside each vein, a dark crack at its edge and the mineral inside.
+	float lode = 0.0;
+	if (vein.y > 0.0) {
+		float grain = dot(texture(ore_albedo, (spot.xz + spot.y * vec2(0.7, -0.6)) / 0.9).rgb, vec3(0.333));
+		float fleck = smoothstep(0.08, 0.26, grain);
+		// A vein is ore and dull gangue by turns, never one flat color.
+		float broken = smoothstep(0.76, 0.93, texture(patches, (spot.xz + spot.y * 0.8) / 1.9).g);
+		albedo = mix(albedo, albedo * mix(vec3(1.0), ore_look.rgb / max(max(ore_look.r, max(ore_look.g, ore_look.b)), 0.05), 0.45), vein.y * 0.55);
+		albedo *= 1.0 - vein.y * (1.0 - vein.x) * 0.25;
+		lode = vein.x;
+		albedo = mix(albedo, ore_look.rgb * mix(0.35, 1.5, fleck), lode * mix(0.45, 1.0, broken));
+		orm.g = mix(orm.g, mix(1.0, ore_look.a, 0.4 + fleck * 0.6), lode);
+	}
 	// Mud is dark and damp, darkest in the ruts.
 	albedo = mix(albedo, albedo * vec3(0.66, 0.60, 0.55), damp);
 	albedo *= 1.0 - rut * 0.2;
@@ -539,4 +589,7 @@ void fragment() {
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.38, drip), 0.07, film);
 	SPECULAR = mix(mix(SPECULAR, 0.45, drip), 0.5, film);
+	// Metal and coal catch the light. Nothing glows.
+	SPECULAR = mix(SPECULAR, 0.3, lode);
+	METALLIC = lode * ore_metal;
 }

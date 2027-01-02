@@ -448,41 +448,13 @@ func _place_props(site_name: String) -> void:
 		_place_trees(o, 0)
 		_place_yard_conifers(o)
 		_add_mishap_log(o + Vector3(14.55, 0.0, 15.8), 65.0, 0, "CREW #3 MISHAP LOG #1")
-	_mark_seams(site_name)
 	if site_name == "quarry":
 		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
 		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
-		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
-			_add_ore_rock(o + spot, spot.x * 23.0)
 		_place_trees(o, 4)
-
-
-## Loose ore that shows where a seam reaches the surface.
-func _mark_seams(site_name: String) -> void:
-	for seam in Geo.SEAMS:
-		if seam.site != site_name:
-			continue
-		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
-			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
-			spot.y = world.land_top(spot.x, spot.z)
-			if world.seam_at(spot).get("name", "") == seam.name:
-				var seam_rock := MeshInstance3D.new()
-				seam_rock.mesh = Items.outcrop(seam.kind)
-				seam_rock.position = spot - Vector3.UP * 0.03
-				seam_rock.rotation.y = spot.x * 0.4
-				_scenery.add_child(seam_rock)
-
-
-func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
-	var ore := MeshInstance3D.new()
-	ore.mesh = Models.cargo(model)
-	ore.position = at
-	ore.scale = Vector3.ONE * 1.6
-	ore.rotation_degrees.y = turn
-	_scenery.add_child(ore)
 
 
 func _make_prop_body(kind: String) -> Node3D:
@@ -601,20 +573,13 @@ func _add_camp_ore(at: Vector3) -> void:
 	shape.position.y = 0.67
 	body.add_child(shape)
 	var kit := Shapes.new(88)
-	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "loose_rock", 0.35, 0.22, Basis.IDENTITY, 4)
+	# Shaped where it stands, because the land's shader draws it and reads places in the world.
+	kit.stone(at + Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "loose_rock", 0.55, 0.24, Basis.IDENTITY, 7)
+	kit.stone(at + Vector3(0.45, 0.14, 0.4), Vector3(0.3, 0.22, 0.27), "loose_rock", 0.6, 0.2, Basis(Vector3.UP, 0.7), 4)
 	var rock := MeshInstance3D.new()
-	rock.mesh = kit.build()
+	rock.mesh = OreOutcrops.as_land(kit.build(), true)
+	rock.position = -at
 	body.add_child(rock)
-	for off: Vector3 in [
-		Vector3(-0.32, 0.56, 0.34), Vector3(0.35, 0.46, -0.26),
-		Vector3(0.0, 0.82, 0.06), Vector3(-0.28, 0.36, -0.34), Vector3(0.26, 0.62, 0.32),
-	]:
-		var ore := MeshInstance3D.new()
-		ore.mesh = Models.cargo("iron_ore")
-		ore.position = off
-		ore.scale = Vector3.ONE * 1.65
-		ore.rotation_degrees.y = off.x * 110.0
-		body.add_child(ore)
 	_scenery.add_child(body)
 
 

@@ -62,37 +62,6 @@ static func mesh(item: String) -> Mesh:
 	return _made[item]
 
 
-## The rock of each kind of seam, and what shows bright in it.
-const VEINS := {"iron": ["iron_ore", "iron_plate"], "copper": ["copper_ore", "copper_plate"], "silver": ["charcoal", "silver"],
-		"coal": ["coal_seam", "coal_lump"], "limestone": ["limestone", "limestone"]}
-
-
-## An endless seam where it reaches the surface: a ledge of banded rock shot through with ore,
-## so that nobody takes it for a loose rock that will run out.
-static func outcrop(kind := "iron") -> Mesh:
-	var key := "outcrop:" + kind
-	if not _made.has(key):
-		var kit := Shapes.new(97)
-		var ore: String = VEINS.get(kind, VEINS.iron)[0]
-		var bright: String = VEINS.get(kind, VEINS.iron)[1]
-		for i in 4:
-			var y := 0.05 + i * 0.085
-			var thick := 0.026 if i % 2 == 1 else 0.06
-			var band := ore if i % 2 == 1 else "loose_rock"
-			var wide := 0.62 - i * 0.11
-			kit.stone(Vector3(i * 0.05 - 0.06, y, -i * 0.035), Vector3(wide, thick, wide * 0.68), band, 0.45, 0.28,
-					Basis(Z, 0.11) * Basis(Y, i * 0.35), 3)
-		for p: Vector3 in [Vector3(0.44, 0.08, 0.28), Vector3(-0.5, 0.06, 0.18), Vector3(0.2, 0.05, 0.46),
-				Vector3(-0.3, 0.07, -0.42), Vector3(0.52, 0.05, -0.18)]:
-			_shard(kit, p, Vector3(0.11, 0.08, 0.09), ore, Basis(Y, p.x * 9.0))
-		# What is worth having, catching the light.
-		for p: Vector3 in [Vector3(0.05, 0.38, -0.1), Vector3(-0.22, 0.26, 0.1), Vector3(0.3, 0.2, 0.05),
-				Vector3(0.1, 0.17, 0.3)]:
-			_shard(kit, p, Vector3(0.07, 0.035, 0.045), bright, Basis(Vector3(1, 1, 0).normalized(), p.x * 5.0))
-		_made[key] = kit.build()
-	return _made[key]
-
-
 static func _sticks(kit: Shapes) -> void:
 	var lie := [[-0.17, -0.07, 0.17, -0.03, 0.022], [-0.16, 0.0, 0.16, 0.05, 0.022], [-0.17, 0.08, 0.15, 0.03, 0.022],
 			[-0.14, -0.03, 0.16, 0.02, 0.062], [-0.13, 0.06, 0.15, -0.06, 0.07]]

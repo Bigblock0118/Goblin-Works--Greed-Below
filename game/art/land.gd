@@ -46,6 +46,8 @@ static func material() -> ShaderMaterial:
 		var zones: PackedVector4Array = []
 		var depths: PackedVector2Array = []
 		var tints: PackedVector3Array = []
+		var veins: PackedVector4Array = []
+		var metal: PackedFloat32Array = []
 		for seam in seams:
 			var middle: Vector3 = (seam.from + seam.to) / 2.0
 			zones.append(Vector4(middle.x, middle.z, seam.to.x - middle.x, seam.to.z - middle.z))
@@ -53,10 +55,16 @@ static func material() -> ShaderMaterial:
 			for kind: Dictionary in Geo.ORES.values():
 				if kind.cargo == seam.cargo:
 					tints.append(kind.tint)
+					veins.append(kind.vein)
+					metal.append(kind.metal)
 		_material.set_shader_parameter("seam_count", seams.size())
 		zones.resize(16)
 		depths.resize(16)
 		tints.resize(16)
+		veins.resize(16)
+		metal.resize(16)
+		_material.set_shader_parameter("seam_veins", veins)
+		_material.set_shader_parameter("seam_metal", metal)
 		_material.set_shader_parameter("seam_zones", zones)
 		_material.set_shader_parameter("seam_depths", depths)
 		_material.set_shader_parameter("seam_tints", tints)

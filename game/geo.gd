@@ -50,14 +50,15 @@ const SEAMS: Array[Dictionary] = [
 	{"name": "Steamfield Limestone", "kind": "limestone", "site": "", "from": Vector3(-189, -18.4, 424), "to": Vector3(-176, 6.1, 436), "pace": 1.5},
 	{"name": "Far Canyon Iron", "kind": "iron", "site": "", "from": Vector3(826, -0.3, 24), "to": Vector3(839, 24.2, 36), "pace": 2},
 ]
-## What can be in a seam: its cargo number, as in factory/rules/src/goods.rs, the model for a loose piece, and
-## what the ground's ore color is multiplied by.
+## What can be in a seam: its cargo number, as in factory/rules/src/goods.rs, the model for a loose piece,
+## what the ground's ore color is multiplied by, and the look of its veins in the rock: color (linear),
+## roughness and how much is metal.
 const ORES := {
-	"iron": {"cargo": 0, "model": "iron_ore", "tint": Vector3.ONE},
-	"copper": {"cargo": 3, "model": "copper_ore", "tint": Vector3(0.55, 1.5, 1.15)},
-	"silver": {"cargo": 6, "model": "silver_ore", "tint": Vector3(0.95, 1.75, 2.1)},
-	"coal": {"cargo": 9, "model": "coal_seam", "tint": Vector3(0.14, 0.22, 0.25)},
-	"limestone": {"cargo": 10, "model": "limestone", "tint": Vector3(1.25, 2.1, 2.1)},
+	"iron": {"cargo": 0, "model": "iron_ore", "tint": Vector3.ONE, "vein": Vector4(0.15, 0.032, 0.010, 0.6), "metal": 0.35},
+	"copper": {"cargo": 3, "model": "copper_ore", "tint": Vector3(0.55, 1.5, 1.15), "vein": Vector4(0.035, 0.19, 0.135, 0.5), "metal": 0.25},
+	"silver": {"cargo": 6, "model": "silver_ore", "tint": Vector3(0.95, 1.75, 2.1), "vein": Vector4(0.36, 0.40, 0.46, 0.3), "metal": 0.75},
+	"coal": {"cargo": 9, "model": "coal_seam", "tint": Vector3(0.14, 0.22, 0.25), "vein": Vector4(0.006, 0.007, 0.009, 0.22), "metal": 0.0},
+	"limestone": {"cargo": 10, "model": "limestone", "tint": Vector3(1.25, 2.1, 2.1), "vein": Vector4(0.34, 0.30, 0.21, 0.85), "metal": 0.0},
 }
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }

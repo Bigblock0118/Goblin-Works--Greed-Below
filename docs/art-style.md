@@ -63,7 +63,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 
 ## Goods
 
-Every good is one model in [`items.gd`](../game/art/items.gd). The same mesh lies in scrap piles, rides on belts, is carried by goblins and is pictured in the HUD, so a new good is added there and nowhere else. Tell goods apart by shape first and color second. Keep each one within a third of a metre and a few hundred triangles. An endless seam is drawn as `Items.outcrop()`, a banded ledge, so nobody takes it for loose ore.
+Every good is one model in [`items.gd`](../game/art/items.gd). The same mesh lies in scrap piles, rides on belts, is carried by goblins and is pictured in the HUD, so a new good is added there and nowhere else. Tell goods apart by shape first and color second. Keep each one within a third of a metre and a few hundred triangles. Ore in the ground is never a loose lump: `land.gdshader` runs it through the rock as veins, on open ground, cliffs and dug faces alike, thicker in seams that never run out. Each ore's vein color is in `Geo.ORES`.
 
 ## Giving a new part its look
 
