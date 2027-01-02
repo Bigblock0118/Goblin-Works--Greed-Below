@@ -15,7 +15,7 @@ static func lines(world: World, id: int, name_of: Callable, turn: float) -> Arra
 	var to: int = world.part(id).to
 	var at: Vector3 = world.pose(id).origin
 	var seam: Dictionary = world.seam_at(at)
-	var next := "Put a %s within 25 m, then press L on this and on that." % TAKERS.get(int(seam.get("cargo", 0)), "chest")
+	var next := "Put a %s within 25 m, then press F on this and on that." % TAKERS.get(int(seam.get("cargo", 0)), "chest")
 	match str(world.state(id).status):
 		"no ore here":
 			out.append("It stands on bare ground, so there is nothing to dig. " + nearest(world, at, turn))
@@ -24,7 +24,7 @@ static func lines(world: World, id: int, name_of: Callable, turn: float) -> Arra
 			out.append("The ore here has run out. " + nearest(world, at, turn))
 			return out
 		"no belt":
-			out.append("Nothing turns its drill. Press L on a waterwheel or pulley within 15 m, then on this, to run a belt.")
+			out.append("Nothing turns its drill. Press F on a waterwheel or pulley within 15 m, then on this, to run a belt.")
 		"output full":
 			out.append("Its spout is full, and nothing takes the ore. " + next if to == 0 else "The %s can't take any more. Look there for what is wrong." % name_of.call(to))
 		_:

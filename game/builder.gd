@@ -6,6 +6,8 @@ const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 const MinerHelp := preload("res://miner_help.gd")
 const Designs := preload("res://designs.gd")
+const DesignFiles := preload("res://design_files.gd")
+const TakeApart := preload("res://take_apart.gd")
 const Placing := preload("res://placing.gd")
 const Hud := preload("res://hud.gd")
 const Guide := preload("res://guide.gd")
@@ -38,8 +40,9 @@ const TOOL_GIRTH := 0.95  # Slimmer than long, so that fingers close round the h
 const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
 const GRIP_APART := 0.16  # The left hand is this far nearer the end.
 const SWING_ABOUT := Vector3(0.36, -0.30, -0.40)  # A swing turns tool and hands about here.
-const TAKE_AFTER := 0.35  # Seconds to hold right click before a part comes away.
 const REST := 0.08  # Seconds the part in hand stays put before its links are worked out.
+const LONGEST := 25.0  # Metres. No conveyor goes further, and a drive belt reaches 15.
+const DRAG_AFTER := 300  # Ms. Hold F longer than this and letting go connects.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const ARMS_VIEW := 75.0  # The field of view that the hands and tools are posed for.
@@ -89,7 +92,13 @@ const MISHAP_LOGS := [
 	"Crew #3 Log #3 (Deep Warning): DO NOT PRY OPEN THE SINKHOLE PLANKS. Loud drop-hammers wake what sleeps below 30 m. Spin spider silk into braided cable and use quiet rollers if you like keeping your boots!",
 ]
 
-var build_mode := false
+var build_mode := false:
+	set(on):
+		build_mode = on
+		if on:
+			apart = false
+var apart := false  # Taking things apart. Never together with build mode.
+var apart_run := {}  # The belt, rope or rod aimed at meanwhile, as TakeApart.runs() gives it.
 var found_logs: Array[int] = []
 var hologram_locked := false
 var _locked_candidate: Dictionary = {}
@@ -153,6 +162,9 @@ var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
 var _fits := StandardMaterial3D.new()  # A wash over the part in hand, which shows its own wood and iron.
 var _clash := StandardMaterial3D.new()
+var _strap := StandardMaterial3D.new()  # The belt being run from one part to another.
+var _strap_bad := StandardMaterial3D.new()
+var _link_since := 0  # When F went down on the first part, in ms.
 var _sweep := StandardMaterial3D.new()
 var _arms := Node3D.new()
 var _fp_goblin: Goblin = null
@@ -182,8 +194,7 @@ var _zoop_stop := ""  # Why the row is no longer.
 var _zoop_seen: Array = []
 var _row_held := false  # The row follows the mouse until left click is let go.
 var _turned := false  # The player has turned the part in hand, so it no longer faces by itself.
-var _taking := -1.0  # How long right click has been held, or -1.
-var _taking_id := 0
+var _ahead_near := ""  # What the part in hand could be connected to by hand.
 var _ahead: Array = []  # What the part in hand would be joined to here.
 var _ahead_of: Array = []
 var _ahead_in := 0.0
@@ -206,10 +217,15 @@ var _rung := 0.0  # How far up a ladder the hands have gone.
 
 
 func _ready() -> void:
+	get_window().files_dropped.connect(take_in)
 	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_fits, Color(0.34, 0.46, 0.2, 0.26)], [_clash, Color(0.85, 0.16, 0.1, 0.55)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
+	for pair: Array in [[_strap, Color(0.5, 0.36, 0.2)], [_strap_bad, Color(0.72, 0.16, 0.1)]]:
+		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pair[0].albedo_color = pair[1]
+		pair[0].cull_mode = BaseMaterial3D.CULL_DISABLED
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -289,6 +305,12 @@ func aim(force_build := false) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
 	ray.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	apart_run = {}
+	if apart:
+		var clear := REACH if hit.is_empty() else from.distance_to(hit.position) + 0.05
+		apart_run = TakeApart.aimed(world, from, -camera.global_basis.z, clear)
+		if not apart_run.is_empty():
+			return
 	if hit.is_empty():
 		_check_pickup_assist(camera)
 		if (build_mode or force_build) and hologram_locked and not _locked_candidate.is_empty():
@@ -512,8 +534,6 @@ func _placed_feel(place: Dictionary) -> void:
 	_swing = 1.0
 	if player.has_method("add_kick"):
 		player.add_kick(-1.1, 0.008)
-	var low: float = World.size_of(place).y * 0.5
-	_spawn_debris((place.p as Vector3) + Vector3.DOWN * (0.0 if place.up else low), Vector3.UP, 5, false)
 
 
 ## Says what a part just placed was connected to.
@@ -551,7 +571,28 @@ func _joined(id: int) -> String:
 		said.append("Its belt runs to the %s." % _name(spec.from))
 	elif spec.k in TURNING and world.speed(id) != 0.0:
 		said.append("It turns%s." % _pace(world.speed(id)))
+	var reach := _could_join(id)
+	if reach != "":
+		said.append("Press F on it to connect it to the %s." % reach)
 	return " ".join(said)
+
+
+## The nearest part that a belt could join this one to, if it still needs one.
+func _could_join(id: int) -> String:
+	var spec := world.part(id)
+	var joins := func(k: String) -> bool: return World.FEEDS.has(k) or World.NEEDS.has(k) or k in ["wheel", "windmill", "steam_engine", "pulley", "clutch", "chest"]
+	if not joins.call(spec.k):
+		return ""
+	var at := world.pose(id).origin
+	var best := LONGEST
+	var name := ""
+	for other: int in world.ids():
+		var far := at.distance_to(world.pose(other).origin)
+		var next := world.part(other)
+		if other != id and far < best and joins.call(next.k) and next.to != id and next.from != id and world.link_problem(id, other) == "":
+			best = far
+			name = _name(other)
+	return name
 
 
 ## How fast and which way, such as " backwards at 10 rpm".
@@ -574,7 +615,7 @@ func _power_lines(id: int) -> Array[String]:
 	if power.needs > power.gives:
 		lines.append("Waterwheels overloaded: %s power needed, %s given. Everything runs at %d%% speed." % [Hud.number(power.needs), Hud.number(power.gives), roundi(100.0 * power.gives / power.needs)])
 		if k == "wheel":
-			lines.append("Put another waterwheel beside it, or join one with L.")
+			lines.append("Put another waterwheel beside it, or join one with F.")
 	elif k != "wheel" or not world.stock().power:
 		lines.append("Waterwheel power used: %s of %s" % [Hud.number(power.needs), Hud.number(power.gives)])
 	return lines
@@ -1059,15 +1100,22 @@ func _draw_preview() -> void:
 			var at: Vector3 = place.p
 			var spec := {"k": place.k, "len": place.len, "wid": place.wid, "p": [at.x, at.y, at.z], "yaw": place.yaw, "up": place.up}
 			_in_hand(World.base_of(spec), spec, true)
-	if _taking_id != 0 and _taking >= 0.0:
-		for id: int in _to_take():
+	if apart:
+		var ids := _to_take() if apart_run.is_empty() else []
+		for id: int in ids:
 			_ghost(world.pose(id), world.part(id), _clash, 1.03)
+		for run: Dictionary in TakeApart.runs(world) if apart_run.is_empty() and not ids.is_empty() else [apart_run]:
+			if not run.is_empty() and (run == apart_run or run.from in ids or run.to in ids):
+				var bar := TakeApart.bar(run)
+				bar.material_override = _clash
+				_ghosts.add_child(bar)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
 	if link_from != 0:
 		for id in _find_partners():
 			_ghost(world.pose(id), world.part(id), _good, 1.04)
+		_draw_stretch()
 		return
 	# Target plane / slope preview for Rake (level) and Grader (ramp).
 	if not build_mode and aimed_tag == "land" and tool in ["level", "ramp"]:
@@ -1087,6 +1135,51 @@ func _draw_preview() -> void:
 					_sweep_warning = "Motion sweep hits %s around %d%% travel" % [why, roundi(step_t * 100.0)]
 				var mat: Material = (_mark if is_equal_approx(step_t, 1.0) else _sweep) if clear else _bad
 				_ghost(xf, world.part(id), mat)
+
+
+## The belt being run, slung from the first part to whatever the player points at.
+func _draw_stretch() -> void:
+	var from := world.pose(link_from).origin
+	var camera: Camera3D = player.camera
+	var to := hit_point
+	if aimed_id != 0 and aimed_id != link_from:
+		to = world.pose(aimed_id).origin
+	elif aimed_id == link_from or aimed_id == 0 and aimed_node == null:
+		to = camera.global_position - camera.global_basis.z * 2.5 + Vector3.DOWN * 0.3
+	var long := from.distance_to(to)
+	if long < 0.3:
+		return
+	var fits := long <= _belt_reach() if aimed_id == 0 or aimed_id == link_from else world.link_problem(link_from, aimed_id) == ""
+	var side := (to - from).cross(Vector3.UP)
+	side = (Vector3.RIGHT if side.length() < 0.01 else side.normalized()) * 0.06
+	var strap := ImmediateMesh.new()
+	# Two runs, as a belt has, the lower one slacker.
+	for run: Array in [[0.12, 0.02], [-0.12, 0.05]]:
+		strap.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in 17:
+			var f := i / 16.0
+			var at: Vector3 = from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
+			strap.surface_add_vertex(at - side)
+			strap.surface_add_vertex(at + side)
+		strap.surface_end()
+		# And its edge, or it is a thread when seen from the side.
+		strap.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in 17:
+			var f := i / 16.0
+			var at: Vector3 = from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
+			strap.surface_add_vertex(at)
+			strap.surface_add_vertex(at + Vector3.DOWN * 0.05)
+		strap.surface_end()
+	var node := MeshInstance3D.new()
+	node.mesh = strap
+	node.material_override = _strap if fits else _strap_bad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghosts.add_child(node)
+
+
+## How far a belt from the first part can go at most.
+func _belt_reach() -> float:
+	return LONGEST if World.FEEDS.has(world.part(link_from).get("k", "")) else 15.0
 
 
 func _draw_grading_preview() -> void:
@@ -1153,15 +1246,21 @@ func aim_text() -> String:
 	var spec := world.part(aimed_id)
 	if link_from != 0:
 		if aimed_id == 0 or aimed_id == link_from:
-			lines.append("Connecting the %s. Aim at a green part and press L." % _name(link_from))
-			lines.append("None in range yet." if _find_partners().is_empty() else "Press L on the %s again to cancel." % _name(link_from))
+			lines.append("Connecting the %s" % _name(link_from))
+			lines.append("Nothing in reach can take it." if _find_partners().is_empty() else "Aim at a green part, then click or press F.")
+			if aimed_id == 0 and aimed_node != null:
+				lines.append("%.0f m of %.0f m" % [world.pose(link_from).origin.distance_to(hit_point), _belt_reach()])
+			lines.append("Right click   cancel")
 		else:
 			var why := world.link_problem(link_from, aimed_id)
-			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
+			lines.append("%s to %s, %.1f m" % [_name(link_from), _name(aimed_id), world.pose(link_from).origin.distance_to(world.pose(aimed_id).origin)])
 			var price := _price(world.link_cost(link_from, aimed_id))
 			if price != "":
 				lines.append("The belt takes " + price)
+			lines.append("Click or F   connect them" if why == "" else why)
 		return "\n".join(lines)
+	if apart and (not apart_run.is_empty() or aimed_id != 0):
+		return "\n".join(_apart_lines())
 	if spec.is_empty():
 		if aimed_tag == "":
 			lines.append_array(_far_machine())
@@ -1193,7 +1292,7 @@ func aim_text() -> String:
 					if str(wd.get("status", "")) != "":
 						lines.append(str(wd.status).left(1).to_upper() + str(wd.status).substr(1))
 					lines.append_array(Cargo.porter_lines(world, wd))
-			lines.append("E / L   Assign Role (Cranker / Porter / Stoker / Watchman)")
+			lines.append("E   Assign Role (Cranker / Porter / Stoker / Watchman)")
 		elif aimed_tag.begins_with("rescue:"):
 			lines.append("Stranded Crew #3 Goblin")
 			lines.append("E   Rescue & recruit to your workforce!")
@@ -1238,12 +1337,11 @@ func aim_text() -> String:
 				lines.append("Click / M: flatten to boot height (%.2f m)" % _floor_height())
 		return "\n".join(lines)
 
-	var take := "Hold right click   take away      Middle click   hold one like it"
+	var take := "X   take apart      Middle click   hold one like it"
 	if build_mode and spec.k in PLAIN and world.mover_of(aimed_id) == 0 and world.hinge_of(aimed_id) == 0:
 		lines.append(_name(aimed_id).left(1).to_upper() + _name(aimed_id).substr(1))
 		if editor_of.is_valid() and int(editor_of.call(aimed_id)) > 0:
 			lines.append("A teammate is changing this.")
-		lines.append_array(_loss_line())
 		lines.append(take)
 		return "\n".join(lines)
 	var status: String = world.state(aimed_id).status
@@ -1260,7 +1358,6 @@ func aim_text() -> String:
 		var tier: int = int(spec.get("tier", 0))
 		if noise > 0.0 or tier > 0:
 			lines.append("Noise %.0f%s" % [noise, "   •   Retrofit tier %d" % tier if tier > 0 else ""])
-	lines.append_array(_loss_line())
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
 	if spec.k == "miner":
@@ -1269,11 +1366,11 @@ func aim_text() -> String:
 		lines.append_array(Meters.lines(world.report(aimed_id)))
 	lines.append_array(Cargo.lines(world, aimed_id))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
-		lines.append("Place a part against it to make it move, or press L to choose one.")
+		lines.append("Place a part against it to make it move, or press F to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
-		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley, a hinge or a mine cart.")
+		lines.append("Place a deck right below it, or press F to lead its rope to a rope pulley, a hinge or a mine cart.")
 	elif spec.k == "sheave" and spec.to == 0:
-		lines.append("Place a deck right below it, or press L to choose what hangs from it.")
+		lines.append("Place a deck right below it, or press F to choose what hangs from it.")
 	elif spec.k == "rail":
 		var alone: String = world.rail_problem(aimed_id)
 		if alone != "":
@@ -1283,9 +1380,9 @@ func aim_text() -> String:
 	elif spec.k == "flap_gate":
 		lines.append_array(Cargo.gate_lines(world, aimed_id, _name))
 	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k) and spec.k != "miner":
-		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
+		lines.append("Press F on it, then on a %s, to send things on." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
-		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press L to lead a winch's rope here."])
+		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press F to lead a winch's rope here."])
 	elif spec.to != 0:
 		var load := world.load_of(aimed_id)
 		if world.part(load).get("k") == "hinge":
@@ -1297,7 +1394,7 @@ func aim_text() -> String:
 		var hauler := world.motor_of(mover) if world.part(mover).k == "rail" else mover
 		lines.append("Moved by the %s" % _name(hauler) if hauler != 0 else "Runs on the track")
 	if spec.k == "joint":
-		lines.append("Press L on this and another universal joint to run a driveshaft between them." if not _has_driveshaft(aimed_id) else "Holds one end of a driveshaft")
+		lines.append("Press F on this and another universal joint to run a driveshaft between them." if not _has_driveshaft(aimed_id) else "Holds one end of a driveshaft")
 	elif spec.from != 0:
 		lines.append("Belt from the %s" % _name(spec.from))
 	if spec.k == "linkage":
@@ -1311,11 +1408,11 @@ func aim_text() -> String:
 	elif status.begins_with("too fast"):
 		lines.append("Slow it down: a smaller gear turning a bigger one.")
 	if status == "no belt" and spec.k != "miner" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
-		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one. A driveshaft works too.")
+		lines.append("Press F on it, then on a waterwheel or pulley within 15 m, to run a belt. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":
 		lines.append("Press P to start the waterwheels." if not power else "Follow its belt: a clutch is let out, or no waterwheel is connected.")
 	elif spec.k == "winch" and spec.from == 0 and world.speed(aimed_id) == 0.0:
-		lines.append("Turned by hand. Press L on it and a waterwheel, pulley or clutch to give it a belt.")
+		lines.append("Turned by hand. Press F on it and a waterwheel, pulley or clutch to give it a belt.")
 	var keys: Array[String] = []
 	if spec.k == "lever":
 		keys.append("T   pull" if world.state(aimed_id).goal == 0 else "T   push back")
@@ -1329,10 +1426,9 @@ func aim_text() -> String:
 		keys.append(_how_to_move(mover).replace("press T to", "T  ").replace("hold T to", "Hold T  "))
 	if hinge != 0 and world.load_of(hinge) != 0 and spec.k != "chest":
 		keys.append("E   %s the hinge" % ("unlock" if locked else "lock"))
-	keys.append("L   connect")
-	if spec.to != 0 or spec.from != 0 or not spec.rods.is_empty() or spec.k == "joint" and _has_driveshaft(aimed_id):
-		var off := "take off the driveshaft" if spec.k == "joint" else "take off the belt"
-		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
+	keys.append("F   connect")
+	if not build_mode:
+		keys.append("X   take apart")
 	if spec.k == "hauler":
 		keys.append("E   drive")
 	if spec.k == "chest":
@@ -1389,14 +1485,6 @@ func aim_text() -> String:
 	return "\n".join(lines)
 
 
-## Says so while something is being taken away that holds up something else.
-func _loss_line() -> Array[String]:
-	if _taking < 0.0:
-		return []
-	var lost: int = int(world.unanchored_if_removed(_to_take()))
-	return ["Warning: this holds up %d other part%s!" % [lost, "" if lost == 1 else "s"]] if lost > 0 else []
-
-
 ## A machine too far off to touch: goggles, the wrench or the inspector still read its state.
 func _far_machine() -> Array[String]:
 	var goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or str(_current_look.get("eyewear", "")) == "goggles"
@@ -1436,7 +1524,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 		if not pulled.is_empty():
 			lines.append("Pulls the %s%s" % [", ".join(pulled), " when full" if spec.k in ["bin", "chest"] else ""])
 		elif spec.k in PULLS:
-			lines.append("Press L on it and a clutch, winch, ram, hinge, linkage or timer to join them with a rod.")
+			lines.append("Press F on it and a clutch, winch, ram, hinge, linkage or timer to join them with a rod.")
 	return lines
 
 
@@ -1466,13 +1554,12 @@ func _physics_process(delta: float) -> void:
 	_glow_on_aimed()
 	designs.update(world, delta)
 	_update_row()
-	_update_taking(delta)
 	_look_ahead(delta)
 	_draw_preview()
 	_next_dig -= delta
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if Input.is_physical_key_pressed(KEY_X) and _next_dig <= 0.0:
-			_dig()
+		if apart:
+			pass  # A click takes something apart. No tool is in hand.
 		elif not build_mode and tool in ["dig", "fill", "axe"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
 			_start_tool_swing(tool)
 		elif not build_mode and tool in ["skillet", "kettle"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1520,9 +1607,11 @@ func _physics_process(delta: float) -> void:
 		hud.show_part(kind, shape_text(), blueprint if stamping else "")
 	elif unlocked_tools.is_empty():
 		hud.show_tool("", unlocked_tools, "Empty hands", "E: Gather  •  C: Craft", stock)
+	elif apart:
+		hud.show_tool("", unlocked_tools, "Take apart", "Left click: take it down  •  L: Select several  •  Ctrl+Z: Undo  •  X or right click: Done", stock)
 	else:
 		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
-				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
+				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode  •  X: Take Apart" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
@@ -1530,7 +1619,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_hand_tool(delta: float) -> void:
-	var wanted := "build" if build_mode else tool
+	var wanted := "build" if build_mode or apart else tool
 	var feel: Dictionary = TOOL_FEEL.get(wanted, TOOL_FEEL.build)
 	var mesh_key: String = wanted
 	if world != null and bool(world.stock().get("gated", false)):
@@ -1765,15 +1854,44 @@ func hold(part: String) -> void:
 ## Copies what is selected, for this game and every other.
 func _save_design() -> void:
 	blueprint = designs.new_name(world)
-	if _do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved %s. Press J to put down a copy, here or in any other game." % blueprint):
+	if _do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved %s. Press Ctrl+V to put down a copy, here or in any other game." % blueprint):
 		designs.keep(blueprint)
 	selected.clear()
+
+
+## Puts the copy in hand in a file, and shows the player where it is.
+func _share_design() -> void:
+	var parts: Array = designs.all(world).get(blueprint, [])
+	if parts.is_empty():
+		message = "No copy in hand. Press Ctrl+C on something you built, then Ctrl+K to share it."
+		return
+	var path := DesignFiles.write(blueprint, parts)
+	if path == "":
+		message = "The file could not be written."
+		return
+	message = "Saved %s.json. Send it to a friend, who drops it on their game window." % DesignFiles.named(blueprint)
+	if DisplayServer.get_name() != "headless":
+		OS.shell_show_in_file_manager(ProjectSettings.globalize_path(path))
+
+
+## Files that were dropped on the game's window.
+func take_in(paths: PackedStringArray) -> void:
+	for path: String in paths:
+		var got := DesignFiles.read(path)
+		if got.has("problem"):
+			message = got.problem
+			continue
+		var title: String = designs.take_in(DesignFiles.named(path.get_file().get_basename()), got.parts, world)
+		if build_mode:
+			_take_design(title)
+		else:
+			message = "Got %s. Press B, then Shift+H until you hold it." % title
 
 
 func _next_design() -> void:
 	var titles := designs.all(world).keys()
 	if titles.is_empty():
-		message = "No copies yet. Aim at something you built and press K."
+		message = "No copies yet. Aim at something you built and press Ctrl+C."
 	else:
 		_take_design(titles[(titles.find(blueprint) + 1) % titles.size()])
 
@@ -1797,14 +1915,14 @@ func _take_design(title: String) -> void:
 	blueprint = title
 	stamping = true
 	_turned = true
-	message = "Holding %s. Click to put it down, M to mirror it." % title
+	message = "Holding %s. Click to put it down, V to mirror it." % title
 
 
 func _stamp() -> void:
 	if blueprint == "":
-		message = "No copy in hand. Aim at something you built and press K."
+		message = "No copy in hand. Aim at something you built and press Ctrl+C."
 		return
-	# With a part in hand, J first shows what is about to be built.
+	# With a part in hand, this first shows what is about to be built.
 	if not stamping:
 		_take_design(blueprint)
 		return
@@ -1990,17 +2108,37 @@ func _ahead_text() -> String:
 			line = "join the track"
 		if not line in said:
 			said.append(line)
-	return "" if said.is_empty() else "Click: it will " + " and ".join(said)
+	if said.is_empty():
+		return "" if _ahead_near == "" else "Once it stands, press F on it to connect it to the %s." % _ahead_near
+	return "Click: it will " + " and ".join(said)
+
+
+## The nearest part that the one in hand could send things to or get them from, once it stands.
+func _near_partner() -> String:
+	var at: Vector3 = candidate.p
+	var best := LONGEST
+	var name := ""
+	for other: int in world.ids():
+		var next := world.part(other)
+		var far := at.distance_to(world.pose(other).origin)
+		var feeds: bool = World.FEEDS.has(kind) and next.k in World.FEEDS[kind]
+		var fed: bool = World.FEEDS.has(next.k) and next.to == 0 and kind in World.FEEDS[next.k]
+		if far < best and (feeds or fed):
+			best = far
+			name = _name(other)
+	return name
 
 
 ## Works out what the part in hand would be joined to, when it has come to rest somewhere new.
 func _look_ahead(delta: float) -> void:
 	if not build_mode or stamping or _zoop_active or candidate.is_empty() or problem != "":
 		_ahead = []
+		_ahead_near = ""
 		_ahead_of = []
 		return
 	var now := [candidate, world.revision]
 	if now != _ahead_of:
+		_ahead_near = ""
 		_ahead = []  # Never lines to where it no longer is.
 		_ahead_of = now
 		_ahead_in = REST
@@ -2008,6 +2146,7 @@ func _look_ahead(delta: float) -> void:
 		_ahead_in -= delta
 		if _ahead_in <= 0.0:
 			_ahead = world.look_at_place(candidate)  # 3 ms with 600 parts, so not while it moves.
+			_ahead_near = _near_partner()
 
 
 ## The result of the last thing done, for a few seconds.
@@ -2020,9 +2159,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button != null and not button.pressed:
 		if button.button_index == MOUSE_BUTTON_LEFT and _row_held:
 			_let_go_of_row()
-		elif button.button_index == MOUSE_BUTTON_RIGHT:
-			_stop_taking()
 	if button != null and button.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if link_from != 0 and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if button.button_index == MOUSE_BUTTON_LEFT:
+				press(KEY_F)
+			else:
+				link_from = 0
+				message = "Cancelled."
+			return
+		if apart and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if button.button_index == MOUSE_BUTTON_LEFT:
+				_take_away()
+			else:
+				_set_apart(false)
+			return
 		var turn_step := FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN
 		match button.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -2038,7 +2188,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_use_tool()
 			MOUSE_BUTTON_RIGHT:
 				if build_mode:
-					_start_taking()
+					_give_up()
 				elif ramp_from != Vector3.INF:
 					ramp_from = Vector3.INF
 					message = "Ramp cancelled."
@@ -2046,6 +2196,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_start_tool_swing("fill_place")
 				elif tool == "dig" and aimed_tag == "land":
 					_start_tool_swing("fill_place")
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN when build_mode and Input.is_physical_key_pressed(KEY_ALT):
+				aim()
+				_resize(1 if button.button_index == MOUSE_BUTTON_WHEEL_UP else -1, Input.is_physical_key_pressed(KEY_SHIFT), 0.5, false)
 			MOUSE_BUTTON_WHEEL_UP:
 				if build_mode:
 					_turn(turn_step)
@@ -2064,6 +2217,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_ping_aimed()
 	var key := event as InputEventKey
 	if key != null and not key.echo:
+		if key.physical_keycode == KEY_F and not key.pressed:
+			_let_go_of_link()
+			return
 		if key.physical_keycode == KEY_Q and not key.pressed:
 			if _radial_open:
 				_radial_open = false
@@ -2090,6 +2246,7 @@ func press(code: Key, ctrl := false) -> void:
 		elif build_mode:
 			_select_build_preset(slot)
 		else:
+			apart = false
 			if slot >= TOOLS.size():
 				_take_weapon(slot - TOOLS.size())
 			else:
@@ -2118,7 +2275,13 @@ func press(code: Key, ctrl := false) -> void:
 				_drop_row()
 			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
 		KEY_R: _turn(FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else 90)
-		KEY_V: upright = not upright
+		KEY_V:
+			if ctrl:
+				_stamp()
+			elif stamping:
+				press(KEY_M)
+			else:
+				upright = not upright
 		KEY_G:
 			if build_mode:
 				snap = not snap
@@ -2129,27 +2292,20 @@ func press(code: Key, ctrl := false) -> void:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
 			var size_step := 0.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.5
-			# The part in hand, unless the one pointed at has a setting or Ctrl is held.
-			var mine: bool = build_mode and World.LENGTHS.has(kind) and not stamping and not ctrl and not World.SETTINGS.has(world.part(aimed_id).get("k", ""))
-			if aimed_id != 0 and not hologram_locked and not mine:
-				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
-			elif wide:
-				width = clampf(width + direction * size_step, 0.5, 6.0)
-			else:
-				var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
-				length = clampf(length + direction * size_step, limits[0], limits[1])
+			_resize(direction, wide, size_step, ctrl)
 		KEY_BACKSPACE:
 			if aimed_id != 0:
 				_do({"c": "safe_reset", "id": aimed_id}, "Safe reset: machine parked at start, cargo intact.")
 		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN:
 			if build_mode and hologram_locked and not _locked_candidate.is_empty():
 				_nudge_locked_hologram(code)
-		KEY_L:
-			if Input.is_physical_key_pressed(KEY_SHIFT) and aimed_id != 0:
-				link_from = 0
-				_do({"c": "unlink", "id": aimed_id}, "Disconnected.")
-			elif link_from == 0:
+		KEY_F:
+			apart = false
+			if link_from == 0:
 				link_from = aimed_id
+				_link_since = Time.get_ticks_msec()
+				if aimed_id == 0:
+					message = "Aim at a machine first, then press F."
 			elif aimed_id == 0:
 				message = "No part there. Aim at a green part."
 			elif aimed_id == link_from:
@@ -2159,7 +2315,7 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "link", "from": link_from, "to": aimed_id}, "Connected the %s and the %s." % [_name(link_from), _name(aimed_id)])
 				if world.link_problem(link_from, aimed_id) == "":
 					link_from = 0
-		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
+					_swing = 1.0
 		KEY_T:
 			if aimed_tag.begins_with("worker:"):
 				_change_load(int(aimed_tag.get_slice(":", 1)))
@@ -2179,7 +2335,7 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
 			else:
 				_do({"c": "retrofit", "id": aimed_id}, "Retrofitted in place!")
-		KEY_F:
+		KEY_L:
 			if aimed_id in selected:
 				selected.erase(aimed_id)
 			elif aimed_id != 0:
@@ -2189,7 +2345,10 @@ func press(code: Key, ctrl := false) -> void:
 			selected.clear()
 		KEY_U: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
 		KEY_K:
-			_save_design()
+			if ctrl:
+				_share_design()
+			else:
+				_save_design()
 		KEY_H:
 			if Input.is_physical_key_pressed(KEY_SHIFT) or not build_mode:
 				_next_design()
@@ -2319,8 +2478,9 @@ func press(code: Key, ctrl := false) -> void:
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
 		KEY_X:
-			tool = "dig"
-			_dig()
+			_set_apart(not apart)
+		KEY_C when ctrl and build_mode:
+			_save_design()
 		KEY_C:
 			if open_crafting.is_valid():
 				open_crafting.call("pocket")
@@ -2589,6 +2749,27 @@ func _update_row() -> void:
 	_zoop_places.assign(wanted.slice(0, int(fit[0])))
 
 
+## F can be held on one part and let go on the other.
+func _let_go_of_link() -> void:
+	if link_from == 0 or Time.get_ticks_msec() - _link_since < DRAG_AFTER:
+		return
+	aim()
+	if aimed_id != 0 and aimed_id != link_from:
+		press(KEY_F)
+
+
+func _resize(direction: int, wide: bool, size_step: float, ctrl: bool) -> void:
+	# The part in hand, unless the one pointed at has a setting or Ctrl is held.
+	var mine: bool = build_mode and World.LENGTHS.has(kind) and not stamping and not ctrl and not World.SETTINGS.has(world.part(aimed_id).get("k", ""))
+	if aimed_id != 0 and not hologram_locked and not mine:
+		_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
+	elif wide:
+		width = clampf(width + direction * size_step, 0.5, 6.0)
+	else:
+		var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
+		length = clampf(length + direction * size_step, limits[0], limits[1])
+
+
 func _turn(degrees: int) -> void:
 	yaw = posmod(yaw + degrees, 360)
 	_turned = true
@@ -2607,7 +2788,8 @@ func _hold_one_like(id: int) -> void:
 
 
 ## Right click: backs out of whatever is under way, or starts to take away what is pointed at.
-func _start_taking() -> void:
+## Right click in build mode gives up on what is in hand. Taking things away is its own mode.
+func _give_up() -> void:
 	aim()
 	if _zoop_active:
 		_drop_row()
@@ -2619,51 +2801,74 @@ func _start_taking() -> void:
 		hologram_locked = false
 		_locked_candidate = {}
 	elif aimed_id != 0:
-		_taking = 0.0
-		_taking_id = aimed_id
+		message = "Press X to take things apart."
 
 
-func _stop_taking() -> void:
-	if _taking >= 0.0 and _taking_id != 0:
-		message = "Hold right click to take the %s away." % _name(_taking_id)
-	_taking = -1.0
-	_taking_id = 0
+## The one way to take down what was built. X starts and ends it.
+func _set_apart(on: bool) -> void:
+	if on == apart:
+		return
+	if on and not build_unlocked:
+		message = "Craft a Wooden Mallet (press C) first. It builds, and takes apart."
+		return
+	apart = on
+	apart_run = {}
+	if on:
+		_drop_row()
+		build_mode = false
+		link_from = 0
+		hologram_locked = false
+		_locked_candidate = {}
+	message = "Taking apart. Left click what you want gone." if on else ""
 
 
 func _to_take() -> Array:
-	return selected.duplicate() if _taking_id in selected else [_taking_id]
+	return selected.duplicate() if aimed_id in selected else [] if aimed_id == 0 else [aimed_id]
 
 
-func _update_taking(delta: float) -> void:
-	if _taking >= 0.0:
-		if not build_mode or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
-			_taking = -1.0
-			_taking_id = 0
-		elif aimed_id != _taking_id:
-			_taking_id = aimed_id  # Still holding, so go on with the next one, from the start.
-			_taking = 0.0
-		elif aimed_id != 0:
-			_taking += delta
-			if _taking >= TAKE_AFTER:
-				_take_away()
-	hud.show_hold(_taking / TAKE_AFTER if _taking_id != 0 else 0.0)
+## What would come down, and what comes back with it, for the panel.
+func _apart_lines() -> Array[String]:
+	var ids := _to_take()
+	if apart_run.is_empty() and ids.is_empty():
+		return []
+	var lines: Array[String] = []
+	var back: Dictionary
+	if not apart_run.is_empty():
+		lines.append("The %s from the %s to the %s" % [apart_run.what, _name(apart_run.from), _name(apart_run.to)])
+		back = world.back_from_cut(apart_run.from, apart_run.to)
+	else:
+		lines.append(_name(ids[0]).left(1).to_upper() + _name(ids[0]).substr(1) if ids.size() == 1 else "%d parts" % ids.size())
+		if ids.size() == 1 and editor_of.is_valid() and int(editor_of.call(aimed_id)) > 0:
+			lines.append("A teammate is changing this.")
+		var hanging := TakeApart.runs(world).filter(func(run: Dictionary) -> bool: return run.from in ids or run.to in ids).size()
+		if hanging > 0:
+			lines.append("%d belt%s or rod%s come%s off with it" % [hanging, "" if hanging == 1 else "s", "" if hanging == 1 else "s", "s" if hanging == 1 else ""])
+		var lost: int = int(world.unanchored_if_removed(ids))
+		if lost > 0:
+			lines.append("Warning: this holds up %d other part%s!" % [lost, "" if lost == 1 else "s"])
+		back = world.back_from(ids)
+	var got := Guide.amounts(back)
+	lines.append("You get back " + got if got != "" else "Nothing to get back")
+	lines.append("Left click   take it apart")
+	return lines
 
 
 func _take_away() -> void:
+	aim()
 	var ids := _to_take()
-	var back := {}
-	for id: int in ids:
-		var spec := world.part(id).duplicate()
-		spec.p = Vector3.ZERO
-		var cost: Dictionary = GoblinFactory.part_cost_of(spec, bool(world.stock().get("gated", false)))
-		for item: String in cost:
-			back[item] = int(back.get(item, 0)) + int(cost[item])
-	var what := "the %s" % _name(_taking_id) if ids.size() == 1 else "%d parts" % ids.size()
-	var got := Guide.amounts(back)
-	_taking = 0.0
-	_taking_id = 0  # Asks for a fresh hold even if a part of the same id were to come back.
-	if _do({"c": "remove", "ids": ids}, "Took away %s%s." % [what, "" if got == "" else ", and got back " + got]):
-		_swing = 0.8
+	if not apart_run.is_empty():
+		var run := apart_run
+		var got := Guide.amounts(world.back_from_cut(run.from, run.to))
+		if _do({"c": "cut", "from": run.from, "to": run.to}, "Took off the %s%s. Ctrl+Z puts it back." % [run.what, "" if got == "" else ", and got back " + got]):
+			_swing = 0.8
+	elif not ids.is_empty():
+		var what := "the %s" % _name(ids[0]) if ids.size() == 1 else "%d parts" % ids.size()
+		var got := Guide.amounts(world.back_from(ids))
+		if _do({"c": "remove", "ids": ids}, "Took apart %s%s. Ctrl+Z puts it back." % [what, "" if got == "" else ", and got back " + got]):
+			_swing = 0.8
+			selected.clear()
+	else:
+		message = "Aim at something you built, or at a belt."
 
 
 func _toss_scouting_torch() -> void:

@@ -461,7 +461,7 @@ func _fill_copies(copies: Dictionary) -> void:
 		pocket.set_drag_forwarding(func(_at: Vector2) -> Variant: return Drag.start(pocket, kind, hud.pictures().workbench), Callable(), Callable())
 		_copies.add_child(pocket)
 	if copies.is_empty():
-		_copies.add_child(UiKit.label("None yet. Aim at something you built and press K to copy it.", 16, UiKit.SOFT))
+		_copies.add_child(UiKit.label("None yet. Aim at something you built and press Ctrl+C to copy it.", 16, UiKit.SOFT))
 
 
 ## Shows one group, or whatever matches the search in all of them.

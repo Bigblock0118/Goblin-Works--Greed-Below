@@ -541,13 +541,13 @@ func scene_checks() -> void:
 
 	# Connect by hand instead, from the deck to the hinge, with a press that misses.
 	yard.world.execute({"c": "unlink", "id": hinge})
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	player.camera.rotation.x = 1.5
 	await frames(3)
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	check(builder.link_from == bridge and hinge in builder._find_partners(), "a link survives a miss, and the hinge is marked")
 	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-4.0, 2.15, -8))
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	check(yard.world.driver_of(bridge) == hinge and builder.link_from == 0, "either part can be picked first")
 	check(builder.aim_text().contains("Moves the deck"), "the screen says what the hinge does")
 	while not yard.world.data.parts.is_empty():
@@ -555,6 +555,7 @@ func scene_checks() -> void:
 
 	# Gears: a waterwheel, a driveshaft out of it, a gear on that, and another beside it.
 	yard.world.execute({"c": "place", "k": "wheel", "p": Vector3(0, 1.5, 4)})
+	var mill_wheel: int = yard.world.last_id
 	builder.hold("shaft")
 	await aim_from(player, Vector3(0.6, 0.05, 7.5), Vector3(0, 1.5, 4.25))
 	builder.try_place()
@@ -572,6 +573,7 @@ func scene_checks() -> void:
 	check(yard.world.part(gear).k == "gear" and is_equal_approx(yard.world.speed(yard.world.last_id), -2.0 / 3.0), "a bigger gear placed at its rim turns slower and backwards")
 	check(builder.message.contains("backwards at 13.3 rpm"), "and the screen says so")
 	yard.world.execute({"c": "place", "k": "crusher", "p": Vector3(-4, 0.5, 6)})
+	yard.world.execute({"c": "link", "from": yard.world.last_id, "to": mill_wheel})
 	await aim_from(player, Vector3(-4, 0.05, 9), Vector3(-4, 0.5, 6))
 	var told: String = builder.aim_text()
 	check(told.contains("Takes 20 power at 20 rpm.   Runs at 10 to 40 rpm, for 10 to 40 power.") and told.contains("Waterwheel power used: 20 of 100"), "the screen does the sums for a machine's power")
@@ -653,9 +655,10 @@ func scene_checks() -> void:
 	await aim_from(player, quarry + Vector3(3, 0.1, 15), quarry + Vector3(3, 0, 13.5))
 	check(builder.aimed_tag == "land" and player.is_on_floor(), "stand on the land and aim at it")
 	builder.dig_size = 1.5
-	builder.press(KEY_X)
+	builder.tool = "dig"
+	builder._dig()
 	await frames(5)
-	builder.press(KEY_X)
+	builder._dig()
 	await frames(5)
 	player.position = quarry + Vector3(3, 0.1, 13.5)
 	await frames(60)

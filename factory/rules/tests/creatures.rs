@@ -46,6 +46,8 @@ fn tunnel(world: &mut World) {
 fn place(world: &mut World, kind: Kind, at: Vec3) -> Id {
     let place = Place { kind, at, yaw: 0, up: false, len: None, wid: None, on: 0 };
     world.execute(Command::Place(place)).unwrap();
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 

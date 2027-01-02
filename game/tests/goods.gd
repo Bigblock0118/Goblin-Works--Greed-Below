@@ -18,7 +18,7 @@ static func run_all(t: SceneTree) -> void:
 	var kiln := _place(w, "kiln", at + Vector3(0, 0.65, 2))
 	var smelter := _place(w, "smelter", at + Vector3(4, 0.5, 2))
 	t.check(w.part(kiln).to == 0, "a new kiln fills the shared stock")
-	t.check(Cargo.lines(w, kiln)[0].begins_with("Puts charcoal in your stock. Press L"), "and says so")
+	t.check(Cargo.lines(w, kiln)[0].begins_with("Puts charcoal in your stock. Press F"), "and says so")
 	t.check(w.execute({"c": "link", "from": kiln, "to": smelter}) == "" and Cargo.lines(w, kiln).is_empty(), "a player can send its charcoal to a smelter")
 	var wheel := _place(w, "wheel", at + Vector3(0, 0.75, 6))
 	if w.part(kiln).from == 0:
@@ -44,6 +44,7 @@ static func run_all(t: SceneTree) -> void:
 
 	var hopper := _place(w, "hopper", at + Vector3(0, 2.0, -4))
 	var mill := _place(w, "sawmill", at + Vector3(0, 0.55, -4))
+	w.execute({"c": "link", "from": hopper, "to": smelter})
 	t.check(w.part(hopper).to == smelter and w.hand_cargo(hopper) == 8, "a hopper over a smelter takes charcoal")
 	w.execute({"c": "link", "from": hopper, "to": mill})
 	t.check(Cargo.load_key(w, hopper).begins_with("E   load 1 timber (0/"), "one that feeds a sawmill takes timber (%s)" % Cargo.load_key(w, hopper))
@@ -74,8 +75,12 @@ static func _gate(t: SceneTree) -> void:
 	var gate := _place(w, "flap_gate", at + Vector3(0, 1.4, 0))
 	var left := _place(w, "chest", at + Vector3(-1.5, 0.4, 0))
 	var right := _place(w, "chest", at + Vector3(1.5, 0.4, 0))
-	t.check(w.part(gate).to == left and w.part(gate).alt == right, "a gate links the two chests beside it")
+	t.check(w.part(gate).to == 0, "a gate is connected to nothing by itself")
+	for chest: int in [left, right]:
+		w.execute({"c": "link", "from": gate, "to": chest})
+	t.check(w.part(gate).to == left and w.part(gate).alt == right, "a player gives it two chests")
 	var chute := _place(w, "chute", at + Vector3(0, 2.5, 0))
+	w.execute({"c": "link", "from": chute, "to": gate})
 	var data: Dictionary = w.data.duplicate(true)
 	data.state[str(chute) if data.state.has(str(chute)) else chute].merge({"in": 3, "cargo": 2, "line": [2, 9, 2]}, true)
 	t.check(w.restore(data) and Array(w.loads(chute)) == [2, 9, 2], "a save keeps what is on a mixed chute")
@@ -136,13 +141,14 @@ static func _porter(t: SceneTree) -> void:
 		goblin.free()
 
 
-## A copy kept for every game: on the shelf, into a new world, and joined to what is there.
+## A copy kept for every game: on the shelf, and into a new world with its own links.
 static func _design(t: SceneTree) -> void:
 	var w: World = t.new_world()
 	var at := Geo.origin("quarry") + Vector3(-4, 0, 4)
 	var crusher := _place(w, "crusher", at + Vector3(0, 0.5, 0))
 	var smelter := _place(w, "smelter", at + Vector3(3, 0.5, 0))
-	t.check(w.part(crusher).to == smelter, "a crusher feeds the smelter beside it")
+	t.check(w.part(crusher).to == 0, "a crusher beside a smelter waits for the player's belt")
+	w.execute({"c": "link", "from": crusher, "to": smelter})
 	var designs := preload("res://designs.gd").new()
 	var title: String = designs.new_name(w)
 	t.check(w.execute({"c": "blueprint", "name": title, "ids": [crusher, smelter]}) == "", "a pair of machines is copied")
@@ -158,11 +164,11 @@ static func _design(t: SceneTree) -> void:
 	var chest := _place(other, "chest", at + Vector3(6, 0.4, 0))
 	again.aim(other, title, at + Vector3(0, 0.5, 0), 0, false)
 	t.check(again.look.problem == "" and again.look.parts.size() == 2, "it shows how it would stand (%s)" % again.look.problem)
-	t.check(again.says() == "Joins 1 outlet and 1 drive belt here", "and what it joins (%s)" % again.says())
-	t.check(again.lines() != null, "with a line for each")
+	t.check(again.says() == "Connect it to the rest with F", "and that the player connects it (%s)" % again.says())
+	t.check(again.lines() == null, "with no lines to what is beside it")
 	t.check(other.ids().size() == 2, "nothing is built yet")
 	t.check(other.execute({"c": "stamp", "name": title, "p": at + Vector3(0, 0.5, 0), "yaw": 0, "mirror": false}) == "", "it is put down")
-	t.check(other.part(other.get_last_id() + 1).to == chest and other.part(other.get_last_id()).from != 0, "and joined")
+	t.check(other.part(other.get_last_id()).to == other.get_last_id() + 1 and other.part(other.get_last_id()).from == 0 and other.part(other.get_last_id() + 1).to == 0 and other.part(chest).from == 0, "with its own belt and none to what is beside it")
 	t.check(other.execute({"c": "bring_blueprint", "name": "x", "parts": [{"k": "nonsense"}]}) != "", "a damaged copy is refused")
 	var pile := [{"k": "hopper", "p": [0, 0, 0], "yaw": 0, "up": false, "len": 0.0, "wid": 0.0}, {"k": "chest", "p": [1, -2, 0], "yaw": 0, "up": false, "len": 0.0, "wid": 0.0}]
 	t.check(designs.foot(pile).k == "chest" and designs.start(pile, Vector3(5, 0.4, 5), 90, false).is_equal_approx(Vector3(5, 2.4, 6)), "a copy rests on its lowest part (%s)" % designs.start(pile, Vector3(5, 0.4, 5), 90, false))

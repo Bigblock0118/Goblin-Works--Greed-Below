@@ -20,6 +20,8 @@ fn yard() -> World {
 fn place(world: &mut World, kind: Kind, x: f32, up: f32, z: f32) -> Id {
     let place = Place { kind, at: vec3(x, up + kind.size().y / 2.0, z), yaw: 0, up: false, len: None, wid: None, on: 0 };
     world.execute(Command::Place(place)).unwrap();
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 
@@ -52,37 +54,28 @@ fn built(world: &World) -> Vec<(Id, Part)> {
 }
 
 #[test]
-fn a_copy_joins_what_it_is_put_beside_and_one_undo_takes_it_all_back() {
+fn a_copy_keeps_its_own_links_and_leaves_the_rest_to_the_player() {
     let mut world = yard();
     let (crusher, _) = mill(&mut world);
     let up = world.part(crusher).unwrap().origin().y;
-    let wheel = place(&mut world, Kind::Wheel, 0.0, 0.0, 4.0);
-    let hopper = place(&mut world, Kind::Hopper, 0.0, 2.2, 0.0);
-    let chest = place(&mut world, Kind::Chest, 6.0, 0.0, 0.0);
-    if world.part(hopper).unwrap().to != 0 {
-        world.execute(Command::Unlink(hopper)).unwrap();
-    }
+    place(&mut world, Kind::Wheel, 0.0, 0.0, 4.0);
+    place(&mut world, Kind::Chest, 6.0, 0.0, 0.0);
     let before = built(&world);
 
     let look = world.look_at_stamp("copy", vec3(0.0, up, 0.0), 0, false);
-    assert_eq!(look.problem, None);
-    assert_eq!(look.parts.len(), 2);
-    assert_eq!(look.joins.len(), 3, "{:?}", look.joins);
-    assert_eq!(look.joins.iter().filter(|(_, _, drives)| *drives).count(), 1);
+    assert_eq!((look.problem, look.parts.len(), look.joins.len()), (None, 2, 0));
     assert_eq!(built(&world), before, "looking changes nothing");
 
     world.execute(stamp(0.0, up, 0.0)).unwrap();
     let (new_crusher, new_smelter) = (world.last_id, world.last_id + 1);
     assert_eq!(world.part(new_crusher).unwrap().origin(), look.parts[0].origin());
-    assert_eq!(world.part(new_crusher).unwrap().from, wheel);
     assert_eq!(world.part(new_crusher).unwrap().to, new_smelter);
-    assert_eq!(world.part(hopper).unwrap().to, new_crusher);
-    assert_eq!(world.part(new_smelter).unwrap().to, chest);
+    assert_eq!((world.part(new_crusher).unwrap().from, world.part(new_smelter).unwrap().to), (0, 0));
 
     world.execute(Command::Undo).unwrap();
     assert_eq!(built(&world), before, "one undo takes back the copy and its links");
     world.execute(Command::Redo).unwrap();
-    assert_eq!(world.part(hopper).unwrap().to, new_crusher);
+    assert_eq!(world.part(new_crusher).unwrap().to, new_smelter);
 }
 
 #[test]
@@ -127,7 +120,14 @@ fn a_copy_from_another_game_is_checked_and_needs_the_same_kits() {
     astray[0].to = 7;
     let mut huge = parts.clone();
     huge[0].at[0] = f64::NAN;
-    for bad in [astray, huge, Vec::new()] {
+    let mut ring = parts.clone();
+    (ring[0].from, ring[1].from) = (2, 1);
+    let mut far = parts.clone();
+    far[1].at[0] += 200.0;
+    let mut mismade = parts.clone();
+    mismade[1].to = 1;
+    let beam = Part { kind: Kind::Beam, len: 400.0, to: 0, ..parts[0].clone() };
+    for bad in [astray, huge, Vec::new(), ring, far, mismade, vec![beam]] {
         assert!(world.execute(bring(&bad)).is_err());
     }
 
@@ -140,24 +140,47 @@ fn a_copy_from_another_game_is_checked_and_needs_the_same_kits() {
     assert!(early.execute(stamp(0.0, 2.0, 0.0)).unwrap_err().contains("Workbench"));
 }
 
+/// Places a part as a player does, who then has its belts still to run.
+fn by_hand(world: &mut World, kind: Kind, at: Vec3) -> Id {
+    world.execute(Command::Place(Place { kind, at, yaw: 0, up: false, len: None, wid: None, on: 0 })).unwrap();
+    world.last_id
+}
+
 #[test]
-fn looking_at_one_part_says_what_it_would_join_and_changes_nothing() {
+fn a_part_runs_no_belt_by_itself() {
     let mut world = yard();
-    let smelter = place(&mut world, Kind::Smelter, 0.0, 0.0, 0.0);
-    let wheel = place(&mut world, Kind::Wheel, 0.0, 0.0, 6.0);
+    let wheel = by_hand(&mut world, Kind::Wheel, vec3(0.0, 0.75, 6.0));
+    let smelter = by_hand(&mut world, Kind::Smelter, vec3(0.0, 0.5, 0.0));
+    let crusher = by_hand(&mut world, Kind::Crusher, vec3(-2.0, 0.5, 0.0));
+    let links = |world: &World| (world.part(crusher).unwrap().to, world.part(crusher).unwrap().from);
+    assert_eq!(links(&world), (0, 0));
+    link(&mut world, crusher, smelter);
+    link(&mut world, crusher, wheel);
+    assert_eq!(links(&world), (smelter, wheel));
+}
+
+#[test]
+fn pieces_of_a_line_that_touch_pass_things_on() {
+    let mut world = yard();
+    let hopper = by_hand(&mut world, Kind::Hopper, vec3(0.0, 1.4, 0.0));
+    let belt = Place { kind: Kind::SlatBelt, at: vec3(1.96, 1.2, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
     let before = built(&world);
-    let crusher = Place { kind: Kind::Crusher, at: vec3(-2.0, 0.5, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
-    let joins = world.look_at_place(&crusher);
-    assert_eq!(built(&world), before);
-    let to = |old: Id| joins.iter().find(|join| join.old == old).expect("a link");
-    assert!(!to(smelter).drives && to(smelter).from == crusher.at, "it would feed the smelter");
-    assert!(to(wheel).drives && to(wheel).to == crusher.at, "the waterwheel would turn it");
-    // Somewhere it can't go, it joins nothing.
-    assert!(world.look_at_place(&Place { at: vec3(0.0, 0.5, 0.0), ..crusher.clone() }).is_empty());
-    // What was shown is what is built.
-    world.execute(Command::Place(crusher)).unwrap();
-    let new = world.part(world.last_id).unwrap();
-    assert_eq!((new.to, new.from), (smelter, wheel));
+    assert_eq!(world.place_problem(&belt), Ok(()));
+    let joins = world.look_at_place(&belt);
+    let seen: Vec<_> = joins.iter().map(|join| (join.old, join.from, join.drives)).collect();
+    assert_eq!(seen, [(hopper, vec3(0.0, 1.4, 0.0), false)], "the hopper would fill it");
+    assert_eq!(built(&world), before, "looking changes nothing");
+    world.execute(Command::Place(belt)).unwrap();
+    assert_eq!(world.part(hopper).unwrap().to, world.last_id);
+    // Belts laid end to end run on the way that they were laid.
+    let next = by_hand(&mut world, Kind::SlatBelt, vec3(4.96, 1.2, 0.0));
+    assert_eq!((world.part(next - 1).unwrap().to, world.part(next).unwrap().to), (next, 0));
+    // A gap needs a belt.
+    let crusher = by_hand(&mut world, Kind::Crusher, vec3(8.0, 0.5, 0.0));
+    assert_eq!((crusher, world.part(next).unwrap().to), (next + 1, 0));
+    // Somewhere it can't go, a part joins nothing.
+    let blocked = Place { kind: Kind::Crusher, at: vec3(0.0, 1.4, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
+    assert!(world.look_at_place(&blocked).is_empty());
 }
 
 #[test]
@@ -172,4 +195,22 @@ fn a_row_stops_at_whatever_is_in_its_way() {
     assert!(world.execute(Command::Zoop { places: row.clone() }).is_err());
     world.execute(Command::Zoop { places: row[..3].to_vec() }).unwrap();
     assert_eq!(world.save().machines.len(), 4);
+}
+
+#[test]
+fn only_what_runs_between_two_parts_is_cut() {
+    let mut world = yard();
+    let wheel = by_hand(&mut world, Kind::Wheel, vec3(0.0, 0.75, 6.0));
+    let smelter = by_hand(&mut world, Kind::Smelter, vec3(3.5, 0.5, 0.0));
+    let crusher = by_hand(&mut world, Kind::Crusher, vec3(0.0, 0.5, 0.0));
+    link(&mut world, crusher, smelter);
+    link(&mut world, wheel, crusher);
+    let links = |world: &World| (world.part(crusher).unwrap().to, world.part(crusher).unwrap().from);
+    assert_eq!(links(&world), (smelter, wheel));
+    assert!(world.execute(Command::Cut { from: wheel, to: smelter }).is_err());
+    assert!(world.execute(Command::Cut { from: 0, to: crusher }).is_err());
+    world.execute(Command::Cut { from: smelter, to: crusher }).unwrap();
+    assert_eq!(links(&world), (0, wheel));
+    world.execute(Command::Undo).unwrap();
+    assert_eq!(links(&world), (smelter, wheel));
 }

@@ -91,8 +91,7 @@ static func run_all(suite: SceneTree) -> void:
 	await at.call(Vector3(0, 0.05, 7.5), Vector3(-3, 0, 5))
 	b._start_row()
 	await at.call(Vector3(0, 0.05, 7.5), Vector3(3, 0, 5))
-	b._start_taking()
-	b._stop_taking()
+	b._give_up()
 	b._let_go_of_row()
 	suite.check(w.ids().is_empty() and not b._zoop_active, "right click gives up on a row")
 
@@ -107,16 +106,19 @@ static func run_all(suite: SceneTree) -> void:
 	b.try_place()
 	suite.check(w.ids().size() == 3 and w.pose(w.last_id).origin.distance_to(Vector3(0, 4, -1)) < 0.01, "and another past that one (%s)" % b.message)
 
-	# Taking away asks for a hold.
+	# Taking apart is a mode of its own.
 	await at.call(Vector3(0, 4.1, 3.2), Vector3(0, 4.07, 1))
-	b._start_taking()
-	await suite.frames(5)
-	b._stop_taking()
-	suite.check(w.ids().size() == 3 and b.message.begins_with("Hold right click"), "a tap of right click takes nothing away")
-	b._start_taking()
-	await suite.frames(40)
-	b._stop_taking()
-	suite.check(w.ids().size() == 2, "holding it does")
+	b._give_up()
+	suite.check(w.ids().size() == 3 and b.message.begins_with("Press X"), "right click takes nothing down in build mode, and says what does")
+	b.press(KEY_X)
+	await suite.frames(3)
+	suite.check(b.apart and not b.build_mode and b._ghosts.get_child_count() == 1 and b.aim_text().contains("Left click"), "X marks what would come down (%s)" % b.aim_text())
+	b._take_away()
+	suite.check(w.ids().size() == 2, "and a click takes it down (%s)" % b.message)
+	b.press(KEY_Z, true)
+	suite.check(w.ids().size() == 3, "undo puts it back")
+	b.press(KEY_B)
+	suite.check(b.build_mode and not b.apart, "B goes back to building")
 	await clear.call()
 
 	# The part in hand says what it will join, and can be copied from one that is there.
@@ -125,7 +127,7 @@ static func run_all(suite: SceneTree) -> void:
 	b.message = ""
 	await at.call(Vector3(-2, 0.05, 6), Vector3(-2, 0, 3))
 	await suite.frames(12)
-	suite.check(b.hint_text().contains("feed the smelter"), "the screen says what a crusher would feed (%s)" % b.hint_text())
+	suite.check(b.hint_text().contains("press F on it to connect it to the smelter"), "the screen says what a crusher could be connected to (%s)" % b.hint_text())
 	b.hold("beam")
 	var long: float = b.length
 	await at.call(Vector3(0, 0.05, 5), Vector3(0, 0.5, 2))
@@ -134,5 +136,119 @@ static func run_all(suite: SceneTree) -> void:
 	w.execute({"c": "place", "k": "beam", "p": Vector3(4, 0.1, 3), "yaw": 45, "len": 2.0})
 	b._hold_one_like(w.last_id)
 	suite.check(b.kind == "beam" and b.length == 2.0 and b.yaw == 45, "middle click holds another just like it")
+	await clear.call()
+
+	# Belts are run by hand.
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(1.5, 0.6, 2), "yaw": 0})
+	var smelter: int = w.last_id
+	b.hold("crusher")
+	await at.call(Vector3(-1.5, 0.05, 6), Vector3(-1.5, 0, 2.8))
+	b.try_place()
+	var crusher: int = w.last_id
+	suite.check(w.part(crusher).k == "crusher" and w.part(crusher).to == 0, "a crusher beside a smelter is not connected by itself")
+	suite.check(b.message.contains("Press F on it to connect it to the smelter"), "but the screen says how (%s)" % b.message)
+	b.build_mode = false
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	b.press(KEY_F)
+	await at.call(Vector3(0, 0.05, 6), Vector3(0, 0, 4.5))
+	suite.check(b.link_from == crusher and smelter in b._find_partners() and b._ghosts.get_child_count() > 0, "a belt hangs from it and the smelter glows")
+	suite.check(b.aim_text().contains("of 25 m"), "and the screen gives its length (%s)" % b.aim_text())
+	b._let_go_of_link()
+	suite.check(b.link_from == crusher, "letting go of F over nothing keeps the belt in hand")
+	await at.call(Vector3(0, 0.05, 6), w.pose(smelter).origin)
+	b._link_since = Time.get_ticks_msec() - 1000
+	b._let_go_of_link()
+	suite.check(w.part(crusher).to == smelter and b.link_from == 0, "holding F and letting go on the smelter connects them (%s)" % b.message)
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	w.execute({"c": "place", "k": "wheel", "p": Vector3(-5, 1.2, -4), "yaw": 0})
+	var wheel: int = w.last_id
+	w.execute({"c": "link", "from": wheel, "to": crusher})
+	var gated: Dictionary = w.data.duplicate(true)
+	gated.gated = true
+	gated.belts_paid = true
+	gated.fittings = 20
+	var paid := World.new()
+	paid.restore(gated)
+	suite.check(int(paid.back_from_cut(wheel, crusher).fittings) == 1 and int(paid.back_from([crusher]).fittings) == int(GoblinFactory.part_cost_of({"k": "crusher"}, true).fittings) + 1, "the belt's fitting comes back, and with the machine too (%s, %s)" % [paid.back_from_cut(wheel, crusher), paid.back_from([crusher])])
+	b.press(KEY_X)
+	var gap := w.pose(crusher).origin.lerp(w.pose(smelter).origin, 0.5) + Vector3.UP * 0.5
+	await at.call(gap + Vector3(0, 0, 3.5) + Vector3.DOWN * 0.6, gap)
+	suite.check(b.apart_run.get("what", "") == "conveyor" and b.aim_text().contains("conveyor from the crusher to the smelter"), "a conveyor can be aimed at (%s)" % b.aim_text())
+	b._take_away()
+	suite.check(w.part(crusher).to == 0 and w.part(crusher).from == wheel and w.ids().size() == 3, "a click takes off that one only (%s)" % b.message)
+	b.press(KEY_X)
+	suite.check(not b.apart, "X again ends it")
+	w.execute({"c": "remove", "ids": [wheel]})
+	b.build_mode = true
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	b.press(KEY_C, true)
+	b.press(KEY_V, true)
+	suite.check(b.stamping and b.kind == "crusher", "Ctrl+C copies what is aimed at and Ctrl+V takes the copy in hand (%s)" % b.message)
+	b.press(KEY_V)
+	suite.check(b.bp_mirror, "V mirrors a copy")
+	b.press(KEY_V)
+	b.hold("beam")
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(-1.5, 0.6, -28), "yaw": 0})
+	suite.check(w.link_problem(crusher, w.last_id) != "", "a belt that is too long says why (%s)" % w.link_problem(crusher, w.last_id))
+	await clear.call()
+	await _sharing(suite, b, w)
+	await suite.frames(40)
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.75, 3), "yaw": 0})
+	var landing: int = w.last_id
+	await suite.frames(3)
+	var body: Node3D = game.view.nodes[landing]
+	var shown: Node3D = body.get_children().filter(func(one: Node) -> bool: return one is MeshInstance3D)[0]
+	var high := shown.position.y
+	await suite.frames(30)
+	suite.check(high > shown.position.y + 0.01 and absf(shown.position.y) < 0.001 and body.position.is_equal_approx(Vector3(0, 0.75, 3)), "a part drops into place, and its body never moves (%.3f)" % high)
 	apart.queue_free()
+	await suite.frames(2)
+
+
+## Designs as files: one goes out and comes back the same, and a stranger's can do no harm.
+static func _sharing(suite: SceneTree, b: Node3D, w: World) -> void:
+	const Files := preload("res://design_files.gd")
+	const Examples := preload("res://examples.gd")
+	var folder := "user://test_designs"
+	for build: Callable in [Examples.drawbridge, Examples.gearbox]:
+		build.call(w)
+		suite.check(w.execute({"c": "blueprint", "name": "sent", "ids": Array(w.ids())}) == "", "an example is copied")
+		var parts: Array = w.data.blueprints["sent"]
+		var path := Files.write("My mill: no. 1/2", parts, folder)
+		suite.check(path.get_file() == "My mill no 12.json", "a design is written to a file with a plain name (%s)" % path)
+		var got := Files.read(path)
+		suite.check(b.designs._alike(got.get("parts", []), parts), "and comes back the same (%s)" % got.get("problem", ""))
+		suite.check(w.execute({"c": "bring_blueprint", "name": "back", "parts": got.parts}) == "", "the rules take it in")
+		w.execute({"c": "remove", "ids": Array(w.ids())})
+	b.designs = preload("res://designs.gd").new()
+	b.designs.path = "user://test_shelf.json"
+	var shelf: Dictionary = b.designs.shelf()
+	var file := folder.path_join("My mill no 12.json")
+	var real: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file))
+	shelf.erase("My mill no 12")
+	b.build_mode = true
+	b.take_in(PackedStringArray([ProjectSettings.globalize_path(file)]))
+	suite.check(b.stamping and b.blueprint == "My mill no 12", "a file dropped on the window is taken in hand (%s)" % b.message)
+	b.take_in(PackedStringArray([ProjectSettings.globalize_path(file)]))
+	suite.check(b.blueprint == "My mill no 12", "the same file twice is one design")
+	b.hold("beam")
+	var tries := {
+		"no design": {"hello": 1}, "no parts": {Files.MARK: 1, "parts": []}, "a part that is a word": {Files.MARK: 1, "parts": ["beam"]},
+		"an unknown part": {Files.MARK: 1, "parts": [{"k": "nonsense", "p": [0, 0, 0]}]}, "a part with no place": {Files.MARK: 1, "parts": [{"k": "beam", "p": [0, "x", 0]}]},
+		"a part far off": {Files.MARK: 1, "parts": [{"k": "beam", "p": [0, 1e300, 0]}]},
+	}
+	for what: String in tries:
+		var bad := folder.path_join("bad.json")
+		FileAccess.open(bad, FileAccess.WRITE).store_string(JSON.stringify(tries[what]))
+		suite.check(Files.read(bad).has("problem"), "%s is refused (%s)" % [what, Files.read(bad).get("problem", "")])
+	real.parts[0]["tier"] = 3
+	real.parts[0]["silk"] = true
+	real.parts[0]["evil"] = "res://main.gd"
+	FileAccess.open(file, FileAccess.WRITE).store_string(JSON.stringify(real))
+	var cleaned: Dictionary = Files.read(file).parts[0]
+	suite.check(cleaned.tier == 0 and not cleaned.silk and not cleaned.has("evil"), "what a design should not have is left out")
+	DirAccess.remove_absolute(b.designs.path)
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	DirAccess.remove_absolute(folder)
 	await suite.frames(2)

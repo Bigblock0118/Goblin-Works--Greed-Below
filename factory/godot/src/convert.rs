@@ -692,6 +692,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "place" => Command::Place(read_place(c)?),
         "remove" => Command::Remove(ids()?),
         "link" => Command::Link { from: get_whole(c, "from")?, to: get_whole(c, "to")? },
+        "cut" => Command::Cut { from: get_whole(c, "from")?, to: get_whole(c, "to")? },
         "unlink" => Command::Unlink(id()?),
         "group" => Command::Group(ids()?),
         "ungroup" => Command::Ungroup(ids()?),

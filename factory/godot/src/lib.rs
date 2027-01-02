@@ -683,6 +683,19 @@ impl GoblinFactory {
         cost_dict(self.world.link_cost(from, to))
     }
 
+    /// What comes back in a campaign when parts are taken away, belts included.
+    #[func]
+    fn back_from(&self, ids: AnyArray) -> VarDictionary {
+        let ids: Vec<i64> = ids.iter_shared().filter_map(|id| id.try_to().ok()).collect();
+        cost_dict(self.world.back_from(&ids))
+    }
+
+    /// What comes back when only what runs between two parts is taken off.
+    #[func]
+    fn back_from_cut(&self, from: i64, to: i64) -> VarDictionary {
+        cost_dict(self.world.back_from_cut(from, to))
+    }
+
     /// What a part uses up when it is placed. Free-Build (not `gated`) charges nothing. Needs only
     /// k, and len and wid if it is not the usual size.
     #[func]
@@ -792,6 +805,13 @@ impl GoblinFactory {
         let joins: VarArray =
             look.joins.iter().map(|&(a, b, drives)| varray![vector(a), vector(b), drives].to_variant()).collect();
         vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
+    }
+
+    /// Runs every belt and conveyor that a part just built could have. Players run their own.
+    #[func]
+    fn wire_up(&mut self, id: i64) {
+        self.take_back();
+        self.world.wire_up(id);
     }
 
     /// What a new part would be joined to if it went here, each [from, to, drives, the other part].

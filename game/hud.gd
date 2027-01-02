@@ -26,15 +26,15 @@ const PARTS := {
 	"dock": ["Docking clamp", "Goes on a rail partway along a track. It holds the cart there while a bin fills or tips, then sends it on."],
 	"hauler": ["Hauler", "A wagon that goes anywhere with a gentle enough slope. Build bins on its bed, then press E to drive it."],
 	"cart": ["Mine cart", "Goes on the first or last rail of a track. Build a bin or deck on it, then hold T to push it, or put a winch near one end."],
-	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
+	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with F, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
 	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],
 	"sheave": ["Rope pulley", "Hang it above what you want to lift, and lead a winch's rope over it."],
 	"gear": ["Gear", "Point at another gear's rim to mesh with it. A bigger gear turns slower and stronger. Each one turns the other way from the last."],
 	"bevel": ["Bevel gear", "Point at the rim of another bevel gear to turn a corner."],
 	"shaft": ["Driveshaft", "Carries turning in a straight line. Put gears on it, or run its end into a machine, waterwheel or clutch."],
-	"joint": ["Universal joint", "Goes on the end of a driveshaft. Press L on two of them to run a driveshaft at an angle between them."],
-	"lever": ["Lever", "Press L on it and a clutch, winch, ram, hinge or linkage to join them with a rod. T pulls it."],
+	"joint": ["Universal joint", "Goes on the end of a driveshaft. Press F on two of them to run a driveshaft at an angle between them."],
+	"lever": ["Lever", "Press F on it and a clutch, winch, ram, hinge or linkage to join them with a rod. T pulls it."],
 	"trip": ["Trip plate", "Pulls its rods while something that moves touches it. Good for stopping or reversing a lift, and for traps: creatures set it off, goblins don't."],
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
@@ -53,7 +53,7 @@ const PARTS := {
 	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
 	"work_lamp": ["Work-Lamp", "Bright copper-hooded hanging lamp for deep quarry pits, cranes and lifts. Costs 1 timber."],
 	"workbench": ["Field Workbench", "Unlocks Stage 2 crafting: Rope Bundles and Forged Iron Fittings."],
-	"kiln": ["Charcoal Kiln", "Bakes 1 Timber into 2 Charcoal in 8 s (E to load). Press L to send it to a smelter by belt."],
+	"kiln": ["Charcoal Kiln", "Bakes 1 Timber into 2 Charcoal in 8 s (E to load). Press F to send it to a smelter by belt."],
 	"anvil": ["Blacksmith Anvil", "Unlocks Stage 3 forging: Iron Tools and Precision Iron Mechanisms."],
 	"sawmill": ["Water Sawmill", "Water-powered saw that turns 1 Timber into 2 planks (E to load). Can feed a kiln or a chest."],
 	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode). Can fill a chest."],
@@ -69,7 +69,7 @@ const PARTS := {
 	"steam_engine": ["Copper Steam Boiler", "300 power @ 30 rpm anywhere when fed charcoal/coal and >= 20 PSI piped water."],
 	"cam_hammer": ["Cam-Driven Drop Hammer", "Low-RPM (5-25 rpm) 2-ore burst crusher. Heavy tremor noise; doubles as a trap."],
 	"crushing_rollers": ["Twin Crushing Rollers", "Fast (20-60 rpm) smooth, quiet continuous ore crusher for deep shafts."],
-	"bellows": ["Mechanical Bellows", "Connect (L) to a furnace for 2x iron smelt speed and Act 3 Steel smelting."],
+	"bellows": ["Mechanical Bellows", "Connect (F) to a furnace for 2x iron smelt speed and Act 3 Steel smelting."],
 	"blast_furnace": ["Blast Furnace", "2x faster iron with Bellows. Press T when empty to toggle Act 3 Steel mode."],
 	"runic_relay": ["Runic Relay", "Wireless Act 5 rod transmitter/receiver on channel 1-8 ([ and ] to set channel)."],
 }
@@ -96,14 +96,14 @@ const CARRIED := [
 const GATHERED := [["sticks", "Sticks", ""], ["flint", "Flint", ""], ["fiber", "Reeds", ""], ["rope", "Rope", ""], ["fittings", "Fittings", ""]]
 const CONTROLS := [
 	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
-		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Hold to take away. Cancels a row or link"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
+		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Cancel a row or belt"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
 		["Hold Q", "Builder's radial wheel"],
-		["V", "Stand up or lay flat"], ["[  ]", "Size or setting (Shift for fine, Ctrl for a built one)"],
+		["V", "Stand up or lay flat"], ["Alt+Wheel", "Longer or shorter. Alt+Shift+Wheel: wider"], ["[  ]", "Size or setting (Shift for fine, Ctrl for a built one)"],
 		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
-	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
+	["Connect and move", [["F", "Connect: press on one part, then click the other. Or hold F and let go there"], ["X", "Take apart: click a part, belt or rod to take it down and get its materials back"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
-	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy, for every game you play"], ["J", "Take the copy in hand, then put it down. It joins what is beside it"], ["M", "Mirror it"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
+	["Copy", [["L", "Select"], ["N, U", "Group, ungroup"], ["Ctrl+C, K", "Copy, for every game you play"], ["Ctrl+K", "Save the copy as a file to send. Drop a friend's file on the game window to get theirs"], ["Ctrl+V, J", "Take the copy in hand, then put it down. Connect it with F"], ["V", "Mirror it"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
@@ -141,7 +141,6 @@ var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear z
 var _quarry_stats := _label("", 14, TEXT)
 var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
-var _dial := Dial.new()
 var _aim_title := UiKit.heading("", 21)
 var _aim_rest := _label("", 17)
 var _hint := _label("", 17)
@@ -177,15 +176,6 @@ var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
 var _dialogue_hint := _label("Press E to continue", 14, SOFT)
 var _inventory: PackMenu
-
-
-## Fills round the crosshair while right click is held.
-class Dial extends Control:
-	var full := 0.0
-
-	func _draw() -> void:
-		draw_arc(size / 2.0, 15.0, 0.0, TAU, 40, Color(UiKit.FAINT, 0.5), 2.0, true)
-		draw_arc(size / 2.0, 15.0, -PI / 2.0, -PI / 2.0 + TAU * full, 40, UiKit.BAD, 3.5, true)
 
 
 ## A brass needle that points the way to the next job.
@@ -561,14 +551,6 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 
 
 ## What is under the crosshair, what a click would do, and the result of the last action.
-## How far something held down has got, from 0 to 1.
-func show_hold(full: float) -> void:
-	_dial.visible = full > 0.0
-	if _dial.visible and _dial.full != full:
-		_dial.full = full
-		_dial.queue_redraw()
-
-
 func show_prompts(aim: String, hint: String, message: String) -> void:
 	var cut := aim.find("\n")
 	_say(_aim_title, aim if cut < 0 else aim.left(cut))
@@ -710,10 +692,6 @@ func _make_centre() -> void:
 		dot.offset_right = size / 2
 		dot.offset_bottom = size / 2
 		_centre.add_child(dot)
-	_dial.set_anchors_preset(Control.PRESET_CENTER)
-	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dial.hide()
-	_centre.add_child(_dial)
 	var stack := VBoxContainer.new()
 	stack.set_anchors_preset(Control.PRESET_CENTER)
 	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH

@@ -1,4 +1,4 @@
-//! How parts connect: what a link does, when it is refused, and the links made for you as you build.
+//! How parts connect: what a link does, when it is refused, and what joins by touching as you build.
 use crate::{
     goods::{COAL, LIMESTONE, plural},
     recipes,
@@ -470,8 +470,8 @@ impl World {
             Kind::Dock => return, // Standing on the rail is enough.
             _ => {}
         }
+        // Gears that mesh and shafts in line turn each other by touching. Belts are for the player to run.
         if part.kind.is_gearing() {
-            self.connect_belts(id, &[]);
             return;
         }
         let support = self.part(part.on).cloned();
@@ -514,8 +514,7 @@ impl World {
                 self.hang(winch, id);
             }
         }
-        self.connect_flow(id, &[]);
-        self.connect_belts(id, &[]);
+        self.connect_flow(id, &[], true);
     }
 
     /// A hinge placed where it already touches something free swings that.
@@ -574,9 +573,18 @@ impl World {
         }
     }
 
+    /// Runs every belt and conveyor that a part just built could have, as part of building it. Players
+    /// run their own. This is for designs that are laid out whole, such as the examples.
+    pub fn wire_up(&mut self, id: Id) {
+        if self.part(id).is_some_and(|part| !part.kind.is_gearing() && !matches!(part.kind, Kind::Rail | Kind::Cart | Kind::Dock)) {
+            self.connect_flow(id, &[], false);
+        }
+        self.connect_belts(id);
+        self.respin();
+    }
+
     /// Runs belts to whatever the new part lets turn: itself, or others that have been waiting.
-    /// What it shares `kin` with came in one copy, which already has the links it should.
-    pub(crate) fn connect_belts(&mut self, id: Id, kin: &[Id]) {
+    pub(crate) fn connect_belts(&mut self, id: Id) {
         let count = self.save.machines.len();
         for _ in 0..count {
             let mut found = None;
@@ -591,8 +599,7 @@ impl World {
                     // Only what the new part makes possible. Others may be unbelted on purpose.
                     let new = user == id
                         || gives && world.wiring.belts(at).any(|at| world.save.machines[at].id == id);
-                    let apart = kin.contains(&user) && kin.contains(&source);
-                    gives && new && !apart && world.plan_belt(source, user).is_ok()
+                    gives && new && world.plan_belt(source, user).is_ok()
                 });
                 if let Some(source) = source {
                     found = Some((source, user));
@@ -606,9 +613,14 @@ impl World {
     }
 
     fn touching(&self, a: usize, b: Id) -> bool {
+        self.within(a, b, 0.05)
+    }
+
+    /// Is there less than about `gap` metres between them?
+    fn within(&self, a: usize, b: Id, gap: f32) -> bool {
         let Some(b) = self.find(b) else { return false };
         let (a, b) = (&self.wiring.nodes[a], &self.wiring.nodes[b]);
-        overlap(&a.pose, a.half + Vec3::ONE * 0.05, &b.pose, b.half)
+        overlap(&a.pose, a.half + Vec3::ONE * gap, &b.pose, b.half)
     }
 
     /// Is this right below a winch or rope pulley, and near enough to hang from it?
@@ -643,8 +655,21 @@ impl World {
         self.extend_last(vec![self.change(winch, |part| part.set = set)]);
     }
 
-    /// Passes material along to the nearest machine that takes it, unless both are of the same `kin`.
-    pub(crate) fn connect_flow(&mut self, id: Id, kin: &[Id]) {
+    /// Do things pass from one to the other without a belt? They do where a bin tips out, and between
+    /// pieces of a line that touch: a chute's end over a hopper, or slat belts laid end to end.
+    pub fn hands_over(&self, from: Id, to: Id) -> bool {
+        let (Some(a), Some(b)) = (self.find(from), self.find(to)) else { return false };
+        let (from_kind, to_kind) = (self.part_at(a).kind, self.part_at(b).kind);
+        let carries = |kind: Kind| {
+            matches!(kind, Kind::Chute | Kind::SlatBelt | Kind::Hopper | Kind::Tipper | Kind::FlapGate | Kind::WaterPipe)
+        };
+        let bin = from_kind == Kind::Bin || to_kind == Kind::Bin;
+        bin || (carries(from_kind) || carries(to_kind)) && self.within(a, to, 0.15)
+    }
+
+    /// Joins the new part to what it passes things to, unless both are of the same `kin`: only `by_touch`,
+    /// as every conveyor and drive belt is the player's to run, or with conveyors too.
+    pub(crate) fn connect_flow(&mut self, id: Id, kin: &[Id], by_touch: bool) {
         let count = self.save.machines.len();
         let fresh = self.find(id);
         let lifted = self.moves(id);
@@ -665,13 +690,17 @@ impl World {
                 let kind = world.part_at(to).kind;
                 let auto_ok =
                     !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
-                let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok && !by_choice(kind);
+                // Belts laid end to end run on the way that they were laid.
+                let other = part.kind != kind || by_touch && Some(to) == fresh;
+                let takes = part.kind.feeds().contains(&kind) && other && auto_ok && !by_choice(kind);
                 let used = part.kind != Kind::Miner || world.miner_feeds(from, kind);
                 let again = part.to == world.save.machines[to].id;
                 // A gate must not send things back to what fills it.
                 let gate = part.kind == Kind::FlapGate || kind == Kind::FlapGate;
                 let apart = kin.contains(&source) && kin.contains(&world.save.machines[to].id);
-                takes && used && !again && !apart && concerns(to) && world.will_reach(from, to) && !(gate && world.leads_to(to, from))
+                takes && used && !again && !apart && concerns(to)
+                    && (!by_touch || world.hands_over(source, world.save.machines[to].id))
+                    && world.will_reach(from, to) && !((gate || by_touch) && world.leads_to(to, from))
             });
             if let Some(target) = target {
                 self.join(source, target);

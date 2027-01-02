@@ -24,6 +24,8 @@ pub enum Command {
         to: Id,
     },
     Unlink(Id),
+    /// Takes off only what runs between these two: a belt, conveyor, rope, rod or driveshaft.
+    Cut { from: Id, to: Id },
     Group(Vec<Id>),
     Ungroup(Vec<Id>),
     Adjust {
@@ -235,6 +237,11 @@ impl World {
                     self.measure_rope(to);
                 }
                 Ok(())
+            }
+            Command::Cut { from, to } => {
+                let changes = self.cuts(from, to);
+                ensure(!changes.is_empty(), "Nothing runs between those.")?;
+                self.commit(changes)
             }
             Command::Unlink(id) if self.part(id).is_some_and(|part| part.kind == Kind::Rail) => {
                 self.unjoin_rail(id)

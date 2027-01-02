@@ -225,7 +225,10 @@ static func _played_through(suite: SceneTree) -> void:
 	await _step(suite, game, "smelter", "a crusher, then a smelter")
 	await bot.walk(Vector3(16.2, 0, -9.8), 0.4)
 	await bot.build("smelter", Vector3(15.5, 0, -11.3))
-	await _step(suite, game, "crank", "a smelter that the crusher already feeds")
+	await _step(suite, game, "feed", "a smelter, which nothing feeds yet")
+	await bot.use("crusher", KEY_F)
+	await bot.use("smelter", KEY_F)
+	await _step(suite, game, "crank", "a belt from the crusher to the smelter")
 	await _crank_an_ingot(suite, bot)
 	await _step(suite, game, "tree", "the first ingot, then timber")
 
@@ -256,8 +259,8 @@ static func _played_through(suite: SceneTree) -> void:
 	await suite.frames(20)
 	await bot.press(KEY_B)
 	if t.step_id() == "belt":
-		await bot.use("crusher", KEY_L)
-		await bot.use("wheel", KEY_L)
+		await bot.use("crusher", KEY_F)
+		await bot.use("wheel", KEY_F)
 		await suite.frames(20)
 	await _step(suite, game, "watch", "the flume's water turns the crusher")
 	await bot.walk(Vector3(18.5, 0, -12.4), 0.5)
