@@ -1692,14 +1692,18 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
 
 
-func _spawn_jam_sparks(at: Vector3) -> void:
+func spark_look() -> StandardMaterial3D:
 	if _spark_mat == null:
 		_spark_mat = StandardMaterial3D.new()
 		_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_spark_mat.albedo_color = Color(1.0, 0.68, 0.22)
+	return _spark_mat
+
+
+func _spawn_jam_sparks(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.mesh = Models.smoke_puff()
-	p.material_override = _spark_mat
+	p.material_override = spark_look()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.one_shot = true
 	p.explosiveness = 0.9

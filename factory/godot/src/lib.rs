@@ -13,7 +13,39 @@ use std::collections::HashMap;
 struct Extension;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for Extension {}
+unsafe impl ExtensionLibrary for Extension {
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            factory_land::stop_making_ahead();
+        }
+    }
+}
+
+/// A way that is being looked for a bit at a time. See `GoblinFactory.look_for_way`.
+#[derive(GodotClass)]
+#[class(no_init, base = RefCounted)]
+pub struct WaySearch {
+    search: factory_rules::WaySearch,
+    /// Whether it is over.
+    #[var(get = is_done, no_set)]
+    done: bool,
+    /// The places to walk through, once it is. Empty if there is no way.
+    #[var(get = get_way, no_set)]
+    way: PackedVector3Array,
+}
+
+#[godot_api]
+impl WaySearch {
+    #[func]
+    fn is_done(&self) -> bool {
+        self.done
+    }
+
+    #[func]
+    fn get_way(&self) -> PackedVector3Array {
+        self.way.clone()
+    }
+}
 
 /// One machine's dictionaries, and what was last written in them.
 struct Mirror {
@@ -519,6 +551,25 @@ impl GoblinFactory {
     #[func]
     fn walk_route(&self, from: Vector3, to: Vector3, near: f64) -> PackedVector3Array {
         self.world.walk_route(from_vector(from), from_vector(to), near as f32).into_iter().map(vector).collect()
+    }
+
+    /// The same as `walk_route`, for `look_for_way` to find a bit at a time.
+    #[func]
+    fn start_walk(&self, from: Vector3, to: Vector3, near: f64) -> Gd<WaySearch> {
+        let search = self.world.start_walk(from_vector(from), from_vector(to), near as f32);
+        Gd::from_object(WaySearch { search, done: false, way: PackedVector3Array::new() })
+    }
+
+    /// Looks at up to `most` more places, and says whether the search is over. Finding out that there
+    /// is no way means looking at thousands, which is too much for one frame.
+    #[func]
+    fn look_for_way(&self, mut search: Gd<WaySearch>, most: i64) -> bool {
+        let mut search = search.bind_mut();
+        if !search.done && let Some(way) = self.world.look_for_way(&mut search.search, most.max(1) as usize) {
+            search.way = way.into_iter().map(vector).collect();
+            search.done = true;
+        }
+        search.done
     }
 
     #[func]
