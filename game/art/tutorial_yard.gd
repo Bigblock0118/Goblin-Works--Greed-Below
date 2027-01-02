@@ -12,6 +12,17 @@ const TALL := 2.7  # More than anyone can jump or mantle from the ground beside 
 const SINK := 3.1
 const LADDERS := [Vector3(22.2, -1.25, 3.5), Vector3(22.0, -1.25, -3.42)]
 const LADDER := Vector3(0.75, 3.1, 0.22)
+## What the crews left, as [scene, where, yaw]: see leftovers.gd. The open ground for building stays clear.
+const LEFT := [
+	# In the cave: the last supper of whoever was shut in here, a game to pass the time, and the tools they gave up with.
+	[["fire", Vector3(18.7, 0.06, 26.3), 75.0], ["cards", Vector3(28.2, 0.07, 28.0), -150.0], ["tools", Vector3(27.5, 0.07, 24.5), -50.0]],
+	# In the glade: a hat on a heap of stones, and a cart that got no farther.
+	[["cairn", Vector3(23.4, -0.01, 9.3), -40.0], ["breakdown", Vector3(17.5, -0.02, 12.8), 155.0]],
+	# Beside Clank, who would rather nobody looked.
+	[["copyist", Vector3(16.4, 0.0, -2.75), 80.0]],
+	# In the camp, which is lived in.
+	[["wash", Vector3(23.3, -0.01, -15.8), -55.0], ["watch", Vector3(25.4, 0.0, -10.2), -60.0]],
+]
 const FLUME := Vector3(20.4, 2.55, -17.4)  # The middle of the trough.
 
 var is_open: Callable  # (gate) -> true when its job is done.
@@ -37,6 +48,8 @@ func _init(open_when: Callable) -> void:
 		ladder.add_to_group("ladders")
 		add_child(ladder)
 	_flume()
+	for i in LEFT.size():
+		Leftovers.dress(self, LEFT[i], 31 + i)
 
 
 func _gate(wide: float) -> AnimatableBody3D:

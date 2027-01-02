@@ -255,6 +255,7 @@ func _place_props(site_name: String) -> void:
 			["lantern", Vector3(29.9, 0.0, 27.9), -75.0, true],
 			["lantern", Vector3(26.0, 0.0, 24.3), -30.0, true],
 			["lantern", Vector3(22.2, 0.0, 9.9), -120.0, true],
+			["lantern", Vector3(19.3, 0.0, 14.6), 200.0, true],
 			["lantern", Vector3(20.6, 0.0, 7.9), -60.0, true],
 			["lantern", Vector3(21.9, 0.0, -1.0), -90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
