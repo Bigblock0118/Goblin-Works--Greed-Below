@@ -196,3 +196,21 @@ fn a_row_stops_at_whatever_is_in_its_way() {
     world.execute(Command::Zoop { places: row[..3].to_vec() }).unwrap();
     assert_eq!(world.save().machines.len(), 4);
 }
+
+#[test]
+fn only_what_runs_between_two_parts_is_cut() {
+    let mut world = yard();
+    let wheel = by_hand(&mut world, Kind::Wheel, vec3(0.0, 0.75, 6.0));
+    let smelter = by_hand(&mut world, Kind::Smelter, vec3(3.5, 0.5, 0.0));
+    let crusher = by_hand(&mut world, Kind::Crusher, vec3(0.0, 0.5, 0.0));
+    link(&mut world, crusher, smelter);
+    link(&mut world, wheel, crusher);
+    let links = |world: &World| (world.part(crusher).unwrap().to, world.part(crusher).unwrap().from);
+    assert_eq!(links(&world), (smelter, wheel));
+    assert!(world.execute(Command::Cut { from: wheel, to: smelter }).is_err());
+    assert!(world.execute(Command::Cut { from: 0, to: crusher }).is_err());
+    world.execute(Command::Cut { from: smelter, to: crusher }).unwrap();
+    assert_eq!(links(&world), (0, wheel));
+    world.execute(Command::Undo).unwrap();
+    assert_eq!(links(&world), (smelter, wheel));
+}
