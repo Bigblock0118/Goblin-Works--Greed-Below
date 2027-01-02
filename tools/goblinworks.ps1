@@ -113,12 +113,17 @@ function Test-Game($godot) {
     # Every copy uses the same save file and port for its tests, so they take turns.
     $turn = New-Object System.Threading.Mutex($false, "GoblinworksTests")
     try { $null = $turn.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
-    try { $lines = & $godot --headless --fixed-fps 60 --path game --script res://tests/run_tests.gd | ForEach-Object { "$_" } }
+    try {
+        foreach ($suite in "run_tests", "run_valley_tests", "run_hauling_tests") {
+            $lines = & $godot --headless --fixed-fps 60 --path game --script "res://tests/$suite.gd" | ForEach-Object { "$_" }
+            if (-not ($lines -contains "RESULT: PASS")) { break }
+        }
+    }
     finally { $turn.ReleaseMutex() }
     if (-not ($lines -contains "RESULT: PASS")) {
         $lines | Save-Log
         $failed = @($lines | Select-String "^\s*FAIL|^RESULT|SCRIPT ERROR|Parse Error" | ForEach-Object { "$_" })
-        Stop-Here "The game's tests failed. Details are in handoff/log.txt.`r`n$($failed -join "`r`n")"
+        Stop-Here "The game's tests failed in $suite. Details are in handoff/log.txt.`r`n$($failed -join "`r`n")"
     }
 }
 
