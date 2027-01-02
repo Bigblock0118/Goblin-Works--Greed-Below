@@ -103,6 +103,7 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("next", stock.next);
     dict.set("ore", stock.ore);
+    dict.set("raw_ore", stock.raw_ore);
     dict.set("charcoal", stock.charcoal);
     dict.set("salvage", stock.salvage);
     dict.set("iron", stock.iron);
@@ -254,6 +255,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
     Some(Stock {
         next: get_whole(dict, "next")?,
         ore: get_whole(dict, "ore")?,
+        raw_ore: get_whole(dict, "raw_ore").unwrap_or(0),
         charcoal: get_whole(dict, "charcoal")?,
         salvage: get_whole(dict, "salvage")?,
         iron: get_whole(dict, "iron")?,
@@ -399,6 +401,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "grade" => Command::Dig(Tool::Grade { from: place("from")?, to: place("to")?, width: size()? }),
         "harvest" => Command::Harvest { web: get_whole(c, "web")? },
         "collect" => Command::Collect(id()?),
+        "feed" => Command::Feed(id()?),
         "unlock" => Command::Unlock,
         "reset_test" => Command::ResetTest,
         _ => return None,

@@ -37,7 +37,8 @@ const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
-	["stone", "Stone", "Dig for it with X. C uses it to fill a hole."],
+	["stone", "Stone", "Break rock with X. C moves and places it."],
+	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher."],
 	["silk", "Silk", "Gather it from webs in the grove with E."],
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
@@ -72,6 +73,9 @@ var _pictures: Dictionary = {}
 var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
 var _power := Label.new()
 var _stock_bar := HBoxContainer.new()
+var _quarry_box: PanelContainer
+var _quarry_title := _label("", 17, GOLD)
+var _quarry_stats := _label("", 15, TEXT)
 var _centre := Control.new()
 var _aim_title := _label("", 20, GOLD)
 var _aim_rest := _label("", 17)
@@ -106,6 +110,7 @@ func _ready() -> void:
 	_pictures.silk = _picture(Models.cargo("spider_silk"), 0.6)
 	_pictures.iron = _picture(Models.cargo("iron_ingot"), 3.0)
 	_pictures.ore = _picture(Models.cargo("iron_ore"))
+	_pictures.raw_ore = _pictures.ore
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
 	for t: String in ["dig", "fill", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
@@ -210,6 +215,18 @@ func show_tutorial(text: String) -> void:
 	_tutorial.get_parent().visible = text != "" and not is_open()
 
 
+func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float) -> void:
+	_quarry_box.visible = visible_now and not is_open()
+	if not _quarry_box.visible:
+		return
+	var goal := 20
+	_quarry_title.text = "QUARRY GOAL COMPLETE (%d / %d)" % [delivered, goal] if delivered >= goal else "Quarry Goal: %d / %d Ingots" % [delivered, goal]
+	var mins := elapsed / 60.0
+	var rate := delivered / mins if mins > 0.05 else 0.0
+	var secs := int(elapsed)
+	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d" % [rate, secs / 60, secs % 60, ore_left, charcoal]
+
+
 func show_stock(stock: Dictionary, timber: int) -> void:
 	for id: String in _amounts:
 		for label: Label in _amounts[id]:
@@ -254,6 +271,17 @@ func _make_stock_bar() -> void:
 		_stock_bar.add_child(_boxed(row, 6))
 	_power.add_theme_font_size_override("font_size", 16)
 	_stock_bar.add_child(_boxed(_power, 8))
+	var qcol := VBoxContainer.new()
+	qcol.add_theme_constant_override("separation", 2)
+	qcol.add_child(_quarry_title)
+	qcol.add_child(_quarry_stats)
+	_quarry_box = _boxed(qcol, 10)
+	_quarry_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_quarry_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_quarry_box.offset_right = -12
+	_quarry_box.offset_top = 12
+	_quarry_box.hide()
+	add_child(_quarry_box)
 
 
 func _make_centre() -> void:

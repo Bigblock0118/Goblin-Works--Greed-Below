@@ -78,6 +78,13 @@ impl World {
             return Err(problem.into());
         }
         self.save.stock.stone += done.spoil;
+        if let Tool::Carve { at, .. } = tool {
+            let p = vec3(at[0] as f32 * factory_land::STEP, at[1] as f32 * factory_land::STEP, at[2] as f32 * factory_land::STEP);
+            if done.spoil > 0 && self.save.stock.ore > 0 && self.layout.has_ore(p) {
+                self.save.stock.ore -= 1;
+                self.save.stock.raw_ore += 1;
+            }
+        }
         // A load that hangs from a winch or a hinge needs no ground.
         for at in near.into_iter().filter(|&at| self.wiring.nodes[at].driver.is_none()) {
             let (id, node) = (self.save.machines[at].id, &self.wiring.nodes[at]);

@@ -46,6 +46,7 @@ pub enum Command {
         web: i64,
     },
     Collect(Id),
+    Feed(Id),
     Unlock,
     ResetTest,
 }
@@ -194,6 +195,15 @@ impl World {
                 let chest = self.find(id).filter(|&at| self.part_at(at).kind == Kind::Chest);
                 let Some(chest) = chest else { return refuse("That is not a chest.") };
                 self.save.stock.iron += std::mem::take(&mut self.state_mut(chest).input);
+                Ok(())
+            }
+            Command::Feed(id) => {
+                let Some(at) = self.find(id) else { return refuse("Nothing there.") };
+                let kind = self.part_at(at).kind;
+                ensure(matches!(kind, Kind::Bin | Kind::Crusher), "Only a bin or crusher takes raw ore.")?;
+                ensure(self.save.stock.raw_ore > 0, "No raw ore carried. Mine the quarry floor with your Pickaxe.")?;
+                self.save.stock.raw_ore -= 1;
+                self.state_mut(at).input += 1;
                 Ok(())
             }
             Command::Unlock => self.unlock(),

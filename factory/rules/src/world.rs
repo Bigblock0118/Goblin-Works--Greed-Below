@@ -24,6 +24,7 @@ pub struct Stock {
     /// The id the next part gets.
     pub next: Id,
     pub ore: i64,
+    pub raw_ore: i64,
     pub charcoal: i64,
     pub salvage: i64,
     pub iron: i64,
@@ -55,6 +56,7 @@ impl Default for Save {
             stock: Stock {
                 next: 1,
                 ore: ORE,
+                raw_ore: 0,
                 charcoal: CHARCOAL,
                 salvage: 0,
                 iron: 0,
@@ -264,7 +266,7 @@ impl World {
     pub fn iron_total(&self) -> i64 {
         let stock = &self.save.stock;
         let held: i64 = self.save.machines.iter().map(|m| iron_in(m.part.kind, &m.state)).sum();
-        stock.ore + stock.salvage + 2 * (stock.iron + stock.spent) + held
+        stock.ore + stock.raw_ore + stock.salvage + 2 * (stock.iron + stock.spent) + held
     }
 
     /// Whatever a box would collide with, or nothing if the space is free.

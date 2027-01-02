@@ -70,6 +70,7 @@ var _hand_tool := MeshInstance3D.new()
 var _hand_kind := ""
 var _swing := 0.0
 var _bob := 0.0
+var _quarry_time := 0.0
 
 
 func _ready() -> void:
@@ -485,6 +486,8 @@ func aim_text() -> String:
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "chest":
 		keys.append("E   collect")
+	elif spec.k in ["bin", "crusher"] and world.stock().raw_ore > 0:
+		keys.append("E   feed 1 ore (%d carried)" % world.stock().raw_ore)
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
 		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
@@ -537,7 +540,16 @@ func _physics_process(delta: float) -> void:
 		elif _next_push <= 0.0:
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
-	hud.show_stock(world.stock(), world.timber_left())
+	var stock := world.stock()
+	hud.show_stock(stock, world.timber_left())
+	var in_quarry := Geo.site_at(player.position) == "quarry"
+	if in_quarry:
+		_quarry_time += delta
+	var delivered: int = stock.iron
+	for id in world.ids():
+		if world.part(id).get("k") == "chest":
+			delivered += int(world.state(id).get("input", 0))
+	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time)
 	hud.show_tutorial(tutorial_text())
 	if build_mode:
 		hud.show_part(kind, shape_text())
@@ -816,6 +828,8 @@ func press(code: Key, ctrl := false) -> void:
 			elif world.hinge_of(aimed_id) != 0 and world.part(aimed_id).k != "chest":
 				var free: bool = world.state(world.hinge_of(aimed_id)).free
 				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
+			elif world.part(aimed_id).get("k", "") in ["bin", "crusher"]:
+				_do({"c": "feed", "id": aimed_id}, "Fed 1 iron ore.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
 		KEY_X:
@@ -848,7 +862,9 @@ func press(code: Key, ctrl := false) -> void:
 			player.velocity = Vector3.ZERO
 			if code != KEY_F1:
 				unlock_all()
-		KEY_F4: _do({"c": "reset_test"}, "Quarry test stock reset.")
+		KEY_F4:
+			_quarry_time = 0.0
+			_do({"c": "reset_test"}, "Quarry test stock reset.")
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6: _do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
