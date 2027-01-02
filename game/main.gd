@@ -579,6 +579,7 @@ func _physics_process(delta: float) -> void:
 			day_f = 0.0
 	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
 	dusk_f = clampf(dusk_f, 0.0, 1.0)
+	Horizon.set_daylight(day_f)
 	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Art.SUN_COLOR, day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
 	var sun_e: float = lerpf(0.55, Art.SUN_ENERGY, day_f) * (0.14 if in_cave else 1.0)
 	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)

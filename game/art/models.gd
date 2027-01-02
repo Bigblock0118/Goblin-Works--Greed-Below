@@ -1193,16 +1193,53 @@ static func prop(kind: String) -> Mesh:
 						kit.bar(Vector3(rx, ry, 0.088), Vector3(rx + (-0.09 if rx > 0 else 0.09), ry, 0.088), 0.04, 0.014, Z, "iron_bar", 0.0)
 						kit.rivet(Vector3(rx, ry, 0.094), Z, "iron_bar", 0.013)
 			"distant_castle":
-				# Monumental distant ridge keep & twin towers echoing the concept art skyline.
-				kit.stone(Vector3(0, 7.0, 0), Vector3(6.5, 7.0, 5.0), "cut_stone", 0.92, 0.03)
-				kit.stone(Vector3(0, 14.5, 0), Vector3(6.8, 0.6, 5.3), "quarry_rock", 0.95, 0.02)
-				for side: float in [-1.0, 1.0]:
-					var tx: float = side * 7.8
-					kit.turned(Vector3(tx, 0, side * 1.5), Y, [Vector2(0, 2.8), Vector2(16.0, 2.4), Vector2(17.2, 2.7), Vector2(17.2, 2.0), Vector2(18.0, 2.0), Vector2(22.5, 0.0)], "cut_stone", 10, 0.03)
-				kit.stone(Vector3(-12.5, 4.0, 2.0), Vector3(3.2, 4.0, 2.5), "cut_stone", 0.92, 0.03)
-				kit.stone(Vector3(12.5, 3.5, -1.5), Vector3(3.0, 3.5, 2.2), "cut_stone", 0.92, 0.03)
-				for i in 7:
-					kit.stone(Vector3(-5.5 + i * 1.85, 15.6, 4.7), Vector3(0.48, 0.65, 0.45), "cut_stone", 0.95, 0.02)
+				# A ruined keep on its ridge: broken towers, a fallen wall and old repairs in oak.
+				var luck := kit._luck
+				# Courses of blocks laid along a line, as high as `tops` says at each point.
+				var wall := func(from: Vector3, to: Vector3, tops: Array, deep: float) -> void:
+					var length := from.distance_to(to)
+					var along := (to - from) / length
+					var turn := Basis(along, Vector3.UP, along.cross(Vector3.UP))
+					var count := int(ceil(length / 1.7))
+					for i in count:
+						var f := (i + 0.5) / count * (tops.size() - 1)
+						var top: float = lerpf(tops[int(f)], tops[mini(int(f) + 1, tops.size() - 1)], f - int(f)) + luck.randf_range(-0.9, 0.9)
+						var y := 0.0
+						while y < top:
+							var out := luck.randf_range(-0.12, 0.12)
+							kit.stone(from + along * (i + 0.5) * length / count + Vector3.UP * (y + 0.55) + turn.z * out, Vector3(length / count * 0.54, 0.6, deep / 2.0), "cut_stone", 0.9, 0.06, turn, 2)
+							y += 1.08
+				wall.call(Vector3(-6.5, 0, 4.0), Vector3(6.5, 0, 4.0), [12.0, 13.5, 8.0, 4.5, 10.5, 11.0], 2.0)
+				wall.call(Vector3(-6.5, 0, -4.0), Vector3(6.5, 0, -4.0), [13.0, 14.0, 12.5, 13.0], 2.0)
+				wall.call(Vector3(-6.5, 0, -4.0), Vector3(-6.5, 0, 4.0), [13.5, 12.0], 2.0)
+				wall.call(Vector3(6.5, 0, -4.0), Vector3(6.5, 0, 4.0), [13.0, 9.0, 11.0], 2.0)
+				wall.call(Vector3(9.0, 0, 0.5), Vector3(17.0, 0, -2.0), [7.0, 6.0, 2.5, 4.0, 1.0], 1.6)
+				wall.call(Vector3(-9.0, 0, -0.5), Vector3(-15.0, 0, 3.0), [6.0, 5.0, 3.0], 1.6)
+				# One tower stands, roofless and jagged. The other has fallen to half its height.
+				for tower: Array in [[Vector3(-8.0, 0, -1.0), 2.7, 20.0], [Vector3(8.0, 0, 1.0), 2.9, 12.0]]:
+					var at: Vector3 = tower[0]
+					var radius: float = tower[1]
+					var high: float = tower[2]
+					kit.turned(at, Y, [Vector2(0, radius * 1.12), Vector2(1.5, radius), Vector2(high * 0.75, radius * 0.9), Vector2(high * 0.75, 0.0)], "cut_stone", 12, 0.12)
+					for i in 11:
+						var turn := TAU * i / 11.0
+						var rise := high * 0.25 * clampf(0.5 + 0.6 * sin(turn + at.x) + luck.randf_range(-0.25, 0.25), 0.1, 1.0)
+						kit.stone(at + Vector3(cos(turn) * radius * 0.72, high * 0.75 + rise / 2.0, sin(turn) * radius * 0.72), Vector3(0.85, rise / 2.0 + 0.3, 0.5), "cut_stone", 0.85, 0.1, Basis(Y, PI / 2.0 - turn), 2)
+					# Dark window slits.
+					for i in 3:
+						kit.bar(at + Vector3(0, 4.0 + i * high * 0.2, radius * 0.9), at + Vector3(0, 5.4 + i * high * 0.2, radius * 0.9), 0.5, 0.35, Z, "iron_bar", 0.0)
+				# Fallen blocks about the foot.
+				for i in 40:
+					var at := Vector3(luck.randf_range(-16, 17), 0.3, luck.randf_range(4.5, 8.0))
+					var size := luck.randf_range(0.4, 1.4)
+					kit.stone(at, Vector3(size, size * 0.6, size * 0.8), "quarry_rock", 0.6, 0.18, Basis(Vector3(1, i % 3, 0.5).normalized(), i), 2)
+				# Somebody has been shoring the breach up with timber.
+				for x: float in [-2.5, 0.0, 2.5]:
+					kit.bar(Vector3(x, 0, 5.6), Vector3(x, 8.5, 5.6), 0.45, 0.45, Z, "oak_beam", 0.06, "oak_end")
+					kit.bar(Vector3(x, 0, 8.5), Vector3(x, 6.0, 5.6), 0.35, 0.35, Y, "oak_beam", 0.04, "oak_end")
+				for y: float in [4.2, 8.2]:
+					kit.bar(Vector3(-3.4, y, 5.8), Vector3(3.4, y, 5.8), 0.3, 0.3, Y, "oak_beam", 0.04, "oak_end")
+					kit.bar(Vector3(-3.0, y + 0.25, 5.3), Vector3(3.0, y + 0.25, 5.3), 1.3, 0.14, Y, "oak_planks", 0.03, "oak_end")
 			"travel_arch":
 				for side: float in [-1.0, 1.0]:
 					kit.bar(Vector3(side * 1.15, -0.05, 0.0), Vector3(side * 1.15, 2.75, 0.0), 0.24, 0.24, Z, "oak_beam", 0.015, "oak_end")
