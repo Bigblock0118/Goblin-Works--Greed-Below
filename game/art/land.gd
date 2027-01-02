@@ -27,6 +27,8 @@ static func material() -> ShaderMaterial:
 			var source: BaseMaterial3D = Art.material(layers[slot])
 			for map: String in ["albedo", "normal", "orm"]:
 				_material.set_shader_parameter("%s_%s" % [slot, map], source.get(map + "_texture"))
+			if slot != "rock":  # The same with the height in its blue, for where two kinds of ground meet.
+				_material.set_shader_parameter(slot + "_orm", load("res://art/textures/%s_ground.jpg" % ("turf" if slot == "grass" else layers[slot])))
 			# In the shader's own light-linear terms, as the plain material does it.
 			var tint := source.albedo_color.srgb_to_linear()
 			_material.set_shader_parameter(slot + "_tint", Vector3(tint.r, tint.g, tint.b))

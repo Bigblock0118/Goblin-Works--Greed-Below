@@ -141,6 +141,7 @@ func set_quality(quality: String) -> void:
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 	Land.material().set_shader_parameter("litter_on", not low)
 	Land.material().set_shader_parameter("mud_on", not low)
+	Land.material().set_shader_parameter("edges_on", not low)
 
 
 ## Which share of night, dusk and day a time has. Times run from 0 to 1 and noon is 0.5.
