@@ -15,11 +15,20 @@ const PARTS := {
 	"drawing_ms": "drawing",
 	"other_ms": "the engine or the computer",
 }
+## Where the time between those parts went, by the part that it came after.
+const GAPS := {
+	"physics_ms": "collisions",
+	"scripts_ms": "timers and freeing",
+	"drawing_ms": "sound, Windows and waiting",
+}
 const PLAIN := ["Node3D", "StaticBody3D", "CollisionShape3D", "MeshInstance3D", "BoneAttachment3D", "Skeleton3D", "PhysicalBoneSimulator3D"]
 
 var _last := Last.new()
 var _usec := {"physics_ms": 0, "scripts_ms": 0, "drawing_ms": 0}
+var _gaps := {"physics_ms": 0, "scripts_ms": 0, "drawing_ms": 0}
 var _from := 0
+var _until := 0  # When the last part ended.
+var _after := ""  # Which part that was.
 var _ticks := 0
 var _added: Dictionary = {}  # Script or class name -> how many nodes of it came
 var _nodes := 0
@@ -66,10 +75,14 @@ func _process(_delta: float) -> void:
 
 func _began() -> void:
 	_from = Time.get_ticks_usec()
+	if _after != "":
+		_gaps[_after] += _from - _until
 
 
 func _ended(part: String) -> void:
-	_usec[part] += Time.get_ticks_usec() - _from
+	_until = Time.get_ticks_usec()
+	_after = part
+	_usec[part] += _until - _from
 
 
 func _on_added(node: Node) -> void:
@@ -96,6 +109,10 @@ func take(ms: float) -> Dictionary:
 		known += out[part]
 		_usec[part] = 0
 	out.other_ms = maxf(0.0, ms - known)
+	out.after = {}
+	for part: String in _gaps:
+		out.after[part] = _gaps[part] / 1000.0
+		_gaps[part] = 0
 	for kind: String in MADE:
 		if now[kind] != _was[kind]:
 			out.shaders[kind] = now[kind] - _was[kind]
@@ -114,6 +131,12 @@ static func text_of(frame: Dictionary) -> String:
 		if frame[part] > frame[most]:
 			most = part
 	var what := PackedStringArray()
+	if most == "other_ms" and frame.has("after"):
+		var longest := "physics_ms"
+		for part: String in GAPS:
+			if frame.after[part] > frame.after[longest]:
+				longest = part
+		what.append("mostly %s" % GAPS[longest])
 	var shaders := 0
 	for kind: String in frame.shaders:
 		shaders += int(frame.shaders[kind])
