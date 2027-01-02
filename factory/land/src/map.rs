@@ -444,7 +444,8 @@ impl Map {
     }
 
     /// Chunks to have around a player, nearest first: those around them, and those that hold the
-    /// surface of the ground within `reach` chunks. Underground, also all the caves within sight.
+    /// surface of the ground within `reach` chunks, and the walls of caves
+    /// within sight.
     pub fn chunks_around(&self, at: Point, reach: i32) -> Vec<Cell> {
         let size = SIDE as f32 * STEP;
         let here = at.map(|v| (v / size).floor() as i32);
@@ -471,10 +472,11 @@ impl Map {
                 out.extend(tall.into_iter().filter(|&y| within(1, y)).map(|y| [x, y, z]));
             }
         }
-        if at[1] < self.top(at[0], at[2]) - 3.0 {
-            let caves = self.caves.get_or_init(|| self.valley.as_ref().map_or(Vec::new(), Valley::cave_chunks));
-            out.extend(caves.iter().filter(|c| (0..3).all(|i| (c[i] - here[i]).abs() <= CAVE_SIGHT)));
-        }
+        // From above ground, only what can be seen through a cave's mouth.
+        let under = at[1] < self.top(at[0], at[2]) - 3.0;
+        let sight = if under { [CAVE_SIGHT; 3] } else { [12, 3, 12] };
+        let caves = self.caves.get_or_init(|| self.valley.as_ref().map_or(Vec::new(), Valley::cave_chunks));
+        out.extend(caves.iter().filter(|c| (0..3).all(|i| (c[i] - here[i]).abs() <= sight[i])));
         out.sort_by_key(|c| {
             let off: Cell = std::array::from_fn(|i| c[i] - here[i]);
             (off.iter().map(|v| v * v).sum::<i32>(), *c)
