@@ -77,6 +77,7 @@ func _show_panel(target: Control) -> void:
 
 
 func _build_ui() -> void:
+	_root.theme = Art.theme()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)

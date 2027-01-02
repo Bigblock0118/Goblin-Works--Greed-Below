@@ -63,6 +63,7 @@ pub enum Command {
     UnlockAllKits,
     Collect(Id),
     Feed(Id),
+    SafeReset(Id),
     Unlock,
     ResetTest,
 }
@@ -274,12 +275,25 @@ impl World {
             Command::Feed(id) => {
                 let Some(at) = self.find(id) else { return refuse("Nothing there.") };
                 let kind = self.part_at(at).kind;
-                ensure(matches!(kind, Kind::Bin | Kind::Crusher), "Only a bin or crusher takes raw ore.")?;
+                ensure(
+                    matches!(kind, Kind::Bin | Kind::Hopper | Kind::Crusher),
+                    "Only a bin, hopper or crusher takes raw ore.",
+                )?;
+                let state = self.state_at(at);
+                let mixed = matches!(kind, Kind::Bin | Kind::Hopper)
+                    && (state.input > 0 || state.output > 0 || !state.belt.is_empty())
+                    && state.cargo != 0;
+                ensure(!mixed, "That already holds another cargo.")?;
                 ensure(self.save.stock.raw_ore > 0, "No raw ore carried. Mine the quarry floor with your Pickaxe.")?;
                 self.save.stock.raw_ore -= 1;
-                self.state_mut(at).input += 1;
+                let dest = self.state_mut(at);
+                if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
+                    dest.cargo = 0;
+                }
+                dest.input += 1;
                 Ok(())
             }
+            Command::SafeReset(id) => self.safe_reset(id),
             Command::Unlock => self.unlock(),
             Command::ResetTest => {
                 self.reset_test();
@@ -468,7 +482,7 @@ impl World {
                 (Some(at), Some(part)) => {
                     let machine = &mut self.save.machines[at];
                     if part.to != machine.part.to {
-                        let each = if machine.part.kind == Kind::Smelter { 2 } else { 1 };
+                        let each = if machine.part.kind == Kind::Smelter || machine.state.cargo == 2 { 2 } else { 1 };
                         self.save.stock.salvage += machine.state.belt.len() as i64 * each;
                         machine.state.belt.clear();
                         let State { progress, goal, speed, .. } = &mut machine.state;
@@ -598,6 +612,29 @@ impl World {
             (state.progress, state.goal) = (0.0, 0);
             self.repose(at);
         }
+    }
+
+    /// Clears a stalled or blocked actuator latch and parks it safely without losing cargo.
+    fn safe_reset(&mut self, id: Id) -> Outcome {
+        let target = self.mover_of(id).unwrap_or(id);
+        let Some(at) = self.find(target) else { return refuse(AIM) };
+        let clear_home = self.wiring.nodes[at].drive.as_ref().is_some_and(|drive| {
+            let cur = self.state_at(at).progress;
+            [0.75, 0.5, 0.25, 0.0]
+                .into_iter()
+                .all(|t| self.jam(at, drive, cur * t).is_none())
+        });
+        let drives = self.part_at(at).kind.drives();
+        let state = self.state_mut(at);
+        state.hand = 0.0;
+        state.speed = 0.0;
+        state.goal = 0;
+        state.wait = 0.0;
+        if drives && clear_home && state.progress != 0.0 {
+            state.progress = 0.0;
+            self.repose(at);
+        }
+        Ok(())
     }
 
     fn unlock(&mut self) -> Outcome {

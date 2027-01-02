@@ -252,11 +252,16 @@ impl World {
         Some(self.shift(at, Some((driver, progress))) * self.wiring.nodes[at].base)
     }
 
-    /// Weight on a winch or hinge. Ore in a bin counts.
+    /// Weight on a winch or hinge. Cargo in a bin or hopper counts.
     pub(crate) fn weigh(&self, members: &[usize]) -> i64 {
         let weight = |&at: &usize| {
             let Machine { part, state, .. } = &self.save.machines[at];
-            part.cost().max(1) + if part.kind == Kind::Bin { state.input } else { 0 }
+            let each = if state.cargo == 2 { 2 } else { 1 };
+            let held = match part.kind {
+                Kind::Bin | Kind::Hopper => (state.input + state.output) * each,
+                _ => 0,
+            };
+            part.cost().max(1) + held
         };
         members.iter().map(weight).sum()
     }
@@ -299,6 +304,123 @@ impl World {
         self.kit_unlocked(kind.kit())
     }
 
+    /// How many other parts would lose their support if `targets` were removed.
+    pub fn unanchored_if_removed(&self, targets: &[Id]) -> i64 {
+        let mut gone: BTreeSet<Id> = targets.iter().copied().collect();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for m in &self.save.machines {
+                if !gone.contains(&m.id) && m.part.on != 0 && gone.contains(&m.part.on) {
+                    gone.insert(m.id);
+                    changed = true;
+                }
+            }
+        }
+        gone.into_iter().filter(|id| !targets.contains(id) && self.find(*id).is_some()).count() as i64
+    }
+
+    /// Live quarry summary: (crushed_ore_total, in_flight_iron_equivalents, bottleneck_hint).
+    pub fn quarry_report(&self) -> (i64, i64, String) {
+        let mut crushed = 0;
+        let mut in_flight = 0;
+        let mut bottleneck = String::new();
+        let pick_hint = |cur: &mut String, rank: i32, best: &mut i32, msg: &str| {
+            if rank > *best {
+                *best = rank;
+                *cur = msg.to_string();
+            }
+        };
+        let mut best_rank = 0;
+        if !self.save.stock.power {
+            pick_hint(&mut bottleneck, 100, &mut best_rank, "Wheels stopped — press P to turn power on");
+        }
+        for m in &self.save.machines {
+            let k = m.part.kind;
+            let s = &m.state;
+            let belt = s.belt.len() as i64;
+            match k {
+                Kind::Crusher => {
+                    crushed += s.output + belt;
+                    in_flight += s.input + s.output + belt;
+                }
+                Kind::Smelter => {
+                    crushed += s.input;
+                    in_flight += s.input + 2 * (s.output + belt);
+                }
+                Kind::Miner => {
+                    in_flight += s.input + s.output + belt;
+                }
+                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+                    let count = s.input + s.output + belt;
+                    if s.cargo == 1 {
+                        crushed += count;
+                    }
+                    let each = if s.cargo == 2 { 2 } else { 1 };
+                    in_flight += count * each;
+                }
+                _ => {}
+            }
+            if self.save.loose.contains(&m.id) {
+                pick_hint(&mut bottleneck, 95, &mut best_rank, &format!("{} ground dug away", k.title()));
+                continue;
+            }
+            match &s.status {
+                Status::Jammed(what) => {
+                    pick_hint(&mut bottleneck, 92, &mut best_rank, &format!("{} jammed by {}", k.title(), what));
+                }
+                Status::Overloaded { .. } => {
+                    pick_hint(&mut bottleneck, 90, &mut best_rank, &format!("{} overloaded", k.title()));
+                }
+                Status::Driving { needs, gives, .. } if needs > gives => {
+                    pick_hint(&mut bottleneck, 85, &mut best_rank, "Waterwheels overloaded — add another wheel");
+                }
+                Status::TooSlow { .. } => {
+                    pick_hint(&mut bottleneck, 82, &mut best_rank, &format!("{} turning too slow", k.title()));
+                }
+                Status::TooFast { .. } => {
+                    pick_hint(&mut bottleneck, 82, &mut best_rank, &format!("{} turning too fast", k.title()));
+                }
+                Status::NoRoute(why) => {
+                    pick_hint(&mut bottleneck, 80, &mut best_rank, &format!("{}: {}", k.title(), why));
+                }
+                Status::Says(txt) => match *txt {
+                    "full" if k == Kind::Chest => {
+                        pick_hint(&mut bottleneck, 88, &mut best_rank, "Chest full — press E to collect ingots");
+                    }
+                    "out of charcoal" => {
+                        pick_hint(&mut bottleneck, 86, &mut best_rank, "Smelter out of charcoal");
+                    }
+                    "output full" => {
+                        pick_hint(&mut bottleneck, 75, &mut best_rank, &format!("{} output full", k.title()));
+                    }
+                    "no belt" | "no power" | "conveyor is not turning" => {
+                        pick_hint(&mut bottleneck, 70, &mut best_rank, &format!("{}: {}", k.title(), txt));
+                    }
+                    "seam empty" => {
+                        pick_hint(&mut bottleneck, 60, &mut best_rank, "Ore seam exhausted");
+                    }
+                    "waiting for ore" if k == Kind::Smelter => {
+                        pick_hint(&mut bottleneck, 40, &mut best_rank, "Smelter waiting for crushed ore");
+                    }
+                    "waiting for ore" if k == Kind::Crusher => {
+                        pick_hint(&mut bottleneck, 35, &mut best_rank, "Crusher waiting for raw ore");
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        if bottleneck.is_empty() {
+            bottleneck = if self.save.machines.is_empty() {
+                "No quarry line built yet".to_string()
+            } else {
+                "Line running smoothly".to_string()
+            };
+        }
+        (crushed, in_flight, bottleneck)
+    }
+
     /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.
     pub fn iron_total(&self) -> i64 {
         let stock = &self.save.stock;
@@ -329,7 +451,11 @@ impl World {
 pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
     let belt = state.belt.len() as i64;
     match kind {
-        Kind::Miner | Kind::Crusher | Kind::Bin => state.input + state.output + belt,
+        Kind::Miner | Kind::Crusher => state.input + state.output + belt,
+        Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+            let each = if state.cargo == 2 { 2 } else { 1 };
+            (state.input + state.output + belt) * each
+        }
         Kind::Smelter => state.input + 2 * (state.output + belt),
         Kind::Chest => 2 * state.input,
         _ => 0,

@@ -427,6 +427,26 @@ impl GoblinFactory {
         Kind::named(&kind.to_string()).is_some_and(|k| self.world.kind_unlocked(k))
     }
 
+    /// How many other parts lose support if `ids` are removed.
+    #[func]
+    fn unanchored_if_removed(&self, ids: AnyArray) -> i64 {
+        let targets: Vec<Id> = ids.iter_shared().filter_map(|id| id.try_to().ok()).collect();
+        self.world.unanchored_if_removed(&targets)
+    }
+
+    /// How many grounded parts stand on ground inside this dig radius.
+    #[func]
+    fn unanchored_near_dig(&self, at: Vector3, radius: f64) -> i64 {
+        self.world.unanchored_near_dig(from_vector(at), radius as f32)
+    }
+
+    /// Live quarry scoreboard extras: {crushed, in_flight, bottleneck}.
+    #[func]
+    fn quarry_report(&self) -> VarDictionary {
+        let (crushed, in_flight, bottleneck) = self.world.quarry_report();
+        vdict! { "crushed" => crushed, "in_flight" => in_flight, "bottleneck" => bottleneck }
+    }
+
     // ------------------------------------------------------------ Changes
 
     /// Applies one player command. Returns "" on success, otherwise the reason it was refused.

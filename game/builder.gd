@@ -146,16 +146,53 @@ func aim(force_build := false) -> void:
 	ray.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
+		_check_pickup_assist(camera)
 		return
 	aimed_id = hit.collider.get_meta("part_id", 0)
 	aimed_tag = hit.collider.get_meta("tag", "")
 	aimed_node = hit.collider
 	hit_point = hit.position
 	hit_normal = hit.normal
+	if not aimed_tag.begins_with("pickup:") and aimed_id == 0:
+		_check_pickup_assist(camera)
 	if not build_mode and not force_build:
 		problem = ""
 		return
 	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
+	# Snap decks & beams cleanly flush onto stone retaining walls / bridge abutments.
+	if aimed_tag == "wall" and aimed_node is Node3D and kind in ["deck", "beam", "hinge", "torch", "post_lantern"]:
+		var wall_xf: Transform3D = (aimed_node as Node3D).global_transform
+		var wall_sz: Vector3 = aimed_node.get_meta("wall_size", Vector3(3.70, 1.75, 0.78))
+		var top_y: float = wall_xf.origin.y + wall_sz.y
+		var spec_w := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
+		var sz_w := World.size_of(spec_w)
+		var local_hit_w: Vector3 = wall_xf.affine_inverse() * hit_point
+		var snap_x: float = snappedf(local_hit_w.x, GRID)
+		var out_sign: float = 1.0 if local_hit_w.z >= 0.0 else -1.0
+		var wall_cands: Array[Vector3] = []
+		if kind in ["deck", "beam"] and not upright:
+			var ext: float = wall_sz.z * 0.5 + sz_w.z * 0.5 - 0.12
+			# Try extending across the open chasm side first (-out_sign, then +out_sign), then flush on top.
+			for sgn: float in [-out_sign, out_sign]:
+				wall_cands.append(wall_xf.origin + wall_xf.basis.x * snap_x + wall_xf.basis.z * sgn * ext + Vector3.UP * (wall_sz.y - sz_w.y * 0.5))
+			wall_cands.append(wall_xf.origin + wall_xf.basis.x * snap_x + Vector3.UP * (wall_sz.y + sz_w.y * 0.5 - 0.02))
+		else:
+			wall_cands.append(wall_xf.origin + wall_xf.basis.x * snap_x + Vector3.UP * (wall_sz.y + sz_w.y * 0.5 - 0.02))
+		for wp: Vector3 in wall_cands:
+			var wcmd := {"c": "place", "k": kind, "p": wp, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0}
+			var wprob: String = world.place_problem(wcmd)
+			var wxf := World.base_of({"k": kind, "len": length, "wid": width, "p": [wp.x, wp.y, wp.z], "yaw": yaw, "up": upright})
+			if wprob == "" and not Geo.overlap(wxf, sz_w / 2.0, body, Vector3(0.3, 0.65, 0.3)):
+				candidate = wcmd
+				problem = ""
+				return
+		if not wall_cands.is_empty():
+			var fp: Vector3 = wall_cands[0]
+			candidate = {"c": "place", "k": kind, "p": fp, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0}
+			problem = world.place_problem(candidate)
+			if problem == "":
+				problem = "You are standing there."
+			return
 	var command := {"c": "place", "k": kind, "p": Vector3.ZERO, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": aimed_id}
 	# Gears mesh and shafts line up by themselves.
 	for mount: Dictionary in world.mounts(command, hit_point, hit_normal):
@@ -572,7 +609,64 @@ func _dig() -> void:
 			tutorial_step = 2
 
 
+func _check_pickup_assist(camera: Camera3D) -> void:
+	if view == null or not ("_scenery" in view):
+		return
+	var scenery: Node = view._scenery
+	var cam_pos: Vector3 = camera.global_position
+	var cam_fwd: Vector3 = -camera.global_basis.z
+	var best_dot: float = cos(deg_to_rad(26.0))
+	var best_tag: String = ""
+	var best_node: Node = null
+	for ch in scenery.get_children():
+		if not (ch is Node3D) or not (ch as Node3D).visible:
+			continue
+		var t: String = str(ch.get_meta("tag", ""))
+		if not t.begins_with("pickup:"):
+			continue
+		var to_p: Vector3 = (ch as Node3D).global_position - cam_pos
+		var dist: float = to_p.length()
+		if dist > 2.3 or dist < 0.05:
+			continue
+		var d: float = cam_fwd.dot(to_p / dist)
+		if d > best_dot:
+			best_dot = d
+			best_tag = t
+			best_node = ch
+	if best_tag != "":
+		aimed_tag = best_tag
+		aimed_node = best_node
+		problem = ""
+
+
 func _use_tool() -> void:
+	if unlocked_tools.is_empty():
+		message = "Hands are empty! Look at the supply crate and press E to grab the Pickaxe."
+		return
+	# Smart contextual auto-switch among unlocked hand tools on Left-click.
+	if aimed_tag.begins_with("tree:") or aimed_tag.begins_with("log:"):
+		if "axe" in unlocked_tools:
+			tool = "axe"
+		else:
+			message = "Need the Axe! Grab it [E] from the chopping stump."
+			return
+	elif aimed_tag == "camp_ore":
+		if "dig" in unlocked_tools:
+			tool = "dig"
+		else:
+			message = "Need the Pickaxe! Grab it [E] from the crate."
+			return
+	elif aimed_tag == "land" and world != null:
+		var soil: int = world.land_soil(hit_point)
+		if soil != Geo.Soil.ROCK and Geo.site_at(hit_point) != "quarry" and tool == "dig":
+			if "fill" in unlocked_tools:
+				tool = "fill"
+			else:
+				message = "Soft dirt needs the Shovel! Grab it [E] by Splinter."
+				return
+		elif soil == Geo.Soil.ROCK and tool == "fill":
+			if "dig" in unlocked_tools:
+				tool = "dig"
 	if tool == "" or not (tool in unlocked_tools):
 		return
 	_start_tool_swing(tool)
@@ -748,14 +842,6 @@ func aim_text() -> String:
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
 			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
-		elif aimed_tag == "land" and not unlocked_tools.is_empty():
-			lines.append("")  # No title: the ground is under the crosshair most of the time.
-			var hints: Array[String] = []
-			if "dig" in unlocked_tools: hints.append("X   break stone")
-			if "fill" in unlocked_tools: hints.append("C   move dirt")
-			if "level" in unlocked_tools: hints.append("M   level")
-			if "ramp" in unlocked_tools: hints.append("Q   " + ("ramp" if ramp_from == Vector3.INF else "end ramp"))
-			lines.append("      ".join(hints))
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
@@ -967,18 +1053,17 @@ func _update_hand_tool(delta: float) -> void:
 	var dip: float = (player.land_dip * 0.45) if "land_dip" in player else 0.0
 
 	if _fp_goblin != null and is_instance_valid(_fp_goblin):
-		# Goblin shoulders sit around (x=+-0.20, y=0.80, z=0.11) in goblin-local space.
-		# Place goblin root slightly below/behind camera so shoulders sit just outside view.
-		_fp_goblin.position = Vector3(_arm_lag.x, -0.82 + sin(_bob) * 0.010 + _arm_lag.y + dip, -0.14 + sw_z * 0.25)
+		# Flex downward-hanging arms forward (+X pitch) with palms facing inward (-X/+X).
+		_fp_goblin.position = Vector3(_arm_lag.x, -0.96 + sin(_bob) * 0.010 + _arm_lag.y + dip, -0.10 + sw_z * 0.25)
 		var sk: Skeleton3D = _fp_goblin.skeleton
 		var sw_rad: float = deg_to_rad(sw_pitch)
-		var bob_s: float = sin(_bob) * 0.05
-		_pose_arm_bone(sk, "right_arm", Vector3(0.0, 1.48 + _arm_lag.x * 1.8, 0.24 - sw_rad * 0.35 + bob_s))
-		_pose_arm_bone(sk, "right_forearm", Vector3(-0.30 + sw_rad * 0.55 + sw_y * 2.0, 0.28, -0.05))
-		_pose_arm_bone(sk, "right_hand", Vector3(-0.15 + sw_rad * 0.25, 0.0, 0.12))
-		_pose_arm_bone(sk, "left_arm", Vector3(0.0, -1.48 + _arm_lag.x * 1.6, -0.26 - bob_s + sw_rad * 0.12))
-		_pose_arm_bone(sk, "left_forearm", Vector3(-0.28 - sw_rad * 0.10, -0.25, 0.05))
-		_pose_arm_bone(sk, "left_hand", Vector3(-0.12, 0.0, -0.10))
+		var bob_s: float = sin(_bob) * 0.04
+		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + bob_s, -0.35 + _arm_lag.x * 1.5, -0.68))
+		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5, 0.22, 0.16))
+		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20, 0.05, 0.0))
+		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s, 0.35 + _arm_lag.x * 1.4, 0.68))
+		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10, -0.22, -0.16))
+		_pose_arm_bone(sk, "left_hand", Vector3(0.10, -0.08, 0.0))
 
 
 func _pose_arm_bone(sk: Skeleton3D, bone_name: String, euler: Vector3) -> void:
@@ -999,7 +1084,7 @@ func _build_arms() -> void:
 	_fp_goblin.animate = false
 	_fp_goblin.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fp_goblin.body.extra_cull_margin = 2.0
-	_fp_goblin.position = Vector3(0.0, -0.82, -0.14)
+	_fp_goblin.position = Vector3(0.0, -0.96, -0.10)
 	_arms.add_child(_fp_goblin)
 	_fp_goblin.set_process(false)
 	GoblinLook.dress_arms(_fp_goblin, _current_look)
@@ -1007,11 +1092,13 @@ func _build_arms() -> void:
 	_tool_socket.bone_name = "right_hand"
 	_fp_goblin.skeleton.add_child(_tool_socket)
 	_tool_pivot.name = "ToolPivot"
-	_tool_pivot.position = Vector3(0.0, 0.0, 0.0)
-	_tool_pivot.rotation_degrees = Vector3(-24.0, -90.0, -48.0)
+	# Palm mesh center in right_hand bone local space is approx (+0.035, -0.085, -0.015).
+	_tool_pivot.position = Vector3(0.035, -0.085, -0.015)
+	_tool_pivot.rotation_degrees = Vector3(-92.0, 0.0, 0.0)
 	_tool_socket.add_child(_tool_pivot)
 	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_tool.position = Vector3(0.0, 0.08, 0.0)
+	_hand_tool.position = Vector3(0.0, 0.10, 0.0)
+	_hand_tool.scale = Vector3.ONE * 0.85
 	_tool_pivot.add_child(_hand_tool)
 	_update_hand_tool(0.016)
 
@@ -1216,15 +1303,18 @@ func press(code: Key, ctrl := false) -> void:
 					if tutorial_step >= 0 and tutorial_step < 4:
 						tutorial_step = 4
 					message = "Picked up Builder's Wrench! Press B anytime for Build Mode."
+				elif item_key == "fill":
+					for ek: String in ["fill", "level", "ramp"]:
+						if not (ek in unlocked_tools):
+							unlocked_tools.append(ek)
+					tool = "fill"
+					build_mode = false
+					message = "Picked up Shovel, Rake & Grader! Dig dirt mound & fill across the ditch."
 				else:
 					if not (item_key in unlocked_tools):
 						unlocked_tools.append(item_key)
 					tool = item_key
 					build_mode = false
-					if item_key == "dig" and tutorial_step == 0:
-						tutorial_step = 1
-					elif item_key == "fill" and tutorial_step == 2:
-						tutorial_step = 3
 					message = "Picked up %s!" % TOOL_NAMES.get(item_key, item_key)
 			elif aimed_tag == "brazier":
 				_do({"c": "morning"}, "Rested by the fire until crisp morning.")

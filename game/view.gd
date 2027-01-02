@@ -245,6 +245,10 @@ func _place_props(site_name: String) -> void:
 			["lantern", Vector3(17.9, 0.0, 4.6), -90.0, true],
 			["lantern", Vector3(14.5, 0.0, -0.4), 90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
+			["lantern", Vector3(18.6, 0.0, -8.3), -120.0, true],
+			# Waist-high pickup support crates (completely clear of dirt bank!).
+			["crate", Vector3(17.0, 0.0, 15.2), 14.0],
+			["crate", Vector3(14.8, 0.0, 4.9), -8.0],
 			["crate", Vector3(17.2, 0.0, -1.4), -10.0],
 			["crate", Vector3(17.9, 0.0, 18.0), -15.0],
 			["barrel", Vector3(14.4, 0.0, 18.2), 0.0],
@@ -255,8 +259,8 @@ func _place_props(site_name: String) -> void:
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
 			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
 			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
-			["stone_wall", Vector3(16.3, -1.1, -3.3), 0.0],
-			["stone_wall", Vector3(16.3, -1.1, -6.3), 0.0],
+			["stone_wall", Vector3(16.3, -1.75, -3.72), 0.0],
+			["stone_wall", Vector3(16.3, -1.75, -5.88), 0.0],
 			["stone_wall", Vector3(-14.5, 0.0, -11.5), 12.0],
 		]
 	elif site_name == "quarry":
@@ -306,15 +310,18 @@ func _place_props(site_name: String) -> void:
 			fire.light_color = Color(1.0, 0.62, 0.24)
 			fire.light_energy = 2.0
 			fire.omni_range = 9.0
+			fire.set_meta("base_energy", 2.0)
 			body.add_child(fire)
 			_lantern_lights.append(fire)
 			body.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
 			_scenery.add_child(body)
 			continue
+		var holder: Node3D = _make_prop_body(kind)
+		holder.position = o + item[1]
+		holder.rotation_degrees.y = item[2]
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = Models.prop(kind)
-		mesh.position = o + item[1]
-		mesh.rotation_degrees.y = item[2]
+		holder.add_child(mesh)
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
@@ -323,31 +330,39 @@ func _place_props(site_name: String) -> void:
 			light.light_energy = 1.65 if bright else 0.55
 			light.omni_range = 8.5 if bright else 4.5
 			light.set_meta("base_energy", light.light_energy)
-			mesh.add_child(light)
+			holder.add_child(light)
 			_lantern_lights.append(light)
 		elif kind == "banner":
-			mesh.add_child(_make_banner_cloth())
+			holder.add_child(_make_banner_cloth())
 		elif kind == "sign":
 			var lbl := Label3D.new()
 			lbl.text = "Get the iron up here.\nHow is your problem."
-			lbl.position = Vector3(0, 1.05, 0.1)
-			lbl.pixel_size = 0.0045
-			lbl.modulate = Color(0.95, 0.9, 0.78)
+			lbl.font = Art.ui_font()
+			lbl.position = Vector3(0, 1.05, 0.10)
+			lbl.pixel_size = 0.0040
+			lbl.modulate = Color(0.93, 0.86, 0.70)
+			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 			lbl.outline_size = 8
-			mesh.add_child(lbl)
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lbl.width = 290.0
+			holder.add_child(lbl)
 		elif kind == "incident_board":
 			var lbl := Label3D.new()
 			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n0"
-			lbl.position = Vector3(0, 1.38, 0.14)
-			lbl.pixel_size = 0.0038
-			lbl.modulate = Color(0.96, 0.89, 0.72)
+			lbl.font = Art.ui_font()
+			lbl.position = Vector3(0, 1.36, 0.10)
+			lbl.pixel_size = 0.0036
+			lbl.modulate = Color(0.93, 0.86, 0.70)
+			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 			lbl.outline_size = 8
-			mesh.add_child(lbl)
-		_scenery.add_child(mesh)
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lbl.width = 290.0
+			holder.add_child(lbl)
+		_scenery.add_child(holder)
 	if site_name == "yard":
-		# Interactive Camp Workbench, exposed ore vein, and Quarry travel arch.
-		_add_interactive_bench(o + Vector3(18.6, 0.5, -12.8), -90.0)
-		_add_camp_ore(o + Vector3(19.0, 0.0, -9.2))
+		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
+		_add_interactive_bench(o + Vector3(19.6, 0.5, -12.8), -90.0)
+		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
 		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
 		# Timber mine-shaft frames inside the collapsed chamber.
 		for z: float in [14.2, 16.5, 18.8]:
@@ -378,6 +393,70 @@ func _place_props(site_name: String) -> void:
 		_place_trees(o, 4)
 
 
+func _make_prop_body(kind: String) -> Node3D:
+	if kind in ["banner", "distant_castle", "ruined_gear"]:
+		return Node3D.new()
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	match kind:
+		"crate":
+			var b := BoxShape3D.new()
+			b.size = Vector3(0.58, 0.58, 0.58)
+			col.shape = b
+			col.position.y = 0.29
+		"barrel":
+			var c := CylinderShape3D.new()
+			c.radius = 0.33
+			c.height = 0.76
+			col.shape = c
+			col.position.y = 0.38
+		"chop_stump":
+			var c := CylinderShape3D.new()
+			c.radius = 0.42
+			c.height = 0.54
+			col.shape = c
+			col.position.y = 0.27
+		"rubble_pile":
+			var b := BoxShape3D.new()
+			b.size = Vector3(1.05, 0.42, 1.05)
+			col.shape = b
+			col.position.y = 0.21
+		"ruined_machine":
+			var b := BoxShape3D.new()
+			b.size = Vector3(1.08, 0.88, 0.76)
+			col.shape = b
+			col.position.y = 0.44
+		"scaffold":
+			var b := BoxShape3D.new()
+			b.size = Vector3(2.3, 3.6, 1.15)
+			col.shape = b
+			col.position.y = 1.8
+		"sign", "incident_board":
+			var b := BoxShape3D.new()
+			b.size = Vector3(1.5, 1.85, 0.22)
+			col.shape = b
+			col.position.y = 0.92
+		"stone_wall":
+			var sz := Vector3(3.70, 1.75, 0.78)
+			var b := BoxShape3D.new()
+			b.size = sz
+			col.shape = b
+			col.position.y = sz.y * 0.5
+			body.set_meta("tag", "wall")
+			body.set_meta("wall_size", sz)
+		"lantern":
+			var c := CylinderShape3D.new()
+			c.radius = 0.12
+			c.height = 1.35
+			col.shape = c
+			col.position.y = 0.67
+		_:
+			col.queue_free()
+			return body
+	body.add_child(col)
+	return body
+
+
 func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
 	var body := StaticBody3D.new()
 	body.set_meta("tag", "camp_bench")
@@ -393,10 +472,12 @@ func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
 	body.add_child(mesh)
 	var lbl := Label3D.new()
 	lbl.text = "CAMP WORKBENCH"
+	lbl.font = Art.ui_font()
 	lbl.position = Vector3(0, 0.95, 0)
 	lbl.pixel_size = 0.0038
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(1.0, 0.82, 0.42)
+	lbl.modulate = Color(0.95, 0.80, 0.40)
+	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 	lbl.outline_size = 8
 	lbl.visibility_range_end = 10.0
 	body.add_child(lbl)
@@ -409,22 +490,36 @@ func _add_camp_ore(at: Vector3) -> void:
 	body.position = at
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.3, 1.0, 1.3)
+	box.size = Vector3(1.8, 1.35, 1.8)
 	shape.shape = box
-	shape.position.y = 0.5
+	shape.position.y = 0.67
 	body.add_child(shape)
 	var kit := Shapes.new(88)
-	kit.stone(Vector3(0, 0.35, 0), Vector3(0.55, 0.42, 0.50), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 4)
+	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "quarry_rock", 0.35, 0.22, Basis.IDENTITY, 4)
 	var rock := MeshInstance3D.new()
 	rock.mesh = kit.build()
 	body.add_child(rock)
-	for off: Vector3 in [Vector3(-0.22, 0.42, 0.24), Vector3(0.24, 0.34, -0.18), Vector3(0.0, 0.58, 0.04)]:
+	for off: Vector3 in [
+		Vector3(-0.32, 0.56, 0.34), Vector3(0.35, 0.46, -0.26),
+		Vector3(0.0, 0.82, 0.06), Vector3(-0.28, 0.36, -0.34), Vector3(0.26, 0.62, 0.32),
+	]:
 		var ore := MeshInstance3D.new()
 		ore.mesh = Models.cargo("iron_ore")
 		ore.position = off
-		ore.scale = Vector3.ONE * 1.45
-		ore.rotation_degrees.y = off.x * 90.0
+		ore.scale = Vector3.ONE * 1.65
+		ore.rotation_degrees.y = off.x * 110.0
 		body.add_child(ore)
+	var lbl := Label3D.new()
+	lbl.text = "IRON ORE VEIN\nMine with Pickaxe"
+	lbl.font = Art.ui_font()
+	lbl.position = Vector3(0.0, 1.48, 0.0)
+	lbl.pixel_size = 0.0036
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(0.95, 0.82, 0.50)
+	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+	lbl.outline_size = 8
+	lbl.visibility_range_end = 11.0
+	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -444,9 +539,11 @@ func _add_travel_arch(at: Vector3, yaw_deg: float, tag: String, title_text: Stri
 	body.add_child(mesh)
 	var lbl := Label3D.new()
 	lbl.text = title_text
-	lbl.position = Vector3(0, 3.18, 0.16)
-	lbl.pixel_size = 0.0048
-	lbl.modulate = Color(1.0, 0.88, 0.62)
+	lbl.font = Art.ui_font()
+	lbl.position = Vector3(0, 3.16, 0.13)
+	lbl.pixel_size = 0.0044
+	lbl.modulate = Color(0.95, 0.87, 0.66)
+	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 	lbl.outline_size = 8
 	body.add_child(lbl)
 	var light := OmniLight3D.new()
@@ -484,28 +581,79 @@ func _place_oak_barrier(o: Vector3) -> void:
 		_log_nodes[8 * 8 + seg] = body
 
 
+## Projects vertically downward to find flat solid ground clear of cliff walls.
+func _find_tree_ground(at: Vector3) -> Variant:
+	var y_top: float = at.y + 8.0
+	var y_bot: float = -2.0
+	var hit_y: float = NAN
+	var prev_y: float = y_top
+	var y: float = y_top
+	while y >= y_bot:
+		var d: float = world.land_distance(Vector3(at.x, y, at.z))
+		if d <= 0.0:
+			hit_y = y
+			break
+		prev_y = y
+		y -= 0.25
+	if is_nan(hit_y):
+		return null
+	var lo: float = hit_y
+	var hi: float = prev_y
+	for step in 5:
+		var mid: float = (lo + hi) * 0.5
+		if world.land_distance(Vector3(at.x, mid, at.z)) <= 0.0:
+			lo = mid
+		else:
+			hi = mid
+	var gy: float = lo
+	# Reject any spot embedded in or hugging a cliff wall.
+	if world.land_distance(Vector3(at.x, gy + 1.8, at.z)) <= 0.75:
+		return null
+	if world.land_distance(Vector3(at.x, gy + 3.2, at.z)) <= 0.75:
+		return null
+	# Slope flatness check across +-0.75 m.
+	for off: Vector3 in [Vector3(0.75, 0, 0), Vector3(-0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(0, 0, -0.75)]:
+		var sy: float = gy + 1.5
+		var found := false
+		while sy >= gy - 1.5:
+			if world.land_distance(Vector3(at.x + off.x, sy, at.z + off.z)) <= 0.0:
+				found = true
+				break
+			sy -= 0.15
+		if not found or absf(sy - gy) > 0.75:
+			return null
+	return Vector3(at.x, gy, at.z)
+
+
 func _place_trees(o: Vector3, base_idx: int) -> void:
 	var spots: Array[Vector3] = []
 	if base_idx == 0:
-		spots = [Vector3(-18.0, 0.0, -2.5), Vector3(-14.0, 0.0, 8.0), Vector3(12.2, 0.0, -6.8), Vector3(13.5, 0.0, 3.0)]
+		spots = [Vector3(-16.0, 0.0, -2.5), Vector3(-13.0, 0.0, 9.5), Vector3(11.0, 0.0, -10.5), Vector3(10.8, 0.0, 12.2)]
 	else:
 		spots = [Vector3(-15.5, 0.0, 18.0), Vector3(-13.8, 0.0, 21.0), Vector3(-24.8, 0.6, 17.5), Vector3(22.5, 4.5, 13.5)]
 	for i in spots.size():
 		var idx: int = base_idx + i
-		var at: Vector3 = o + spots[i]
-		var d: float = world.land_distance(at)
-		if absf(d) < 2.5:
-			at.y -= d
+		var gpos: Variant = _find_tree_ground(o + spots[i])
+		if gpos == null:
+			continue
+		var at: Vector3 = gpos
 		var body := StaticBody3D.new()
 		body.set_meta("tag", "tree:%d" % idx)
 		body.position = at
-		var shape := CollisionShape3D.new()
+		var trunk_col := CollisionShape3D.new()
 		var cyl_col := CylinderShape3D.new()
-		cyl_col.radius = 0.42
+		cyl_col.radius = 0.36
 		cyl_col.height = 3.2
-		shape.shape = cyl_col
-		shape.position.y = 1.6
-		body.add_child(shape)
+		trunk_col.shape = cyl_col
+		trunk_col.position.y = 1.6
+		body.add_child(trunk_col)
+		var stump_col := CollisionShape3D.new()
+		var scyl := CylinderShape3D.new()
+		scyl.radius = 0.44
+		scyl.height = 0.52
+		stump_col.shape = scyl
+		stump_col.position.y = 0.26
+		body.add_child(stump_col)
 		var stump := MeshInstance3D.new()
 		stump.mesh = Models.tree_stump(idx % 3)
 		stump.rotation_degrees.y = float(idx * 67)
@@ -516,7 +664,6 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
-		# Three fallen log sections revealed once the oak finishes tipping over.
 		for seg: int in [1, 2, 3]:
 			var lbody := StaticBody3D.new()
 			lbody.set_meta("tag", "log:%d:%d" % [idx, seg])
@@ -539,70 +686,86 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 			_log_nodes[idx * 8 + seg] = lbody
 
 
+func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "pine")
+	body.position = at
+	body.rotation_degrees.y = yaw_deg
+	var col := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.34 * sc
+	cyl.height = 4.5 * sc
+	col.shape = cyl
+	col.position.y = 2.25 * sc
+	body.add_child(col)
+	var tree := MeshInstance3D.new()
+	tree.mesh = Models.pine_tree(variant)
+	tree.scale = Vector3.ONE * sc
+	body.add_child(tree)
+	return body
+
+
 func _place_yard_conifers(o: Vector3) -> void:
 	var spots: Array[Vector3] = [
-		Vector3(-21.0, 0.0, -14.5), Vector3(-13.0, 0.0, -16.5),
-		Vector3(14.5, 0.0, -15.0), Vector3(22.5, 0.0, -10.0),
-		Vector3(24.0, 0.0, 2.0), Vector3(-20.0, 0.0, 18.0),
+		Vector3(-15.5, 0.0, -14.5), Vector3(-12.5, 0.0, -15.0),
+		Vector3(11.0, 0.0, -15.0), Vector3(21.2, 0.0, -14.2),
+		Vector3(-15.2, 0.0, 16.0),
 	]
 	for i in spots.size():
-		var at: Vector3 = o + spots[i]
-		var d: float = world.land_distance(at)
-		if absf(d) < 8.0:
-			at.y -= d
-		var tree := MeshInstance3D.new()
-		tree.mesh = Models.pine_tree(i % 3)
-		tree.position = at
-		tree.rotation_degrees.y = float(i * 53)
-		tree.scale = Vector3.ONE * (0.9 + float(i % 3) * 0.14)
-		_scenery.add_child(tree)
+		var gpos: Variant = _find_tree_ground(o + spots[i])
+		if gpos == null:
+			continue
+		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 53), 0.9 + float(i % 3) * 0.14))
 
 
 func _place_conifers(o: Vector3) -> void:
 	var spots: Array[Vector3] = [
-		Vector3(-14.0, 12.0, -16.0), Vector3(-17.0, 12.0, -13.0),
-		Vector3(12.0, 12.0, -15.0), Vector3(17.0, 9.0, -15.0),
-		Vector3(-24.8, 13.5, -14.5), Vector3(-27.2, 13.5, -19.0),
+		Vector3(-14.0, 12.0, -16.0), Vector3(-16.0, 12.0, -14.5),
+		Vector3(11.0, 12.0, -15.5), Vector3(17.0, 9.0, -17.0),
+		Vector3(-25.0, 13.5, -14.5), Vector3(-27.2, 13.5, -19.0),
 		Vector3(-26.8, 5.5, 2.5), Vector3(-26.5, 5.5, 11.5),
 		Vector3(24.0, 4.5, -2.5), Vector3(28.0, 10.5, 8.5),
 	]
 	for i in spots.size():
-		var at: Vector3 = o + spots[i]
-		var d: float = world.land_distance(at)
-		if absf(d) < 4.0:
-			at.y -= d
-		var tree := MeshInstance3D.new()
-		tree.mesh = Models.pine_tree(i % 3)
-		tree.position = at
-		tree.rotation_degrees.y = float(i * 71)
-		tree.scale = Vector3.ONE * (0.92 + float(i % 3) * 0.16)
-		_scenery.add_child(tree)
+		var gpos: Variant = _find_tree_ground(o + spots[i])
+		if gpos == null:
+			continue
+		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
 func _place_pickups() -> void:
 	var o := Geo.origin("yard")
 	var pickups: Array = [
-		["dig", Vector3(17.1, 0.48, 15.4), Vector3(0, 20, 35)],
-		["axe", Vector3(14.9, 0.78, 8.8), Vector3(12, 12, -25)],
-		["fill", Vector3(15.1, 0.75, 4.8), Vector3(0, -30, 30)],
-		["level", Vector3(14.5, 0.55, 5.3), Vector3(0, 15, 25)],
-		["ramp", Vector3(15.6, 0.55, 5.3), Vector3(0, 45, 20)],
-		["build", Vector3(17.2, 0.65, -1.4), Vector3(85, 15, 0)],
+		["dig", Vector3(17.0, 0.86, 15.2), Vector3(0, 20, 22), "[E] Pickaxe\nBreak cave-in rock"],
+		["axe", Vector3(14.9, 0.88, 8.8), Vector3(10, 18, -22), "[E] Axe\nChop fallen oak logs"],
+		["fill", Vector3(14.8, 0.86, 4.9), Vector3(0, -25, 22), "[E] Shovel & Grading Kit\nDig dirt mound & fill ditch"],
+		["build", Vector3(17.2, 0.86, -1.4), Vector3(18, 25, -18), "[E] Builder's Wrench\nPress B to bridge gap"],
 	]
 	for p: Array in pickups:
 		var body := StaticBody3D.new()
-		body.set_meta("tag", "pickup:" + p[0])
+		body.set_meta("tag", "pickup:" + str(p[0]))
 		body.position = o + p[1]
 		body.rotation_degrees = p[2]
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(0.45, 0.7, 0.45)
+		box.size = Vector3(1.15, 1.35, 1.15)
 		shape.shape = box
 		body.add_child(shape)
 		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.tool(p[0])
-		mesh.scale = Vector3.ONE * 1.4
+		mesh.mesh = Models.tool(str(p[0]))
+		mesh.scale = Vector3.ONE * 1.45
 		body.add_child(mesh)
+		var lbl := Label3D.new()
+		lbl.text = str(p[3])
+		lbl.font = Art.ui_font()
+		lbl.position = Vector3(0.0, 0.72, 0.0)
+		lbl.pixel_size = 0.0034
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.modulate = Color(0.96, 0.83, 0.44)
+		lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+		lbl.outline_size = 8
+		lbl.visibility_range_end = 9.5
+		body.add_child(lbl)
 		_scenery.add_child(body)
 
 
@@ -764,8 +927,11 @@ func _sync_parts() -> void:
 			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				label.font_size = 40
-				label.pixel_size = 0.005
+				label.font = Art.ui_font()
+				label.modulate = Color(0.95, 0.89, 0.74)
+				label.outline_modulate = Color(0.13, 0.08, 0.04)
+				label.font_size = 36
+				label.pixel_size = 0.0046
 				label.outline_size = 10
 				label.position.y = World.size_of(spec).y / 2.0 + 0.3
 				label.name = "Status"

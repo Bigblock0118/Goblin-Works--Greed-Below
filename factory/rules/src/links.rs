@@ -568,7 +568,8 @@ impl World {
             }
             let target = self.nearest(source, |world, to| {
                 let kind = world.part_at(to).kind;
-                let takes = part.kind.feeds().contains(&kind) && part.kind != kind;
+                let auto_ok = !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::Chest));
+                let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok;
                 takes && concerns(to) && world.will_reach(from, to)
             });
             if let Some(target) = target {

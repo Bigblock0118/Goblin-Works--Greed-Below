@@ -67,9 +67,13 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	_bubble = Label3D.new()
 	_bubble.position = Vector3(0, 1.68, 0)
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.pixel_size = 0.0042
-	_bubble.modulate = Color(1.0, 0.92, 0.72)
-	_bubble.outline_size = 8
+	_bubble.font = Art.ui_font()
+	_bubble.pixel_size = 0.0040
+	_bubble.modulate = Color(0.95, 0.89, 0.74)
+	_bubble.outline_modulate = Color(0.13, 0.08, 0.04)
+	_bubble.outline_size = 10
+	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bubble.width = 260.0
 	_bubble.visibility_range_end = 12.0
 	_bubble.text = ""
 	add_child(_bubble)

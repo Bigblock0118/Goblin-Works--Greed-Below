@@ -68,11 +68,12 @@ const CONTROLS := [
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
 ]
 
-const TEXT := Color(0.95, 0.91, 0.82)
-const SOFT := Color(0.76, 0.7, 0.6)
-const GOLD := Color(1.0, 0.77, 0.32)
-const RED := Color(1.0, 0.58, 0.48)
-const BACK := Color(0.08, 0.06, 0.045, 0.82)
+const TEXT := Color(0.95, 0.90, 0.78)
+const SOFT := Color(0.76, 0.68, 0.56)
+const GOLD := Color(0.90, 0.70, 0.30)
+const RED := Color(1.0, 0.54, 0.44)
+const BACK := Color(0.10, 0.075, 0.05, 0.88)
+const BORDER := Color(0.36, 0.27, 0.17, 0.85)
 
 ## The part on each of SLOT_KEYS. The others are only in the inventory.
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
@@ -293,6 +294,7 @@ func _say(label: Label, text: String) -> void:
 # ------------------------------------------------------------ Laying it out
 
 func _make_stock_bar() -> void:
+	_stock_bar.theme = Art.theme()
 	_stock_bar.position = Vector2(12, 12)
 	_stock_bar.add_theme_constant_override("separation", 6)
 	add_child(_stock_bar)
@@ -318,12 +320,18 @@ func _make_stock_bar() -> void:
 
 
 func _make_centre() -> void:
+	_centre.theme = Art.theme()
 	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_centre)
+	_tutorial.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tutorial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tutorial.custom_minimum_size.x = 680
 	var tut_box := _boxed(_tutorial, 10, GOLD)
 	tut_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	tut_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tut_box.offset_left = -360
+	tut_box.offset_right = 360
 	tut_box.offset_top = 64
 	tut_box.visible = false
 	_centre.add_child(tut_box)
@@ -370,10 +378,13 @@ func _make_centre() -> void:
 		stack.add_child(part)
 	for label: Label in [_aim_title, _aim_rest, _hint, _message]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message.custom_minimum_size.x = 0
 
 
 func _make_hotbar() -> void:
 	var bottom := VBoxContainer.new()
+	bottom.theme = Art.theme()
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -425,6 +436,7 @@ func _make_hotbar() -> void:
 
 
 func _make_inventory() -> void:
+	_inventory.theme = Art.theme()
 	_inventory.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_inventory.mouse_filter = Control.MOUSE_FILTER_STOP  # A click must not recapture the mouse.
 	_inventory.hide()
@@ -606,11 +618,11 @@ func _image(id: String, size: int) -> TextureRect:
 	return image
 
 
-func _look(margin: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
+func _look(margin: int, border := BORDER) -> StyleBoxFlat:
 	var look := StyleBoxFlat.new()
 	look.bg_color = BACK
-	look.set_corner_radius_all(6)
-	look.set_border_width_all(3)
+	look.set_corner_radius_all(5)
+	look.set_border_width_all(2)
 	look.border_color = border
 	look.border_blend = false
 	look.draw_center = true

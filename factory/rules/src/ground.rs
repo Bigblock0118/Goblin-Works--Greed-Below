@@ -61,8 +61,25 @@ impl World {
         let before = self.land.clone();
         let near = self.parts_near(tool);
         let done = self.land.apply(tool);
+        let tool_pos = match tool {
+            Tool::Carve { at, .. } | Tool::Fill { at, .. } | Tool::Flatten { at, .. } => {
+                vec3(at[0] as f32 * 0.001, at[1] as f32 * 0.001, at[2] as f32 * 0.001)
+            }
+            Tool::Grade { to, .. } => vec3(to[0] as f32 * 0.001, to[1] as f32 * 0.001, to[2] as f32 * 0.001),
+        };
+        let boundary_msg = {
+            let site = self.layout.site_at(tool_pos);
+            let local = tool_pos - self.layout.sites[site].origin;
+            if local.y <= -13.5 {
+                Some("Bedrock — nothing cuts deeper.")
+            } else if local.x.abs() >= 26.0 || local.z.abs() >= 26.0 {
+                Some("Valley wall — world edge.")
+            } else {
+                None
+            }
+        };
         let problem = if done.chunks.is_empty() {
-            Some("Nothing to change there.")
+            Some(boundary_msg.unwrap_or("Nothing to change there."))
         } else if self.save.stock.stone + done.spoil < 0 {
             Some("Not enough stone. Dig some first.")
         } else if near.iter().any(|&at| {
@@ -78,9 +95,8 @@ impl World {
             return Err(problem.into());
         }
         self.save.stock.stone += done.spoil;
-        if let Tool::Carve { at, .. } = tool {
-            let p = vec3(at[0] as f32 * factory_land::STEP, at[1] as f32 * factory_land::STEP, at[2] as f32 * factory_land::STEP);
-            if done.spoil > 0 && self.save.stock.ore > 0 && self.layout.has_ore(p) {
+        if let Tool::Carve { .. } = tool {
+            if done.spoil > 0 && self.save.stock.ore > 0 && self.layout.has_ore(tool_pos) {
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
             }
@@ -98,6 +114,25 @@ impl World {
         self.digs.push(tool);
         self.ground_changed();
         Ok(())
+    }
+
+    /// How many grounded parts stand right over a prospective dig sphere.
+    pub fn unanchored_near_dig(&self, at: Vec3, radius: f32) -> i64 {
+        let reach = radius + 0.35;
+        (0..self.save.machines.len())
+            .filter(|&idx| {
+                let id = self.save.machines[idx].id;
+                if self.wiring.nodes[idx].driver.is_some() || self.save.loose.contains(&id) {
+                    return false;
+                }
+                let node = &self.wiring.nodes[idx];
+                let foot_y = node.pose.origin.y - node.half.y;
+                let dx = (node.pose.origin.x - at.x).abs() - node.half.x;
+                let dz = (node.pose.origin.z - at.z).abs() - node.half.z;
+                let dy = (foot_y - at.y).abs();
+                dx <= reach && dz <= reach && dy <= reach && reaches(&self.land, &node.pose, node.half, FOOTING)
+            })
+            .count() as i64
     }
 
     /// Repeats a dig that the host accepted. What it earned and loosened comes with the state.

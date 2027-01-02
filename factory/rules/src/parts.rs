@@ -69,6 +69,10 @@ pub enum Kind {
     Torch,
     PostLantern,
     WorkLamp,
+    Hopper,
+    Chute,
+    SlatBelt,
+    Tipper,
 }
 use Kind::*;
 
@@ -89,9 +93,10 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 26] = [
+    pub const ALL: [Kind; 30] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
+        Hopper, Chute, SlatBelt, Tipper,
     ];
 
     pub fn name(self) -> &'static str {
@@ -122,6 +127,10 @@ impl Kind {
             Torch => "torch",
             PostLantern => "post_lantern",
             WorkLamp => "work_lamp",
+            Hopper => "hopper",
+            Chute => "chute",
+            SlatBelt => "slat_belt",
+            Tipper => "tipper",
         }
     }
 
@@ -137,6 +146,9 @@ impl Kind {
             Torch => "wall torch",
             PostLantern => "post lantern",
             WorkLamp => "hanging work-lamp",
+            Chute => "gravity chute",
+            SlatBelt => "powered slat belt",
+            Tipper => "tipper coupler",
             _ => self.name(),
         }
     }
@@ -170,6 +182,10 @@ impl Kind {
             Torch => vec3(0.3, 0.7, 0.3),
             PostLantern => vec3(0.5, 1.4, 0.5),
             WorkLamp => vec3(0.4, 0.7, 0.4),
+            Hopper => vec3(0.9, 0.8, 0.9),
+            Chute => vec3(2.0, 0.35, 0.6),
+            SlatBelt => vec3(3.0, 0.35, 0.7),
+            Tipper => vec3(0.9, 0.7, 0.9),
         }
     }
 
@@ -177,7 +193,7 @@ impl Kind {
     pub fn cut(self, len: f64, wid: f64) -> Vec3 {
         let size = self.size();
         match self {
-            Beam | Shaft => vec3(len as f32, size.y, size.z),
+            Beam | Shaft | Chute | SlatBelt => vec3(len as f32, size.y, size.z),
             Gear | Bevel => vec3(len as f32, len as f32, size.z),
             Deck => vec3(len as f32, size.y, wid as f32),
             _ => size,
@@ -188,6 +204,8 @@ impl Kind {
     pub fn lengths(self) -> Option<(f64, f64)> {
         match self {
             Beam | Deck | Shaft => Some((0.5, 8.0)),
+            Chute => Some((0.5, 6.0)),
+            SlatBelt => Some((1.0, 8.0)),
             Gear | Bevel => Some((0.5, 2.0)),
             _ => None,
         }
@@ -197,9 +215,10 @@ impl Kind {
     pub fn cost(self, len: f64, wid: f64) -> i64 {
         match self {
             Beam | Shaft => (len / 3.0).ceil() as i64,
+            Chute | SlatBelt => (len / 2.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
-            Torch | PostLantern | WorkLamp => 1,
+            Torch | PostLantern | WorkLamp | Hopper | Tipper => 1,
             _ => 0,
         }
     }
@@ -207,9 +226,9 @@ impl Kind {
     /// Which Act 1 reverse-engineering kit unlocks this part (0 = starter).
     pub fn kit(self) -> i64 {
         match self {
-            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp => 0,
-            Wheel | Pulley | Clutch => 1,
-            Winch | Sheave | Ram => 2,
+            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper | Chute => 0,
+            Wheel | Pulley | Clutch | SlatBelt => 1,
+            Winch | Sheave | Ram | Tipper => 2,
             Gear | Bevel | Shaft | Joint => 3,
             Miner => 4,
             Lever | Trip | Governor | Linkage | Timer => 5,
@@ -221,6 +240,7 @@ impl Kind {
             Winch => (12.0, 0.5, 14.0, 0.5),
             Ram => (0.88, 0.22, 1.54, 0.11),
             Bin => (4.0, 1.0, 6.0, 1.0),
+            Hopper => (6.0, 2.0, 12.0, 2.0),
             Chest => (30.0, 5.0, 60.0, 5.0),
             Governor => (1.0, 0.25, 8.0, 0.25),
             Linkage => (ANY, ANY, FLIP, 1.0),
@@ -233,10 +253,11 @@ impl Kind {
     /// Which machines this one may pass material to.
     pub fn feeds(self) -> &'static [Kind] {
         match self {
-            Miner => &[Crusher, Bin],
-            Bin => &[Crusher, Bin],
-            Crusher => &[Smelter],
-            Smelter => &[Chest],
+            Miner => &[Crusher, Bin, Hopper, Chute, SlatBelt],
+            Bin => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, Tipper],
+            Crusher => &[Smelter, Bin, Hopper, Chute, SlatBelt],
+            Smelter => &[Chest, Bin, Hopper, Chute, SlatBelt],
+            Hopper | Chute | SlatBelt | Tipper => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt],
             _ => &[],
         }
     }
@@ -253,12 +274,12 @@ impl Kind {
 
     /// These can be turned by a belt. Two waterwheels joined by one share their strength.
     pub fn takes_power(self) -> bool {
-        matches!(self, Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft)
+        matches!(self, Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft | SlatBelt)
     }
 
     /// These do nothing without one, so they get it as they are placed.
     pub fn wants_power(self) -> bool {
-        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch)
+        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch | SlatBelt)
     }
 
     /// The line it turns about, before it is turned itself. Two of these in line turn together.
@@ -272,7 +293,7 @@ impl Kind {
 
     /// The end of a shaft drives these from any side.
     pub fn has_socket(self) -> bool {
-        matches!(self, Miner | Crusher | Smelter | Ram)
+        matches!(self, Miner | Crusher | Smelter | Ram | SlatBelt)
     }
 
     /// These do nothing but pass turning on, so nothing swings or lifts them unless asked to.
@@ -291,6 +312,7 @@ impl Kind {
             Miner | Crusher => (10.0, 40.0, 1.0),
             Winch => (5.0, 60.0, 1.0),
             Ram | Hinge | Smelter => (10.0, 40.0, 0.5),
+            SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };
         Some(Needs { min, max, per_rpm })
@@ -298,7 +320,7 @@ impl Kind {
 
     /// These can pull a rod.
     pub fn pulls(self) -> bool {
-        matches!(self, Lever | Trip | Governor | Linkage | Timer | Bin | Chest)
+        matches!(self, Lever | Trip | Governor | Linkage | Timer | Bin | Hopper | Chest)
     }
 
     /// A rod can work these.
@@ -367,6 +389,8 @@ impl Part {
 pub struct State {
     pub input: i64,
     pub output: i64,
+    /// Kind of item carried by a bin or logistics part: 0 raw ore, 1 crushed ore, 2 iron ingot.
+    pub cargo: i64,
     /// Seconds into the current job.
     pub job: f64,
     pub wait: f64,
@@ -456,6 +480,7 @@ pub enum Status {
     Holding {
         ore: i64,
         room: i64,
+        cargo: i64,
     },
     NoRoute(NoRoute),
     /// Text from a save, kept until the machine next runs.
@@ -490,7 +515,14 @@ impl fmt::Display for Status {
             Status::Jammed(what) => write!(f, "jammed by {what}"),
             Status::Resting(what) => write!(f, "resting on {what}"),
             Status::Ingots(count) => write!(f, "{count} ingots"),
-            Status::Holding { ore, room } => write!(f, "{ore}/{room} ore"),
+            Status::Holding { ore, room, cargo } => {
+                let what = match *cargo {
+                    1 => "crushed ore",
+                    2 => "ingots",
+                    _ => "ore",
+                };
+                write!(f, "{ore}/{room} {what}")
+            }
             Status::NoRoute(why) => why.fmt(f),
             Status::Saved(text) => f.write_str(text),
         }

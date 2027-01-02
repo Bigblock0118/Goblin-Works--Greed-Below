@@ -188,16 +188,31 @@ impl World {
         }
     }
 
-    fn accepts(&self, at: usize) -> bool {
-        let (part, held) = (self.part_at(at), self.state_at(at).input);
+    fn out_cargo(&self, at: usize) -> i64 {
+        match self.part_at(at).kind {
+            Kind::Miner => 0,
+            Kind::Crusher => 1,
+            Kind::Smelter => 2,
+            _ => self.state_at(at).cargo,
+        }
+    }
+
+    fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
+        let (part, state) = (self.part_at(at), self.state_at(at));
+        let held = state.input;
+        let same_or_empty = (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
         match part.kind {
-            Kind::Crusher => held < 8,
-            Kind::Smelter => held < 4,
-            Kind::Chest => held < part.set as i64,
+            Kind::Crusher => cargo == 0 && held < 8,
+            Kind::Smelter => cargo == 1 && held < 4,
+            Kind::Chest => cargo == 2 && held < part.set as i64,
             Kind::Bin => {
                 let driver = self.wiring.nodes[at].driver;
-                held < part.set as i64 && driver.is_none_or(|driver| self.state_at(driver).progress == 0.0)
+                same_or_empty
+                    && held < part.set as i64
+                    && driver.is_none_or(|driver| self.state_at(driver).progress == 0.0)
             }
+            Kind::Hopper => same_or_empty && held < part.set as i64,
+            Kind::Chute | Kind::SlatBelt | Kind::Tipper => same_or_empty && held + state.output < 4,
             _ => false,
         }
     }
@@ -281,7 +296,46 @@ impl World {
             }
             Kind::Chest if input >= room => Status::Says("full"),
             Kind::Chest => Status::Ingots(input),
-            Kind::Bin => Status::Holding { ore: input, room },
+            Kind::Bin => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
+            Kind::Hopper => {
+                if input > 0 && output < room {
+                    let take = input.min(room - output);
+                    let s = self.state_mut(at);
+                    s.output += take;
+                    s.input -= take;
+                }
+                let total = self.state_at(at).input + self.state_at(at).output;
+                Status::Holding { ore: total, room, cargo: self.state_at(at).cargo }
+            }
+            Kind::Chute | Kind::Tipper => {
+                if input > 0 && output < 4 {
+                    let s = self.state_mut(at);
+                    s.output += 1;
+                    s.input -= 1;
+                }
+                let total = self.state_at(at).input + self.state_at(at).output;
+                if total == 0 {
+                    Status::Says("ready")
+                } else {
+                    Status::Holding { ore: total, room: 4, cargo: self.state_at(at).cargo }
+                }
+            }
+            Kind::SlatBelt => {
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else {
+                    if input > 0 && output < 4 {
+                        let s = self.state_mut(at);
+                        s.output += 1;
+                        s.input -= 1;
+                    }
+                    if self.state_at(at).belt.is_empty() && self.state_at(at).output == 0 {
+                        Status::Says("turning")
+                    } else {
+                        Status::Says("carrying")
+                    }
+                }
+            }
             Kind::Clutch if self.state_at(at).goal != 0 => Status::Says("let out"),
             Kind::Wheel
             | Kind::Pulley
@@ -332,7 +386,8 @@ impl World {
         if is_bin && driver.is_some_and(|driver| self.state_at(driver).progress < 1.0) {
             return;
         }
-        let accepts = self.accepts(to);
+        let cargo = self.out_cargo(at);
+        let accepts = self.accepts_cargo(to, cargo);
         if chute && self.state_at(at).belt.is_empty() {
             let state = self.state_mut(at);
             let stock = if is_bin { &mut state.input } else { &mut state.output };
@@ -340,7 +395,11 @@ impl World {
             if state.wait >= 0.25 && *stock > 0 && accepts {
                 state.wait = 0.0;
                 *stock -= 1;
-                self.state_mut(to).input += 1;
+                let dest = self.state_mut(to);
+                if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
+                    dest.cargo = cargo;
+                }
+                dest.input += 1;
             }
             return;
         }
@@ -366,7 +425,11 @@ impl World {
             state.belt.push(0.0);
         }
         if arrived {
-            self.state_mut(to).input += 1;
+            let dest = self.state_mut(to);
+            if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
+                dest.cargo = cargo;
+            }
+            dest.input += 1;
         }
     }
 }

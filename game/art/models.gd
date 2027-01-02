@@ -739,8 +739,12 @@ static func prop(kind: String) -> Mesh:
 				kit.turned(Vector3(0.32, 0.85, 0), Y, [Vector2(0, 0.08), Vector2(0.16, 0.1), Vector2(0.2, 0.04)], "embers", 8)
 				kit.turned(Vector3(0.32, 1.03, 0), Y, [Vector2(0, 0.12), Vector2(0.05, 0.02)], "iron_bar", 8)
 			"sign":
-				kit.bar(Vector3.ZERO, Vector3(0, 1.25, 0), 0.1, 0.1, Z, "oak_board")
-				kit.bar(Vector3(-0.65, 1.05, 0.06), Vector3(0.65, 1.05, 0.06), 0.05, 0.55, Z, "oak_planks")
+				kit.bar(Vector3(0, 0, 0), Vector3(0, 1.35, 0), 0.10, 0.10, Z, "oak_beam", 0.008, "oak_end")
+				for py: float in [0.92, 1.18]:
+					kit.bar(Vector3(-0.68, py, 0.06), Vector3(0.68, py, 0.06), 0.05, 0.25, Y, "oak_planks", 0.006, "oak_end")
+				for rx: float in [-0.52, 0.52]:
+					for ry: float in [0.92, 1.18]:
+						kit.rivet(Vector3(rx, ry, 0.086), Z, "iron_bar", 0.012)
 			"ruined_gear":
 				_gear(kit, Vector3(0, 0.08, 0), Y, 0.55, 0.12, 12)
 				kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.25, 0), 0.07, "iron_bar", 10)
@@ -814,10 +818,15 @@ static func prop(kind: String) -> Mesh:
 					var r: float = kit._luck.randf_range(0.32, 0.68)
 					kit.stone(Vector3(cos(ang) * dist, r * 0.35, sin(ang) * dist * 0.7), Vector3(r, r * 0.62, r * 0.85), "quarry_rock", 0.3, 0.22, Basis(Y, ang), 4)
 			"incident_board":
-				for x: float in [-0.62, 0.62]:
-					kit.bar(Vector3(x, -0.05, 0), Vector3(x, 1.85, 0), 0.1, 0.1, Z, "oak_beam", 0.012, "oak_end")
-				kit.bar(Vector3(-0.78, 1.38, 0.06), Vector3(0.78, 1.38, 0.06), 0.06, 0.82, Z, "oak_planks", 0.008, "oak_end")
-				kit.bar(Vector3(-0.84, 1.82, 0.06), Vector3(0.84, 1.82, 0.06), 0.16, 0.09, Y, "oak_beam", 0.012, "oak_end")
+				for x: float in [-0.66, 0.66]:
+					kit.bar(Vector3(x, -0.05, 0), Vector3(x, 1.90, 0), 0.11, 0.11, Z, "oak_beam", 0.012, "oak_end")
+				kit.bar(Vector3(-0.84, 1.88, 0.04), Vector3(0.84, 1.88, 0.04), 0.16, 0.10, Y, "oak_beam", 0.010, "oak_end")
+				for py: float in [1.10, 1.36, 1.62]:
+					kit.bar(Vector3(-0.78, py, 0.06), Vector3(0.78, py, 0.06), 0.05, 0.25, Y, "oak_planks", 0.006, "oak_end")
+				for rx: float in [-0.62, 0.62]:
+					for ry: float in [1.06, 1.66]:
+						kit.bar(Vector3(rx, ry, 0.088), Vector3(rx + (-0.09 if rx > 0 else 0.09), ry, 0.088), 0.04, 0.014, Z, "iron_bar", 0.0)
+						kit.rivet(Vector3(rx, ry, 0.094), Z, "iron_bar", 0.013)
 			"distant_castle":
 				# Monumental distant ridge keep & twin towers echoing the concept art skyline.
 				kit.stone(Vector3(0, 7.0, 0), Vector3(6.5, 7.0, 5.0), "cut_stone", 0.92, 0.03)
@@ -835,7 +844,7 @@ static func prop(kind: String) -> Mesh:
 					kit.bar(Vector3(side * 1.10, 2.15, 0.0), Vector3(side * 0.55, 2.68, 0.0), 0.14, 0.14, Z, "oak_beam", 0.01)
 					kit.hoop(Vector3(side * 1.15, 2.62, 0.0), Y, 0.16, 0.08, 0.02, "iron_bar", 8)
 				kit.bar(Vector3(-1.42, 2.75, 0.0), Vector3(1.42, 2.75, 0.0), 0.26, 0.24, Y, "oak_beam", 0.016, "oak_end")
-				kit.bar(Vector3(-0.92, 3.18, 0.08), Vector3(0.92, 3.18, 0.08), 0.08, 0.54, Z, "oak_planks", 0.008, "oak_end")
+				kit.bar(Vector3(-0.92, 3.16, 0.08), Vector3(0.92, 3.16, 0.08), 0.07, 0.52, Y, "oak_planks", 0.008, "oak_end")
 				kit.pipe(Vector3(0.0, 2.38, 0.0), Vector3(0.0, 2.64, 0.0), 0.016, "iron_bar", 8)
 				kit.turned(Vector3(0.0, 2.18, 0.0), Y, [Vector2(0, 0.07), Vector2(0.05, 0.11), Vector2(0.16, 0.09), Vector2(0.20, 0.0)], "embers", 10)
 				kit.turned(Vector3(0.0, 2.36, 0.0), Y, [Vector2(0, 0.13), Vector2(0.06, 0.02)], "brass", 10)
@@ -857,27 +866,27 @@ static func tool(kind: String) -> Mesh:
 		kit.hoop(Vector3(0, 0.22, 0), Y, 0.033, 0.045, 0.012, "brass", 12)
 		match kind:
 			"dig":
-				# Forged curved double-ended pickaxe head with center collar and rivets.
+				# Forged curved double-ended pickaxe: primary long spike points forward (-Z).
 				kit.bar(Vector3(0, 0.26, -0.06), Vector3(0, 0.26, 0.06), 0.078, 0.072, Y, "iron_plate", 0.003)
-				kit.bar(Vector3(0, 0.25, -0.05), Vector3(0, 0.22, -0.18), 0.058, 0.046, X, "iron_bar", 0.003)
-				kit.bar(Vector3(0, 0.22, -0.18), Vector3(0, 0.14, -0.30), 0.032, 0.024, X, "iron_bar", 0.002)
-				kit.bar(Vector3(0, 0.25, 0.05), Vector3(0, 0.22, 0.18), 0.058, 0.042, X, "iron_bar", 0.003)
-				kit.bar(Vector3(0, 0.22, 0.18), Vector3(0, 0.15, 0.28), 0.048, 0.018, X, "iron_bar", 0.002)
+				kit.bar(Vector3(0, 0.25, -0.05), Vector3(0, 0.22, -0.19), 0.058, 0.046, X, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, -0.19), Vector3(0, 0.14, -0.31), 0.032, 0.024, X, "iron_bar", 0.002)
+				kit.bar(Vector3(0, 0.25, 0.05), Vector3(0, 0.22, 0.16), 0.054, 0.040, X, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, 0.16), Vector3(0, 0.16, 0.24), 0.044, 0.018, X, "iron_bar", 0.002)
 				kit.rivet(Vector3(0.039, 0.26, 0.0), X, "brass", 0.012)
 				kit.rivet(Vector3(-0.039, 0.26, 0.0), -X, "brass", 0.012)
 			"fill":
-				# Dished iron shovel scoop with reinforcing socket, lip and rivets.
-				kit.bar(Vector3(0, 0.23, 0), Vector3(0, 0.32, 0.018), 0.072, 0.042, Z, "iron_plate", 0.002)
-				kit.bar(Vector3(0, 0.29, 0.018), Vector3(0, 0.51, 0.036), 0.21, 0.022, Z, "iron_plate", 0.003)
-				kit.bar(Vector3(-0.098, 0.30, 0.026), Vector3(-0.092, 0.49, 0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
-				kit.bar(Vector3(0.098, 0.30, 0.026), Vector3(0.092, 0.49, 0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
-				kit.bar(Vector3(-0.07, 0.50, 0.036), Vector3(0.07, 0.50, 0.036), 0.03, 0.022, Y, "iron_bar", 0.002)
+				# Dished iron shovel scoop concave forward (-Z).
+				kit.bar(Vector3(0, 0.23, 0), Vector3(0, 0.32, -0.018), 0.072, 0.042, Z, "iron_plate", 0.002)
+				kit.bar(Vector3(0, 0.29, -0.018), Vector3(0, 0.51, -0.036), 0.21, 0.022, Z, "iron_plate", 0.003)
+				kit.bar(Vector3(-0.098, 0.30, -0.026), Vector3(-0.092, 0.49, -0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
+				kit.bar(Vector3(0.098, 0.30, -0.026), Vector3(0.092, 0.49, -0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
+				kit.bar(Vector3(-0.07, 0.50, -0.036), Vector3(0.07, 0.50, -0.036), 0.03, 0.022, Y, "iron_bar", 0.002)
 				for rx: float in [-0.045, 0.045]:
-					kit.rivet(Vector3(rx, 0.34, 0.032), Z, "brass", 0.010)
+					kit.rivet(Vector3(rx, 0.34, -0.032), -Z, "brass", 0.010)
 			"level":
 				kit.bar(Vector3(-0.27, 0.27, 0), Vector3(0.27, 0.27, 0), 0.048, 0.044, Y, "iron_bar", 0.003)
 				for x: float in [-0.22, -0.11, 0.0, 0.11, 0.22]:
-					kit.bar(Vector3(x, 0.27, 0), Vector3(x, 0.13, -0.07), 0.022, 0.020, Y, "iron_bar", 0.002)
+					kit.bar(Vector3(x, 0.27, 0), Vector3(x, 0.13, -0.08), 0.022, 0.020, Y, "iron_bar", 0.002)
 				kit.bar(Vector3(-0.18, 0.27, 0.0), Vector3(0.0, 0.16, 0.0), 0.022, 0.018, Z, "iron_bar", 0.0)
 				kit.bar(Vector3(0.18, 0.27, 0.0), Vector3(0.0, 0.16, 0.0), 0.022, 0.018, Z, "iron_bar", 0.0)
 			"ramp":
@@ -886,17 +895,17 @@ static func tool(kind: String) -> Mesh:
 					kit.hoop(Vector3(0, 0.27, z), Z, 0.082, 0.034, 0.015, "iron_bar", 12)
 				kit.rivet(Vector3(0.085, 0.27, 0.14), X, "brass", 0.012)
 			"build":
-				# Heavy goblin jaw-wrench with forged neck and brass thumbscrew.
-				kit.bar(Vector3(0, 0.24, -0.11), Vector3(0, 0.24, 0.13), 0.078, 0.088, Y, "iron_plate", 0.003)
-				kit.bar(Vector3(0, 0.29, 0.04), Vector3(0, 0.30, 0.17), 0.055, 0.036, Y, "iron_bar", 0.002)
-				kit.bar(Vector3(0, 0.19, 0.06), Vector3(0, 0.19, 0.16), 0.055, 0.032, Y, "iron_bar", 0.002)
-				kit.turned(Vector3(0, 0.21, -0.02), Y, [Vector2(0, 0.024), Vector2(0.06, 0.024), Vector2(0.06, 0.0)], "brass", 10)
+				# Heavy goblin jaw-wrench with open jaws pointing forward (-Z) and brass adjuster behind (+Z).
+				kit.bar(Vector3(0, 0.24, 0.09), Vector3(0, 0.24, -0.11), 0.078, 0.088, Y, "iron_plate", 0.003)
+				kit.bar(Vector3(0, 0.29, -0.04), Vector3(0, 0.30, -0.18), 0.055, 0.036, Y, "iron_bar", 0.002)
+				kit.bar(Vector3(0, 0.19, -0.06), Vector3(0, 0.19, -0.17), 0.055, 0.032, Y, "iron_bar", 0.002)
+				kit.turned(Vector3(0, 0.21, 0.04), Y, [Vector2(0, 0.024), Vector2(0.06, 0.024), Vector2(0.06, 0.0)], "brass", 10)
 			"axe":
-				# Flared bearded chopping axe with brass-edged bevel and wedge.
-				kit.bar(Vector3(0, 0.26, -0.07), Vector3(0, 0.26, 0.06), 0.068, 0.068, Y, "iron_plate", 0.003)
-				kit.bar(Vector3(0, 0.25, 0.05), Vector3(0, 0.23, 0.20), 0.038, 0.14, Y, "iron_bar", 0.003)
-				kit.bar(Vector3(0, 0.22, 0.18), Vector3(0, 0.20, 0.26), 0.018, 0.22, Y, "iron_plate", 0.002)
-				kit.bar(Vector3(0, 0.20, 0.25), Vector3(0, 0.19, 0.275), 0.010, 0.235, Y, "brass", 0.001)
+				# Flared bearded chopping axe: poll behind (+Z), sharp cutting blade forward (-Z).
+				kit.bar(Vector3(0, 0.26, 0.06), Vector3(0, 0.26, -0.06), 0.068, 0.068, Y, "iron_plate", 0.003)
+				kit.bar(Vector3(0, 0.25, -0.05), Vector3(0, 0.23, -0.20), 0.038, 0.14, Y, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, -0.18), Vector3(0, 0.20, -0.26), 0.018, 0.22, Y, "iron_plate", 0.002)
+				kit.bar(Vector3(0, 0.20, -0.25), Vector3(0, 0.19, -0.275), 0.010, 0.235, Y, "brass", 0.001)
 		_made[key] = kit.build()
 	return _made[key]
 
@@ -991,35 +1000,48 @@ static func oak_canopy(variant := 0) -> ArrayMesh:
 	return _made[key]
 
 
-## Tall cliffside conifer with tapered bark trunk and layered drooping pine-bough skirts.
+## Tall cliffside conifer with slightly curved trunk and irregular asymmetric mountain boughs.
 static func pine_tree(variant := 0) -> ArrayMesh:
 	var key := "pine_tree:%d" % variant
 	if not _made.has(key):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 701 + variant * 29
 		var kit := Shapes.new(701 + variant * 29)
-		var tall: float = rng.randf_range(6.4, 7.6)
-		kit.turned(Vector3(0, -0.1, 0), Y, [Vector2(0, 0.34), Vector2(0.8, 0.25), Vector2(tall * 0.5, 0.17), Vector2(tall * 0.88, 0.07), Vector2(tall, 0.02)], "oak_beam", 10, 0.016)
+		var tall: float = rng.randf_range(6.6, 8.2)
+		var lean_x: float = rng.randf_range(-0.28, 0.28)
+		var lean_z: float = rng.randf_range(-0.28, 0.28)
+		var trunk_axis := Vector3(lean_x, tall, lean_z).normalized()
+		kit.turned(Vector3(0, -0.15, 0), trunk_axis, [Vector2(0, 0.36), Vector2(0.8, 0.26), Vector2(tall * 0.45, 0.18), Vector2(tall * 0.85, 0.08), Vector2(tall, 0.02)], "oak_beam", 10, 0.022)
+		# Gnarled lower dead branch stubs.
+		for si in 3:
+			var sang: float = rng.randf_range(0.0, TAU)
+			var sy: float = rng.randf_range(1.1, 2.2)
+			var sroot: Vector3 = trunk_axis * sy
+			kit.bar(sroot, sroot + Vector3(cos(sang) * 0.65, -0.12, sin(sang) * 0.65), 0.06, 0.05, Y, "oak_beam", 0.01, "oak_end")
 		var mesh := kit.build()
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var tiers: int = 5
+		var tiers: int = 7
 		for ti in tiers:
 			var frac: float = float(ti) / float(tiers - 1)
-			var y: float = lerpf(1.9, tall - 0.55, frac)
-			var radius: float = lerpf(2.15, 0.62, frac)
-			var boughs: int = 8 if ti < 3 else 6
+			var base_y: float = lerpf(2.0, tall - 0.5, frac)
+			var base_rad: float = lerpf(2.35, 0.58, frac)
+			var boughs: int = 7 if ti < 4 else 5
 			for bi in boughs:
-				var ang: float = bi * TAU / boughs + ti * 0.6 + rng.randf_range(-0.22, 0.22)
-				var out := Vector3(cos(ang), -0.32, sin(ang)).normalized()
+				var ang: float = bi * TAU / boughs + ti * 1.15 + rng.randf_range(-0.42, 0.42)
+				var reach_mul: float = rng.randf_range(0.65, 1.35)
+				var r: float = base_rad * reach_mul
+				var y_j: float = base_y + rng.randf_range(-0.38, 0.38)
+				var droop: float = rng.randf_range(-0.55, -0.18)
+				var center: Vector3 = trunk_axis * y_j + Vector3(cos(ang) * r * 0.52, droop, sin(ang) * r * 0.52)
 				var side := Vector3(-sin(ang), 0, cos(ang))
-				var at := Vector3(cos(ang) * radius * 0.52, y - 0.25, sin(ang) * radius * 0.52)
-				var nrm := (Vector3.UP * 0.65 + Vector3(cos(ang), 0, sin(ang)) * 0.55).normalized()
-				_add_leaf_card(st, at, nrm, radius * 0.88, radius * 0.96, lerpf(0.35, 0.95, frac), rng.randf(), rng)
-				_add_leaf_card(st, at + out * 0.12 + side * 0.15, (nrm + side * 0.35).normalized(), radius * 0.72, radius * 0.82, lerpf(0.4, 1.0, frac), rng.randf(), rng)
-		# Spire tuft at top.
-		_add_leaf_card(st, Vector3(0, tall + 0.15, 0), Vector3(0.4, 0.7, 0.3), 0.75, 1.15, 1.0, 0.85, rng)
-		_add_leaf_card(st, Vector3(0, tall + 0.15, 0), Vector3(-0.3, 0.7, 0.4), 0.75, 1.15, 1.0, 0.7, rng)
+				var nrm := (Vector3.UP * rng.randf_range(0.45, 0.85) + Vector3(cos(ang), 0, sin(ang)) * 0.65).normalized()
+				_add_leaf_card(st, center, nrm, r * 0.92, r * 0.85, lerpf(0.32, 0.95, frac), rng.randf(), rng)
+				_add_leaf_card(st, center + side * (r * 0.16) + Vector3(0, -0.14, 0), (nrm + side * 0.42).normalized(), r * 0.72, r * 0.74, lerpf(0.38, 1.0, frac), rng.randf(), rng)
+		# Irregular narrow mountain spruce crown tip.
+		var tip_at: Vector3 = trunk_axis * (tall + 0.18)
+		_add_leaf_card(st, tip_at, Vector3(0.45, 0.68, 0.32), 0.72, 1.25, 1.0, 0.82, rng)
+		_add_leaf_card(st, tip_at + Vector3(0.05, -0.22, -0.04), Vector3(-0.35, 0.70, -0.45), 0.68, 1.10, 1.0, 0.66, rng)
 		st.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _foliage_material("pine"))
 		_made[key] = mesh

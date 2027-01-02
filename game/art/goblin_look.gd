@@ -101,7 +101,7 @@ static func dress(goblin: Goblin, look: Dictionary) -> void:
 static func dress_arms(goblin: Goblin, look: Dictionary) -> void:
 	var checked_look: Dictionary = checked(look)
 	var body := goblin.body
-	var arms := _shaped_arms(goblin.skeleton)
+	var arms := _shaped_arms(goblin)
 	if body.mesh != arms:
 		body.mesh = arms
 		body.material_override = _material()
@@ -115,14 +115,21 @@ static func dress_arms(goblin: Goblin, look: Dictionary) -> void:
 
 
 ## Isolates triangles skinned predominantly to the goblin's arms and hands.
-static func _shaped_arms(skeleton: Skeleton3D) -> ArrayMesh:
+static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 	if _arms_mesh != null:
 		return _arms_mesh
 	var arm_bones: Dictionary = {}
-	for bname: String in ["left_arm", "left_forearm", "left_hand", "right_arm", "right_forearm", "right_hand"]:
-		var bi: int = skeleton.find_bone(bname)
-		if bi >= 0:
-			arm_bones[bi] = true
+	var wanted_names := ["left_arm", "left_forearm", "left_hand", "right_arm", "right_forearm", "right_hand"]
+	var skin: Skin = goblin.body.skin
+	if skin != null:
+		for bi in skin.get_bind_count():
+			if str(skin.get_bind_name(bi)) in wanted_names:
+				arm_bones[bi] = true
+	else:
+		for bname: String in wanted_names:
+			var sbi: int = goblin.skeleton.find_bone(bname)
+			if sbi >= 0:
+				arm_bones[sbi] = true
 	var source := Models.goblin()
 	var arrays := source.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]

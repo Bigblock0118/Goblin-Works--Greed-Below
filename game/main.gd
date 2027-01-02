@@ -15,7 +15,7 @@ const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
-const DAY_LENGTH := 840.0  # 14-minute full day/night cycle.
+const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
 var world := World.new()
 var player := Player.new()
@@ -258,7 +258,7 @@ func start_new_game() -> void:
 	world.execute({"c": "link", "from": smelter_id, "to": chest_id})
 	_last_iron = 0
 	_last_raw_ore = 0
-	time_of_day = 0.34
+	time_of_day = 0.24
 	player.position = Vector3(16.3, 0.1, 17.5)
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
@@ -391,6 +391,9 @@ func _physics_process(delta: float) -> void:
 		player.velocity = Vector3.ZERO
 	if not net.is_guest:
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)
+		# Keep daylight steady while player completes the opening 5-step tutorial.
+		if builder.tutorial_step > 0:
+			time_of_day = minf(time_of_day, 0.55)
 		_time_sync_wait -= delta
 		if _time_sync_wait <= 0.0:
 			_time_sync_wait = 2.0
@@ -400,17 +403,24 @@ func _physics_process(delta: float) -> void:
 		var qo: Vector3 = Geo.origin("quarry")
 		_menu_cam.position = qo + Vector3(11.0 + sin(t) * 3.5, 15.5 + cos(t * 0.7) * 0.9, 19.0 + cos(t) * 2.5)
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
-	# Smooth Day/Night arc + cave darkening when inside the collapsed mine chamber.
+	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
-	var day_f: float = clampf((sin((time_of_day - 0.25) * TAU) + 0.18) / 1.18, 0.0, 1.0)
-	var dusk_f: float = exp(-pow((time_of_day - 0.73) / 0.07, 2.0)) + exp(-pow((time_of_day - 0.25) / 0.06, 2.0))
+	var day_f: float = 1.0
+	if time_of_day >= 0.82 or time_of_day <= 0.16:
+		if time_of_day >= 0.82 and time_of_day <= 0.90:
+			day_f = 1.0 - (time_of_day - 0.82) / 0.08
+		elif time_of_day >= 0.08 and time_of_day <= 0.16:
+			day_f = (time_of_day - 0.08) / 0.08
+		else:
+			day_f = 0.0
+	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
 	dusk_f = clampf(dusk_f, 0.0, 1.0)
-	var sun_col: Color = Color(0.52, 0.66, 0.90).lerp(Color(1.0, 0.92, 0.80), day_f).lerp(Color(1.0, 0.58, 0.32), dusk_f * 0.75)
-	var sun_e: float = lerpf(0.28, 1.7, day_f) * (0.14 if in_cave else 1.0)
-	var amb_e: float = lerpf(0.22, 1.0, day_f) * (0.12 if in_cave else 1.0)
+	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Color(1.0, 0.92, 0.80), day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
+	var sun_e: float = lerpf(0.55, 1.7, day_f) * (0.14 if in_cave else 1.0)
+	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		var elev: float = lerpf(-14.0, -64.0, sin(clampf((time_of_day - 0.20) / 0.58, 0.0, 1.0) * PI))
+		var elev: float = lerpf(-38.0, -64.0, sin(clampf((time_of_day - 0.16) / 0.66, 0.0, 1.0) * PI))
 		var azim: float = lerpf(-72.0, 78.0, time_of_day)
 		sun.rotation_degrees = Vector3(elev, azim, 0.0)
 		sun.light_color = sun_col
@@ -418,11 +428,11 @@ func _physics_process(delta: float) -> void:
 	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
 		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
-		world_env.environment.fog_light_color = Color(0.08, 0.11, 0.18).lerp(Color(0.72, 0.70, 0.64), day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.55)
+		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Color(0.72, 0.70, 0.64), day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
 		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
 		if sky_mat != null:
-			sky_mat.sky_top_color = Color(0.04, 0.07, 0.14).lerp(Color(0.25, 0.43, 0.63), day_f)
-			sky_mat.sky_horizon_color = Color(0.10, 0.14, 0.24).lerp(Color(0.78, 0.76, 0.68), day_f).lerp(Color(0.92, 0.52, 0.32), dusk_f * 0.70)
+			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Color(0.25, 0.43, 0.63), day_f)
+			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Color(0.78, 0.76, 0.68), day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
 	player.sprint_blocked = builder.build_mode
 
 

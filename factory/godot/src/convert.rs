@@ -15,7 +15,7 @@ const VERSION: i64 = 2;
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
     part: [Variant; 13],
-    state: [Variant; 12],
+    state: [Variant; 13],
 }
 
 impl Default for Keys {
@@ -25,6 +25,7 @@ impl Default for Keys {
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
+                "cargo",
             ]
             .map(|key| key.to_variant()),
         }
@@ -98,6 +99,7 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
     put(9, old.hand != state.hand, &|| state.hand.to_variant());
     put(10, old.free != state.free, &|| state.free.to_variant());
     put(11, old.speed != state.speed, &|| state.speed.to_variant());
+    put(12, old.cargo != state.cargo, &|| state.cargo.to_variant());
 }
 
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
@@ -233,11 +235,12 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
 
 /// Reads everything but the status line, which only the rules write.
 pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
-    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed] = &keys.state;
+    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo] = &keys.state;
     let belt: VarArray = dict.get(belt)?.try_to().ok()?;
     Some(State {
         input: whole(&dict.get(input)?)?,
         output: whole(&dict.get(output)?)?,
+        cargo: dict.get(cargo).and_then(|c| whole(&c)).unwrap_or(0),
         job: number(&dict.get(job)?)?,
         wait: number(&dict.get(wait)?)?,
         belt: belt.iter_shared().map(|item| number(&item)).collect::<Option<_>>()?,
@@ -430,6 +433,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "unlock_all_kits" => Command::UnlockAllKits,
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),
+        "safe_reset" => Command::SafeReset(id()?),
         "unlock" => Command::Unlock,
         "reset_test" => Command::ResetTest,
         _ => return None,

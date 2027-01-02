@@ -335,11 +335,28 @@ impl World {
     }
 
     pub(crate) fn route_between(&self, from: usize, a: Vec3, to: usize, b: Vec3) -> Result<Path, NoRoute> {
+        let from_kind = self.part_at(from).kind;
+        let to_kind = self.part_at(to).kind;
         let length = f64::from(a.distance_to(b));
-        if length <= 3.0 && f64::from(b.y) <= f64::from(a.y) + 0.2 {
+        if from_kind == Kind::Chute {
+            let max_len = self.part_at(from).len + 3.5;
+            if length > max_len {
+                return Err(NoRoute::TooLong);
+            }
+            if f64::from(b.y) > f64::from(a.y) + 0.25 {
+                return Err(NoRoute::TooSteep);
+            }
+            let (pa, pb) = (a + Vec3::UP * 0.35, b + Vec3::UP * 0.35);
+            if self.line_hits_ground(pa, pb) {
+                return Err(NoRoute::Blocked("ground".into()));
+            }
             return Ok(Path { chute: true, length });
         }
-        if self.part_at(from).kind == Kind::Bin || self.part_at(to).kind == Kind::Bin {
+        let drop_limit = if to_kind == Kind::Tipper || from_kind == Kind::Tipper { 3.6 } else { 3.0 };
+        if from_kind != Kind::SlatBelt && length <= drop_limit && f64::from(b.y) <= f64::from(a.y) + 0.35 {
+            return Ok(Path { chute: true, length });
+        }
+        if from_kind == Kind::Bin || to_kind == Kind::Bin {
             return Err(NoRoute::OutOfReach);
         }
         let (a, b) = (a + Vec3::UP * 0.5, b + Vec3::UP * 0.5);
