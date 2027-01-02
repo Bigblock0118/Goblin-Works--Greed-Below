@@ -155,15 +155,14 @@ impl World {
             return None;
         }
         if progress == 0.0 {
-            let dry = self.save.stock.ore == 0;
             let full = |bin: usize| held(bin) >= self.part_at(bin).set as i64;
             let mut go = false;
             for &bin in bins {
                 let (any, here) = self.filled(bin);
-                if here && !full(bin) && !dry {
+                if here && !full(bin) && !self.runs_dry(bin) {
                     return None;
                 }
-                go |= full(bin) || dry && held(bin) > 0 || any && !here;
+                go |= full(bin) || self.runs_dry(bin) && held(bin) > 0 || any && !here;
             }
             return go.then_some(1);
         }

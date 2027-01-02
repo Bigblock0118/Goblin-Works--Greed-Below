@@ -33,7 +33,7 @@ const PARTS := {
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
-	"miner": ["Miner", "Digs ore from the quarry floor and passes it to a bin or crusher. Needs a belt."],
+	"miner": ["Miner", "Digs iron ore and passes it to a bin or crusher. The quarry pit runs out. The lean seam by the creek and the deep ones don't. Needs a belt."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest. Only its conveyor has to be turned."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
@@ -198,6 +198,14 @@ static func needs(kind: String) -> String:
 		return ""
 	var need: Array = World.NEEDS[kind]
 	return "Runs at %d to %d rpm, for %s to %s power." % [need[0], need[1], number(need[0] * need[2]), number(need[1] * need[2])]
+
+
+## What a miner finds in the ground at one spot, from World.seam_at.
+static func seam_line(seam: Dictionary) -> String:
+	if seam.is_empty():
+		return "No ore here."
+	var left := "never runs out" if seam.endless else "%d ore left" % seam.left
+	return "%s: %s, %s ore a minute" % [seam.name, left, number(float(seam.pace) * 12.0)]
 
 
 ## With one decimal if it needs one.
