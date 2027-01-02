@@ -4,7 +4,7 @@ extends CanvasLayer
 
 signal closed(look: Dictionary)
 
-const TITLES := {"skin": "Skin", "hair": "Hair", "shirt": "Shirt", "trousers": "Trousers", "leather": "Apron and boots",
+const TITLES := {"body": "Body", "skin": "Skin", "hair": "Hair", "shirt": "Shirt", "trousers": "Trousers", "leather": "Apron and boots",
 		"ears": "Ears", "nose": "Nose", "head": "Head", "belly": "Belly", "height": "Height",
 		"hat": "Hat", "eyewear": "Eyewear", "beard": "Beard"}
 const INK := Color("e9dcc0")
@@ -104,12 +104,13 @@ func _change(new_look: Dictionary) -> void:
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
+	_choice_row("body", GoblinBody.KINDS)
 	for part: String in GoblinLook.COLORS:
 		_color_row(part)
 	for shape in GoblinLook.SHAPES:
 		_shape_row(shape)
 	for slot: String in GoblinGear.SLOTS:
-		_gear_row(slot)
+		_choice_row(slot, GoblinGear.SLOTS[slot])
 
 
 func _set_one(key: String, value: Variant) -> void:
@@ -161,13 +162,13 @@ func _shape_row(shape: String) -> void:
 	row.add_child(slider)
 
 
-func _gear_row(slot: String) -> void:
+func _choice_row(slot: String, kinds: Dictionary) -> void:
 	_heading(slot, "")
 	var choices := HFlowContainer.new()
 	_rows.add_child(choices)
 	var group := ButtonGroup.new()
-	for kind: String in GoblinGear.SLOTS[slot]:
-		var choice := _button(choices, GoblinGear.SLOTS[slot][kind], func() -> void: _set_one(slot, kind))
+	for kind: String in kinds:
+		var choice := _button(choices, kinds[kind], func() -> void: _set_one(slot, kind))
 		choice.toggle_mode = true
 		choice.button_group = group
 		choice.button_pressed = look[slot] == kind

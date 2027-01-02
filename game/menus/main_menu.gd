@@ -4,6 +4,7 @@ extends CanvasLayer
 signal continue_pressed
 signal new_game_pressed
 signal sandbox_pressed
+signal creatures_pressed
 signal load_slot_pressed(path: String)
 signal save_slot_pressed(path: String)
 signal host_pressed
@@ -125,6 +126,9 @@ func _build_ui() -> void:
 	var sandbox_btn := _button("Free-Build Sandbox")
 	sandbox_btn.pressed.connect(func() -> void: sandbox_pressed.emit())
 	_main_col.add_child(sandbox_btn)
+	var creatures_btn := _button("Creature Test Burrow")
+	creatures_btn.pressed.connect(func() -> void: creatures_pressed.emit())
+	_main_col.add_child(creatures_btn)
 	var saves_btn := _button("Saves")
 	saves_btn.pressed.connect(func() -> void: _show_panel(_saves_panel))
 	_main_col.add_child(saves_btn)

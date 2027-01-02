@@ -5,32 +5,33 @@ class_name GoblinLook
 const SAVE := "user://goblin.json"
 
 ## Skin, hair and clothes colors. The first of each is the color the goblin was painted in.
+## Keep them natural: skin like moss, clay, bark and stone, and cloth like plant dyes that have faded.
+## Saved goblins store a color by its place in the list, so add new ones at the end.
 const COLORS := {
-	"skin": [["Goblin green", Color("6fae3a")], ["Moss", Color("56703a")], ["Lime", Color("a6c936")], ["Swamp teal", Color("2f8f7c")],
-			["Cave blue", Color("4a7fb0")], ["Bruise purple", Color("8560a8")], ["Ember red", Color("b5482f")], ["Mustard", Color("c79a2e")],
-			["Ash grey", Color("8b9088")]],
-	"hair": [["Dirty brown", Color("4a4638")], ["Coal black", Color("1d1b1a")], ["Rust", Color("a04a1c")], ["Straw", Color("c9a350")],
-			["Bone white", Color("d8d2c2")], ["Copper green", Color("3f9a80")], ["Beet", Color("962f58")]],
-	"shirt": [["Old canvas", Color("9f9586")], ["Brick", Color("93392a")], ["Dusk blue", Color("3d5f86")], ["Mustard", Color("b98a2b")],
-			["Forest", Color("40683f")], ["Plum", Color("6a3f68")], ["Soot", Color("3b3a39")]],
-	"trousers": [["Mud", Color("5a5142")], ["Soot", Color("2d2c2c")], ["Navy", Color("2c405f")], ["Rust", Color("80432a")],
-			["Forest", Color("37532f")], ["Sand", Color("a08c64")]],
-	"leather": [["Brown", Color("4b3a2c")], ["Black", Color("242120")], ["Oxblood", Color("662520")], ["Tan", Color("93673a")],
-			["Bottle green", Color("2c4a38")]],
+	"skin": [["Goblin green", Color("6fae3a")], ["Moss", Color("58643c")], ["Fern", Color("7a824a")], ["Lichen", Color("787b5a")],
+			["Slate", Color("65614f")], ["Peat", Color("5f5340")], ["Clay", Color("8a6449")], ["Ochre", Color("8a7348")],
+			["Ash grey", Color("8d8670")]],
+	"hair": [["Dirty brown", Color("4a4638")], ["Coal black", Color("1d1b1a")], ["Rust", Color("7a4526")], ["Straw", Color("a68c58")],
+			["Bone white", Color("c9c3b4")], ["Iron grey", Color("6d6b66")], ["Chestnut", Color("4f2f20")]],
+	"shirt": [["Old canvas", Color("9f9586")], ["Brick", Color("7a4438")], ["Dusk blue", Color("4f5f6e")], ["Mustard", Color("94783f")],
+			["Forest", Color("4b5b42")], ["Heather", Color("665460")], ["Soot", Color("3b3a39")]],
+	"trousers": [["Mud", Color("5a5142")], ["Soot", Color("2d2c2c")], ["Navy", Color("353f4c")], ["Rust", Color("674534")],
+			["Forest", Color("3d4a36")], ["Sand", Color("8f8163")]],
+	"leather": [["Brown", Color("4b3a2c")], ["Black", Color("242120")], ["Oxblood", Color("4d2a25")], ["Tan", Color("7f6142")],
+			["Bottle green", Color("343f36")]],
 }
 ## Each runs from -1 to 1, and 0 is the goblin as it was modelled.
 const SHAPES: Array[String] = ["ears", "nose", "head", "belly", "height"]
 const TALLER := 0.12
 const HEAD_GROWS := 0.22
-const NECK := Vector3(0, 1.0, 0.05)  # The head grows from here.
 
-static var _mesh: ArrayMesh
+static var _meshes: Dictionary = {}  # One for each body.
 static var _arms_mesh: ArrayMesh
 static var _gear: Dictionary = {}
 
 
 static func plain() -> Dictionary:
-	var look := {}
+	var look := {"body": GoblinBody.PLAIN}
 	for part: String in COLORS:
 		look[part] = 0
 	for shape in SHAPES:
@@ -42,6 +43,7 @@ static func plain() -> Dictionary:
 
 static func random() -> Dictionary:
 	var look := plain()
+	look.body = GoblinBody.KINDS.keys().pick_random()
 	for part: String in COLORS:
 		look[part] = randi() % COLORS[part].size()
 	for shape in SHAPES:
@@ -56,6 +58,9 @@ static func checked(raw: Variant) -> Dictionary:
 	var look := plain()
 	if not raw is Dictionary:
 		return look
+	var kind: Variant = raw.get("body")
+	if kind is String and GoblinBody.KINDS.has(kind):
+		look.body = kind
 	for part: String in COLORS:
 		var pick: Variant = raw.get(part)
 		if (pick is int or pick is float) and is_finite(pick) and pick >= 0 and pick < COLORS[part].size():
@@ -83,9 +88,11 @@ static func save(look: Dictionary, path := SAVE) -> bool:
 ## Puts a look on a goblin. Call it again with another look to change it.
 static func dress(goblin: Goblin, look: Dictionary) -> void:
 	var body := goblin.body
-	if body.mesh != _shaped():
-		body.mesh = _shaped()
-		body.material_override = _material()
+	if goblin.kind != look.body:
+		goblin.become(look.body)
+	if body.mesh != _shaped(look.body):
+		body.mesh = _shaped(look.body)
+		body.material_override = _material(look.body)
 	var material: ShaderMaterial = body.material_override
 	for part: String in COLORS:
 		var color: Color = COLORS[part][look[part]][1]
@@ -98,13 +105,14 @@ static func dress(goblin: Goblin, look: Dictionary) -> void:
 
 
 ## Puts a look on a first-person arm-only goblin mesh (no head, torso or legs).
+## Every body shares the plain goblin's arms here, because the tools are fitted to them.
 static func dress_arms(goblin: Goblin, look: Dictionary) -> void:
 	var checked_look: Dictionary = checked(look)
 	var body := goblin.body
 	var arms := _shaped_arms(goblin)
 	if body.mesh != arms:
 		body.mesh = arms
-		body.material_override = _material()
+		body.material_override = _material(GoblinBody.PLAIN)
 	var material: ShaderMaterial = body.material_override
 	for part: String in COLORS:
 		var color: Color = COLORS[part][checked_look[part]][1]
@@ -170,7 +178,7 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 		_arms_mesh.add_blend_shape(SHAPES[i])
 		var moved := points.duplicate()
 		for j in moved.size():
-			moved[j] += _stretch(SHAPES[i], points[j])
+			moved[j] += GoblinBody.stretch(GoblinBody.PLAIN, SHAPES[i], points[j])
 		var shape: Array = []
 		shape.resize(Mesh.ARRAY_TANGENT + 1)
 		shape[Mesh.ARRAY_VERTEX] = moved
@@ -182,15 +190,18 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 	return _arms_mesh
 
 
-static func _material() -> ShaderMaterial:
-	var painted: BaseMaterial3D = Models.goblin().surface_get_material(0)
+static func _material(kind: String) -> ShaderMaterial:
+	var about: Dictionary = GoblinBody.ABOUT[kind]
+	var painted: BaseMaterial3D = Models.goblin(kind).surface_get_material(0)
 	var material := ShaderMaterial.new()
 	material.shader = load("res://art/goblin.gdshader")
 	material.set_shader_parameter("albedo_map", painted.albedo_texture)
 	material.set_shader_parameter("normal_map", painted.normal_texture)
 	material.set_shader_parameter("orm_map", painted.roughness_texture)
-	material.set_shader_parameter("mask_a", load("res://art/textures/goblin_mask_a.png"))
-	material.set_shader_parameter("mask_b", load("res://art/textures/goblin_mask_b.png"))
+	material.set_shader_parameter("mask_a", load(about.masks % "a"))
+	material.set_shader_parameter("mask_b", load(about.masks % "b"))
+	for part: String in about.paint:
+		material.set_shader_parameter(part + "_paint", about.paint[part])
 	return material
 
 
@@ -209,7 +220,7 @@ static func _wear(skeleton: Skeleton3D, look: Dictionary) -> void:
 			item.name = slot
 			rack.add_child(item)
 	# Gear is modelled in place on the plain goblin, so undo where the head is and grow with it.
-	var grown := Transform3D(Basis.from_scale(Vector3.ONE * (1.0 + HEAD_GROWS * look.head)), NECK * -HEAD_GROWS * look.head)
+	var grown := Transform3D(Basis.from_scale(Vector3.ONE * (1.0 + HEAD_GROWS * look.head)), GoblinBody.ABOUT[look.body].neck * -HEAD_GROWS * look.head)
 	rack.transform = skeleton.get_bone_global_rest(skeleton.find_bone("head")).affine_inverse() * grown
 	for slot: String in GoblinGear.SLOTS:
 		var item: MeshInstance3D = rack.get_node(slot)
@@ -217,6 +228,7 @@ static func _wear(skeleton: Skeleton3D, look: Dictionary) -> void:
 		if kind != "none" and not _gear.has(kind):
 			_gear[kind] = GoblinGear.model(kind)
 		item.mesh = _gear.get(kind)
+		item.transform = GoblinBody.fit(look.body, slot, kind)
 		item.material_override = _hair_material(look.hair) if kind in GoblinGear.HAIRY else null
 
 
@@ -228,45 +240,28 @@ static func _hair_material(pick: int) -> Material:
 
 ## The goblin with a blend shape for each part of the body that can change size.
 ## Blend shapes are applied before any skeleton, so they keep working when the goblin walks.
-static func _shaped() -> ArrayMesh:
-	if _mesh != null:
-		return _mesh
-	var source := Models.goblin()
+static func _shaped(kind: String) -> ArrayMesh:
+	if _meshes.has(kind):
+		return _meshes[kind]
+	var source := Models.goblin(kind)
 	var arrays := source.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var shapes: Array[Array] = []
-	_mesh = ArrayMesh.new()
-	_mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var mesh := ArrayMesh.new()
+	_meshes[kind] = mesh
+	mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	for i in 4:
-		_mesh.add_blend_shape(SHAPES[i])
+		mesh.add_blend_shape(SHAPES[i])
 		var moved := points.duplicate()
 		for j in moved.size():
-			moved[j] += _stretch(SHAPES[i], points[j])
+			if (points[j].y < GoblinBody.NECK) if SHAPES[i] == "belly" else (points[j].y > GoblinBody.CHEST):  # The rest don't move, and asking takes time.
+				moved[j] += GoblinBody.stretch(kind, SHAPES[i], points[j])
 		var shape: Array = []
 		shape.resize(Mesh.ARRAY_TANGENT + 1)
 		shape[Mesh.ARRAY_VERTEX] = moved
 		shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
 		shape[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
 		shapes.append(shape)
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
-	_mesh.surface_set_material(0, source.surface_get_material(0))
-	return _mesh
-
-
-## How far a point on the plain goblin moves when a slider is at 1. Distances are in metres.
-static func _stretch(shape: String, p: Vector3) -> Vector3:
-	match shape:
-		"ears":
-			var root := Vector3(0.13 * signf(p.x), 1.13, 0.08)
-			return (p - root) * 0.55 * smoothstep(0.125, 0.19, absf(p.x)) * smoothstep(1.02, 1.035, p.y)
-		"nose":
-			var out := smoothstep(0.1, 0.15, -p.z) if p.y > 1.1 else smoothstep(0.14, 0.165, -p.z)
-			return (p - Vector3(-0.01, 1.15, -0.1)) * 0.5 * out * smoothstep(0.9, 0.92, p.y)
-		"head":
-			var chin := smoothstep(0.02, 0.07, -p.z) * smoothstep(0.9, 0.93, p.y)
-			return (p - NECK) * HEAD_GROWS * maxf(smoothstep(0.97, 1.06, p.y), chin)
-		"belly":
-			var high := (p.y - 0.68) / (0.15 if p.y > 0.68 else 0.12)
-			var near := exp(-high * high) * (1.0 - smoothstep(0.2, 0.28, absf(p.x)))
-			return Vector3(p.x * 0.3, 0, (p.z - 0.06) * (0.55 if p.z < 0.06 else 0.15)) * near
-	return Vector3.ZERO
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+	mesh.surface_set_material(0, source.surface_get_material(0))
+	return mesh

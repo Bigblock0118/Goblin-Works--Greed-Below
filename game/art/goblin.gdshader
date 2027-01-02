@@ -15,12 +15,12 @@ uniform vec4 leather : source_color = vec4(0.0);
 uniform vec4 shirt : source_color = vec4(0.0);
 uniform vec4 trousers : source_color = vec4(0.0);
 
-// The average painted color of each part, printed by make_masks.py.
-const vec3 SKIN = vec3(0.206, 0.226, 0.073);
-const vec3 HAIR = vec3(0.062, 0.055, 0.033);
-const vec3 LEATHER = vec3(0.071, 0.045, 0.027);
-const vec3 SHIRT = vec3(0.342, 0.291, 0.234);
-const vec3 TROUSERS = vec3(0.102, 0.081, 0.053);
+// The average painted color of each part. goblin_body.gd has them for each body.
+uniform vec3 skin_paint = vec3(0.206, 0.226, 0.073);
+uniform vec3 hair_paint = vec3(0.062, 0.055, 0.033);
+uniform vec3 leather_paint = vec3(0.071, 0.045, 0.027);
+uniform vec3 shirt_paint = vec3(0.342, 0.291, 0.234);
+uniform vec3 trousers_paint = vec3(0.102, 0.081, 0.053);
 
 float brightness(vec3 color) {
 	return dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -33,15 +33,20 @@ vec3 recolor(vec3 painted, vec3 average, vec4 wanted, float amount) {
 	return mix(painted, mix(flat_tint, varied_tint, 0.3), amount * wanted.a);
 }
 
+// Colors reach this shader linear in Forward+ but sRGB in the Compatibility renderer. Match the averages to them.
+vec3 paint(vec3 average) {
+	return OUTPUT_IS_SRGB ? 1.055 * pow(average, vec3(1.0 / 2.4)) - 0.055 : average;
+}
+
 void fragment() {
 	vec3 color = texture(albedo_map, UV).rgb;
 	vec3 a = texture(mask_a, UV).rgb;
 	vec3 b = texture(mask_b, UV).rgb;
-	color = recolor(color, SKIN, skin, a.r);
-	color = recolor(color, HAIR, hair, a.g);
-	color = recolor(color, LEATHER, leather, a.b);
-	color = recolor(color, SHIRT, shirt, b.r);
-	color = recolor(color, TROUSERS, trousers, b.g);
+	color = recolor(color, paint(skin_paint), skin, a.r);
+	color = recolor(color, paint(hair_paint), hair, a.g);
+	color = recolor(color, paint(leather_paint), leather, a.b);
+	color = recolor(color, paint(shirt_paint), shirt, b.r);
+	color = recolor(color, paint(trousers_paint), trousers, b.g);
 	ALBEDO = clamp(color, 0.0, 1.0);
 	vec3 orm = texture(orm_map, UV).rgb;
 	ROUGHNESS = orm.g;

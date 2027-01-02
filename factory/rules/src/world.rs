@@ -102,6 +102,8 @@ pub struct Save {
     pub stock: Stock,
     /// Parts that stood on ground which was then dug away.
     pub loose: BTreeSet<Id>,
+    /// Machines that a creature has wedged. They keep their cargo and stop until freed.
+    pub jammed: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
     pub scraps: BTreeSet<i64>,
     pub rescued: BTreeSet<i64>,
@@ -175,6 +177,7 @@ impl Default for Save {
                 power: true,
             },
             loose: BTreeSet::new(),
+            jammed: BTreeSet::new(),
             webs: BTreeSet::new(),
             scraps: BTreeSet::new(),
             rescued: BTreeSet::new(),
@@ -207,6 +210,8 @@ pub struct World {
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
+    /// The way each worker is walking, by its id. Worked out again after a load.
+    pub(crate) trips: HashMap<i64, crate::walk::Trip>,
 }
 
 impl World {
@@ -528,6 +533,20 @@ impl World {
         self.find(id).map_or("Idle", |at| self.state_at(at).status.canonical())
     }
 
+    /// A creature wedges a machine. False if it can't be wedged, or already is.
+    pub fn wedge(&mut self, id: Id) -> bool {
+        self.find(id).is_some_and(|at| self.part_at(at).kind.can_wedge()) && self.save.jammed.insert(id)
+    }
+
+    /// Frees a wedged machine, which carries on with the cargo it had.
+    pub fn free_jam(&mut self, id: Id) -> bool {
+        self.save.jammed.remove(&id)
+    }
+
+    pub fn is_jammed(&self, id: Id) -> bool {
+        self.save.jammed.contains(&id)
+    }
+
     pub fn kit_unlocked(&self, kit: i64) -> bool {
         !self.save.stock.gated || kit <= 0 || self.save.kits.contains(&kit)
     }
@@ -624,6 +643,10 @@ impl World {
             }
             if self.save.loose.contains(&m.id) {
                 pick_hint(&mut bottleneck, 95, &mut best_rank, &format!("{} ground dug away", k.title()));
+                continue;
+            }
+            if self.save.jammed.contains(&m.id) {
+                pick_hint(&mut bottleneck, 94, &mut best_rank, &format!("{} jammed by a grub", k.title()));
                 continue;
             }
             match &s.status {

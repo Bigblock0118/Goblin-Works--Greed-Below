@@ -10,6 +10,7 @@ const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 
 var body: MeshInstance3D
 var skeleton: Skeleton3D
+var kind := GoblinBody.PLAIN
 var _bones: Dictionary = {}
 var _hips: Vector3
 var _goal: Vector3
@@ -23,6 +24,7 @@ var _gag := ""  # A pose from `GoblinGags`, laid over the usual one.
 var _gag_time := 0.0
 var _drop := 0.0
 var _drop_speed := 0.0
+var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -34,6 +36,20 @@ func _init() -> void:
 	for i in skeleton.get_bone_count():
 		_bones[skeleton.get_bone_name(i)] = i
 	_hips = skeleton.get_bone_rest(_bones.hips).origin
+
+
+## Changes to another body from GoblinBody.KINDS. The skeleton stays and only its joints move,
+## so anything attached to it or posing it carries on. GoblinLook.dress puts the new mesh on.
+func become(new_kind: String) -> void:
+	kind = new_kind
+	var model: Node3D = load(Models.FILE % kind).instantiate()
+	var joints: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for bone: String in _bones:
+		skeleton.set_bone_rest(_bones[bone], joints.get_bone_rest(joints.find_bone(bone)))
+		skeleton.reset_bone_pose(_bones[bone])
+	body.skin = model.find_children("*", "MeshInstance3D", true, false)[0].skin
+	_hips = skeleton.get_bone_rest(_bones.hips).origin
+	model.free()
 
 
 func go(at: Vector3, yaw: float) -> void:
@@ -66,11 +82,14 @@ func _process(delta: float) -> void:
 	var ahead := -1.0 if flat.dot(Vector2(-sin(rotation.y), -cos(rotation.y))) < -0.1 else 1.0
 	_walk = lerpf(_walk, clampf(flat.length() / 3.0, 0.0, 1.0), 1.0 - exp(-10.0 * delta))
 	# Stairs and ramps also lift it, but never this fast for how far it goes along.
-	var falls := absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2
+	var falls := not climbing and absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2
 	_air = lerpf(_air, float(falls), 1.0 - exp(-9.0 * delta))
-	_step = fposmod(_step + ahead * flat.length() * delta / STRIDE * TAU, TAU)
+	var covered := absf(moved.y) if climbing else flat.length()
+	_step = fposmod(_step + ahead * covered * delta / STRIDE * TAU, TAU)
 	_time += delta
-	pose(_step, _walk * (1.0 - _air), _air, _time)
+	pose(_step, 0.7 if climbing else _walk * (1.0 - _air), _air, _time)
+	if climbing:
+		_reach_up(_step)
 	if falls and moved.y < 0.0:
 		_drop -= moved.y * delta
 		_drop_speed = maxf(_drop_speed, -moved.y)
@@ -120,12 +139,22 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * sole() * (1.0 - air))
 
 
+## Arms overhead, taking the rungs in turn.
+func _reach_up(step: float) -> void:
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		var pull := sin(step) * out
+		_turn(side + "_arm", 0.5 + pull * 0.4, 0.0, out * -2.5)
+		_turn(side + "_forearm", 0.4 - pull * 0.3, 0.0, 0.0)
+
+
 ## Height of the lowest heel or toe above the goblin's origin.
 func sole() -> float:
 	var low := INF
+	var about: Dictionary = GoblinBody.ABOUT[kind]
 	for side: String in ["left", "right"]:
 		var foot := skeleton.get_bone_global_pose(_bones[side + "_foot"])
-		for point: Vector3 in [Vector3(0, -0.13, -0.25), Vector3(0, -0.13, 0.1)]:
+		for point: Vector3 in [about.toe, about.heel]:
 			low = minf(low, (foot * point).y)
 	return low
 

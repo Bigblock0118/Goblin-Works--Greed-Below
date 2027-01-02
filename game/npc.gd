@@ -24,6 +24,10 @@ const BARKS := {
 	],
 }
 
+const FALL := 6.0  # Metres a second, when the ground goes from under it.
+const CLOSE := 0.4  # Near enough to a place, on the rules' half-metre grid.
+
+var world  # The rules, for what is underfoot and the way round things. Null walks straight.
 var npc_id := ""
 var voice_role := ""
 var voices: Node = null
@@ -41,6 +45,10 @@ var _pos := Vector3.ZERO
 var _yaw := 0.0
 var _lead_target := Vector3.INF
 var _led_arrived := false
+var _path := PackedVector3Array()  # The way to `_path_to`, in the goblin's own space.
+var _path_to := Vector3.INF
+var _path_at := 0
+var _speed := 0.0
 var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
 var _beats: Array[Dictionary] = []  # What it is acting out. See `perform`.
 
@@ -128,6 +136,48 @@ func _perform(delta: float) -> void:
 		_beats.pop_front()
 
 
+## Heads for a place by a way that goes round walls. False if there is none.
+func _walk(to: Vector3, speed: float, delta: float) -> bool:
+	if world == null:
+		_step_to(to, speed, delta)
+		return true
+	if _path_to != to or _path_at >= _path.size():
+		var from := to_global(_pos)
+		var goal := to_global(to)
+		goal.y = world.floor_under(Vector3(goal.x, from.y, goal.z))
+		_path = world.walk_route(from, goal, CLOSE)
+		_path_to = to
+		_path_at = 0
+		for i in _path.size():
+			_path[i] = to_local(_path[i])
+		if _path.is_empty():
+			_path_to = Vector3.INF
+			return false
+	_step_to(_path[_path_at], speed, delta)
+	if Vector2(_path[_path_at].x - _pos.x, _path[_path_at].z - _pos.z).length() < 0.05:
+		_path_at += 1
+	return true
+
+
+## Turns to a point and steps toward it, easing up to speed.
+func _step_to(to: Vector3, speed: float, delta: float) -> void:
+	var way := Vector3(to.x - _pos.x, 0.0, to.z - _pos.z)
+	if way.length() < 0.001:
+		return
+	_yaw = atan2(-way.x, -way.z)
+	_speed = move_toward(_speed, speed, delta * 5.0)
+	_pos = _pos.move_toward(Vector3(to.x, _pos.y, to.z), _speed * delta)
+
+
+## Keeps its feet on whatever is under it.
+func _stand(delta: float) -> void:
+	if world == null:
+		return
+	var at := to_global(_pos)
+	var floor_y: float = world.floor_under(at)
+	_pos.y += maxf(floor_y - at.y, -FALL * delta)
+
+
 func speak(line_id := "") -> void:
 	_talk_pause = 4.0
 	if performing():
@@ -161,14 +211,15 @@ func _process(delta: float) -> void:
 	elif _lead_target != Vector3.INF:
 		var step := _lead_target - _pos
 		step.y = 0.0
-		if step.length() < 0.18:
+		if step.length() < CLOSE:
 			_led_arrived = true
 			if dist > 0.1:
 				_yaw = atan2(-to_player.x, -to_player.z)
 			goblin.go(_pos, _yaw)
 		elif goblin.acting() == "":
-			_yaw = atan2(-step.x, -step.z)
-			_pos = _pos.move_toward(_lead_target, delta * 1.9)
+			# The tutorial must go on, so with no way round it walks straight there.
+			if not _walk(_lead_target, 1.9, delta):
+				_step_to(_lead_target, 1.9, delta)
 			if _trip_in >= 0.0:
 				_trip_in -= delta * 1.9
 				if _trip_in < 0.0:
@@ -183,23 +234,22 @@ func _process(delta: float) -> void:
 			goblin.go(_pos, _yaw)
 		else:
 			var target: Vector3 = _waypoints[_wp_idx]
-			var step := target - _pos
-			step.y = 0.0
-			if step.length() < 0.08:
+			var flat := Vector2(target.x - _pos.x, target.z - _pos.z).length()
+			# A place it can't get to, over a wall or a drop, is skipped.
+			if flat < CLOSE or not _walk(target, 1.65, delta):
 				_wp_idx = (_wp_idx + 1) % _waypoints.size()
 				_wait = randf_range(0.8, 2.0)
-			else:
-				_yaw = atan2(-step.x, -step.z)
-				_pos = _pos.move_toward(target, delta * 1.65)
-				goblin.go(_pos, _yaw)
+				_speed = 0.0
+			goblin.go(_pos, _yaw)
 
-	_shape.position = Vector3(goblin.position.x, 0.72, goblin.position.z)
-	_bubble.position = Vector3(goblin.position.x, 1.68, goblin.position.z)
+	_stand(delta)
+	_shape.position = goblin.position + Vector3(0, 0.72, 0)
+	_bubble.position = goblin.position + Vector3(0, 1.68, 0)
 
 	# Keep Voice3D synced to walking goblin if present.
 	var v3d := get_node_or_null("Voice3D") as Node3D
 	if v3d != null:
-		v3d.position = Vector3(goblin.position.x, 1.2, goblin.position.z)
+		v3d.position = goblin.position + Vector3(0, 1.2, 0)
 
 	# Silent floating goofy idle barks (no random player bark audio).
 	if dist < 6.5 and _talk_pause <= 0.0:

@@ -31,7 +31,9 @@ func _ready() -> void:
 	for i in kinds.size():
 		var size: Vector3 = World.KINDS[kinds[i]].size
 		_show(Models.part(kinds[i], size), Vector3((i % 6 - 2.5) * 2.1, size.y / 2.0, 5 + (i / 6) * 2.2), kinds[i])
-	_show(Models.goblin(), Vector3(0, 0, 11.5), "goblin").rotation.y = PI
+	for i in GoblinBody.KINDS.size():
+		var kind: String = GoblinBody.KINDS.keys()[i]
+		_show(Models.goblin(kind), Vector3(i * 1.3, 0, 11.5), kind).rotation.y = PI
 	_look(Vector3(0, 2.6, 4.2), Vector3(0, 2.1, -5))
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):

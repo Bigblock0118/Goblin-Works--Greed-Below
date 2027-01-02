@@ -366,6 +366,9 @@ func show_prompts(aim: String, hint: String, message: String) -> void:
 	_hint.get_parent().visible = hint != ""
 	_about.visible = not is_open() and aim.count("\n") < 4  # A longer text needs its room.
 	_say(_message, message)
+	# Text that wraps asks for no width of its own, and was squeezed to one letter a line.
+	var wide: float = _message.get_theme_font("font").get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, _message.get_theme_font_size("font_size")).x
+	_message.custom_minimum_size.x = minf(ceilf(wide) + 2.0, 640.0)
 	_message.get_parent().visible = message != ""
 
 
