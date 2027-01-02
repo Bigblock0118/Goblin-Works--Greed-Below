@@ -12,6 +12,7 @@ uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 uniform vec3 rock_face_tint = vec3(0.37, 0.385, 0.40);
 uniform float crag_metres = 9.0;
 uniform float grain_metres = 1.7;
+uniform float soil = 1.0;  // How much earth has splashed on its foot.
 
 varying vec3 spot;
 varying vec3 facing;
@@ -50,6 +51,7 @@ void fragment() {
 	stone = mix(stone, mix(stone * vec3(0.50, 0.60, 0.34), vec3(0.050, 0.062, 0.022), 0.45), moss * 0.85);
 	// Splashed soil at the foot.
 	float foot = 1.0 - smoothstep(0.02, 0.45, dot(spot, world_up) + (blotch - 0.85) * 1.6);
+	foot *= soil;
 	stone = mix(stone, stone * vec3(0.55, 0.47, 0.38), foot * 0.8);
 	ALBEDO = stone;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(up + bump), 0.0)).xyz);

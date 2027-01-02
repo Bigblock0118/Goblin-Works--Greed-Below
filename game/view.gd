@@ -56,7 +56,6 @@ var _advanced: Dictionary = {}  # The same keys, for those already moved on this
 var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
 var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
 var _banner_mat: ShaderMaterial
-var _water_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
@@ -105,14 +104,6 @@ func _get_banner_mat() -> ShaderMaterial:
 	return _banner_mat
 
 
-func _get_water_mat() -> ShaderMaterial:
-	if _water_mat == null:
-		_water_mat = ShaderMaterial.new()
-		_water_mat.shader = load("res://art/water.gdshader")
-		_water_mat.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
-	return _water_mat
-
-
 func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
 	return SiteFx.mist(at, amount) if is_mist else SiteFx.smoke(at, amount)
 
@@ -151,83 +142,31 @@ func _make_banner_cloth() -> MeshInstance3D:
 
 
 func _build_yard_water(o: Vector3) -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(9.5, 11.5)
-	var water := MeshInstance3D.new()
+	var rows: Array = []
+	for i in 5:
+		rows.append([o + Vector3(18.75, -0.18, -26.5 + i * 2.875), 9.5, 0.16])
+	var water := Water.node(Water.strip(rows), Water.look())
 	water.name = "CampMillStream"
-	water.mesh = plane
-	water.material_override = _get_water_mat()
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.position = o + Vector3(18.75, -0.18, -20.75)
 	_scenery.add_child(water)
+	Water.wet_banks(_scenery, rows)
 
 
 func _build_quarry_water(o: Vector3) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var slices: Array = [
-		[-34.0, 11.45, 2.0, 0.22],
-		[-26.0, 11.45, 2.0, 0.20],
-		[-18.0, 11.42, 2.0, 0.28],
-		[-13.0, 11.35, 1.6, 0.58],
-		[-11.8, 10.95, 1.10, 0.88],
-		[-11.2, 9.50, 0.95, 0.96],
-		[-10.8, 7.20, 1.05, 0.98],
-		[-10.5, 4.60, 1.20, 0.98],
-		[-10.2, 2.00, 1.40, 0.96],
-		[-9.9, 0.20, 1.90, 0.95],
-		[-9.2, -0.26, 2.60, 0.82],
-		[-7.2, -0.30, 3.10, 0.52],
-		[-3.5, -0.30, 2.75, 0.28],
-		[4.0, -0.30, 2.70, 0.18],
-		[14.0, -0.30, 2.75, 0.20],
-		[24.0, -0.30, 2.80, 0.22],
-		[35.0, -0.30, 2.85, 0.24],
-	]
-	var cols: int = 4
-	var v_acc: float = 0.0
-	for si in slices.size() - 1:
-		var a: Array = slices[si]
-		var b: Array = slices[si + 1]
-		var seg_len: float = Vector2(float(b[0]) - float(a[0]), float(b[1]) - float(a[1])).length()
-		var v0: float = v_acc * 0.22
-		var v1: float = (v_acc + seg_len) * 0.22
-		v_acc += seg_len
-		var pa := Vector3(-20.2, float(a[1]), float(a[0]))
-		var pb := Vector3(-20.2, float(b[1]), float(b[0]))
-		var along := (pb - pa).normalized()
-		var nrm := Vector3.RIGHT.cross(along).normalized()
-		if nrm.y < 0.0 and nrm.z < 0.0:
-			nrm = -nrm
-		for ci in cols:
-			var u0: float = float(ci) / float(cols)
-			var u1: float = float(ci + 1) / float(cols)
-			var x0a: float = lerpf(-float(a[2]), float(a[2]), u0)
-			var x1a: float = lerpf(-float(a[2]), float(a[2]), u1)
-			var x0b: float = lerpf(-float(b[2]), float(b[2]), u0)
-			var x1b: float = lerpf(-float(b[2]), float(b[2]), u1)
-			var q00 := Vector3(-20.2 + x0a, float(a[1]), float(a[0]))
-			var q10 := Vector3(-20.2 + x1a, float(a[1]), float(a[0]))
-			var q11 := Vector3(-20.2 + x1b, float(b[1]), float(b[0]))
-			var q01 := Vector3(-20.2 + x0b, float(b[1]), float(b[0]))
-			var ca := Color(float(a[3]), 0.0, 0.0, 1.0)
-			var cb := Color(float(b[3]), 0.0, 0.0, 1.0)
-			var verts: Array[Vector3] = [q00, q10, q11, q00, q11, q01]
-			var uvs: Array[Vector2] = [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1)]
-			var cols_v: Array[Color] = [ca, ca, cb, ca, cb, cb]
-			for i in 6:
-				st.set_normal(nrm)
-				st.set_color(cols_v[i])
-				st.set_uv(uvs[i])
-				st.add_vertex(verts[i])
-	var mesh: ArrayMesh = st.commit()
-	var water := MeshInstance3D.new()
+	# The brook along z, as [z, height, width, white water]. It falls over the rim between -13 and -9.
+	var rows: Array = []
+	for row: Array in [
+		[-34.0, 11.45, 4.0, 0.22], [-26.0, 11.45, 4.0, 0.20], [-18.0, 11.42, 4.0, 0.28], [-14.2, 11.40, 3.6, 0.42],
+		[-13.0, 11.35, 3.2, 0.58], [-12.3, 11.22, 2.7, 0.70], [-11.8, 10.90, 2.3, 0.84], [-11.45, 10.30, 2.1, 0.94],
+		[-11.2, 9.50, 2.0, 0.97], [-11.0, 8.40, 2.05, 0.98], [-10.8, 7.20, 2.1, 0.98], [-10.65, 5.90, 2.2, 0.98],
+		[-10.5, 4.60, 2.4, 0.98], [-10.35, 3.30, 2.6, 0.98], [-10.2, 2.00, 2.8, 0.97], [-10.05, 1.00, 3.1, 0.96],
+		[-9.9, 0.10, 3.5, 0.92], [-9.6, -0.24, 4.4, 0.66], [-9.0, -0.28, 5.2, 0.62], [-7.2, -0.30, 6.0, 0.46],
+		[-3.5, -0.30, 5.6, 0.30], [4.0, -0.30, 5.4, 0.18], [14.0, -0.30, 5.5, 0.20], [24.0, -0.30, 5.6, 0.22], [35.0, -0.30, 5.7, 0.24],
+	]:
+		rows.append([o + Vector3(-20.2, row[1], row[0]), row[2], row[3]])
+	var water := Water.node(Water.strip(rows, 10), Water.look())
 	water.name = "QuarryWater"
-	water.mesh = mesh
-	water.material_override = _get_water_mat()
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.position = o
 	_scenery.add_child(water)
+	Water.wet_banks(_scenery, rows)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
 	_add_brook_rocks(o)
 
@@ -378,6 +317,12 @@ func _place_props(site_name: String) -> void:
 	elif site_name == "cavern":
 		items = [
 			["lantern", Vector3(-3.0, -4.0, 2.0), 40.0, true],
+			# Posts that mark the way between the two tunnels.
+			["lantern", Vector3(-22.0, -4.0, 25.0), 130.0, true],
+			["lantern", Vector3(-13.0, -4.0, 17.5), -50.0, true],
+			["lantern", Vector3(8.5, -4.0, -7.0), 130.0, true],
+			["lantern", Vector3(17.0, -4.0, -18.0), -50.0, true],
+			["lantern", Vector3(25.0, -4.0, -21.5), 130.0, true],
 			["brazier_pot", Vector3(2.0, -4.0, -2.0), 0.0],
 			["ruined_gear", Vector3(6.0, -4.0, 4.0), -18.0],
 		]
@@ -420,6 +365,8 @@ func _place_props(site_name: String) -> void:
 			_lantern_lights.append(fire)
 			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
 			body.add_child(SiteFx.flame(Vector3(0.0, 0.30, 0.0)))
+			Grime.trodden(_scenery, body.position, 4.6, world.land_top)
+			_scenery.add_child(Grime.mark(Grime.Kind.SOOT, body.position, 3.2, 2.8, body.rotation.y))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
@@ -1086,7 +1033,7 @@ func _site_steps() -> Array[Callable]:
 
 
 func _place_tutorial_fittings() -> void:
-	var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
+	var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate))
 	fittings.position = Geo.origin("yard")
 	_scenery.add_child(fittings)
 
@@ -1349,13 +1296,9 @@ func _show_ground() -> void:
 		add_child(_ground)
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
-		ValleyWater.build(_ground, world, _get_water_mat())
-		HotPools.build(_ground, _get_water_mat())
+		ValleyWater.build(_ground, world)
+		HotPools.build(_ground)
 		Ruins.build(_ground, world.land_top)
-		for foot in Wilds.plunges():
-			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
-			spray.visibility_range_end = 160.0
-			_ground.add_child(spray)
 		_forest = Forest.new(world)
 		_ground.add_child(_forest)
 	_ground.enter(site, eye())
@@ -1468,11 +1411,26 @@ func _sync_parts() -> void:
 				body.add_child(dial)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest", "hopper", "tipper"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
+			if Grime.UNDER.has(spec.k) and body.basis.y.y > 0.95 and absf(world.land_distance(body.position - Vector3(0, sz.y * 0.5, 0))) < 0.4:
+				Grime.under(body, spec.k, sz.y)
 			if spec.k in ["smelter", "blast_furnace"]:
 				var smoke := _make_puff_particles(Vector3(0.0, 0.56 if spec.k == "smelter" else 0.92, 0.0), false, 12)
 				smoke.emitting = false
 				smoke.name = "Smoke"
 				body.add_child(smoke)
+				# The fire inside lights the ground before it while it burns.
+				var blaze := OmniLight3D.new()
+				blaze.name = "Blaze"
+				blaze.position = Vector3(0.0, -sz.y * 0.15, sz.z * 0.5 + 0.45)
+				blaze.light_color = Color(1.0, 0.50, 0.18)
+				blaze.light_energy = 4.5
+				blaze.omni_range = 7.0
+				blaze.distance_fade_enabled = true
+				blaze.distance_fade_begin = 40.0
+				blaze.visible = false
+				blaze.set_meta("base_energy", blaze.light_energy)
+				body.add_child(blaze)
+				_lantern_lights.append(blaze)
 				_smelter_smoke[id] = smoke
 			elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"]:
 				var dust := SiteFx.dust(Vector3(0.0, 0.45, 0.0))
@@ -1590,6 +1548,9 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = str(pst.get("status", "")).contains("crushing")
 				else:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
+				var blaze := nodes[id].get_node_or_null("Blaze") as OmniLight3D
+				if blaze != null:
+					blaze.visible = smoke.emitting
 
 
 func spark_look() -> StandardMaterial3D:
