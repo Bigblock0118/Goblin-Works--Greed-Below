@@ -306,7 +306,7 @@ impl Kind {
             Anvil => vec3(1.0, 0.9, 0.7),
             Sawmill => vec3(1.6, 1.1, 1.2),
             TripHammer => vec3(1.4, 1.3, 1.0),
-            JoiningBench => vec3(1.8, 1.3, 1.0),
+            JoiningBench => vec3(1.8, 1.1, 1.5),
             Ladder => vec3(0.75, 2.5, 0.22),
             Stairs => vec3(1.4, 1.5, 2.0),
             Guardrail => vec3(2.0, 0.95, 0.16),
@@ -409,7 +409,7 @@ impl Kind {
             Miner => PartCost { timber: 3, fittings: 2, mechanisms: 2, ..PartCost::default() },
             Sawmill => PartCost { timber: 4, fittings: 2, mechanisms: 1, ..PartCost::default() },
             TripHammer => PartCost { timber: 4, flint: 4, fittings: 2, mechanisms: 2, ..PartCost::default() },
-            JoiningBench => PartCost { timber: 5, fittings: 3, mechanisms: 1, ..PartCost::default() },
+            JoiningBench => PartCost { timber: 5, fittings: 3, ..PartCost::default() },
             Ladder => PartCost { timber: self.cost(len, wid).max(1), rope: 1, ..PartCost::default() },
             Stairs => PartCost { timber: 2, ..PartCost::default() },
             Guardrail => PartCost { timber: self.cost(len, wid).max(1), ..PartCost::default() },
@@ -574,7 +574,6 @@ impl Kind {
                 | Smelter
                 | Sawmill
                 | TripHammer
-                | JoiningBench
                 | CamHammer
                 | CrushingRollers
                 | BlastFurnace
@@ -628,7 +627,6 @@ impl Kind {
                 | SlatBelt
                 | Sawmill
                 | TripHammer
-                | JoiningBench
                 | Pump
                 | CamHammer
                 | CrushingRollers
@@ -656,7 +654,6 @@ impl Kind {
                 | SlatBelt
                 | Sawmill
                 | TripHammer
-                | JoiningBench
                 | Pump
                 | CamHammer
                 | CrushingRollers
@@ -678,14 +675,14 @@ impl Kind {
     /// What a machine needs to run. Nothing else takes any power.
     pub fn needs(self) -> Option<Needs> {
         let (min, max, per_rpm) = match self {
-            Miner | Crusher | Sawmill | JoiningBench => (10.0, 40.0, 1.0),
+            Miner | Crusher | Sawmill => (10.0, 40.0, 1.0),
             TripHammer => (10.0, 40.0, 1.5),
             CamHammer => (5.0, 25.0, 1.8),
             CrushingRollers => (20.0, 60.0, 1.0),
             Pump => (8.0, 50.0, 0.5),
             Bellows => (8.0, 50.0, 0.6),
             Winch => (5.0, 60.0, 1.0),
-            Ram | Hinge | Smelter | BlastFurnace | Kiln => (10.0, 40.0, 0.5),
+            Ram | Hinge | Smelter | BlastFurnace | Kiln | JoiningBench => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };

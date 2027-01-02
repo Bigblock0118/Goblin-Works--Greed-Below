@@ -3,6 +3,7 @@ use crate::{
     goods::{COAL, LIMESTONE, plural},
     recipes,
     commands::{Change, Outcome, ensure},
+    history::Way,
     maths::{Vec3, overlap, segment_hits, vec3},
     parts::*,
     world::World,
@@ -20,7 +21,7 @@ type Plan = Result<Vec<Change>, String>;
 impl World {
     /// Why these two cannot be linked, if they can't.
     pub fn link_problem(&self, from: Id, to: Id) -> Outcome {
-        self.plan_link(from, to).map(|_| ())
+        self.can_pay(&self.plan_link(from, to)?, Way::Forward)
     }
 
     /// The edits that link two parts. Either may be named first.

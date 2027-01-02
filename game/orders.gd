@@ -14,7 +14,7 @@ const LETTERS := {
 		"says": "Fittings and mechanisms, if you would be so kind. Forged, not filed. And tell me, how deep have you got?",
 		"how": "Send ingots on to a trip-hammer forge, and what it forges to a chest on the rim. Press E on the chest to hand it over."},
 }
-const GOODS := {2: "ingots", 12: "fittings", 13: "mechanisms", 14: "planks"}
+const GOODS := {2: "ingots", 12: "fittings", 13: "mechanisms", 14: "planks", 15: "braced frames"}
 const STEADY := 1
 
 

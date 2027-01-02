@@ -54,6 +54,7 @@ const PARTS := {
 	"anvil": ["Blacksmith Anvil", "Unlocks Stage 3 forging: Iron Tools and Precision Iron Mechanisms."],
 	"sawmill": ["Water Sawmill", "Water-powered saw that turns 1 Timber into 2 planks (E to load). Can feed a kiln or a chest."],
 	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode). Can fill a chest."],
+	"joining_bench": ["Joining Bench", "A goblin nails 2 planks and 2 fittings into a braced frame, for carts and haulers. Give each tray its own belt from a sawmill and a forge, or load by hand with E. Needs no power."],
 	"ladder": ["Wooden Ladder", "Climbable vertical ladder. Snaps to cliffs, walls & deck edges; [ and ] adjust height."],
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
 	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Hold and drag to build a row."],
@@ -75,7 +76,7 @@ const LARGEST := 1.25
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
-	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
+	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "joining_bench", "camp_bell", "soup_cauldron"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock", "hauler"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],

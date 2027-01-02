@@ -896,12 +896,15 @@ impl World {
         moved.into_iter().map(|(_, arrived)| arrived).collect()
     }
 
+    pub(crate) fn soup_is_on(&self) -> bool {
+        self.save.machines.iter().any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0)
+    }
+
     fn step_workers(&mut self, delta: f64) {
         if self.save.workers.is_empty() {
             return;
         }
-        let soup_active =
-            self.save.machines.iter().any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0);
+        let soup_active = self.soup_is_on();
         let pace = if soup_active { 1.25 } else { 0.75 };
         let lights: Vec<Vec3> = self
             .save

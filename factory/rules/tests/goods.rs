@@ -270,3 +270,36 @@ fn a_cart_takes_a_frame_and_gives_it_back() {
     assert_eq!(left.frames, 2);
     assert!(world.need_part_cost(Kind::Hauler.campaign_cost(0.0, 0.0)).unwrap_err().contains("braced frame"));
 }
+
+/// Undoing a built bench gives back what was put in it since.
+#[test]
+fn undoing_a_bench_gives_back_what_lies_in_its_trays() {
+    let mut world = yard();
+    let place = Place { kind: Kind::JoiningBench, at: vec3(0.0, 0.66, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
+    world.execute(Command::Place(place)).unwrap();
+    let bench = world.last_id;
+    let before = world.timber_left();
+    set(&mut world, bench, State { hold: [3, 2, 0], output: 1, ..State::default() });
+    world.execute(Command::Undo).unwrap();
+    assert!(world.part(bench).is_none());
+    let stock = &world.save().stock;
+    assert_eq!((world.timber_left(), stock.fittings, stock.frames), (before + 3, 2, 1));
+}
+
+/// The goblin at the bench does the work, so nothing has to turn it. Hot soup makes it faster.
+#[test]
+fn the_goblin_at_a_bench_needs_no_belt_and_likes_soup() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let full = State { hold: [6, 6, 0], ..State::default() };
+    set(&mut world, bench, full.clone());
+    run(&mut world, 11.0);
+    assert_eq!((world.save().stock.frames, status(&world, bench).as_str()), (0, "joining"));
+    run(&mut world, 2.0);
+    assert_eq!(world.save().stock.frames, 1);
+    let pot = place(&mut world, Kind::SoupCauldron, 6.0, 0.0, 0.0);
+    set(&mut world, pot, State { job: 60.0, ..State::default() });
+    set(&mut world, bench, full);
+    run(&mut world, 10.0);
+    assert_eq!(world.save().stock.frames, 2);
+}

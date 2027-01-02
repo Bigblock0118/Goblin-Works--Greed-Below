@@ -204,11 +204,7 @@ impl World {
         for part in fresh {
             ensure(self.kind_unlocked(part.kind), "Reverse-engineer that at the Camp Workbench first.")?;
         }
-        let cost = |part: Option<&Part>| part.map_or(PartCost::default(), Part::campaign_cost);
-        let extra = changes
-            .iter()
-            .fold(PartCost::default(), |acc, c| acc.add(cost(c.target(way)).sub(cost(self.part(c.id)))));
-        self.need_part_cost(extra)?;
+        self.can_pay(changes, way)?;
         ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
         let back =
             |c: &Change| Change { id: c.id, before: self.part(c.id).cloned(), after: c.target(way).cloned() };

@@ -75,7 +75,7 @@ fn start() -> World {
     world.execute(Command::StartCampaign).unwrap();
     let mut s = world.save().stock.clone();
     (s.wood, s.sticks, s.flint, s.fiber, s.pitch, s.rope, s.canvas) = (300, 30, 60, 30, 20, 30, 10);
-    (s.fittings, s.mechanisms, s.slime, s.clay, s.charcoal, s.rock_oil) = (20, 10, 5, 10, 10, 5);
+    (s.fittings, s.mechanisms, s.frames, s.slime, s.clay, s.charcoal, s.rock_oil) = (20, 10, 4, 5, 10, 10, 5);
     (s.copper_ore, s.copper, s.coal, s.limestone, s.silk, s.braided_cable) = (10, 10, 10, 10, 10, 2);
     (s.raw_crystal, s.crystal, s.silver_ore, s.silver) = (5, 3, 5, 3);
     (s.iron, s.steel, s.ore) = (8, 2, ORE - 2 * (8 + 2 + 4));
@@ -97,7 +97,7 @@ fn action(random: &mut Random, world: &World) -> Command {
     let seg = 1 + random.below(3);
     match random.below(20) {
         0..=4 => {
-            let kind = random.pick(&[Beam, Deck, Chest, Crusher, Torch, WaterPipe, Winch, Clutch]);
+            let kind = random.pick(&[Beam, Deck, Chest, Crusher, Torch, WaterPipe, Winch, Clutch, Cart, JoiningBench]);
             let (x, z) = (random.below(7) as f32 * 2.0 - 6.0, random.below(7) as f32 * 2.0 - 6.0);
             place(kind, vec3(x, random.pick(&[0.2, 0.5, 1.5]), z))
         }
@@ -159,7 +159,7 @@ fn run(world: &mut World, replay: &mut Replay, command: Command, actor: i64) -> 
     let stock = format!("{:?}", world.save().stock);
     assert!(!stock.contains(": -"), "less than nothing: {stock}");
     let left = world.components_left();
-    let parts = [left.timber, left.flint, left.rope, left.fittings, left.mechanisms];
+    let parts = [left.timber, left.flint, left.rope, left.fittings, left.mechanisms, left.frames];
     assert!(parts.iter().all(|&n| n >= 0), "more is built than there is material for: {left:?}");
     assert_eq!(world.iron_total(), ORE, "iron was made or lost");
     result.is_ok()

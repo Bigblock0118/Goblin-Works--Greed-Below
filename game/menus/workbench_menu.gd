@@ -14,12 +14,12 @@ const BAD := UiKit.BAD
 
 ## Stock id, name for more than one, and the picture the HUD has of it.
 const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "reeds", "fiber"], ["pitch", "pitch", "pitch"], ["timber", "timber", "timber"],
-	["rope", "rope", "rope"], ["iron", "ingots", "iron"], ["fittings", "fittings", "fittings"], ["mechanisms", "mechanisms", "mechanisms"], ["torches", "torches", "torches"]]
+	["rope", "rope", "rope"], ["iron", "ingots", "iron"], ["fittings", "fittings", "fittings"], ["mechanisms", "mechanisms", "mechanisms"], ["frames", "frames", "frames"], ["torches", "torches", "torches"]]
 
 const KITS := [
 	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill", "timber": 6, "iron": 1},
 	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Rail, Mine Cart, Docking Clamp, Hauler, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
-	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
+	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Joining Bench, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
 	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
 	{"id": 5, "title": "Mechanical Controls Kit", "parts": "Lever, Trip Plate, Governor, Linkage, Timer", "timber": 6, "iron": 2},
 ]
@@ -32,6 +32,7 @@ const STATIONS := [
 	{"k": "anvil", "title": "Blacksmith Anvil", "desc": "Unlocks Iron Tools & Iron Mechanisms"},
 	{"k": "sawmill", "title": "Water Sawmill", "desc": "1 Timber -> 2 Timber (water-powered)"},
 	{"k": "trip_hammer", "title": "Trip-Hammer Forge", "desc": "1 Ingot -> 3 Fittings or 1 Mechanism"},
+	{"k": "joining_bench", "title": "Joining Bench", "desc": "2 Planks + 2 Fittings -> 1 Braced Frame"},
 ]
 
 const SKETCHBOOK := [
@@ -134,6 +135,7 @@ func refresh() -> void:
 	var rope: int = int(comp.get("rope", 0))
 	var fittings: int = int(comp.get("fittings", 0))
 	var mechs: int = int(comp.get("mechanisms", 0))
+	var frames: int = int(comp.get("frames", 0))
 	var iron: int = int(st.get("iron", 0))
 	var chest_iron: int = 0
 	if builder != null and builder.player != null and world.has_method("nearby_chest_iron"):
@@ -146,7 +148,7 @@ func refresh() -> void:
 	var iron_str: String = "%d (+%d chests)" % [iron, chest_iron] if chest_iron > 0 else "%d" % iron
 	_title_lbl.text = "Blacksmith Anvil" if _mode == "anvil" else ("Field Workbench" if _mode == "workbench" else "Pocket Crafting")
 	_show_stock({"sticks": str(sticks), "flint": str(flint), "fiber": str(fiber), "pitch": str(pitch), "timber": str(timber), "rope": str(rope),
-			"iron": iron_str, "fittings": str(fittings), "mechanisms": str(mechs), "torches": str(torches)})
+			"iron": iron_str, "fittings": str(fittings), "mechanisms": str(mechs), "frames": str(frames), "torches": str(torches)})
 
 	for r: Dictionary in _craft_rows:
 		var rec: Dictionary = r.rec
@@ -196,9 +198,10 @@ func refresh() -> void:
 			and rope >= int(scost.get("rope", 0))
 			and fittings >= int(scost.get("fittings", 0))
 			and mechs >= int(scost.get("mechanisms", 0))
+			and frames >= int(scost.get("frames", 0))
 		)
 		var parts_s: Array[String] = []
-		for pair: Array in [["timber", "timber"], ["flint", "flint"], ["rope", "rope"], ["fittings", "fittings"], ["mechanisms", "mechanisms"]]:
+		for pair: Array in [["timber", "timber"], ["flint", "flint"], ["rope", "rope"], ["fittings", "fittings"], ["mechanisms", "mechanisms"], ["frames", "braced frame"]]:
 			var amt: int = int(scost.get(pair[0], 0))
 			if amt > 0:
 				parts_s.append("%d %s" % [amt, pair[1]])

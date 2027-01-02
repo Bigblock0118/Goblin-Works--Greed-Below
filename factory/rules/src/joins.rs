@@ -1,8 +1,9 @@
-//! The joining bench, which puts two goods together into one. Each good has a tray of its own, so the
-//! bench always shows which of the two it is waiting for.
+//! The joining bench, where a goblin puts two goods together into one. The goblin comes with the bench and
+//! needs no belt, except to send things off on a conveyor. Each good has a tray of its own, so the bench
+//! always shows which of the two it is waiting for.
 use crate::{
     goods::{FITTINGS, FRAMES, PLANKS, plural},
-    parts::{Kind, State, Status},
+    parts::{Id, Kind, State, Status},
     world::World,
 };
 
@@ -46,27 +47,46 @@ pub(crate) fn in_trays(state: &State) -> [(i64, i64); 2] {
     [(takes[0].0, state.hold[0]), (takes[1].0, state.hold[1])]
 }
 
+/// A joining bench as a player sees it.
+pub struct Bench {
+    pub makes: i64,
+    pub seconds: f64,
+    pub wants: Option<i64>,
+    /// Cargo, how much of it lies there, and how much fits.
+    pub trays: [(i64, i64, i64); 2],
+}
+
 impl World {
+    pub fn bench(&self, id: Id) -> Option<Bench> {
+        let at = self.find(id).filter(|&at| self.part_at(at).kind == Kind::JoiningBench)?;
+        let state = self.state_at(at);
+        let Join { makes, takes, seconds, .. } = *join(state);
+        let tray = |side: usize| (takes[side].0, state.hold[side], takes[side].1 * JOBS);
+        Some(Bench { makes, seconds, wants: self.bench_wants(at), trays: [tray(0), tray(1)] })
+    }
+
     pub(crate) fn work_bench(&mut self, at: usize, delta: f64) -> Status {
         let state = self.state_at(at);
         let Join { takes, seconds, waits, .. } = *join(state);
         let short = (0..2).find(|&side| state.hold[side] < takes[side].1);
-        if let Some(why) = self.stopped(at) {
-            return why;
-        }
         if let Some(side) = short {
             return Status::Says(waits[side]);
         }
         if !self.has_shelf(at) {
             return Status::Says("output full");
         }
-        if self.job_done(at, delta * self.runs_at(at).abs(), seconds - 0.001) {
+        if self.job_done(at, delta * self.hustle(), seconds - 0.001) {
             let state = self.state_mut(at);
             state.hold[0] -= takes[0].1;
             state.hold[1] -= takes[1].1;
             self.shelve(at);
         }
         Status::Says("joining")
+    }
+
+    /// How fast a goblin at a machine works. Hot soup helps.
+    pub(crate) fn hustle(&self) -> f64 {
+        if self.soup_is_on() { 1.25 } else { 1.0 }
     }
 
     /// What a player would load by hand: what the emptier tray takes, if the crew has any.

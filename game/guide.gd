@@ -14,6 +14,7 @@ const SOURCES := {
 	"iron": ["Iron ingots", "smelt ore, then collect the ingots from a chest"],
 	"fittings": ["Iron fittings", "forge 3 from 1 ingot at a Field Workbench"],
 	"mechanisms": ["Iron mechanisms", "forge 1 from 1 ingot and 1 timber at a Blacksmith Anvil"],
+	"frames": ["Braced frames", "make them on a Joining Bench from planks and fittings, or by hand at a Field Workbench"],
 	"canvas": ["Canvas", "craft it from reeds in the crafting menu"],
 	"charcoal": ["Charcoal", "bake timber in a Charcoal Kiln"],
 	"coal": ["Coal", "pick it up in the mountain"],
@@ -32,10 +33,11 @@ const FOR := {
 	"timber": "building, most recipes and charcoal",
 	"fittings": "lamps, pulleys, wheels, gears and other machine parts",
 	"mechanisms": "winches, rams, miners and the machines that think",
+	"frames": "mine carts and haulers",
 	"torches": "lighting dark tunnels: G throws one",
 }
 ## What a part can cost, in the order it is listed.
-const COSTS := ["timber", "flint", "rope", "fittings", "mechanisms"]
+const COSTS := ["timber", "flint", "rope", "fittings", "mechanisms", "frames"]
 const KITS := ["", "Water & Wind Power Kit", "Winch, Lift & Steam Kit", "Gears & Heavy Forge Kit", "Auto-Miner", "Mechanical Controls Kit"]
 
 

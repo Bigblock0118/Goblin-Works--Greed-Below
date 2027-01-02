@@ -12,7 +12,7 @@ const Z := Vector3.BACK
 const ALL := ["sticks", "flint", "fiber", "pitch", "timber", "rope", "ore", "crushed_ore", "iron_ingot",
 		"charcoal", "fittings", "mechanisms", "copper_ore", "copper_ingot", "coal", "clay", "limestone",
 		"stone", "slime", "rock_oil", "raw_crystal", "crystal", "silver_ore", "silver_ingot", "steel_ingot",
-		"brass", "slag", "brick", "cut_stone", "canvas", "cable", "silk", "planks"]
+		"brass", "slag", "brick", "cut_stone", "canvas", "cable", "silk", "planks", "frame"]
 ## The pile for each kind of scrap lying about, in the order the rules number them.
 const SCRAPS := ["sticks", "flint", "fiber", "pitch", "slime", "clay", "copper_ore", "rock_oil", "coal",
 		"limestone", "raw_crystal", "silver_ore"]
@@ -57,6 +57,7 @@ static func mesh(item: String) -> Mesh:
 			"canvas": _canvas(kit)
 			"silk": _silk(kit)
 			"planks": _planks(kit)
+			"frame": _frame(kit)
 			_: push_error("No item called '%s'." % item)
 		_made[item] = kit.build()
 	return _made[item]
@@ -350,6 +351,19 @@ static func _planks(kit: Shapes) -> void:
 	kit.bar(Vector3(-0.2, 0.02, -0.045), Vector3(0.2, 0.02, -0.045), 0.085, 0.03, Y, "oak_board", 0.004, "oak_end")
 	kit.bar(Vector3(-0.19, 0.02, 0.05), Vector3(0.21, 0.02, 0.05), 0.085, 0.03, Y, "oak_board", 0.004, "oak_end")
 	kit.bar(Vector3(-0.2, 0.052, 0.0), Vector3(0.19, 0.052, 0.02), 0.09, 0.03, Y, "oak_board", 0.004, "oak_end")
+
+
+static func _frame(kit: Shapes) -> void:
+	# Four rails halved into each other, a brace across, and an iron plate bolted over each corner.
+	for side: float in [-1.0, 1.0]:
+		kit.bar(Vector3(-0.2, 0.024, side * 0.125), Vector3(0.2, 0.024, side * 0.125), 0.05, 0.042, Y, "oak_beam", 0.003, "oak_end")
+		kit.bar(Vector3(side * 0.16, 0.034, -0.16), Vector3(side * 0.16, 0.034, 0.16), 0.05, 0.042, Y, "oak_beam", 0.003, "oak_end")
+	kit.bar(Vector3(-0.15, 0.03, -0.115), Vector3(0.15, 0.03, 0.115), 0.042, 0.03, Y, "oak_board", 0.002)
+	for x: float in [-0.16, 0.16]:
+		for z: float in [-0.125, 0.125]:
+			kit.bar(Vector3(x - 0.036, 0.059, z), Vector3(x + 0.036, 0.059, z), 0.068, 0.009, Y, "iron_plate", 0.0)
+			for turn: float in [-1.0, 1.0]:
+				kit.rivet(Vector3(x + turn * 0.018, 0.063, z + turn * 0.018), Y, "iron_bar", 0.011)
 
 
 static func _silk(kit: Shapes) -> void:

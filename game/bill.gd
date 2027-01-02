@@ -14,7 +14,7 @@ static func text(bill: Dictionary, recipes: Array) -> String:
 	if int(bill.get("parts", 0)) == 0:
 		return ""
 	var out: Array[String] = ["%d parts. In a campaign:" % bill.parts if bill.parts > 1 else "1 part. In a campaign:", _list(bill, Guide.COSTS)]
-	if MADE.keys().any(func(id: String) -> bool: return int(bill[id]) > 0):
+	if (MADE.keys() + ["frames"]).any(func(id: String) -> bool: return int(bill.get(id, 0)) > 0):
 		out.append("From scratch: " + _list(raw(bill, recipes), RAW))
 	if not bill.kits.is_empty():
 		var names: Array = bill.kits.map(func(kit: int) -> String: return Guide.KITS[kit].trim_suffix(" Kit"))
@@ -26,6 +26,12 @@ static func text(bill: Dictionary, recipes: Array) -> String:
 
 ## The same cost with everything that is crafted turned into what it is made from.
 static func raw(bill: Dictionary, recipes: Array) -> Dictionary:
+	bill = bill.duplicate()
+	# Braced frames are put together from made things, so they come apart first.
+	for recipe: Dictionary in recipes:
+		if (recipe.extra_out as Dictionary).has("frames"):
+			bill.timber = int(bill.timber) + int(bill.get("frames", 0)) * int(recipe.timber)
+			bill.fittings = int(bill.fittings) + int(bill.get("frames", 0)) * int(recipe.extra_in.fittings)
 	var total := {}
 	for id: String in RAW:
 		total[id] = int(bill.get(id, 0))
