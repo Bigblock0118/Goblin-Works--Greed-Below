@@ -132,6 +132,8 @@ static func _kept_free() -> Dictionary:
 		_keep(taken, Vector2(way[0], way[1]), Vector2(way[2], way[3]), 2.5)
 	for pool: Vector4 in HotPools.POOLS:
 		_keep(taken, Vector2(pool.x, pool.z), Vector2(pool.x, pool.z), pool.w + 2.0)
+	for field in Geo.fields():
+		_keep(taken, Vector2(field.x - 7, field.z), Vector2(field.x + 7, field.z), 10.0)
 	for ruin in Ruins.PLACES:
 		_keep(taken, Vector2(ruin.at.x, ruin.at.z), Vector2(ruin.at.x, ruin.at.z), ruin.clear)
 	for spot: Array in OPEN:

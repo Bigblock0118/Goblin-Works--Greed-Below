@@ -230,6 +230,14 @@ func gameplay() -> void:
 	await frames(4)
 	check(sounds.music.get_node("Loop").volume_db <= -79.0, "the music volume setting silences it")
 
+	var guard: Node = sounds.get_node("Guard")
+	paused = true
+	var met: int = guard.met
+	await process_frame
+	await process_frame
+	paused = false
+	check(guard.met > met, "the sound thread is met every frame, also while the game is paused")
+
 	root.remove_child(yard)
 	yard.queue_free()
 	await frames(2)

@@ -10,6 +10,7 @@ const ValleyWalk := preload("res://tests/valley_walk.gd")
 const CreatureGates := preload("res://tests/creature_gates.gd")
 const Rails := preload("res://tests/rails.gd")
 const Meters := preload("res://tests/meters.gd")
+const OrderTests := preload("res://tests/orders.gd")
 const CheapShadows := preload("res://tests/cheap_shadows.gd")
 const Goods := preload("res://tests/goods.gd")
 const Seams := preload("res://tests/seams.gd")
@@ -20,6 +21,9 @@ const Walking := preload("res://tests/walking.gd")
 const Jumping := preload("res://tests/jumping.gd")
 const Talking := preload("res://tests/talking.gd")
 const Lighting := preload("res://tests/lighting.gd")
+const CaveLook := preload("res://tests/cave.gd")
+const GrimeLook := preload("res://tests/grime.gd")
+const WaterLook := preload("res://tests/water.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
 const CoopSync := preload("res://tests/coop_sync.gd")
 const CreatorSaves := preload("res://tests/creator_saves.gd")
@@ -98,6 +102,20 @@ func aim_from(player: CharacterBody3D, feet: Vector3, target: Vector3) -> void:
 
 
 func _run() -> void:
+	await checks()
+	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".bak")
+	DirAccess.remove_absolute(LOOK_PATH)
+	for extra: String in ["_before_saves.json", "_coop.json"]:
+		DirAccess.remove_absolute(LOOK_PATH.get_basename() + extra)
+	check(script_errors.count == 0, "no script errors")
+	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
+	quit(0 if failures == 0 else 1)
+
+
+## What this suite checks. run_valley_tests.gd and run_hauling_tests.gd have the slow rest, so
+## that all three can run at the same time.
+func checks() -> void:
 	art()
 	goblin_looks()
 	m1_building()
@@ -110,33 +128,22 @@ func _run() -> void:
 	await coop()
 	await CoopSync.run_all(self)
 	await ReviewGates.run_all(self)
-	await ValleyWalk.run_all(self)
-	await CreatureGates.run_all(self)
-	await Rails.run_all(self)
 	Seams.run_all(self)
 	Meters.run_all(self)
+	await OrderTests.run_all(self)
 	CheapShadows.run_all(self)
 	Goods.run_all(self)
-	await Haulers.run_all(self)
 	await Slapstick.run_all(self)
-	await Tutorial.run_all(self)
 	await Walking.run_all(self)
 	await Jumping.run_all(self)
 	Talking.run_all(self)
 	Lighting.run_all(self)
-	await Wildlife.run_all(self)
+	WaterLook.run_all(self)
+	GrimeLook.run_all(self)
+	CaveLook.run_all(self)
 	await CreatorSaves.run_all(self)
-	await SaveSafety.run_all(self)
 	await UiLook.run_all(self)
 	Guidance.run_all(self)
-	DirAccess.remove_absolute(PATH)
-	DirAccess.remove_absolute(PATH + ".bak")
-	DirAccess.remove_absolute(LOOK_PATH)
-	for extra: String in ["_before_saves.json", "_coop.json"]:
-		DirAccess.remove_absolute(LOOK_PATH.get_basename() + extra)
-	check(script_errors.count == 0, "no script errors")
-	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
-	quit(0 if failures == 0 else 1)
 
 
 ## Nothing may reach the game as a plain box or without a texture.

@@ -205,6 +205,7 @@ impl World {
     pub(crate) fn deliver(&mut self, to: usize, cargo: i64) {
         let kind = self.part_at(to).kind;
         put_in(kind, self.state_mut(to), cargo);
+        self.note_arrival(to, cargo);
     }
 
     /// True if something takes what this makes: a belt, a chute or a porter. Otherwise whatever it

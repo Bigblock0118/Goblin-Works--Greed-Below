@@ -20,6 +20,7 @@ var _bed_db: Dictionary = {}
 var _waits: Array[float] = []
 var _shots: Array[AudioStreamPlayer3D] = []
 var _streams: Dictionary = {}
+var _asked: Dictionary = {}  # Those that were asked for, and may still be loading.
 var _luck := RandomNumberGenerator.new()
 
 
@@ -44,6 +45,7 @@ func stop() -> void:
 	beds.clear()
 	_gain.clear()
 	_streams.clear()
+	_asked.clear()
 	place = ""
 
 
@@ -55,15 +57,20 @@ func update(delta: float, where: String, is_night: bool, ears: Vector3, volume: 
 		night = is_night
 		if moved:
 			_waits.clear()
+			# Have its calls loaded before they are wanted.
+			for group: Dictionary in _mix.get(place, {}).get("shots", []):
+				for sound: String in group.names:
+					_stream(sound)
 	var wanted: Dictionary = {}
 	var spec: Dictionary = _mix.get(place, {})
 	for entry: Array in spec.get("beds", []):
 		if _now(entry[2]):
 			wanted[entry[0]] = float(entry[1])
+	var started := false  # One a tick, because finding the place to start from takes a while.
 	for bed_name: String in wanted:
 		_bed_db[bed_name] = wanted[bed_name]
-		if not beds.has(bed_name):
-			_start(bed_name)
+		if not beds.has(bed_name) and not started:
+			started = _start(bed_name)
 	var base := -80.0 if volume <= 0.0001 else linear_to_db(volume) + UNDER_DB
 	for bed_name: String in beds.keys():
 		var gain := move_toward(float(_gain[bed_name]), 1.0 if wanted.has(bed_name) else 0.0, delta / FADE_SECONDS)
@@ -83,10 +90,11 @@ func _now(when: String) -> bool:
 	return when == "any" or (when == "night") == night
 
 
-func _start(bed_name: String) -> void:
+## False while it is still loading.
+func _start(bed_name: String) -> bool:
 	var stream := _stream(bed_name)
 	if stream == null:
-		return
+		return false
 	(stream as AudioStreamOggVorbis).loop = true
 	var bed := AudioStreamPlayer.new()
 	bed.name = "Bed_" + bed_name
@@ -97,6 +105,7 @@ func _start(bed_name: String) -> void:
 	bed.play(_luck.randf_range(0.0, stream.get_length() * 0.8))
 	beds[bed_name] = bed
 	_gain[bed_name] = 0.0
+	return true
 
 
 func _one_offs(delta: float, groups: Array, ears: Vector3, base: float) -> void:
@@ -123,8 +132,22 @@ func _one_offs(delta: float, groups: Array, ears: Vector3, base: float) -> void:
 				break
 
 
+## Null while it loads in the background, or if there is no such sound.
 func _stream(sound: String) -> AudioStream:
-	if not _streams.has(sound):
-		var path := FOLDER % sound
-		_streams[sound] = load(path) if ResourceLoader.exists(path) else null
-	return _streams[sound]
+	if _streams.has(sound):
+		return _streams[sound]
+	var path := FOLDER % sound
+	match ResourceLoader.load_threaded_get_status(path):
+		ResourceLoader.THREAD_LOAD_LOADED:
+			_streams[sound] = ResourceLoader.load_threaded_get(path)
+			return _streams[sound]
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return null
+	if not ResourceLoader.exists(path):
+		_streams[sound] = null
+	elif _asked.has(sound):
+		_streams[sound] = load(path)  # Another listener fetched it first, so it's loaded already.
+	else:
+		_asked[sound] = true
+		ResourceLoader.load_threaded_request(path)
+	return _streams.get(sound)
