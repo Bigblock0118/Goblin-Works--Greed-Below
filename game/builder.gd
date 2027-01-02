@@ -5,6 +5,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 const Designs := preload("res://designs.gd")
+const Placing := preload("res://placing.gd")
 const Hud := preload("res://hud.gd")
 const Guide := preload("res://guide.gd")
 const Meters := preload("res://meters.gd")
@@ -36,6 +37,8 @@ const TOOL_GIRTH := 0.95  # Slimmer than long, so that fingers close round the h
 const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
 const GRIP_APART := 0.16  # The left hand is this far nearer the end.
 const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
+const TAKE_AFTER := 0.35  # Seconds to hold right click before a part comes away.
+const REST := 0.08  # Seconds the part in hand stays put before its links are worked out.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const ARMS_VIEW := 75.0  # The field of view that the hands and tools are posed for.
@@ -56,6 +59,8 @@ const WEAPON_HOLD := {
 }
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
+## Parts with nothing to say for themselves while building.
+const PLAIN := ["beam", "deck", "guardrail", "stairs", "ladder", "torch", "post_lantern", "work_lamp", "slime_pad"]
 const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
 
 var world: World
@@ -143,6 +148,8 @@ var _partners_for := [0, 0]
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
+var _fits := StandardMaterial3D.new()  # A wash over the part in hand, which shows its own wood and iron.
+var _clash := StandardMaterial3D.new()
 var _sweep := StandardMaterial3D.new()
 var _arms := Node3D.new()
 var _fp_goblin: Goblin = null
@@ -167,19 +174,27 @@ var _thrown_torches: Array[Dictionary] = []
 var _zoop_active := false
 var _zoop_start := Vector3.ZERO
 var _zoop_places: Array[Dictionary] = []
+var _zoop_first: Dictionary = {}  # The part that the row starts with.
+var _zoop_stop := ""  # Why the row is no longer.
+var _zoop_seen: Array = []
+var _row_held := false  # The row follows the mouse until left click is let go.
+var _turned := false  # The player has turned the part in hand, so it no longer faces by itself.
+var _taking := -1.0  # How long right click has been held, or -1.
+var _taking_id := 0
+var _ahead: Array = []  # What the part in hand would be joined to here.
+var _ahead_of: Array = []
+var _ahead_in := 0.0
+var _shown := Transform3D.IDENTITY  # Where the part in hand is drawn. It glides after where it will go.
+var _shown_kind := ""
 var _q_held := false
 var _q_hold_time := 0.0
 var _radial_open := false
 var _radial_idx := 0
-var _socket_amber := StandardMaterial3D.new()
-var _socket_green := StandardMaterial3D.new()
-var _socket_tan := StandardMaterial3D.new()
 var _rock_mat: Material
 var _dirt_mat: Material
 var _wood_mat: Material
 var _wire_good := StandardMaterial3D.new()
 var _joins := StandardMaterial3D.new()  # Lines to what a copy will join.
-var _wire_bad := StandardMaterial3D.new()
 var _arm_lag := Vector2.ZERO
 var _arm_speed := Vector2.ZERO  # The arms hang on springs, so they trail and then settle.
 var _stride := 0.0  # 0 standing, 1 walking, as far as the arms are concerned.
@@ -188,7 +203,7 @@ var _rung := 0.0  # How far up a ladder the hands have gone.
 
 
 func _ready() -> void:
-	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
+	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_fits, Color(0.34, 0.46, 0.2, 0.26)], [_clash, Color(0.85, 0.16, 0.1, 0.55)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
@@ -202,7 +217,7 @@ func _ready() -> void:
 	_rock_mat = Art.material("quarry_rock")
 	_dirt_mat = Art.material("earth")
 	_wood_mat = Art.material("oak_board")
-	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)], [_wire_bad, Color(1.0, 0.3, 0.25, 0.9)], [_socket_amber, Color(1.0, 0.68, 0.18, 0.9)], [_socket_green, Color(0.35, 1.0, 0.45, 0.9)], [_socket_tan, Color(0.86, 0.72, 0.46, 0.9)]]:
+	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)]]:
 		wp[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		wp[0].albedo_color = wp[1]
 	_joins.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -237,6 +252,14 @@ func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> v
 	_ghosts.add_child(mesh)
 
 
+## The part in hand, as it will look, with a wash that says whether it fits.
+func _in_hand(xf: Transform3D, spec: Dictionary, fits: bool) -> void:
+	_ghost(xf, spec, null)
+	var mesh: MeshInstance3D = _ghosts.get_child(-1)
+	mesh.transparency = 0.25
+	mesh.material_overlay = _fits if fits else _clash
+
+
 func aim(force_build := false) -> void:
 	candidate = {}
 	aimed_id = 0
@@ -252,6 +275,8 @@ func aim(force_build := false) -> void:
 		_check_pickup_assist(camera)
 		if (build_mode or force_build) and hologram_locked and not _locked_candidate.is_empty():
 			_refresh_locked_candidate()
+		elif build_mode or force_build:
+			_aim_past_edge()
 		return
 	aimed_id = hit.collider.get_meta("part_id", 0)
 	aimed_tag = hit.collider.get_meta("tag", "")
@@ -265,6 +290,11 @@ func aim(force_build := false) -> void:
 		return
 	if hologram_locked and not _locked_candidate.is_empty():
 		_refresh_locked_candidate()
+		return
+	if not _turned and not stamping and not _zoop_active:
+		yaw = Placing.facing(world, kind, aimed_id, hit_point, hit_normal, -camera.global_basis.z, yaw)
+	# Out over a drop, the ground far below is not what is meant.
+	if aimed_id == 0 and hit_point.y < player.global_position.y - 0.6 and _aim_past_edge():
 		return
 	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 	# Snap decks & beams cleanly flush onto stone retaining walls / bridge abutments.
@@ -323,33 +353,29 @@ func aim(force_build := false) -> void:
 				+ absf(normal.dot(turned.z)) * size.z) / 2.0
 		var seat := -0.025 if aimed_id == 0 and not upright else 0.0
 		var at: Vector3 = sides[normal] + normal * (extent + seat)
-		if snap:
-			# Edge-to-edge / corner snapping when building on a deck or beam without Shift.
-			var fine := Input.is_physical_key_pressed(KEY_SHIFT)
-			var grid := FINE_GRID if fine else GRID
-			var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
-			var snapped_edge := false
-			if not fine and aimed_id != 0 and kind in ["deck", "beam", "hinge"]:
-				var onto := world.part(aimed_id)
-				if onto.get("k") in ["deck", "beam"] and absf(normal.y) > 0.5:
-					var onto_xf := world.pose(aimed_id)
-					var onto_sz := World.size_of(onto)
-					var local_hit := onto_xf.affine_inverse() * hit_point
-					var edge_x := absf(absf(local_hit.x) - onto_sz.x * 0.5)
-					var edge_z := absf(absf(local_hit.z) - onto_sz.z * 0.5)
-					if edge_x < 0.45 and edge_x <= edge_z:
-						var sgn := 1.0 if local_hit.x >= 0.0 else -1.0
-						if kind == "deck":
-							at = onto_xf * Vector3(sgn * (onto_sz.x + size.x) * 0.5, 0.0, 0.0)
-							snapped_edge = true
-					elif edge_z < 0.45 and kind == "deck":
-						var sgn := 1.0 if local_hit.z >= 0.0 else -1.0
-						at = onto_xf * Vector3(0.0, 0.0, sgn * (onto_sz.z + size.z) * 0.5)
-						snapped_edge = true
-			if not snapped_edge:
-				for axis in 3:
-					if absf(normal[axis]) < 0.5:
-						at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], grid)
+		var fine := Input.is_physical_key_pressed(KEY_SHIFT)
+		var grid := 0.0 if not snap else FINE_GRID if fine else GRID
+		if aimed_id != 0:
+			command.yaw = yaw
+			if snap and not fine:
+				var next := Placing.carry_on(world, command, aimed_id, hit_point, _turned)
+				if not next.is_empty():
+					candidate = command.duplicate()
+					candidate.merge(next, true)
+					problem = _problem_at(candidate)
+					# Over the bumps of rough ground.
+					for lift in 4:
+						if not problem.begins_with("Blocked by ground"):
+							break
+						candidate.p += Vector3.UP * 0.05
+						problem = _problem_at(candidate)
+					if problem == "":
+						return
+			at = Placing.against(world, spec, aimed_id, sides[normal], normal, grid, fine)
+		elif snap:
+			for axis in 3:
+				if absf(normal[axis]) < 0.5:
+					at[axis] = snappedf(at[axis], grid)
 		command.p = at
 		candidate = command
 		problem = world.place_problem(command)
@@ -363,6 +389,45 @@ func aim(force_build := false) -> void:
 			problem = "You are standing there."
 		if problem == "":
 			return
+
+
+## Why a part can't go there, or "".
+func _problem_at(place: Dictionary) -> String:
+	var why: String = world.place_problem(place)
+	if why != "":
+		return why
+	var at: Vector3 = place.p
+	var xf := World.base_of({"k": place.k, "len": place.len, "wid": place.wid, "p": [at.x, at.y, at.z], "yaw": place.yaw, "up": place.up})
+	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
+	return "You are standing there." if Geo.overlap(xf, World.size_of(place) / 2.0, body, Vector3(0.3, 0.65, 0.3)) else ""
+
+
+## Standing on a deck and looking out past its edge, the next deck goes there.
+func _aim_past_edge() -> bool:
+	if kind != "deck" or not snap or stamping:
+		return false
+	var feet := player.global_position
+	var down := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.5, feet + Vector3.DOWN * 0.5)
+	down.exclude = [player.get_rid()]
+	var space := get_world_3d().direct_space_state
+	var under := space.intersect_ray(down)
+	var on: int = under.collider.get_meta("part_id", 0) if not under.is_empty() else 0
+	if on == 0:
+		return false
+	var camera: Camera3D = player.camera
+	if not _turned and not _zoop_active:
+		yaw = Placing.facing(world, kind, on, feet, Vector3.UP, -camera.global_basis.z, yaw)
+	var place := {"c": "place", "k": kind, "yaw": yaw, "up": upright, "len": length, "wid": width}
+	var next := Placing.past_edge(world, space, place, on, camera.global_position, -camera.global_basis.z, REACH)
+	if next.is_empty():
+		return false
+	place.merge(next)
+	var why := _problem_at(place)
+	if why.begins_with("Blocked by ground"):
+		return false  # It is the ground that is in reach here, not a drop.
+	candidate = place
+	problem = why
+	return true
 
 
 func _refresh_locked_candidate() -> void:
@@ -406,27 +471,31 @@ func try_place() -> void:
 	if stamping:
 		_stamp()
 		return
-	if _zoop_active and not _zoop_places.is_empty():
-		var zerr: String = send.call({"c": "zoop", "places": _zoop_places})
-		if zerr != "":
-			message = zerr
-		else:
-			_zoop_active = false
-			_zoop_places.clear()
-			_swing = 1.0
-			message = "Zoop placed!"
+	if _zoop_active:
+		_place_row()
 		return
 	if problem != "":
 		message = problem
 		return
-	message = send.call(candidate)
+	_set_down(candidate)
+
+
+func _set_down(place: Dictionary) -> void:
+	message = send.call(place)
 	if message == "":
 		hologram_locked = false
 		_locked_candidate = {}
-		_swing = 1.0
-		if player.has_method("add_kick"):
-			player.add_kick(-1.1, 0.008)
+		_placed_feel(place)
 		message = _joined(world.last_id)
+
+
+## The knock of a part going into place.
+func _placed_feel(place: Dictionary) -> void:
+	_swing = 1.0
+	if player.has_method("add_kick"):
+		player.add_kick(-1.1, 0.008)
+	var low: float = World.size_of(place).y * 0.5
+	_spawn_debris((place.p as Vector3) + Vector3.DOWN * (0.0 if place.up else low), Vector3.UP, 5, false)
 
 
 ## Says what a part just placed was connected to.
@@ -953,79 +1022,28 @@ func _draw_preview() -> void:
 		_ghosts.remove_child(child)
 		child.queue_free()
 	if not candidate.is_empty():
-		var zoop_list: Array[Dictionary] = []
-		if _zoop_active:
-			zoop_list = _compute_zoop_places()
 		if stamping:
 			_draw_design()
-		elif not zoop_list.is_empty():
-			for zp: Dictionary in zoop_list:
-				var zxf := World.base_of({"k": zp.k, "len": zp.len, "wid": zp.wid, "p": [zp.p.x, zp.p.y, zp.p.z], "yaw": zp.yaw, "up": zp.up})
-				var zok: bool = world.place_problem(zp) == ""
-				_ghost(zxf, {"k": zp.k, "len": zp.len, "wid": zp.wid}, _good if zok else _bad)
-		else:
+		elif not _zoop_active:
 			var spec := _candidate_spec()
 			if problem == "" or not _just_told():
 				var xf := World.base_of(spec)
-				_ghost(xf, spec, _good if problem == "" else _bad)
-				# Grounding footprint so you can see where the part's base sits.
-				var foot := MeshInstance3D.new()
-				var box := BoxMesh.new()
-				var sz := World.size_of(spec)
-				box.size = Vector3(sz.x, 0.02, sz.z)
-				foot.mesh = box
-				foot.material_override = _mark
-				foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				foot.transform = Transform3D(xf.basis, xf.origin - xf.basis.y * (sz.y * 0.5))
-				_ghosts.add_child(foot)
-				# Crisp wireframe outline + forward facing arrow.
-				var wire := ImmediateMesh.new()
-				wire.surface_begin(Mesh.PRIMITIVE_LINES)
-				var h := sz * 0.5
-				var corners: Array[Vector3] = [
-					Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z),
-					Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
-				]
-				for edge: Array in [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]:
-					wire.surface_add_vertex(corners[edge[0]])
-					wire.surface_add_vertex(corners[edge[1]])
-				var top_y := h.y + 0.06
-				var arrow_len := maxf(h.z * 0.8, 0.35)
-				wire.surface_add_vertex(Vector3(0, top_y, 0))
-				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-				wire.surface_add_vertex(Vector3(-0.16, top_y, -arrow_len + 0.18))
-				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-				wire.surface_add_vertex(Vector3(0.16, top_y, -arrow_len + 0.18))
-				wire.surface_end()
-				var wnode := MeshInstance3D.new()
-				wnode.mesh = wire
-				wnode.material_override = _wire_good if problem == "" else _wire_bad
-				wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				wnode.transform = xf
-				_ghosts.add_child(wnode)
-	# Wrench-only color-coded socket markers on nearby machines in Build Mode.
-	if build_mode and player != null and world != null:
-		var socket_mesh := Models.fitting("rod_end")
-		for sid: int in world.ids():
-			var sxf: Transform3D = world.pose(sid)
-			if sxf.origin.distance_to(player.global_position) > 8.0:
-				continue
-			var sk: String = str(world.part(sid).get("k", ""))
-			var smat: Material = null
-			if sk in ["wheel", "pulley", "clutch", "shaft", "sawmill", "trip_hammer"]:
-				smat = _socket_amber
-			elif sk in ["crusher", "smelter", "hopper", "chest", "bin", "chute", "slat_belt", "flap_gate"]:
-				smat = _socket_green
-			elif sk in ["winch", "sheave", "ram", "hinge"]:
-				smat = _socket_tan
-			if smat != null:
-				var dot := MeshInstance3D.new()
-				dot.mesh = socket_mesh
-				dot.material_override = smat
-				dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				dot.position = sxf.origin + Vector3.UP * (World.size_of(world.part(sid)).y * 0.5 + 0.14)
-				_ghosts.add_child(dot)
+				if _shown_kind != kind or _shown.origin.distance_to(xf.origin) > 2.5:
+					_shown = xf
+				else:
+					_shown = _shown.interpolate_with(xf, 0.45)
+				_shown_kind = kind
+				_in_hand(_shown, spec, problem == "")
+				if problem == "":
+					_draw_lines(Designs.links(_ahead))
+	if _zoop_active:
+		for place: Dictionary in _zoop_places:
+			var at: Vector3 = place.p
+			var spec := {"k": place.k, "len": place.len, "wid": place.wid, "p": [at.x, at.y, at.z], "yaw": place.yaw, "up": place.up}
+			_in_hand(World.base_of(spec), spec, true)
+	if _taking_id != 0 and _taking >= 0.0:
+		for id: int in _to_take():
+			_ghost(world.pose(id), world.part(id), _clash, 1.03)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
@@ -1199,6 +1217,14 @@ func aim_text() -> String:
 				lines.append("Click / M: flatten to boot height (%.2f m)" % _floor_height())
 		return "\n".join(lines)
 
+	var take := "Hold right click   take away      Middle click   hold one like it"
+	if build_mode and spec.k in PLAIN and world.mover_of(aimed_id) == 0 and world.hinge_of(aimed_id) == 0:
+		lines.append(_name(aimed_id).left(1).to_upper() + _name(aimed_id).substr(1))
+		if editor_of.is_valid() and int(editor_of.call(aimed_id)) > 0:
+			lines.append("A teammate is changing this.")
+		lines.append_array(_loss_line())
+		lines.append(take)
+		return "\n".join(lines)
 	var status: String = world.state(aimed_id).status
 	var canon: String = str(world.machine_state(aimed_id))
 	var mover := world.mover_of(aimed_id)
@@ -1213,11 +1239,7 @@ func aim_text() -> String:
 		var tier: int = int(spec.get("tier", 0))
 		if noise > 0.0 or tier > 0:
 			lines.append("Noise %.0f%s" % [noise, "   •   Retrofit tier %d" % tier if tier > 0 else ""])
-	if build_mode:
-		var rem_ids: Array = selected if aimed_id in selected else [aimed_id]
-		var lost: int = int(world.unanchored_if_removed(rem_ids))
-		if lost > 0:
-			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
+	lines.append_array(_loss_line())
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
 	lines.append_array(Meters.lines(world.report(aimed_id)))
@@ -1340,7 +1362,17 @@ func aim_text() -> String:
 		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   change what it does" if spec.k == "flap_gate" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "dock": "waits up to", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k in ["timer", "dock"] else str(int(spec.set))])
 	lines.append("      ".join(keys))
+	if build_mode:
+		lines.append(take)
 	return "\n".join(lines)
+
+
+## Says so while something is being taken away that holds up something else.
+func _loss_line() -> Array[String]:
+	if _taking < 0.0:
+		return []
+	var lost: int = int(world.unanchored_if_removed(_to_take()))
+	return ["Warning: this holds up %d other part%s!" % [lost, "" if lost == 1 else "s"]] if lost > 0 else []
 
 
 ## A machine too far off to touch: goggles, the wrench or the inspector still read its state.
@@ -1353,7 +1385,7 @@ func _far_machine() -> Array[String]:
 	ray.exclude = [player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	var id: int = hit.collider.get_meta("part_id", 0) if not hit.is_empty() else 0
-	if id == 0 or not world.part(id).k in SignalArm.KINDS:
+	if not world.part(id).get("k", "") in SignalArm.KINDS:
 		return []
 	var status := str(world.state(id).get("status", ""))
 	return ["[%s] %s%s" % [world.machine_state(id), Hud.PARTS[world.part(id).k][0], "" if status == "" else ": " + status]]
@@ -1411,6 +1443,9 @@ func _physics_process(delta: float) -> void:
 	aim()
 	_glow_on_aimed()
 	designs.update(world, delta)
+	_update_row()
+	_update_taking(delta)
+	_look_ahead(delta)
 	_draw_preview()
 	_next_dig -= delta
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1692,6 +1727,10 @@ func hold(part: String) -> void:
 	designs.forget()
 	hologram_locked = false
 	_locked_candidate = {}
+	_drop_row()
+	_turned = false
+	if kind != part:
+		upright = false  # A new kind of part starts lying down.
 	kind = part
 	var size: Vector3 = World.KINDS[kind].size
 	length = size.y if kind == "ladder" else size.x
@@ -1732,6 +1771,7 @@ func _take_design(title: String) -> void:
 	upright = bool(first.up)
 	blueprint = title
 	stamping = true
+	_turned = true
 	message = "Holding %s. Click to put it down, M to mirror it." % title
 
 
@@ -1765,7 +1805,10 @@ func _draw_design() -> void:
 	problem = designs.look.problem
 	for part: Dictionary in designs.look.parts:
 		_ghost(World.base_of(part), part, _good if problem == "" else _bad)
-	var lines: ImmediateMesh = designs.lines()
+	_draw_lines(designs.lines())
+
+
+func _draw_lines(lines: ImmediateMesh) -> void:
 	if lines != null:
 		var node := MeshInstance3D.new()
 		node.mesh = lines
@@ -1784,25 +1827,30 @@ func show_inventory(opened: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if opened else Input.MOUSE_MODE_CAPTURED
 
 
-## The size and turn of the part about to be placed.
+## The size and cost of the part about to be placed, then the keys that change it.
 func shape_text() -> String:
-	var size := ""
-	if kind == "beam":
-		size = "%.1f m   " % length
-	elif kind == "shaft":
-		size = "%.1f m   " % length
-	elif kind in ["gear", "bevel"]:
-		size = "%.1f m wide, %d teeth   " % [length, roundi(length * 16.0)]
+	var facts: Array[String] = []
+	if kind in ["gear", "bevel"]:
+		facts.append("%.1f m wide, %d teeth" % [length, roundi(length * 16.0)])
 	elif kind == "deck":
-		size = "%.1f x %.1f m   " % [length, width]
+		facts.append("%.1f x %.1f m" % [length, width])
+	elif World.LENGTHS.has(kind):
+		facts.append("%.1f m" % length)
 	var cost := _price(_part_cost())
-	var snap_text := "fine" if snap and Input.is_physical_key_pressed(KEY_SHIFT) else ("on" if snap else "off")
-	var dist_text := ""
-	if not candidate.is_empty() and player != null:
-		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
-	var lock_text := "   •   LOCKED [H] (Arrows/PgUp/PgDn nudge)" if hologram_locked else "   •   H: Lock ghost"
-	var zoop_text: String = "   •   ZOOP x%d (Z off)" % _zoop_places.size() if _zoop_active else ("   •   Z: Zoop" if kind in ZOOP_KINDS else "")
-	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == "" else cost + "   ", "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
+	if cost != "":
+		facts.append(cost)
+	if _zoop_active and _zoop_places.size() > 1:
+		facts.append("%d in a row" % _zoop_places.size())
+	if not snap:
+		facts.append("snapping off (G)")
+	if hologram_locked:
+		facts.append("held in place: arrows and PgUp/PgDn move it, H lets go")
+	var keys: Array[String] = ["Wheel  turn", "R  quarter turn", "V  %s" % ("lay flat" if upright else "stand up")]
+	if World.LENGTHS.has(kind):
+		keys.append("[ ]  size")
+	if kind in ZOOP_KINDS:
+		keys.append("Hold and drag  build a row")
+	return "   •   ".join(facts) + ("\n" if not facts.is_empty() else "") + "   ".join(keys)
 
 
 ## Free-Build's planning sheet: the copy in hand, or else everything standing nearby.
@@ -1825,7 +1873,11 @@ func _price(cost: Dictionary) -> String:
 ## What the part about to be placed would use up in a campaign.
 func _part_cost() -> Dictionary:
 	var spec := {"k": kind, "p": Vector3.ZERO, "len": length, "wid": width}
-	return GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, true)
+	var cost: Dictionary = GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, true)
+	if _zoop_active and not stamping:
+		for item: String in cost:
+			cost[item] = int(cost[item]) * maxi(1, _zoop_places.size())
+	return cost
 
 
 func _blueprint_summary(bp_name: String) -> String:
@@ -1882,9 +1934,51 @@ func hint_text() -> String:
 				var extra_need: float = float(World.NEEDS[kind][0]) * float(World.NEEDS[kind][2])
 				if float(pinfo.needs) + extra_need > float(pinfo.gives):
 					base = "Note: adding this will overload the connected waterwheel (slowing the line)."
+	if problem == "" and base == "" and not stamping:
+		base = _ahead_text()
+	if _zoop_active and _zoop_stop != "" and not stamping:
+		base = "The row stops here: " + _zoop_stop
 	if bp_line != "" and base != "":
 		return bp_line + "\n" + base
 	return bp_line if base == "" else base
+
+
+## What the part in hand would be joined to, such as "Click: it will feed the smelter".
+func _ahead_text() -> String:
+	var said: Array[String] = []
+	for join: Array in _ahead:
+		var name := _name(int(join[3]))
+		var out: bool = (join[0] as Vector3).is_equal_approx(candidate.p)
+		var line := ""
+		if join[2]:
+			line = "turn the " + name if out else "be turned by the " + name
+		elif out:
+			line = ("move the " if kind in ["hinge", "ram", "winch", "sheave", "rail"] else "feed the ") + name
+		else:
+			var mover: bool = str(world.part(int(join[3])).k) in ["hinge", "ram", "winch", "sheave", "rail"]
+			line = ("be moved by the " if mover else "be fed by the ") + name
+		if kind == "rail":
+			line = "join the track"
+		if not line in said:
+			said.append(line)
+	return "" if said.is_empty() else "Click: it will " + " and ".join(said)
+
+
+## Works out what the part in hand would be joined to, when it has come to rest somewhere new.
+func _look_ahead(delta: float) -> void:
+	if not build_mode or stamping or _zoop_active or candidate.is_empty() or problem != "":
+		_ahead = []
+		_ahead_of = []
+		return
+	var now := [candidate, world.revision]
+	if now != _ahead_of:
+		_ahead = []  # Never lines to where it no longer is.
+		_ahead_of = now
+		_ahead_in = REST
+	elif _ahead_in > 0.0:
+		_ahead_in -= delta
+		if _ahead_in <= 0.0:
+			_ahead = world.look_at_place(candidate)  # 3 ms with 600 parts, so not while it moves.
 
 
 ## The result of the last thing done, for a few seconds.
@@ -1894,6 +1988,11 @@ func message_text() -> String:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
+	if button != null and not button.pressed:
+		if button.button_index == MOUSE_BUTTON_LEFT and _row_held:
+			_let_go_of_row()
+		elif button.button_index == MOUSE_BUTTON_RIGHT:
+			_stop_taking()
 	if button != null and button.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var turn_step := FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN
 		match button.button_index:
@@ -1901,6 +2000,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if build_mode:
 					if strike.is_valid() and strike.call():
 						_swing = 1.0
+					elif kind in ZOOP_KINDS and not stamping and not hologram_locked and not _zoop_active:
+						_start_row()
 					else:
 						try_place()
 				else:
@@ -1908,9 +2009,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_use_tool()
 			MOUSE_BUTTON_RIGHT:
 				if build_mode:
-					aim()
-					_swing = 0.8
-					_do({"c": "remove", "ids": selected.duplicate() if aimed_id in selected else [aimed_id]})
+					_start_taking()
 				elif ramp_from != Vector3.INF:
 					ramp_from = Vector3.INF
 					message = "Ramp cancelled."
@@ -1920,17 +2019,20 @@ func _unhandled_input(event: InputEvent) -> void:
 					_start_tool_swing("fill_place")
 			MOUSE_BUTTON_WHEEL_UP:
 				if build_mode:
-					yaw = posmod(yaw + turn_step, 360)
+					_turn(turn_step)
 				elif unlocked_tools.size() > 1:
 					tool = unlocked_tools[posmod(unlocked_tools.find(tool) - 1, unlocked_tools.size())]
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if build_mode:
-					yaw = posmod(yaw - turn_step, 360)
+					_turn(-turn_step)
 				elif unlocked_tools.size() > 1:
 					tool = unlocked_tools[posmod(unlocked_tools.find(tool) + 1, unlocked_tools.size())]
 			MOUSE_BUTTON_MIDDLE:
 				aim()
-				_ping_aimed()
+				if build_mode and aimed_id != 0:
+					_hold_one_like(aimed_id)
+				else:
+					_ping_aimed()
 	var key := event as InputEventKey
 	if key != null and not key.echo:
 		if key.physical_keycode == KEY_Q and not key.pressed:
@@ -1984,10 +2086,9 @@ func press(code: Key, ctrl := false) -> void:
 			if not build_mode:
 				hologram_locked = false
 				_locked_candidate = {}
-				_zoop_active = false
-				_zoop_places.clear()
+				_drop_row()
 			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
-		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
+		KEY_R: _turn(FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else 90)
 		KEY_V: upright = not upright
 		KEY_G:
 			if build_mode:
@@ -1999,7 +2100,9 @@ func press(code: Key, ctrl := false) -> void:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
 			var size_step := 0.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.5
-			if aimed_id != 0 and not hologram_locked:
+			# The part in hand, unless the one pointed at has a setting or Ctrl is held.
+			var mine: bool = build_mode and World.LENGTHS.has(kind) and not stamping and not ctrl and not World.SETTINGS.has(world.part(aimed_id).get("k", ""))
+			if aimed_id != 0 and not hologram_locked and not mine:
 				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
 			elif wide:
 				width = clampf(width + direction * size_step, 0.5, 6.0)
@@ -2362,35 +2465,176 @@ func _toggle_zoop() -> void:
 		message = "Zoop works with Deck, Beam, Chute, and Slat Belt."
 		return
 	if _zoop_active:
-		_zoop_active = false
-		_zoop_places.clear()
-		message = "Zoop cancelled."
-	elif not candidate.is_empty():
-		_zoop_active = true
-		_zoop_start = candidate.p
-		message = "Zoop started! Move along axis and Left-click to place (Z cancels)."
+		_drop_row()
+		message = "Row cancelled."
+	elif problem == "" and not candidate.is_empty():
+		_begin_row()
+		message = "Look along the row and click to build it. Z cancels."
+	else:
+		message = problem
 
 
-func _compute_zoop_places() -> Array[Dictionary]:
+func _begin_row() -> void:
+	_zoop_active = true
+	_zoop_first = candidate.duplicate()
+	_zoop_start = candidate.p
+	_zoop_seen = []
+	_update_row()
+
+
+## Left click went down with a part that can go in rows: one if it is let go here, more if it is dragged.
+func _start_row() -> void:
+	aim(true)
+	if problem != "":
+		message = problem
+		return
+	message = ""
+	_row_held = true
+	_begin_row()
+
+
+func _let_go_of_row() -> void:
+	_row_held = false
+	if not _zoop_active:
+		return
+	if _zoop_places.size() > 1:
+		_place_row()
+	else:
+		var first := _zoop_first
+		_drop_row()
+		_set_down(first)
+
+
+func _place_row() -> void:
+	var places: Array = []
+	places.append_array(_zoop_places)  # The rules can't read a typed array.
+	if places.is_empty():
+		message = _zoop_stop
+		return
+	_drop_row()
+	message = send.call({"c": "zoop", "places": places})
+	if message == "":
+		_placed_feel(places[-1])
+		message = "Built %d in a row." % places.size()
+
+
+func _drop_row() -> void:
+	_zoop_active = false
+	_row_held = false
 	_zoop_places.clear()
-	if not _zoop_active or candidate.is_empty():
-		return _zoop_places
-	var cur: Vector3 = candidate.p
-	var delta_v: Vector3 = cur - _zoop_start
-	var spec := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
-	var sz: Vector3 = World.size_of(spec)
-	var b: Basis = World.base_of(spec).basis
-	var dx: float = delta_v.dot(b.x)
-	var dz: float = delta_v.dot(b.z)
-	var axis: Vector3 = b.y if kind == "ladder" else (b.x if absf(dx) >= absf(dz) else b.z)
-	var step_len: float = maxf(sz.y if kind == "ladder" else (sz.x if absf(dx) >= absf(dz) else sz.z), 0.5)
-	var raw_dist: float = delta_v.dot(b.y) if kind == "ladder" else (dx if absf(dx) >= absf(dz) else dz)
-	var sgn: float = 1.0 if raw_dist >= 0.0 else -1.0
-	var count: int = clampi(int(floor(absf(raw_dist) / step_len)) + 1, 1, 8)
-	for i in count:
-		var pt: Vector3 = _zoop_start + axis * (sgn * step_len * float(i))
-		_zoop_places.append({"k": kind, "p": pt, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0})
-	return _zoop_places
+	_zoop_stop = ""
+
+
+## Lays the row out from its first part towards where the player looks, as far as it can be built.
+func _update_row() -> void:
+	if _row_held and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
+		_drop_row()  # A menu opened.
+	if not _zoop_active:
+		return
+	var spec := _zoop_first
+	var size := World.size_of(spec)
+	var sides := World.base_of({"k": kind, "len": spec.len, "wid": spec.wid, "p": [0, 0, 0], "yaw": spec.yaw, "up": spec.up}).basis
+	var tall := kind == "ladder"
+	var camera: Camera3D = player.camera
+	var seen: Variant = Plane(sides.z if tall else sides.y, _zoop_start).intersects_ray(camera.global_position, -camera.global_basis.z)
+	if seen == null:
+		return  # Looking away from it. The row stays as it was.
+	var far: Vector3 = (seen as Vector3) - _zoop_start
+	var axis := 1 if tall else 0
+	if kind == "deck" and absf(far.dot(sides.z)) / size.z > absf(far.dot(sides.x)) / size.x:
+		axis = 2
+	var steps := clampi(roundi(far.dot(sides[axis]) / size[axis]), -7, 7)
+	var now := [axis, steps, world.revision]
+	if now == _zoop_seen:
+		return
+	_zoop_seen = now
+	var wanted: Array = []
+	for i in absi(steps) + 1:
+		var place := spec.duplicate()
+		place.p = _zoop_start + sides[axis] * (size[axis] * i * signi(steps))
+		if i > 0:
+			place.on = 0
+		wanted.append(place)
+	var fit: Array = world.row_fits(wanted)
+	_zoop_stop = fit[1]
+	_zoop_places.assign(wanted.slice(0, int(fit[0])))
+
+
+func _turn(degrees: int) -> void:
+	yaw = posmod(yaw + degrees, 360)
+	_turned = true
+
+
+## Takes another of the part pointed at in hand, cut and turned the same.
+func _hold_one_like(id: int) -> void:
+	var spec := world.part(id)
+	hold(spec.k)
+	length = spec.len
+	width = spec.wid
+	yaw = posmod(int(spec.yaw), 360)
+	upright = spec.up
+	_turned = true
+	message = "Holding another %s." % _name(id)
+
+
+## Right click: backs out of whatever is under way, or starts to take away what is pointed at.
+func _start_taking() -> void:
+	aim()
+	if _zoop_active:
+		_drop_row()
+		message = "Row cancelled."
+	elif link_from != 0:
+		link_from = 0
+		message = "Cancelled."
+	elif hologram_locked:
+		hologram_locked = false
+		_locked_candidate = {}
+	elif aimed_id != 0:
+		_taking = 0.0
+		_taking_id = aimed_id
+
+
+func _stop_taking() -> void:
+	if _taking >= 0.0 and _taking_id != 0:
+		message = "Hold right click to take the %s away." % _name(_taking_id)
+	_taking = -1.0
+	_taking_id = 0
+
+
+func _to_take() -> Array:
+	return selected.duplicate() if _taking_id in selected else [_taking_id]
+
+
+func _update_taking(delta: float) -> void:
+	if _taking >= 0.0:
+		if not build_mode or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and DisplayServer.get_name() != "headless":
+			_taking = -1.0
+			_taking_id = 0
+		elif aimed_id != _taking_id:
+			_taking_id = aimed_id  # Still holding, so go on with the next one, from the start.
+			_taking = 0.0
+		elif aimed_id != 0:
+			_taking += delta
+			if _taking >= TAKE_AFTER:
+				_take_away()
+	hud.show_hold(_taking / TAKE_AFTER if _taking_id != 0 else 0.0)
+
+
+func _take_away() -> void:
+	var ids := _to_take()
+	var back := {}
+	for id: int in ids:
+		var spec := world.part(id).duplicate()
+		spec.p = Vector3.ZERO
+		var cost: Dictionary = GoblinFactory.part_cost_of(spec, bool(world.stock().get("gated", false)))
+		for item: String in cost:
+			back[item] = int(back.get(item, 0)) + int(cost[item])
+	var what := "the %s" % _name(_taking_id) if ids.size() == 1 else "%d parts" % ids.size()
+	var got := Guide.amounts(back)
+	_taking = 0.0
+	_taking_id = 0  # Asks for a fresh hold even if a part of the same id were to come back.
+	if _do({"c": "remove", "ids": ids}, "Took away %s%s." % [what, "" if got == "" else ", and got back " + got]):
+		_swing = 0.8
 
 
 func _toss_scouting_torch() -> void:

@@ -37,7 +37,7 @@ const STATIONS := [
 const SKETCHBOOK := [
 	"Charcoal Baking: Load Timber (E) into a Charcoal Kiln -> +2 Charcoal every 8 s.",
 	"Gear Ratio: Big gear driving small = faster, weaker. Small driving big = slower, stronger.",
-	"Build Mode Keys: 1-0 select part/blueprint presets. Z toggles Zoop (up to 8 segments). Hold Q for Radial.",
+	"Build Mode Keys: 1-0 select part/blueprint presets. Hold and drag to build a row. Hold Q for Radial.",
 	"Hand Tools Keys: 1-6 switch Pickaxe, Shovel, Axe, Rake, Grader, Scouting Torch. G tosses a Torch.",
 ]
 
