@@ -44,6 +44,9 @@ func _run() -> void:
 	var said := Benchmark.Watch.text_of(frame)
 	check("110 of it drawing" in said and "3 shaders" in said and "CPUParticles3D" in said, "a long frame is explained:%s" % said)
 
+	frame.merge({"drawing_ms": 20.0, "other_ms": 94.0, "after": {"physics_ms": 80.0, "scripts_ms": 9.0, "drawing_ms": 5.0}}, true)
+	check("mostly collisions" in Benchmark.Watch.text_of(frame), "and so is one that the game's own code had no part in")
+
 	var saves := ["user://goblinworks.json", "user://goblinworks_sandbox.json", "user://settings.cfg"]
 	var before := saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "")
 	var game: Node3D = load("res://main.tscn").instantiate()
@@ -61,6 +64,8 @@ func _run() -> void:
 	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
 	check(report.results.all(func(r: Dictionary) -> bool: return r.has("long_frames")), "and what happened in the long frames")
 	check(game.warm_up.is_done() and game.warm_up.get_node_or_null("delver") != null and not game.warm_up.visible, "the examples of what comes later are shown, then hidden")
+	var puffs: Array = game.warm_up.find_children("*", "CPUParticles3D", true, false)
+	check(puffs.size() >= 8 and puffs.all(func(puff: CPUParticles3D) -> bool: return puff.local_coords), "and their puffs stay as small as they are")
 	await process_frame  # The report is sent from inside the benchmark, which this frees.
 	root.remove_child(game)
 	game.queue_free()
@@ -74,6 +79,28 @@ func _run() -> void:
 	second.add_child(album)
 	var pictures: Dictionary = await album.finished
 	check(pictures.results.is_empty() and album.views().size() == Benchmark.PLACES.size() + Benchmark.CLOSE_UPS.size(), "the picture run visits every place and close-up and times nothing")
+	await _arrive(second)
 	check(script_errors.count == 0, "no script errors (%d)" % script_errors.count)
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
+
+
+## Walking into the marsh's half of the road builds the marsh bit by bit. Being put in it doesn't.
+func _arrive(game: Node3D) -> void:
+	var view: Node3D = game.view
+	game.player.set_physics_process(false)
+	game.player.position = game.Geo.SPAWNS[3]
+	await physics_frame
+	await physics_frame
+	var all: int = view._scenery.get_child_count()
+	check(view.site == "marsh" and all > 10 and view._steps.is_empty(), "a player put in the marsh finds all of it (%d)" % all)
+	game.player.position = game.Geo.SPAWNS[1]
+	await physics_frame
+	await physics_frame
+	game.player.position = Vector3(197, -7.3, 123.5)
+	await physics_frame
+	await physics_frame
+	check(view.site == "marsh" and view._scenery.get_child_count() < all, "one who walks there finds it still being built, far off")
+	for i in 90:  # A few pieces a tick, and the last two places have hundreds.
+		await physics_frame
+	check(view._scenery.get_child_count() == all and view._gone.is_empty(), "and a moment later it is all there, and the last place is gone (%d of %d, %d left)" % [view._scenery.get_child_count(), all, view._gone.size()])

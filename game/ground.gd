@@ -7,6 +7,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const SIDE := 8.0  # Metres across a chunk.
 const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
+const USEC := 1500  # Time a tick for making land farther off. At least one chunk is made, if any is ready.
 const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
 const REACH := 5  # Chunks made on every side of the player.
@@ -102,7 +103,8 @@ func follow(at: Vector3) -> void:
 	# Working out new land is slow, so that is done in the background, and only what is ready is made.
 	var made := 0
 	var i := 0
-	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK:
+	var from := Time.get_ticks_usec()
+	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK and (made == 0 or Time.get_ticks_usec() - from < USEC):
 		if world.land_is_ready(_wanted[i]):
 			_have(_wanted.pop_at(i))
 			made += 1

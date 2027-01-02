@@ -18,6 +18,7 @@ const SAVE := "user://goblinworks_benchmark.json"
 const BUILD_INFO := "res://build_info.json"  # Written when a playtest copy is made.
 const NOON := 0.45
 const TARGET_FPS := 60.0
+const SLOW_LOAD := 1000.0  # Milliseconds.
 const LONGEST := 8  # Long frames of each place that the report explains.
 
 ## Where each measurement looks from: the player's feet and what they look at, moved through in turn.
@@ -71,6 +72,7 @@ var _draws := 0.0
 var _gpu := 0.0
 var _cpu := 0.0
 var _load_ms := 0.0
+var _load: Dictionary = {}  # What happened in the longest frame while it loaded.
 var _label := Label.new()
 var _backdrop := ColorRect.new()
 var _done := false
@@ -159,6 +161,7 @@ func _next_place() -> void:
 	_gpu = 0.0
 	_cpu = 0.0
 	_load_ms = 0.0
+	_load = {}
 	_move(0.0)
 
 
@@ -229,7 +232,9 @@ func _process(_delta: float) -> void:
 	if not game.warm_up.is_done():
 		_clock = minf(_clock, settle - 0.1)
 	if _clock < settle:
-		_load_ms = maxf(_load_ms, ms)
+		if ms > _load_ms:
+			_load_ms = ms
+			_load = what
 		_move(0.0)
 		return
 	var picture := "%02d_%s.png" % [_place + 1, str(place.name).to_lower().replace(" ", "_")]
@@ -253,7 +258,7 @@ func _process(_delta: float) -> void:
 	if _clock >= settle + length and not _frames.is_empty():
 		var result := summary(_frames)
 		result.merge({"place": place.name, "load_ms": _load_ms, "draw_calls": _draws / _frames.size(),
-			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size(), "long_frames": worst_of(_long)})
+			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size(), "long_frames": worst_of(_long), "longest_load": _load})
 		results.append(result)
 		_next_place()
 
@@ -338,6 +343,10 @@ static func text_of(data: Dictionary) -> String:
 	if not long.is_empty():
 		lines.append_array(["", "The longest frames over %.1f ms, and what took the time:" % (1000.0 / TARGET_FPS)])
 		lines.append_array(long)
+	for r: Dictionary in data.results:
+		if r.load_ms > SLOW_LOAD:
+			lines.append_array(["", "Slow to load: %s,%s" % [r.place, Watch.text_of(r.longest_load)],
+				"The first start of a new copy is slow, because the graphics card prepares everything once."])
 	return "\n".join(lines) + "\n"
 
 

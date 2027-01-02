@@ -9,6 +9,9 @@ const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
+const NEAR_SITE := 36.0  # Metres from the middle of a site within which it has to be there at once.
+const FREED_A_TICK := 6
+const BUILD_USEC := 1500  # Time a tick for the machines of a site that the player is walking into.
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -40,6 +43,9 @@ var _moving := Node3D.new()  # Belts, their goods and cables, laid out again eve
 var _laid := 0
 var _delta := 0.0
 var _built_revision := -1
+var _steps: Array[Callable] = []  # What is still to be built of a site that the player is walking into.
+var _arriving := false  # Its machines are still being built.
+var _gone: Array[Node] = []  # Scenery of the last site, freed a little at a time.
 var _turned: Dictionary = {}  # Key from spin_of() -> how far those parts have turned together, in radians.
 var _advanced: Dictionary = {}  # The same keys, for those already moved on this frame.
 var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
@@ -1000,8 +1006,19 @@ func _place_npcs(site_name: String) -> void:
 
 func _clear(parent: Node) -> void:
 	for child in parent.get_children():
-		parent.remove_child(child)
-		child.queue_free()
+		_let_go(parent, child)
+
+
+## Takes a node away now and frees it later, because freeing a whole site at once holds up a frame.
+func _let_go(parent: Node, child: Node) -> void:
+	parent.remove_child(child)
+	_gone.append(child)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for node in _gone:
+			node.free()
 
 
 func tree_hits(idx: int) -> int:
@@ -1100,6 +1117,33 @@ func _place_scraps(site_name: String) -> void:
 		_scenery.add_child(body)
 
 
+## What makes up the site, in parts small enough for one frame each.
+func _site_steps() -> Array[Callable]:
+	var out: Array[Callable] = []
+	for box in Geo.static_boxes(site):
+		out.append(_static.bind(_scenery, box))
+	out.append(_place_props.bind(site))
+	out.append(_place_scraps.bind(site))
+	match site:
+		"yard":
+			out.append(_place_pickups)
+			out.append(_place_npcs.bind("yard"))
+			out.append(_build_yard_water.bind(Geo.origin("yard")))
+		"quarry":
+			out.append(_place_npcs.bind("quarry"))
+			out.append(_add_rescue_goblin.bind(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"}))
+		"grove":
+			out.append(_add_rescue_goblin.bind(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "miner_cap"}))
+		"marsh":
+			out.append(_add_rescue_goblin.bind(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"}))
+		"mountain":
+			out.append(_add_rescue_goblin.bind(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "miner_cap"}))
+		"workshop":
+			out.append(_add_motherlode_hoist.bind(Geo.origin("workshop")))
+	out.append(_show_ground)
+	return out
+
+
 ## The place being looked at.
 func eye() -> Vector3:
 	return player.position if look_from == Vector3.INF else look_from
@@ -1108,34 +1152,26 @@ func eye() -> Vector3:
 func refresh() -> void:
 	var here := Geo.site_at(eye())
 	if here != site:
+		# Whoever walks here is still far off, so the site can take a few frames to appear. Whoever
+		# was put down in it needs it at once.
+		var off := (eye() - Geo.origin(here)).abs()
+		_arriving = site != "" and maxf(off.x, off.z) > NEAR_SITE
 		site = here
+		_steps.clear()
+		_yard_grizzle = null
 		_lantern_lights.clear()
 		_incident_labels.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
 		_npcs.clear()
 		_clear(_scenery)
-		for box in Geo.static_boxes(site):
-			_static(_scenery, box)
-		_place_props(site)
-		_place_scraps(site)
-		if site == "yard":
-			_place_pickups()
-			_place_npcs("yard")
-			_build_yard_water(Geo.origin("yard"))
-		elif site == "quarry":
-			_place_npcs("quarry")
-			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
-		elif site == "grove":
-			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "miner_cap"})
-		elif site == "marsh":
-			_add_rescue_goblin(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"})
-		elif site == "mountain":
-			_add_rescue_goblin(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "miner_cap"})
-		elif site == "workshop":
-			_add_motherlode_hoist(Geo.origin("workshop") + Vector3(0.0, 0.0, 0.0))
-		_show_ground()
+		_steps = _site_steps()
 		_built_revision = -1
+		if not _arriving:
+			while not _steps.is_empty():
+				_steps.pop_front().call()
+	elif not _steps.is_empty():
+		_steps.pop_front().call()
 	if _built_revision != world.revision:
 		_built_revision = world.revision
 		_sync_parts()
@@ -1372,14 +1408,16 @@ func _sync_parts() -> void:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
 		if wanted.get(id) != _signatures.get(id):
-			var old: Node = nodes[id]
-			remove_child(old)
-			old.queue_free()
+			_let_go(self, nodes[id])
 			nodes.erase(id)
 			_signatures.erase(id)
 			_smelter_smoke.erase(id)
+	var from := Time.get_ticks_usec()
 	for id: int in wanted:
 		if not nodes.has(id):
+			if _arriving and Time.get_ticks_usec() - from > BUILD_USEC:
+				_built_revision = -1  # Go on in the next tick.
+				return
 			var spec := world.part(id)
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
@@ -1478,6 +1516,7 @@ func _sync_parts() -> void:
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
+	_arriving = false
 
 
 func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
@@ -1503,6 +1542,8 @@ func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	refresh()
+	for i in mini(_gone.size(), maxi(FREED_A_TICK, _gone.size() / 30)):
+		_gone.pop_back().free()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())

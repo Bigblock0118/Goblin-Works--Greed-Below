@@ -39,8 +39,8 @@ func _ready() -> void:
 		_steps.append(func() -> void: _puff(Art.material(look), Models.smoke_puff()))
 	_steps.append(func() -> void: _puff(ArmsView.fog(), Models.smoke_puff()))
 	_steps.append(func() -> void: _puff(game.view.spark_look(), Models.smoke_puff()))
-	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, false, 1)))
-	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, true, 1)))
+	for mist: bool in [false, true]:
+		_steps.append(func() -> void: _emit(game.view._make_puff_particles(Vector3.ZERO, mist, 1)))
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))
@@ -109,6 +109,12 @@ func _puff(look: Material, mesh: Mesh, shadow := false) -> void:
 	puff.amount = 1
 	if not shadow:
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_emit(puff)
+
+
+## Particles ignore the size of what they are in unless they are told to stay with it.
+func _emit(puff: CPUParticles3D) -> void:
+	puff.local_coords = true
 	add_child(puff)
 
 
