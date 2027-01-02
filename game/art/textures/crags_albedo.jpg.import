@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bk6o5k4p7p3vh"
-path.s3tc="res://.godot/imported/grass_albedo.jpg-ef58e597d386097aeef41130136f69c7.s3tc.ctex"
+uid="uid://duc63k7u7avuu"
+path.s3tc="res://.godot/imported/crags_albedo.jpg-852ff4259372ae5c25351b89034a2f39.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/textures/grass_albedo.jpg"
-dest_files=["res://.godot/imported/grass_albedo.jpg-ef58e597d386097aeef41130136f69c7.s3tc.ctex"]
+source_file="res://art/textures/crags_albedo.jpg"
+dest_files=["res://.godot/imported/crags_albedo.jpg-852ff4259372ae5c25351b89034a2f39.s3tc.ctex"]
 
 [params]
 
