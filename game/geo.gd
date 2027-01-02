@@ -244,7 +244,7 @@ static func land(site: String) -> Array[Dictionary]:
 
 ## Subtractive cave, shaft & gallery carve volumes for the seamless valley map.
 static func carves() -> Array[Dictionary]:
-	return [
+	var out: Array[Dictionary] = [
 		# 1. Flooded Marsh eastern copper gallery arches.
 		_block(Vector3(190, -14.4, 240), Vector3(220, -6, 256), Soil.ROCK, 0.6, 0.9),
 		# 2. Sunken Drain & Overlook Balcony leading toward Fungal Cavern.
@@ -265,6 +265,7 @@ static func carves() -> Array[Dictionary]:
 		_block(Vector3(521, -56, -171), Vector3(532, 28, -160), Soil.ROCK, 0.5, 0.8),
 		_block(Vector3(492, -62, -172), Vector3(532, -44, -132), Soil.ROCK, 0.7, 1.4),
 	]
+	return out + HotPools.bowls()
 
 
 static func _trail(way: Way, width: float, points: Array[Vector3], tall := 0.0) -> Array[Dictionary]:
@@ -317,7 +318,7 @@ static func trails() -> Array[Dictionary]:
 	out += _trail(Way.CUT, 6.0, gorge_river(0.65), 0.7)
 	# Whoever falls in can walk out again, through an old mine slope up to the mountain road.
 	out += _trail(Way.TUNNEL, 5.0, [Vector3(405.5, -32, -230), Vector3(312, 12, -230)], 4.5)
-	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(283.5, 21.8, -205.9), Vector3(270, 30, -190)])
+	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(286.5, 20.9, -209.4), Vector3(272.2, 29.9, -192.6), Vector3(270, 30, -190)])
 	# A level meadow at the west end of the valley, with room to build.
 	out += _trail(Way.GUIDE, 20.0, [Vector3(-206, -0.4, 14), Vector3(-180, -0.4, 14)])
 	# A hill behind the quarry for the castle to stand on.
@@ -341,6 +342,7 @@ static func trails() -> Array[Dictionary]:
 	out += _road(4.0, [Vector3(546, 24, -152), Vector3(610, 26, -222), Vector3(668, 26.9, -236), Vector3(750, 30, -230), Vector3(820, 34, -170)])
 	for river: Dictionary in Wilds.RIVERS:
 		out += Wilds.river_lines(river)
+	out += HotPools.ledges()
 	return out
 
 
