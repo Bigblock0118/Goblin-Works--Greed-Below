@@ -15,18 +15,18 @@ const VERSION: i64 = 2;
 
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
-    part: [Variant; 14],
-    state: [Variant; 14],
+    part: [Variant; 15],
+    state: [Variant; 16],
 }
 
 impl Default for Keys {
     fn default() -> Keys {
         Keys {
-            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from", "rods", "tier"]
+            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from", "rods", "tier", "alt"]
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
-                "cargo", "made",
+                "cargo", "made", "hold", "line",
             ]
             .map(|key| key.to_variant()),
         }
@@ -68,6 +68,7 @@ pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
         part.from.to_variant(),
         part.rods.iter().map(|id| id.to_variant()).collect::<VarArray>().to_variant(),
         part.tier.to_variant(),
+        part.alt.to_variant(),
     ];
     let mut dict = VarDictionary::new();
     for (key, value) in keys.part.iter().zip(&values) {
@@ -103,6 +104,8 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
     put(11, old.speed != state.speed, &|| state.speed.to_variant());
     put(12, old.cargo != state.cargo, &|| state.cargo.to_variant());
     put(13, old.made != state.made, &|| state.made.to_variant());
+    put(14, old.hold != state.hold, &|| state.hold.iter().map(|n| n.to_variant()).collect::<VarArray>().to_variant());
+    put(15, old.line != state.line, &|| state.line.iter().map(|n| n.to_variant()).collect::<VarArray>().to_variant());
 }
 
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
@@ -281,7 +284,7 @@ fn text(value: &Variant) -> Option<String> {
 }
 
 pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
-    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from, rods, tier] = &keys.part;
+    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from, rods, tier, alt] = &keys.part;
     let at: VarArray = dict.get(p)?.try_to().ok()?;
     if at.len() != 3 {
         return None;
@@ -308,6 +311,7 @@ pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
             None => Vec::new(),
         },
         tier: dict.get(tier).and_then(|t| whole(&t)).unwrap_or(0),
+        alt: dict.get(alt).and_then(|alt| whole(&alt)).unwrap_or(0),
     })
 }
 
@@ -338,9 +342,15 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
 
 /// Reads everything but the status line, which only the rules write.
 pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
-    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo, made] = &keys.state;
+    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo, made, hold, line] =
+        &keys.state;
     let belt: VarArray = dict.get(belt)?.try_to().ok()?;
+    let hold = dict.get(hold).and_then(|hold| hold.try_to::<VarArray>().ok()).unwrap_or_default();
+    let hold = [0, 1, 2].map(|i| hold.get(i).and_then(|n| whole(&n)).unwrap_or(0));
+    let line = dict.get(line).and_then(|line| line.try_to::<VarArray>().ok()).unwrap_or_default();
     Some(State {
+        line: line.iter_shared().filter_map(|n| whole(&n)).collect(),
+        hold,
         input: whole(&dict.get(input)?)?,
         output: whole(&dict.get(output)?)?,
         cargo: dict.get(cargo).and_then(|c| whole(&c)).unwrap_or(0),

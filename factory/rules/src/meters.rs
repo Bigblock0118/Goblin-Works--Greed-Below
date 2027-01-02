@@ -52,7 +52,8 @@ impl Doing {
     fn from_words(text: &str) -> Doing {
         const UNPOWERED: [&str; 7] =
             ["no belt", "no power", "conveyor is not turning", "needs powered bellows", "stuck", "too slow", "too fast"];
-        const BLOCKED: [&str; 4] = ["output full", "full", "belt ", "out of reach"];
+        const BLOCKED: [&str; 6] =
+            ["output full", "full", "belt ", "out of reach", "leads nowhere", "that outlet"];
         const STARVED: [&str; 4] = ["waiting for", "seam empty", "out of c", "empty"];
         const BROKEN: [&str; 3] = ["ground dug away", "no ore here", "jammed"];
         let starts = |with: &[&str]| with.iter().any(|with| text.starts_with(with));
@@ -111,7 +112,7 @@ fn makes(kind: Kind) -> bool {
 }
 
 pub(crate) fn carries(kind: Kind) -> bool {
-    matches!(kind, Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper | Kind::Chest)
+    matches!(kind, Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper | Kind::Chest | Kind::FlapGate)
 }
 
 impl World {

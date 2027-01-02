@@ -174,7 +174,7 @@ func stone(at: Vector3, half: Vector3, name: String, boxy := 0.8, bumpy := 0.06,
 					var bump := noise.get_noise_3dv(p * 1.0)
 					var tilt := Vector3(noise.get_noise_3dv(p + Vector3(0.2, 0, 0)) - bump, noise.get_noise_3dv(p + Vector3(0, 0.2, 0)) - bump, noise.get_noise_3dv(p + Vector3(0, 0, 0.2)) - bump)
 					normal = (normal - tilt * bumpy * 14.0).normalized()
-					var point := p * half * (1.0 - bumpy * 0.5) + normal * bump * bumpy * small * 2.0
+					var point := p * half * (1.0 - bumpy * 0.5) + p.normalized() * bump * bumpy * small * 2.0  # Straight out, or a rough stone folds into itself.
 					var uv := Vector2(point.z, -point.y) if axis == 0 else (Vector2(point.x, point.z) if axis == 1 else Vector2(point.x, -point.y))
 					grid.append([at + turn * point, turn * (normal / half).normalized(), uv + Vector2(at.x + at.z, at.y)])
 			for i in detail:

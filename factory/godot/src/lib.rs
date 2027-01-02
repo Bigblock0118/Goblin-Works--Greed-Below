@@ -698,6 +698,30 @@ impl GoblinFactory {
         self.world.unanchored_near_dig(from_vector(at), radius as f32)
     }
 
+    /// What a machine passes on, by cargo number. See rules/src/goods.rs for the numbers.
+    #[func]
+    fn out_cargo(&self, id: i64) -> i64 {
+        self.world.part_cargo(id)
+    }
+
+    /// The cargo number of each item that a belt, chute or flap gate carries, next to leave first.
+    #[func]
+    fn loads(&self, id: i64) -> PackedInt64Array {
+        self.world.loads(id).into_iter().collect()
+    }
+
+    /// What a flap gate with this setting does with what comes to it.
+    #[func]
+    fn flap_says(set: f64) -> GString {
+        factory_rules::flap::says(set).as_str().into()
+    }
+
+    /// What a player loads by hand into a bin, hopper or chute, by cargo number.
+    #[func]
+    fn hand_cargo(&self, id: i64) -> i64 {
+        self.world.hand_cargo(id)
+    }
+
     /// The ore in the ground at a spot: {name, pace, endless, left}. Empty if there is none.
     /// `pace` is how fast a miner works there, next to the scored pit.
     #[func]
