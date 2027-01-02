@@ -52,7 +52,7 @@ Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/
 | `UiKit.boxed(x, "board")` | A whole menu: planks in a frame of beams |
 | `UiKit.boxed(x)` or `"tag"` | Short text over the world: stock, what is under the crosshair, key hints |
 | `UiKit.boxed(x, "tag_brass")` | A short notice that needs an eye now |
-| `UiKit.boxed(x, "paper")` | Words from someone: orders, speech, the tutorial. Write on it with `INK`, `INK_SOFT` and `INK_RED` |
+| `UiKit.boxed(x, "paper")` | Words from someone: orders, speech, the tutorial |
 | `UiKit.boxed(x, "row")` | One line of a list on a board |
 | `"slot"` and `"slot_on"` | A tray with a picture. The one in use has a brass rim and a pointer |
 | `UiKit.button(text)`, `"button_on"` | A plank to press. Brass ends mean chosen |
@@ -60,6 +60,7 @@ Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/
 | `UiKit.heading(text)` | Titles. Use `UiKit.label` for anything with numbers, because the heading typeface has no clear zero |
 
 - **Set the theme once.** Give the top control `theme = UiKit.theme()`, and its buttons, sliders, fields and scroll bars follow.
+- **Keep it dark.** The pieces are darker than the world behind them, and the text stands out by being pale. `LAMP` in the script below sets how bright they all are.
 - **Leave the view clear.** HUD pieces stay at the edges and are only as big as their text. The middle belongs to the world.
 - **Say it in words too.** `GOOD` and `BAD` only support what the text, a picture or a shape already says.
 - **Fit a 1280 x 720 screen.** The game scales up from that size. The tests fail if a screen hangs over its edge.

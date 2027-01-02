@@ -22,6 +22,7 @@ OUT = GAME / "ui"
 OAK = (0.80, 0.53, 0.33)
 IRON = (0.40, 0.39, 0.40)
 BRASS = (0.52, 0.43, 0.46)
+LAMP = 0.50  # How bright the lamp is. Lower makes every piece darker.
 _cache = {}
 
 
@@ -145,7 +146,7 @@ class Piece:
         lit = self.color * ((sun * (1 - 0.85 * dark) * 2.5 * power)[..., None] * warm + np.array([0.30, 0.32, 0.36]) * 0.9)
         lit *= (1 - crevice)[..., None]
         lit += gleam[..., None] * warm * (self.color * 2.2 + 0.10)
-        rgb = np.clip(lit, 0, None)
+        rgb = np.clip(lit, 0, None) * LAMP
         rgb = rgb / (1 + rgb * 0.35)
         rgb = np.clip(rgb, 0, 1) ** (1 / 2.2)
         a = self.alpha if opacity is None else self.alpha * opacity
@@ -264,14 +265,14 @@ def row():
 
 
 def paper():
-    """Worn canvas with torn edges for speech and orders. Dark ink reads on it over any scene."""
+    """Smoke-stained canvas with torn edges for speech and orders. Pale paint reads on it over any scene."""
     w = h = 56 * 2 + 256
     p = Piece(w, h, 56, 8)
     torn = p.rect(8, 8, w - 8, h - 10, 5, 2.6, 91)
     rough = np.random.default_rng(4).normal(0, 1, (256, 256))
     rough = nd.gaussian_filter(rough, 2, mode="wrap") * 9
     torn = torn + rough[(p.y - 56).astype(int) % 256, (p.x - 56).astype(int) % 256] * 1.6
-    p.add(torn, "canvas", (0.70, 0.67, 0.58), 3, 3, 256, rough=0.35)
+    p.add(torn, "canvas", (0.17, 0.135, 0.105), 3, 3, 256, rough=0.35)
     p.stain(0.22, 5)
     edge = np.clip(1 + torn / 26, 0, 1) ** 2
     p.color *= (1 - 0.55 * edge[..., None] * np.array([0.7, 0.9, 1.0]))

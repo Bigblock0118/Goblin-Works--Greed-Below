@@ -103,7 +103,6 @@ const TEXT := UiKit.TEXT
 const SOFT := UiKit.SOFT
 const GOLD := UiKit.GOLD
 const BAD := UiKit.BAD
-const INK := UiKit.INK
 
 ## One part in the inventory, and how many stand side by side.
 const TILE := Vector2(84, 76)
@@ -120,8 +119,8 @@ var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
 var _power := Label.new()
 var _stock_bar := HBoxContainer.new()
 var _quarry_box: PanelContainer
-var _quarry_title := _label("", 19, UiKit.INK_RED)  # The heading typeface has no clear zero.
-var _quarry_stats := _label("", 14, INK)
+var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear zero.
+var _quarry_stats := _label("", 14, TEXT)
 var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
 var _aim_title := UiKit.heading("", 21)
@@ -140,11 +139,11 @@ var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
 var _radial_box: PanelContainer
 var _radial_labels: Array[Label] = []
-var _tutorial := _label("", 17, INK)
+var _tutorial := _label("", 17, TEXT)
 var _dialogue_box: PanelContainer
-var _dialogue_speaker := UiKit.heading("", 20, UiKit.INK_RED)
-var _dialogue_text := _label("", 17, INK)
-var _dialogue_hint := _label("Press E to continue", 14, UiKit.INK_SOFT)
+var _dialogue_speaker := UiKit.heading("", 20, GOLD)
+var _dialogue_text := _label("", 17, TEXT)
+var _dialogue_hint := _label("Press E to continue", 14, SOFT)
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
@@ -827,12 +826,12 @@ func _picture(mesh: Mesh, light := 1.0, lean := 0.0) -> Texture2D:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -22, 0)
 	sun.light_color = Color(1.0, 0.88, 0.70)
-	sun.light_energy = 2.3 * light
+	sun.light_energy = 1.7 * light
 	room.add_child(sun)
 	var behind := DirectionalLight3D.new()  # A cool edge that lifts dark iron off the dark tray.
 	behind.rotation_degrees = Vector3(-25, 165, 0)
 	behind.light_color = Color(0.72, 0.84, 1.0)
-	behind.light_energy = 1.5 * light
+	behind.light_energy = 1.1 * light
 	room.add_child(behind)
 	var camera := Camera3D.new()
 	camera.environment = Environment.new()

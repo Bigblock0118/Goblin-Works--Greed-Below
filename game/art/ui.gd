@@ -3,17 +3,13 @@ class_name UiKit
 ## fonts. Use these instead of a StyleBoxFlat or a color of your own, and a new screen matches the rest.
 ## docs/art-style.md says which piece is for what. art/ui/make_ui.py draws the pictures.
 
-## Text on wood and iron.
-const TEXT := Color(0.94, 0.89, 0.78)
-const SOFT := Color(0.77, 0.69, 0.57)
-const GOLD := Color(0.95, 0.74, 0.36)
-const GOOD := Color(0.66, 0.84, 0.47)
-const BAD := Color(1.0, 0.58, 0.45)
+## Text on wood, iron and canvas.
+const TEXT := Color(0.87, 0.81, 0.69)
+const SOFT := Color(0.70, 0.62, 0.50)
+const GOLD := Color(0.84, 0.63, 0.29)
+const GOOD := Color(0.58, 0.75, 0.41)
+const BAD := Color(0.93, 0.51, 0.39)
 const FAINT := Color(0.55, 0.50, 0.44)
-## Text on canvas.
-const INK := Color(0.16, 0.10, 0.06)
-const INK_SOFT := Color(0.30, 0.20, 0.12)
-const INK_RED := Color(0.48, 0.09, 0.05)
 
 const FOLDER := "res://art/ui/%s.png"
 ## Name -> corner (width, height), space inside (left and right, top and bottom), all in pixels on a 720p
@@ -150,7 +146,7 @@ static func theme() -> Theme:
 		_theme.set_stylebox("focus", "Button", ring)
 		_theme.set_stylebox("focus", "LineEdit", ring)
 		_theme.set_color("font_color", "Button", TEXT)
-		_theme.set_color("font_hover_color", "Button", Color(1.0, 0.95, 0.82))
+		_theme.set_color("font_hover_color", "Button", Color(0.97, 0.91, 0.78))
 		_theme.set_color("font_pressed_color", "Button", GOLD)
 		_theme.set_color("font_hover_pressed_color", "Button", GOLD)
 		_theme.set_color("font_focus_color", "Button", TEXT)
