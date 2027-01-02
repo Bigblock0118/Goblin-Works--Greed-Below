@@ -149,6 +149,30 @@ func _place_pickups() -> void:
 		_scenery.add_child(body)
 
 
+func _place_npcs() -> void:
+	var o := Geo.origin("yard")
+	var npcs: Array = [
+		["grizzle", Vector3(-1.4, 0.0, -1.2), 2.4, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
+		["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4}],
+		["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4}],
+	]
+	for entry: Array in npcs:
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "npc:" + entry[0])
+		body.position = o + entry[1]
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.7, 1.4, 0.7)
+		shape.shape = box
+		shape.position.y = 0.7
+		body.add_child(shape)
+		var gob := Goblin.new()
+		GoblinLook.dress(gob, GoblinLook.plain().merged(entry[3], true))
+		gob.go(Vector3.ZERO, entry[2])
+		body.add_child(gob)
+		_scenery.add_child(body)
+
+
 func _clear(parent: Node) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
@@ -165,6 +189,7 @@ func refresh() -> void:
 		_place_props(site)
 		if site == "yard":
 			_place_pickups()
+			_place_npcs()
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:

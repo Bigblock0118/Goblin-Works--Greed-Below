@@ -189,7 +189,11 @@ func try_place() -> void:
 	message = send.call(candidate)
 	if message == "":
 		_swing = 1.0
-		message = _joined(world.last_id)
+		if tutorial_step == 5:
+			tutorial_step = -1
+			message = "IT DIDN'T FALL OVER! Head to The Quarry (F2) for 20 Iron Ingots!"
+		else:
+			message = _joined(world.last_id)
 
 
 ## Says what a part just placed was connected to.
@@ -297,12 +301,44 @@ func unlock_all() -> void:
 
 func tutorial_text() -> String:
 	match tutorial_step:
-		0: return "Tutorial (1/5): Walk up to the Pickaxe ahead and press E to pick it up."
-		1: return "Tutorial (2/5): Aim at the dirt mound or ground and Left-click with the Pickaxe to break stone."
-		2: return "Tutorial (3/5): Pick up the Shovel (E) to move & place dirt, or the Rake & Grader beside it."
-		3: return "Tutorial (4/5): Try the Shovel (Left-click) to place stone/dirt, then grab the Builder's Wrench by the crates (E)."
-		4: return "Tutorial (5/5): Press B to enter Build Mode, then Left-click to place a deck!"
+		0: return "Grizzle: \"Oi! Grab me Pickaxe (E) and break up that dirt mound so we're not stuck!\""
+		1: return "Grizzle: \"Now whack that dirt/rock with Left-click! Put your back into it!\""
+		2: return "Grizzle: \"HA! Dust everywhere! Go talk to Splinter by the crates (E) for a Shovel.\""
+		3: return "Splinter: \"Take this Shovel, Rake & Grader! Move some dirt (Left-click), then see Clank.\""
+		4: return "Splinter: \"Tidy-ish! Now go talk to Clank by the right side (E) for the Builder's Wrench.\""
+		5: return "Clank: \"Press B for Build Mode, pick Deck (2), and Left-click to build! Then try the Quarry (F2)!\""
 		_: return ""
+
+
+func _talk_npc(npc_name: String) -> void:
+	match npc_name:
+		"grizzle":
+			if not ("dig" in unlocked_tools):
+				unlocked_tools.append("dig")
+				tool = "dig"
+				build_mode = false
+				if tutorial_step == 0:
+					tutorial_step = 1
+				message = "Grizzle: \"Here's me Pickaxe! Whack that dirt mound (Left-click)!\""
+			elif tutorial_step == 1:
+				message = "Grizzle: \"Don't look at me, whack that dirt mound with Left-click!\""
+			else:
+				message = "Grizzle: \"I'm supervising! Go see Splinter or hit F2 for the Quarry!\""
+		"splinter":
+			for t: String in ["fill", "level", "ramp"]:
+				if not (t in unlocked_tools):
+					unlocked_tools.append(t)
+			tool = "fill"
+			build_mode = false
+			if tutorial_step >= 0 and tutorial_step <= 2:
+				tutorial_step = 3
+			message = "Splinter: \"Dropped the Shovel, Rake & Grader—they're yours! Move some dirt!\""
+		"clank":
+			build_unlocked = true
+			build_mode = true
+			if tutorial_step >= 0 and tutorial_step <= 4:
+				tutorial_step = 5
+			message = "Clank: \"Take me Builder's Wrench! Place a Deck (Left-click) before Grizzle looks!\""
 
 
 func _dig() -> void:
@@ -327,11 +363,13 @@ func _use_tool() -> void:
 				_swing = 1.0
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
 				if tutorial_step == 3:
-					message = "Nice! Now grab the Builder's Wrench by the crates (E)."
+					tutorial_step = 4
 		"level":
 			if _on_land():
 				_swing = 1.0
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
+				if tutorial_step == 3:
+					tutorial_step = 4
 		"ramp":
 			if not _on_land():
 				pass
@@ -408,7 +446,9 @@ func aim_text() -> String:
 			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
 		return "\n".join(lines)
 	if spec.is_empty():
-		if aimed_tag.begins_with("pickup:"):
+		if aimed_tag.begins_with("npc:"):
+			lines.append("E   Talk to %s" % aimed_tag.get_slice(":", 1).capitalize())
+		elif aimed_tag.begins_with("pickup:"):
 			var item_key := aimed_tag.get_slice(":", 1)
 			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
 			lines.append("E   Pick up %s" % label)
@@ -731,14 +771,10 @@ func press(code: Key, ctrl := false) -> void:
 	match code:
 		KEY_B:
 			if not build_unlocked:
-				message = "Find the Builder's Wrench by the crates to unlock Build Mode."
+				message = "Talk to Clank or grab the Builder's Wrench to unlock Build Mode."
 				return
 			build_mode = not build_mode
-			if build_mode and tutorial_step == 4:
-				tutorial_step = -1
-				message = "Build Mode unlocked! Left-click to place, Tab for parts, F2 for the Quarry."
-			else:
-				message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
+			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
 		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
@@ -802,7 +838,9 @@ func press(code: Key, ctrl := false) -> void:
 			if ctrl:
 				_do({"c": "redo"})
 		KEY_E:
-			if aimed_tag.begins_with("pickup:"):
+			if aimed_tag.begins_with("npc:"):
+				_talk_npc(aimed_tag.get_slice(":", 1))
+			elif aimed_tag.begins_with("pickup:"):
 				var item_key := aimed_tag.get_slice(":", 1)
 				_swing = 0.8
 				if item_key == "build":
