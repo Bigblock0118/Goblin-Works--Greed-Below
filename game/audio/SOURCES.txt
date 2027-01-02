@@ -1,6 +1,8 @@
 Sounds in Goblinworks, and where they come from. A game that uses them may be sold.
 
-goblin_grunts.wav was synthesized for Goblinworks on 2027-01-01: original work, no outside source.
+Footsteps, digging, placing_part, wood_creaking, waterwheel, crusher, blocked_machine, cart_rolling,
+wagon_rolling, cue_craft, cue_milestone, places/cry.ogg and goblin_grunts.wav (the player goblin's voice)
+were generated on 2027-01-02 with ElevenLabs on a paid plan, by tools/audio/foley_sounds.py.
 Voices: see voices/.
 
 The sounds of the deep were generated on 2027-01-02 with ElevenLabs text-to-sound-effects on a paid plan, whose
@@ -31,9 +33,8 @@ oak_crack.wav           oak is knocked loose
 
 Recordings
 ----------
-footsteps_*, digging, placing_part, wood_creaking, waterwheel, crusher, blocked_machine, cart_rolling,
-wagon_rolling and cue_* are cut by
-tools/audio/actions.py; furnace.wav and everything in places/ by tools/audio/places.py. All come from field recordings by
+furnace.wav and places/ (except cry.ogg) are cut by tools/audio/places.py; cue_dawn, cue_dusk and
+places/flutter.ogg by tools/audio/foley_sounds.py. All these come from field recordings by
 Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit asked, not required):
   https://bigsoundbank.com/s1384.html  drops of water
   https://bigsoundbank.com/s2136.html  cave 2
@@ -52,14 +53,7 @@ Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit aske
   https://bigsoundbank.com/s0595.html  wind
   https://bigsoundbank.com/s0864.html  brooklet
   https://bigsoundbank.com/s0987.html  branch fire
-  https://bigsoundbank.com/s0510.html  steps on gravel
-  https://bigsoundbank.com/s0854.html  steps in short grass
-  https://bigsoundbank.com/s1515.html  steps on a wooden floor
-  https://bigsoundbank.com/s1305.html  digging with a shovel
-  https://bigsoundbank.com/s0005.html  nail and hammer
-  https://bigsoundbank.com/s0539.html  creaking barn door
-  https://bigsoundbank.com/s2768.html  mill wheel
-  https://bigsoundbank.com/s1635.html  wheelbarrow of limestone
-  https://bigsoundbank.com/s3589.html  anvil
 
 Hear the named sounds in demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
+  https://bigsoundbank.com/s0135.html  church bell
+  https://bigsoundbank.com/s0840.html  flight of a pigeon
