@@ -9,12 +9,14 @@ const View := preload("res://view.gd")
 const Builder := preload("res://builder.gd")
 const Player := preload("res://player.gd")
 const Net := preload("res://net.gd")
+const Sounds := preload("res://audio/sounds.gd")
 
 var world := World.new()
 var player := Player.new()
 var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
+var sounds := Sounds.new()
 var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
@@ -40,6 +42,10 @@ func _ready() -> void:
 	net.peer_dressed.connect(_on_peer_dressed)
 	net.look = GoblinLook.load_saved(look_path)
 	add_child(net)
+	sounds.world = world
+	sounds.player = player
+	sounds.net = net
+	add_child(sounds)
 	for arg in OS.get_cmdline_user_args():
 		var error := OK
 		if arg == "--host":
