@@ -42,6 +42,7 @@ var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
+var craft_show := CraftShow.new()
 var order_board := OrderBoard.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
@@ -70,6 +71,7 @@ var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
+var _at_work: Dictionary = {}  # Player -> seconds left of the work their goblin is shown at.
 var _wading := Wading.new()
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
@@ -131,6 +133,7 @@ func _ready() -> void:
 	net.peer_moved.connect(_on_peer_moved)
 	net.peer_left.connect(_on_peer_left)
 	net.peer_dressed.connect(_on_peer_dressed)
+	net.peer_working.connect(_on_peer_working)
 	net.welcome_completed.connect(_on_welcome_completed)
 	net.resynced.connect(func() -> void: player.frozen = _in_a_menu())
 	net.join_failed.connect(func(reason: String) -> void:
@@ -194,17 +197,28 @@ func _ready() -> void:
 	workbench_menu.on_craft = func(recipe_id: String, has_bench: bool, has_anvil: bool) -> String:
 		var err: String = send.call({"c": "craft", "recipe": recipe_id, "workbench": has_bench, "anvil": has_anvil, "p": player.global_position})
 		if err == "":
-			sounds.play_named("placing_part")
-			music_cues.play_cue("craft")
 			_equip_crafted_gear(recipe_id)
+			_show_crafting(recipe_id)
 		return err
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
-	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	workbench_menu.closed.connect(func() -> void:
+		craft_show.stop()
+		_pause_player(false))
 	workbench_menu.turned_away.connect(func(page: String) -> void:
 		_pause_player(false, true)
 		builder.show_inventory(true, page))
 	add_child(workbench_menu)
+	craft_show.name = "CraftShow"
+	craft_show.builder = builder
+	craft_show.sounds = sounds
+	craft_show.again = workbench_menu.make_again
+	craft_show.on_turn = func(on: bool) -> void:
+		workbench_menu.step_aside(on)
+		builder.hud.step_aside(on)
+	craft_show.on_made = _crafted
+	builder.craft_show = craft_show
+	add_child(craft_show)  # After the menu, so that it hears a key first.
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
 	order_board.send = send
@@ -697,6 +711,12 @@ func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
 	world.watch(delta)
+	for id: int in _at_work.keys():
+		_at_work[id] -= delta
+		if _at_work[id] <= 0.0:
+			_at_work.erase(id)
+			if _avatars.has(id):
+				_avatars[id].job = ""
 	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
 	world.who = multiplayer.get_unique_id() if net.is_guest and net.online else 1
@@ -829,6 +849,7 @@ func _on_peer_dressed(id: int, look: Dictionary) -> void:
 
 func _on_peer_left(id: int) -> void:
 	_looks.erase(id)
+	_at_work.erase(id)
 	if _avatars.has(id):
 		_avatars[id].queue_free()
 		_avatars.erase(id)
@@ -863,6 +884,31 @@ func _setup_headlamp_and_reverb() -> void:
 		AudioServer.add_bus_effect(0, rev)
 		_reverb_idx = AudioServer.get_bus_effect_count(0) - 1
 		AudioServer.set_bus_effect_enabled(0, _reverb_idx, false)
+
+
+## The work on the bench, or just its sound if there is no bench here.
+func _show_crafting(recipe_id: String) -> void:
+	var entry: Dictionary = workbench_menu._entries[recipe_id]
+	craft_show.world = world
+	if craft_show.begin(entry.rec, entry.image, workbench_menu._recipe_cost(entry.rec).keys()):
+		net.send_work(CraftShow.way_of(entry.rec, workbench_menu._recipe_cost(entry.rec).keys()))
+	else:
+		_crafted()
+
+
+func _crafted() -> void:
+	sounds.play_named("placing_part")
+	music_cues.play_cue("craft")
+
+
+## Another player is making something: their goblin hammers, and the blows are heard.
+func _on_peer_working(id: int, way: String) -> void:
+	if not _avatars.has(id):
+		return
+	var avatar: Goblin = _avatars[id]
+	craft_show.hear(avatar.position + Vector3.UP * 0.6 - avatar.basis.z * 0.5, way)
+	avatar.job = "hammer"
+	_at_work[id] = CraftShow.END
 
 
 func _equip_crafted_gear(recipe_id: String) -> void:

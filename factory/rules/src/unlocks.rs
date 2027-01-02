@@ -55,8 +55,8 @@ pub const UNLOCKS: [Unlock; 9] = [
     Unlock { kit: 9, goods: &[("silver", 1), ("crystal", 1)], deed: None, was: 5 },
 ];
 
-/// 1: the five groups became nine.
-pub const RULES: i64 = 1;
+/// 1: the five groups became nine. 2: benches and anvils came down to a goblin's height. See benches.rs.
+pub const RULES: i64 = 2;
 
 pub fn unlock(kit: i64) -> Option<&'static Unlock> {
     UNLOCKS.iter().find(|unlock| unlock.kit == kit)

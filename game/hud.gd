@@ -328,6 +328,12 @@ func close() -> void:
 	_about_box.show()
 
 
+## Clears the middle and the hotbar away while something is being made at a bench. Captions stay.
+func step_aside(aside: bool) -> void:
+	for part: Control in [_centre, _tool_bar, _part_bar, _about_box]:
+		part.modulate.a = 0.0 if aside else 1.0
+
+
 ## The part in hand, or "".
 func chosen() -> String:
 	return _chosen

@@ -48,6 +48,12 @@ func _ready() -> void:
 	_steps.append(func() -> void: _tiny(Wading.drops()))
 	_steps.append(func() -> void: add_child(Grime.mark(Grime.Kind.SOOT, Vector3.ZERO, 0.1)))
 	_steps.append(func() -> void: _tiny(SiteFx.dust(Vector3.ZERO)))
+	for look: String in ["sparks", "oak_end", "cut_stone"]:
+		_steps.append(func() -> void:
+			var chips := CraftShow.chips_of(look)
+			chips.one_shot = false
+			_tiny(chips)
+			chips.emitting = true)
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))

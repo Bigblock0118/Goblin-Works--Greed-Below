@@ -119,14 +119,19 @@ static func _sill(kit: Worn, from: Vector3, to: Vector3, wide := 0.13, thick := 
 
 static func _anvil(kit: Worn, size: Vector3) -> void:
 	var low := -size.y * 0.5
-	# A section of trunk, bound so that it can't split.
-	kit.turned(Vector3(0, low, 0), Y, [Vector2(0, 0.0), Vector2(0, 0.315), Vector2(0.05, 0.3), Vector2(0.2, 0.275), Vector2(0.42, 0.268), Vector2(0.44, 0.25)], "oak_bark", 18, 0.014)
-	kit.turned(Vector3(0, low + 0.435, 0), Y, [Vector2(0, 0.258), Vector2(0.008, 0.25), Vector2(0.01, 0)], "oak_end", 18, 0.003)
-	for high: float in [0.13, 0.36]:
-		kit.hoop(Vector3(0, low + high, 0), Y, 0.29 if high < 0.2 else 0.277, 0.05, 0.016, "iron_bar", 20)
-		for i in 5:
-			var out := Vector3(sin(i * TAU / 5 + 0.4), 0, cos(i * TAU / 5 + 0.4))
-			kit.rivet(Vector3(0, low + high, 0) + out * (0.298 if high < 0.2 else 0.285), out, "iron_bar", 0.012)
+	# A slice of trunk, bound so that it can't split. Its height puts the face just below a goblin's elbow.
+	kit.turned(Vector3(0, low, 0), Y, [Vector2(0, 0.0), Vector2(0, 0.315), Vector2(0.05, 0.3), Vector2(0.15, 0.285), Vector2(0.17, 0.265)], "oak_bark", 18, 0.014)
+	kit.turned(Vector3(0, low + 0.165, 0), Y, [Vector2(0, 0.272), Vector2(0.008, 0.264), Vector2(0.01, 0)], "oak_end", 18, 0.003)
+	kit.hoop(Vector3(0, low + 0.095, 0), Y, 0.3, 0.05, 0.016, "iron_bar", 20)
+	for i in 5:
+		var out := Vector3(sin(i * TAU / 5 + 0.4), 0, cos(i * TAU / 5 + 0.4))
+		kit.rivet(Vector3(0, low + 0.095, 0) + out * 0.308, out, "iron_bar", 0.012)
+	# A hammer leans on it, and tongs lie by its foot.
+	kit.forged([Vector3(-0.3, low + 0.03, 0.14), Vector3(-0.23, low + 0.03, 0.22)], [Vector2(0.024, 0.024), Vector2(0.022, 0.022)], Y, "iron_bar", 0.5, 0.0, 0.0, 1.0)
+	kit.bar(Vector3(-0.27, low + 0.03, 0.18), Vector3(-0.17, low + 0.22, 0.12), 0.022, 0.018, Y, "oak_board", 0.001, "oak_end")
+	for side: float in [-1.0, 1.0]:
+		kit.pipe(Vector3(0.06, low + 0.01, 0.325 + side * 0.016), Vector3(0.44, low + 0.01, 0.26 - side * 0.02), 0.008, "iron_bar", 6)
+	kit.here.origin.y = low + 0.175
 	# The anvil: feet and waist in one sweep, then the body, heel and horn.
 	kit.forged([Vector3(0, -0.01, 0), Vector3(0, 0.035, 0), Vector3(0, 0.08, 0), Vector3(0, 0.15, 0), Vector3(0, 0.22, 0), Vector3(0, 0.27, 0)],
 			[Vector2(0.2, 0.135), Vector2(0.19, 0.128), Vector2(0.125, 0.09), Vector2(0.105, 0.075), Vector2(0.13, 0.08), Vector2(0.18, 0.09)], Z, "iron_plate", 0.4)
@@ -141,11 +146,7 @@ static func _anvil(kit: Worn, size: Vector3) -> void:
 	kit.soot = 0.0
 	for side: float in [-1.0, 1.0]:
 		kit.strap(Vector3(side * 0.14, 0.045, 0.1), Vector3(side * 0.17, -0.01, 0.2), 0.03, Vector3(0, 1, 0.5), 2, "iron_bar", 0.008)
-	# A hammer left on it, and tongs hung on the band.
-	kit.forged([Vector3(-0.1, 0.43, -0.055), Vector3(-0.1, 0.43, 0.045)], [Vector2(0.024, 0.024), Vector2(0.022, 0.022)], Y, "iron_bar", 0.5, 0.0, 0.0, 1.0)
-	kit.bar(Vector3(-0.1, 0.43, 0), Vector3(0.13, 0.415, 0.06), 0.022, 0.018, Y, "oak_board", 0.001, "oak_end")
-	for side: float in [-1.0, 1.0]:
-		kit.pipe(Vector3(side * 0.02, low + 0.02, 0.335), Vector3(-side * 0.012, low + 0.42, 0.295), 0.008, "iron_bar", 6)
+	kit.here.origin.y = 0.0
 
 
 static func _sawmill(kit: Worn, size: Vector3) -> void:

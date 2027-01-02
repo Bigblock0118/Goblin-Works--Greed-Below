@@ -79,6 +79,7 @@ var _charter := UiKit.label("", 16)
 var _logs := UiKit.label("", 15, UiKit.SOFT)
 var _look_again := 0.0
 var _seen := 0
+var _aside := false
 
 
 func _ready() -> void:
@@ -88,7 +89,26 @@ func _ready() -> void:
 
 
 func is_open() -> bool:
-	return _panel.visible
+	return _panel.visible or _aside
+
+
+## Folds the page away while the work is shown (craft_show.gd), and brings it back. It still counts as open.
+func step_aside(aside: bool) -> void:
+	if aside == _aside or aside and not _panel.visible:
+		return
+	_aside = aside
+	_panel.visible = not aside
+	if not aside:
+		_panel.modulate.a = 0.0
+		create_tween().tween_property(_panel, "modulate:a", 1.0, 0.12)
+
+
+## Makes another of what is chosen. False if it can't be.
+func make_again() -> bool:
+	if _go.disabled or not _go.visible:
+		return false
+	_make()
+	return _told_color == UiKit.GOOD
 
 
 func open_mode(mode: String, has_bench: bool, has_anvil: bool) -> void:
@@ -111,6 +131,7 @@ func open_mode(mode: String, has_bench: bool, has_anvil: bool) -> void:
 
 func close() -> void:
 	_search.release_focus()
+	_aside = false
 	_panel.hide()
 	closed.emit()
 

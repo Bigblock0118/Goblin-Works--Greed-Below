@@ -313,7 +313,8 @@ impl World {
 
     /// Replaces the whole saved state. Returns true if the placed parts list changed (requiring a rewire),
     /// false if only machine states/stock changed.
-    pub fn restore(&mut self, save: Save) -> bool {
+    pub fn restore(&mut self, mut save: Save) -> bool {
+        crate::benches::lower_old_benches(&mut save);
         let (new, old) = (&save.machines, &self.save.machines);
         let same = new.len() == old.len()
             && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);

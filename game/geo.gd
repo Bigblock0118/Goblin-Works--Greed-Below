@@ -124,7 +124,7 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 		var slope := atan(12.0 / 18.0)
 		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), "ramp", Basis(Vector3.RIGHT, slope)))
 	elif site == "grove":
-		out.append(_box(o + Vector3(0, 0.5, 0), Vector3(2, 1, 1), "bench"))
+		out.append(_box(o + Vector3(0, 0.3, 0), Vector3(1.6, 0.6, 0.8), "bench"))
 		for i in WEBS:
 			var at := Vector3(-11 + (i % 6) * 4.4, 0.6, -6 - (i / 6) * 5.0)
 			out.append(_box(o + at, Vector3(0.8, 1.2, 0.8), "web:%d" % i))

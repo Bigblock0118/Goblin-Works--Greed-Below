@@ -3,6 +3,7 @@
 //! A [`World`] is a list of machines with ids, and the links between them. Players change
 //! it only through [`World::execute`]; time passes only through [`World::step`].
 pub mod belt_cost;
+mod benches;
 mod commands;
 mod crawl;
 mod docks;

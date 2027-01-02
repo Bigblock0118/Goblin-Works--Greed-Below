@@ -532,16 +532,11 @@ func _make_prop_body(kind: String) -> Node3D:
 func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
 	var body := StaticBody3D.new()
 	body.set_meta("tag", "camp_bench")
-	body.position = at
+	# The same bench that goblins build. Geo.BENCHES is half a metre above the ground it stands on.
+	var size: Vector3 = World.KINDS.workbench.size
+	body.position = at + Vector3.UP * (size.y / 2.0 - 0.5)
 	body.rotation_degrees.y = yaw_deg
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.0, 1.0, 1.0)
-	shape.shape = box
-	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = Models.place("bench", Vector3(2.0, 1.0, 1.0))
-	body.add_child(mesh)
+	_fill_body(body, size, Models.part("workbench", size))
 	_scenery.add_child(body)
 
 

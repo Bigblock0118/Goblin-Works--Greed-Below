@@ -1,8 +1,8 @@
 //! What each group of machines asks for. See rules/src/unlocks.rs.
 use factory_rules::{
-    Command, Save, World,
+    Command, Machine, Save, World,
     layout::Layout,
-    parts::Kind,
+    parts::{Kind, Part, State},
     unlocks::{UNLOCKS, unlock},
 };
 
@@ -96,4 +96,45 @@ fn a_new_save_gets_only_what_it_unlocked() {
     let mut world = World::new(Layout::default());
     world.restore(save);
     assert!(world.kind_unlocked(Kind::Winch) && !world.kind_unlocked(Kind::Rail));
+}
+
+#[test]
+fn benches_in_an_old_save_come_down_onto_their_feet() {
+    let part = |kind: Kind, y: f64| {
+        let size = kind.cut(0.0, 0.0);
+        Part {
+            kind,
+            at: [3.0, y, 4.0],
+            yaw: 0,
+            up: false,
+            len: size.x.into(),
+            wid: size.z.into(),
+            group: 0,
+            on: 0,
+            to: 0,
+            set: 0.0,
+            silk: false,
+            from: 0,
+            rods: Vec::new(),
+            tier: 0,
+            alt: 0,
+        }
+    };
+    let lamp = f64::from(Kind::PostLantern.cut(0.0, 0.0).y) / 2.0;
+    let mut save: Save = campaign().save().clone();
+    for (id, part) in [(1, part(Kind::Workbench, 0.475)), (2, part(Kind::PostLantern, 0.95 + lamp))] {
+        save.machines.push(Machine { id, part, state: State::default() });
+    }
+    save.stock.unlock_rules = 1;
+    let mut world = World::new(Layout::default());
+    for _ in 0..2 {
+        world.restore(save); // The second time it is no longer old, and stays put.
+        let low = |at: usize| {
+            let part = &world.save().machines[at].part;
+            part.at[1] - f64::from(part.size().y) / 2.0
+        };
+        assert!(low(0).abs() < 0.001, "{}", low(0));
+        assert!((low(1) - 0.6).abs() < 0.001, "{}", low(1));
+        save = world.save().clone();
+    }
 }

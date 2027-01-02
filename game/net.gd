@@ -12,6 +12,7 @@ signal peer_moved(id: int, at: Vector3, yaw: float, stance: int)
 signal peer_left(id: int)
 signal peer_dressed(id: int, look: Dictionary)
 signal pinged(at: Vector3, label_text: String)
+signal peer_working(id: int, way: String)
 signal welcome_completed(host_meta: Dictionary)
 signal resynced  # A guest has the host's world back after losing track of it.
 signal join_failed(reason: String)
@@ -180,6 +181,12 @@ func send_ping(at: Vector3, label_text: String) -> void:
 		_ping.rpc(at, label_text)
 	else:
 		pinged.emit(at, label_text)
+
+
+## This player is at a bench, making something. It is only shown, so a lost one does no harm.
+func send_work(way: String) -> void:
+	if connected():
+		_work.rpc(way)
 
 
 ## Changes this player's goblin for everyone.
@@ -738,6 +745,11 @@ func _time(tod: float) -> void:
 func _crew(feelings: Dictionary) -> void:
 	if is_guest and "view" in main:
 		main.view.crew.feelings.restore(feelings)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _work(way: String) -> void:
+	peer_working.emit(multiplayer.get_remote_sender_id(), way)
 
 
 @rpc("any_peer", "call_local", "reliable")

@@ -71,6 +71,7 @@ var voices
 var sounds
 var send: Callable  # Sends a command to the world (or to the co-op host).
 var send_ping: Callable
+var craft_show: CraftShow  # Has the hands while something is being made at a bench.
 var open_workbench: Callable
 var open_orders: Callable
 var open_crafting: Callable
@@ -1530,6 +1531,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_hand_tool(delta: float) -> void:
+	if craft_show != null and craft_show.is_on():
+		return
 	var wanted := "build" if build_mode else tool
 	var feel: Dictionary = TOOL_FEEL.get(wanted, TOOL_FEEL.build)
 	var mesh_key: String = wanted
