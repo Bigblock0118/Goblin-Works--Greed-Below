@@ -3,6 +3,7 @@
 //! that are no longer there.
 use crate::{
     commands::{Change, Command, Outcome, ensure, refuse},
+    goods::{IRON, in_chest},
     maths::{Bounds, Vec3, vec3},
     parts::*,
     world::{Stock, World},
@@ -94,15 +95,29 @@ impl World {
             return self.obey(command);
         }
         let (stock, entries) = (self.save.stock.clone(), self.undo.len());
+        self.given_back.clear();
         self.obey(command)?;
         if self.undo.len() > entries
             && let Some(entry) = self.undo.last_mut()
         {
             let now = &self.save.stock;
-            let moved = GOODS.iter().map(|&name| (name, now.count(name) - stock.count(name)));
+            // What was inside a machine that went stays with the players, as its iron does.
+            let given = |name| self.given_back.iter().filter(|(good, _)| *good == name).map(|(_, by)| by).sum::<i64>();
+            let moved = GOODS.iter().map(|&name| (name, now.count(name) - stock.count(name) - given(name)));
             entry.goods = moved.filter(|(_, by)| *by != 0).collect();
         }
         Ok(())
+    }
+
+    /// Puts what was inside a machine into the stock, and keeps it out of the history.
+    pub(crate) fn give_back(&mut self, goods: Vec<(i64, i64)>) {
+        for (cargo, count) in goods {
+            let before = self.save.stock.clone();
+            self.save.stock.store(cargo, count);
+            let now = &self.save.stock;
+            let good = GOODS.iter().find(|name| now.count(name) != before.count(name));
+            self.given_back.extend(good.map(|&name| (name, count)));
+        }
     }
 
     pub(crate) fn stock_mat(&self, key: &str) -> i64 {
@@ -329,13 +344,13 @@ impl World {
     /// Iron ingots in a chest. One that holds steel has none.
     pub(crate) fn chest_iron(&self, at: usize) -> i64 {
         let state = self.state_at(at);
-        if self.part_at(at).kind == Kind::Chest && state.cargo != 5 { state.input } else { 0 }
+        if self.part_at(at).kind == Kind::Chest && in_chest(state) == IRON { state.input } else { 0 }
     }
 
     fn takes_iron(&self, at: usize, ingots: i64) -> bool {
         let (part, state) = (self.part_at(at), self.state_at(at));
         part.kind == Kind::Chest
-            && (state.input == 0 || state.cargo != 5)
+            && (state.input == 0 || in_chest(state) == IRON)
             && state.input + ingots <= part.set as i64
     }
 
