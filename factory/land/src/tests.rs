@@ -159,7 +159,7 @@ fn valley() -> Land {
         kind: GRASS,
         rough: 0.5,
         round: 0.2,
-        wander: 0.0,
+        wander: 0.0, brow: 0.0, lean: 0.0,
         brow: 0.0,
         lean: 0.0,
     };
