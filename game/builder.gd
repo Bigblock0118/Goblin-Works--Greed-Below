@@ -69,6 +69,8 @@ var hit_point := Vector3.ZERO
 var hit_normal := Vector3.UP
 var selected: Array = []
 var link_from := 0
+var assign_worker_id := 0
+var assign_src_id := 0
 var blueprint := ""
 var dig_size := 0.75  # Radius in metres.
 var ramp_from := Vector3.INF
@@ -1047,6 +1049,13 @@ func aim_text() -> String:
 		elif aimed_tag.begins_with("scrap:"):
 			var skind: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("E   Gather %s" % str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
+		elif aimed_tag.begins_with("worker:"):
+			var wid_t: int = int(aimed_tag.get_slice(":", 1))
+			lines.append("Goblin Worker #%d" % wid_t)
+			lines.append("E / L   Assign Role (Cranker / Porter / Stoker / Watchman)")
+		elif aimed_tag.begins_with("rescue:"):
+			lines.append("Stranded Crew #3 Goblin")
+			lines.append("E   Rescue & recruit to your workforce!")
 		elif aimed_tag.begins_with("mishap_log:"):
 			var lidx: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("Crew #3 Mishap Log #%d" % (lidx + 1))
@@ -1167,6 +1176,10 @@ func aim_text() -> String:
 		keys.append("E   open Workbench crafting")
 	elif spec.k == "anvil":
 		keys.append("E   open Blacksmith Anvil forging")
+	elif spec.k == "camp_bell":
+		keys.append("E   ring Bell (wake crew / summon recruit)")
+	elif spec.k == "soup_cauldron":
+		keys.append("E   add rations (fiber/timber) for 125% hustle")
 	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
 		var cap: int = 8 if spec.k == "crusher" else int(spec.set)
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
@@ -1680,6 +1693,18 @@ func press(code: Key, ctrl := false) -> void:
 			if ctrl:
 				_do({"c": "redo"})
 		KEY_E:
+			if assign_worker_id != 0 and aimed_id != 0:
+				_handle_worker_assign_target(aimed_id)
+				return
+			if aimed_tag.begins_with("worker:"):
+				assign_worker_id = int(aimed_tag.get_slice(":", 1))
+				assign_src_id = 0
+				message = "Assigning Worker #%d: press E on Crusher/Winch (Cranker), Kiln (Stoker), Lever (Watchman), or Source -> Target (Porter)." % assign_worker_id
+				return
+			if aimed_tag.begins_with("rescue:"):
+				var rid: int = int(aimed_tag.get_slice(":", 1))
+				_do({"c": "rescue_worker", "id": rid, "p": player.global_position}, "Rescued Crew #3 survivor!")
+				return
 			if aimed_tag.begins_with("npc:"):
 				_talk_npc(aimed_tag.get_slice(":", 1))
 			elif aimed_tag.begins_with("scrap:"):
@@ -1744,6 +1769,10 @@ func press(code: Key, ctrl := false) -> void:
 			elif world.part(aimed_id).get("k", "") in ["workbench", "anvil"]:
 				if open_crafting.is_valid():
 					open_crafting.call(str(world.part(aimed_id).get("k", "workbench")))
+			elif world.part(aimed_id).get("k", "") == "camp_bell":
+				_do({"c": "ring_bell", "id": aimed_id}, "DING-DONG! Woke crew & checked Camp Bell recruits.")
+			elif world.part(aimed_id).get("k", "") == "soup_cauldron":
+				_do({"c": "feed", "id": aimed_id}, "Hot soup bubbling! Crew hustle buff active (125%).")
 			elif world.part(aimed_id).get("k", "") == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
 				_do({"c": "collect", "id": aimed_id}, "Collected iron ingot.")
 			elif world.part(aimed_id).get("k", "") in ["kiln", "sawmill"]:
@@ -1833,6 +1862,29 @@ func _sync_tools_from_stock(stock: Dictionary) -> void:
 		build_unlocked = true
 	if tool == "" and not unlocked_tools.is_empty():
 		tool = unlocked_tools[0]
+
+
+func _handle_worker_assign_target(target_id: int) -> void:
+	var tk: String = str(world.part(target_id).get("k", ""))
+	if assign_src_id != 0:
+		var err_p: String = send.call({"c": "assign_worker", "worker": assign_worker_id, "role": 2, "src": assign_src_id, "dst": target_id})
+		message = "Assigned Porter!" if err_p == "" else err_p
+		assign_worker_id = 0
+		assign_src_id = 0
+		return
+	if tk in ["crusher", "winch"]:
+		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 1, "src": 0, "dst": target_id}, "Assigned Cranker!")
+		assign_worker_id = 0
+	elif tk in ["kiln", "soup_cauldron"]:
+		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 3, "src": 0, "dst": target_id}, "Assigned Stoker!")
+	elif tk == "lever":
+		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
+	elif tk in ["miner", "smelter", "bin", "hopper", "chest", "chute", "slat_belt"]:
+		assign_src_id = target_id
+		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
+	else:
+		assign_worker_id = 0
+		message = "Cancelled worker assignment."
 
 
 func _select_build_preset(slot: int) -> void:

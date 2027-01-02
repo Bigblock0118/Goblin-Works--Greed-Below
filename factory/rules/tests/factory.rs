@@ -243,7 +243,7 @@ fn campaign_gating_manual_crusher_and_workbench_unlock_conserve_iron() {
         world.execute(Command::Gather { scrap: sid, kind: 2, at: vec3(0.0, 0.0, 0.0) }).unwrap();
         sid += 1;
     }
-    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
     let kiln = place(&mut world, Kind::Kiln, 4.0, 0.65, 0.0, 0);
     world.execute(Command::Feed(kiln)).unwrap();
     run(&mut world, 9);
@@ -430,19 +430,19 @@ fn zero_to_factory_crafting_kiln_triphammer_and_component_refunds() {
         sid += 1;
     }
 
-    world.execute(Command::Craft { recipe: "crude_pick".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "crude_pick".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
     assert_eq!(world.save().stock.pick_tier, 1);
     world.execute(Command::Undo).unwrap();
     assert_eq!(world.save().stock.pick_tier, 0);
     world.execute(Command::Redo).unwrap();
     assert_eq!(world.save().stock.pick_tier, 1);
 
-    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
-    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
     world.execute(Command::ChopLog { tree: 8, seg: 1 }).unwrap();
     world.execute(Command::ChopLog { tree: 8, seg: 2 }).unwrap();
     world.execute(Command::ChopLog { tree: 8, seg: 3 }).unwrap();
-    world.execute(Command::Craft { recipe: "wooden_mallet".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "wooden_mallet".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
 
     // Kiln bakes 1 timber -> 2 charcoal.
     let kiln = place(&mut world, Kind::Kiln, 0.0, 0.65, 0.0, 0);
@@ -468,7 +468,7 @@ fn zero_to_factory_crafting_kiln_triphammer_and_component_refunds() {
     assert_eq!(world.iron_total(), ORE);
 
     // Forge iron fittings + iron mechanism (via unlocked anvil kit 0), verify iron conservation.
-    world.execute(Command::Craft { recipe: "iron_fittings".into(), near_workbench: true, near_anvil: true }).unwrap();
+    world.execute(Command::Craft { recipe: "iron_fittings".into(), near_workbench: true, near_anvil: true, at: None }).unwrap();
     assert_eq!(world.save().stock.fittings, 3);
     assert_eq!(world.iron_total(), ORE);
 
@@ -502,11 +502,72 @@ fn phase1_traversal_parts_and_rag_chute_crafting() {
     for sid in 0..10 {
         world.execute(Command::Gather { scrap: sid, kind: 2, at: vec3(0.0, 0.0, 0.0) }).unwrap();
     }
-    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false }).unwrap();
-    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false }).unwrap();
-    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
-    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
-    world.execute(Command::Craft { recipe: "rag_chute".into(), near_workbench: true, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
+    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false, at: None }).unwrap();
+    world.execute(Command::Craft { recipe: "rag_chute".into(), near_workbench: true, near_anvil: false, at: None }).unwrap();
     assert_eq!(world.save().stock.rag_chute_tier, 1);
     assert_eq!(world.iron_total(), ORE);
+}
+
+#[test]
+fn phase2_workforce_camp_bell_soup_cauldron_and_chest_auto_pull() {
+    let mut world = quarry();
+    let bell = place(&mut world, Kind::CampBell, 0.0, 0.9, 0.0, 0);
+    let cauldron = place(&mut world, Kind::SoupCauldron, 2.0, 0.55, 0.0, 0);
+    let crusher = place(&mut world, Kind::Crusher, 4.0, 0.5, 0.0, 0);
+    let near_chest = place(&mut world, Kind::Chest, 6.0, 0.4, 0.0, 0);
+    let far_chest = place(&mut world, Kind::Chest, 20.0, 0.4, 20.0, 0);
+
+    // Feed soup cauldron with timber -> bubbling hot soup.
+    world.execute(Command::Feed(cauldron)).unwrap();
+    run(&mut world, 1);
+    assert_eq!(status(&world, cauldron), "bubbling hot soup");
+
+    // Ring bell spawns recruit; rescue spawns named survivor.
+    world.execute(Command::RingBell(bell)).unwrap();
+    assert_eq!(world.save().workers.len(), 1);
+    let w1 = world.save().workers[0].id;
+    world.execute(Command::RescueWorker { rescue_id: 0, at: vec3(1.0, 0.0, 0.0) }).unwrap();
+    assert_eq!(world.save().workers.len(), 2);
+    let w2 = world.save().workers[1].id;
+
+    // Assign w1 as Cranker on unpowered Crusher -> crushes ore automatically.
+    world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    world.execute(Command::Feed(crusher)).unwrap();
+    world.execute(Command::AssignWorker { worker_id: w1, role: 1, src: 0, dst: crusher }).unwrap();
+    run(&mut world, 10);
+    assert_eq!(world.save().machines[world.find(crusher).unwrap()].state.output, 1);
+    assert_eq!(world.iron_total(), ORE);
+
+    // Put 2 ingots in near_chest (via state helper) and craft iron_fittings with 0 personal stock.iron.
+    world.save().machines[world.find(near_chest).unwrap()].state.input; // check exists
+    let idx_near = world.find(near_chest).unwrap();
+    let mut st_near = world.save().machines[idx_near].state.clone();
+    st_near.input = 2;
+    world.set_state(idx_near, st_near);
+    let mut st_stock = world.save().stock.clone();
+    st_stock.ore -= 4;
+    world.set_stock(st_stock);
+    assert_eq!(world.iron_total(), ORE);
+    assert_eq!(world.nearby_chest_iron(Some(vec3(5.0, 0.0, 0.0))), 2);
+    assert_eq!(world.nearby_chest_iron(Some(vec3(50.0, 0.0, 50.0))), 0);
+    world.execute(Command::Craft {
+        recipe: "iron_fittings".into(),
+        near_workbench: true,
+        near_anvil: false,
+        at: Some(vec3(5.0, 0.0, 0.0)),
+    }).unwrap();
+    assert_eq!(world.save().stock.fittings, 3);
+    assert_eq!(world.save().machines[world.find(near_chest).unwrap()].state.input, 1);
+    assert_eq!(world.iron_total(), ORE);
+
+    // Porter hauls 1 ingot from near_chest to far_chest conserving iron_total on every tick.
+    world.execute(Command::AssignWorker { worker_id: w2, role: 2, src: near_chest, dst: far_chest }).unwrap();
+    for _ in 0..60 * 15 {
+        world.step(TICK);
+        assert_eq!(world.iron_total(), ORE);
+    }
+    assert_eq!(world.save().machines[world.find(far_chest).unwrap()].state.input, 1);
 }

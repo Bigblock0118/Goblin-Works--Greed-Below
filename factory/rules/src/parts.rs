@@ -113,6 +113,8 @@ pub enum Kind {
     Stairs,
     Guardrail,
     SlimePad,
+    CampBell,
+    SoupCauldron,
 }
 use Kind::*;
 
@@ -133,11 +135,11 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 39] = [
+    pub const ALL: [Kind; 41] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
-        Ladder, Stairs, Guardrail, SlimePad,
+        Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
     ];
 
     pub fn name(self) -> &'static str {
@@ -181,6 +183,8 @@ impl Kind {
             Stairs => "stairs",
             Guardrail => "guardrail",
             SlimePad => "slime_pad",
+            CampBell => "camp_bell",
+            SoupCauldron => "soup_cauldron",
         }
     }
 
@@ -208,6 +212,8 @@ impl Kind {
             Stairs => "catwalk stairs",
             Guardrail => "wooden guardrail",
             SlimePad => "marsh-slime bounce pad",
+            CampBell => "foreman's camp bell",
+            SoupCauldron => "camp soup cauldron",
             _ => self.name(),
         }
     }
@@ -254,6 +260,8 @@ impl Kind {
             Stairs => vec3(1.4, 1.5, 2.0),
             Guardrail => vec3(2.0, 0.95, 0.16),
             SlimePad => vec3(1.6, 0.30, 1.6),
+            CampBell => vec3(0.9, 1.8, 0.9),
+            SoupCauldron => vec3(1.1, 1.1, 1.1),
         }
     }
 
@@ -289,6 +297,7 @@ impl Kind {
             Ladder => (len / 2.5).ceil() as i64,
             Stairs => 2,
             SlimePad => 1,
+            CampBell | SoupCauldron => 2,
             Chute | SlatBelt => (len / 2.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
@@ -336,6 +345,8 @@ impl Kind {
             Stairs => PartCost { timber: 2, ..PartCost::default() },
             Guardrail => PartCost { timber: self.cost(len, wid).max(1), ..PartCost::default() },
             SlimePad => PartCost { timber: 1, rope: 1, ..PartCost::default() },
+            CampBell => PartCost { timber: 2, fittings: 1, ..PartCost::default() },
+            SoupCauldron => PartCost { timber: 2, flint: 3, fittings: 1, ..PartCost::default() },
         }
     }
 
@@ -343,7 +354,8 @@ impl Kind {
     pub fn kit(self) -> i64 {
         match self {
             Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
-            | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad => 0,
+            | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
+            | SoupCauldron => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill => 1,
             Winch | Sheave | Ram | Tipper => 2,
             Gear | Bevel | Shaft | Joint | TripHammer => 3,
@@ -669,6 +681,7 @@ impl Status {
                 | "sawing planks"
                 | "forging fittings"
                 | "forging mechanism"
+                | "bubbling hot soup"
                 | "turning"
                 | "carrying"
                 | "pulled",

@@ -76,10 +76,22 @@ pub enum Command {
         recipe: String,
         near_workbench: bool,
         near_anvil: bool,
+        at: Option<Vec3>,
     },
     UseTorch,
     Zoop {
         places: Vec<Place>,
+    },
+    RingBell(Id),
+    RescueWorker {
+        rescue_id: i64,
+        at: Vec3,
+    },
+    AssignWorker {
+        worker_id: i64,
+        role: i64,
+        src: Id,
+        dst: Id,
     },
     UnlockKit {
         kit: i64,
@@ -415,8 +427,8 @@ impl World {
                 Ok(())
             }
             Command::Gather { scrap, kind, at } => self.gather(scrap, kind, at),
-            Command::Craft { recipe, near_workbench, near_anvil } => {
-                self.craft(&recipe, near_workbench, near_anvil)
+            Command::Craft { recipe, near_workbench, near_anvil, at } => {
+                self.craft(&recipe, near_workbench, near_anvil, at)
             }
             Command::UseTorch => {
                 if self.save.stock.gated {
@@ -426,6 +438,11 @@ impl World {
                 Ok(())
             }
             Command::Zoop { places } => self.zoop(&places),
+            Command::RingBell(bell_id) => self.ring_bell(bell_id),
+            Command::RescueWorker { rescue_id, at } => self.rescue_worker(rescue_id, at),
+            Command::AssignWorker { worker_id, role, src, dst } => {
+                self.assign_worker(worker_id, role, src, dst)
+            }
             Command::UnlockKit { kit } => {
                 let Some((timber_cost, iron_cost)) = kit_cost(kit) else {
                     return refuse("Unknown machine kit.");
@@ -501,6 +518,18 @@ impl World {
                     ensure(self.save.stock.iron >= 1, "Need 1 iron ingot to load the trip-hammer forge.")?;
                     self.save.stock.iron -= 1;
                     self.state_mut(at).input += 1;
+                    return Ok(());
+                }
+                if kind == Kind::SoupCauldron {
+                    if self.save.stock.fiber >= 1 {
+                        self.save.stock.fiber -= 1;
+                    } else if self.timber_left() >= 1 {
+                        self.save.stock.timber_spent += 1;
+                    } else {
+                        return refuse("Need 1 fiber or 1 timber to boil soup.");
+                    }
+                    let job = self.state_at(at).job;
+                    self.state_mut(at).job = (job + 180.0).min(360.0);
                     return Ok(());
                 }
                 ensure(
@@ -1153,7 +1182,7 @@ impl World {
         Ok(())
     }
 
-    fn craft(&mut self, recipe_id: &str, near_workbench: bool, near_anvil: bool) -> Outcome {
+    fn craft(&mut self, recipe_id: &str, near_workbench: bool, near_anvil: bool, at: Option<Vec3>) -> Outcome {
         let Some(rec) = crate::recipes::craft_recipe(recipe_id) else {
             return refuse("Unknown crafting recipe.");
         };
@@ -1170,6 +1199,7 @@ impl World {
         } else {
             None
         };
+        let avail_iron = self.save.stock.iron + self.nearby_chest_iron(at);
         let mut missing: Vec<String> = Vec::new();
         if self.save.stock.sticks < rec.sticks {
             missing.push(format!("{} sticks", rec.sticks - self.save.stock.sticks));
@@ -1189,8 +1219,8 @@ impl World {
         if self.rope_left() < rec.rope {
             missing.push(format!("{} rope", rec.rope - self.rope_left()));
         }
-        if self.save.stock.iron < rec.iron {
-            missing.push(format!("{} iron ingot", rec.iron - self.save.stock.iron));
+        if avail_iron < rec.iron {
+            missing.push(format!("{} iron ingot", rec.iron - avail_iron));
         }
         if self.save.stock.canvas < rec.canvas {
             missing.push(format!("{} canvas", rec.canvas - self.save.stock.canvas));
@@ -1204,8 +1234,7 @@ impl World {
         self.save.stock.pitch -= rec.pitch;
         self.save.stock.timber_spent += rec.timber;
         self.save.stock.rope -= rec.rope;
-        self.save.stock.iron -= rec.iron;
-        self.save.stock.spent += rec.iron;
+        let (iron_from_self, iron_pulled) = self.spend_iron_with_pull(rec.iron, at);
         self.save.stock.canvas -= rec.canvas;
         self.save.stock.rope += rec.out_rope;
         self.save.stock.fittings += rec.out_fittings;
@@ -1218,23 +1247,123 @@ impl World {
         } else {
             None
         };
-        self.push_delta(WorldDelta {
-            d_sticks: -rec.sticks,
-            d_flint: -rec.flint,
-            d_fiber: -rec.fiber,
-            d_pitch: -rec.pitch,
-            d_timber_spent: rec.timber,
-            d_rope: rec.out_rope - rec.rope,
-            d_iron: -rec.iron,
-            d_spent: rec.iron,
-            d_fittings: rec.out_fittings,
-            d_mechanisms: rec.out_mechanisms,
-            d_torches: rec.out_torches,
-            d_canvas: rec.out_canvas - rec.canvas,
-            tier_before,
-            tier_after,
-            ..WorldDelta::default()
+        if iron_pulled == 0 {
+            self.push_delta(WorldDelta {
+                d_sticks: -rec.sticks,
+                d_flint: -rec.flint,
+                d_fiber: -rec.fiber,
+                d_pitch: -rec.pitch,
+                d_timber_spent: rec.timber,
+                d_rope: rec.out_rope - rec.rope,
+                d_iron: -iron_from_self,
+                d_spent: rec.iron,
+                d_fittings: rec.out_fittings,
+                d_mechanisms: rec.out_mechanisms,
+                d_torches: rec.out_torches,
+                d_canvas: rec.out_canvas - rec.canvas,
+                tier_before,
+                tier_after,
+                ..WorldDelta::default()
+            });
+        }
+        Ok(())
+    }
+
+    fn ring_bell(&mut self, bell_id: Id) -> Outcome {
+        let Some(at) = self.find(bell_id).filter(|&i| self.part_at(i).kind == Kind::CampBell) else {
+            return refuse("Aim at a Foreman's Camp Bell.");
+        };
+        for w in &mut self.save.workers {
+            w.nap = 0.0;
+            if w.status.starts_with("sneaking") {
+                w.status = "awake!".into();
+            }
+        }
+        let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12);
+        if (self.save.workers.len() as i64) < max_recruits {
+            let names = [
+                "Lugnut", "Sprocket", "Turnip", "Knuckle", "Gristle", "Bucket",
+                "Skillet", "Pebble", "Sooty", "Rivet", "Pickles", "Wobble",
+            ];
+            let next_id = self.save.workers.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+            let pos = self.wiring.nodes[at].pose.origin;
+            let offset = (next_id as f64 % 3.0 - 1.0) * 1.1;
+            self.save.workers.push(crate::world::Worker {
+                id: next_id,
+                name: names[(next_id as usize - 1) % names.len()].to_string(),
+                look_seed: next_id * 37 + 11,
+                pos: [f64::from(pos.x) + offset, f64::from(pos.y) - 0.85, f64::from(pos.z) + 1.2],
+                role: 0,
+                src: 0,
+                dst: 0,
+                cargo: 0,
+                carried: 0,
+                nap: 0.0,
+                status: "reporting for duty!".into(),
+            });
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
+    fn rescue_worker(&mut self, rescue_id: i64, at: Vec3) -> Outcome {
+        ensure((0..8).contains(&rescue_id), "No stranded goblin there.")?;
+        ensure(!self.save.rescued.contains(&rescue_id), "Already rescued.")?;
+        let names = ["Wedge", "Bramble", "Kettle", "Clover", "Biscuit", "Thistle", "Tinker", "Nugget"];
+        let next_id = self.save.workers.iter().map(|w| w.id).max().unwrap_or(0) + 1;
+        self.save.rescued.insert(rescue_id);
+        self.save.workers.push(crate::world::Worker {
+            id: next_id,
+            name: names[rescue_id as usize].to_string(),
+            look_seed: rescue_id * 97 + 203,
+            pos: [f64::from(at.x), f64::from(at.y), f64::from(at.z)],
+            role: 0,
+            src: 0,
+            dst: 0,
+            cargo: 0,
+            carried: 0,
+            nap: 0.0,
+            status: "rescued! ready for orders".into(),
         });
+        self.revision += 1;
+        Ok(())
+    }
+
+    fn assign_worker(&mut self, worker_id: i64, role: i64, src: Id, dst: Id) -> Outcome {
+        let Some(idx) = self.save.workers.iter().position(|w| w.id == worker_id) else {
+            return refuse("Worker not found.");
+        };
+        ensure((0..=4).contains(&role), "Unknown worker role.")?;
+        if role == 1 || role == 3 || role == 4 {
+            ensure(self.find(dst).is_some(), "Target machine not found.")?;
+        } else if role == 2 {
+            ensure(self.find(src).is_some() && self.find(dst).is_some(), "Source or destination not found.")?;
+        }
+        // Conserve carried cargo cleanly on reassignment.
+        let carried = self.save.workers[idx].carried;
+        let cargo = self.save.workers[idx].cargo;
+        if carried > 0 {
+            match cargo {
+                0 => self.save.stock.raw_ore += carried,
+                1 => self.save.stock.salvage += carried,
+                2 => self.save.stock.iron += carried,
+                _ => {}
+            }
+            self.save.workers[idx].carried = 0;
+        }
+        let w = &mut self.save.workers[idx];
+        w.role = role;
+        w.src = src;
+        w.dst = dst;
+        w.nap = 0.0;
+        w.status = match role {
+            1 => "heading to crank".into(),
+            2 => "heading to haul".into(),
+            3 => "heading to stoke".into(),
+            4 => "heading to watch".into(),
+            _ => "idle".into(),
+        };
+        self.revision += 1;
         Ok(())
     }
 

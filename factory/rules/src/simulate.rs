@@ -32,6 +32,7 @@ impl World {
         for at in 0..self.save.machines.len() {
             self.work(at, delta);
         }
+        self.step_workers(delta);
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
@@ -303,6 +304,15 @@ impl World {
             }
             Kind::Chest if input >= room => Status::Says("full"),
             Kind::Chest => Status::Ingots(input),
+            Kind::SoupCauldron => {
+                let job = self.state_at(at).job;
+                if job > 0.0 {
+                    self.state_mut(at).job = (job - delta).max(0.0);
+                    Status::Says("bubbling hot soup")
+                } else {
+                    Status::Says("empty pot — E to add rations")
+                }
+            }
             Kind::Kiln => {
                 if input <= 0 {
                     Status::Says("empty — press E to load timber")
@@ -486,6 +496,137 @@ impl World {
                 dest.cargo = cargo;
             }
             dest.input += 1;
+        }
+    }
+
+    fn step_workers(&mut self, delta: f64) {
+        if self.save.workers.is_empty() {
+            return;
+        }
+        let soup_active = self
+            .save
+            .machines
+            .iter()
+            .any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0);
+        let pace = if soup_active { 1.25 } else { 0.75 };
+        let move_speed = 2.4 * pace * delta;
+        let lights: Vec<Vec3> = self
+            .save
+            .machines
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| {
+                matches!(
+                    m.part.kind,
+                    Kind::Torch | Kind::PostLantern | Kind::WorkLamp | Kind::Kiln | Kind::Smelter | Kind::SoupCauldron
+                )
+            })
+            .map(|(i, _)| self.wiring.nodes[i].pose.origin)
+            .collect();
+        let gated = self.save.stock.gated;
+
+        for wi in 0..self.save.workers.len() {
+            let mut w = self.save.workers[wi].clone();
+            if w.nap > 0.0 {
+                w.nap = (w.nap - delta).max(0.0);
+                w.status = "sneaking a union nap (ring Bell!)".into();
+                self.save.workers[wi] = w;
+                continue;
+            }
+            let cur = Vec3 { x: w.pos[0] as f32, y: w.pos[1] as f32, z: w.pos[2] as f32 };
+            let target_id = if w.role == 2 && w.carried == 0 { w.src } else { w.dst };
+            let Some(target_at) = self.find(target_id) else {
+                w.status = if w.role == 0 { "idle — press E to assign".into() } else { "target missing".into() };
+                self.save.workers[wi] = w;
+                continue;
+            };
+            let target_pos = self.wiring.nodes[target_at].pose.origin;
+            let in_dark = gated
+                && self.land.distance([target_pos.x, target_pos.y + 3.5, target_pos.z]) < 0.3
+                && !lights.iter().any(|l| l.distance_to(target_pos) <= 14.0);
+            if in_dark {
+                w.status = "scared of the dark — place a torch!".into();
+                self.save.workers[wi] = w;
+                continue;
+            }
+            let dist = cur.distance_to(target_pos);
+            if dist > 1.75 {
+                let dir = (target_pos - cur).normalized();
+                let step = move_speed.min(f64::from(dist)) as f32;
+                let np = cur + dir * step;
+                w.pos = [np.x.into(), np.y.into(), np.z.into()];
+                w.status = if w.carried > 0 { "hauling cargo".into() } else { "walking to post".into() };
+                self.save.workers[wi] = w;
+                continue;
+            }
+            match w.role {
+                1 => {
+                    let kind = self.part_at(target_at).kind;
+                    if kind == Kind::Crusher || kind == Kind::Winch {
+                        self.state_mut(target_at).hand = HAND_TIME * pace;
+                        w.status = if soup_active { "cranking (soup hustle!)" } else { "cranking" }.into();
+                    } else {
+                        w.status = "nothing to crank".into();
+                    }
+                }
+                2 => {
+                    if w.carried == 0 {
+                        let skind = self.part_at(target_at).kind;
+                        let out_c = self.out_cargo(target_at);
+                        let took = if matches!(skind, Kind::Chest | Kind::Bin) {
+                            let s = self.state_mut(target_at);
+                            if s.input > 0 {
+                                s.input -= 1;
+                                Some(if skind == Kind::Chest { 2 } else { s.cargo })
+                            } else {
+                                None
+                            }
+                        } else {
+                            let s = self.state_mut(target_at);
+                            if s.output > 0 {
+                                s.output -= 1;
+                                Some(out_c)
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some(cargo) = took {
+                            w.cargo = cargo;
+                            w.carried = 1;
+                            w.status = "picked up cargo".into();
+                        } else {
+                            w.status = "waiting for output".into();
+                        }
+                    } else if self.accepts_cargo(target_at, w.cargo) {
+                        let dest = self.state_mut(target_at);
+                        if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
+                            dest.cargo = w.cargo;
+                        }
+                        dest.input += 1;
+                        w.carried = 0;
+                        w.status = "delivered cargo".into();
+                    } else {
+                        w.status = "destination full".into();
+                    }
+                }
+                3 => {
+                    let kind = self.part_at(target_at).kind;
+                    if kind == Kind::Kiln && self.state_at(target_at).input < 2 && self.timber_left() >= 1 {
+                        self.save.stock.timber_spent += 1;
+                        self.state_mut(target_at).input += 1;
+                        w.status = "stoking kiln".into();
+                    } else {
+                        w.status = "watching fire".into();
+                    }
+                }
+                4 => {
+                    w.status = "watching for deep tremors".into();
+                }
+                _ => {
+                    w.status = "idle".into();
+                }
+            }
+            self.save.workers[wi] = w;
         }
     }
 }

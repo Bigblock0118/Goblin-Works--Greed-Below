@@ -471,6 +471,21 @@ impl GoblinFactory {
     }
 
     #[func]
+    fn workers_list(&self) -> VarArray {
+        workers_array(&self.world.save().workers)
+    }
+
+    #[func]
+    fn worker_rescued(&self, rescue_id: i64) -> bool {
+        self.world.save().rescued.contains(&rescue_id)
+    }
+
+    #[func]
+    fn nearby_chest_iron(&self, at: Vector3) -> i64 {
+        self.world.nearby_chest_iron(Some(from_vector(at)))
+    }
+
+    #[func]
     fn iron_total(&mut self) -> i64 {
         self.take_back();
         self.world.iron_total()
@@ -586,6 +601,9 @@ impl GoblinFactory {
                 | Command::Craft { .. }
                 | Command::UseTorch
                 | Command::Zoop { .. }
+                | Command::RingBell(_)
+                | Command::RescueWorker { .. }
+                | Command::AssignWorker { .. }
                 | Command::Blueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
@@ -673,6 +691,12 @@ impl GoblinFactory {
             }
             if let Some(d) = ed.get("scraps").and_then(|v| v.try_to::<VarDictionary>().ok()) {
                 save.scraps = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("rescued").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.rescued = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(a) = ed.get("workers").and_then(|v| v.try_to::<VarArray>().ok()) {
+                save.workers = read_workers(&a);
             }
             if let Some(d) = ed.get("trees").and_then(|v| v.try_to::<VarDictionary>().ok()) {
                 save.trees = d.keys_shared().filter_map(web_key).collect();
@@ -830,6 +854,8 @@ impl GoblinFactory {
         if extras {
             self.data.set("webs", &webs_dict(&save.webs));
             self.data.set("scraps", &webs_dict(&save.scraps));
+            self.data.set("rescued", &webs_dict(&save.rescued));
+            self.data.set("workers", &workers_array(&save.workers));
             self.data.set("trees", &webs_dict(&save.trees));
             self.data.set("tree_logs", &webs_dict(&save.tree_logs));
             self.data.set("tree_hits", &hits_dict(&save.tree_hits));

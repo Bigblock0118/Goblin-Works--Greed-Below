@@ -48,11 +48,13 @@ const PARTS := {
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
 	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
+	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your Quota Rank rises."],
+	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
-	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer"]],
+	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
 	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],

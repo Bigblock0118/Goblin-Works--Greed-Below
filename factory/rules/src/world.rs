@@ -19,6 +19,22 @@ pub struct Machine {
     pub state: State,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Worker {
+    pub id: i64,
+    pub name: String,
+    pub look_seed: i64,
+    pub pos: [f64; 3],
+    /// 0 = Idle, 1 = Cranker, 2 = Porter, 3 = Stoker, 4 = Watchman
+    pub role: i64,
+    pub src: Id,
+    pub dst: Id,
+    pub cargo: i64,
+    pub carried: i64,
+    pub nap: f64,
+    pub status: String,
+}
+
 /// Everything that is counted once for the whole world.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stock {
@@ -71,6 +87,8 @@ pub struct Save {
     pub loose: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
     pub scraps: BTreeSet<i64>,
+    pub rescued: BTreeSet<i64>,
+    pub workers: Vec<Worker>,
     pub trees: BTreeSet<i64>,
     /// Encoded as `tree * 8` (felled) and `tree * 8 + seg` (`seg` 1..=3 chopped).
     pub tree_logs: BTreeSet<i64>,
@@ -125,6 +143,8 @@ impl Default for Save {
             loose: BTreeSet::new(),
             webs: BTreeSet::new(),
             scraps: BTreeSet::new(),
+            rescued: BTreeSet::new(),
+            workers: Vec::new(),
             trees: BTreeSet::new(),
             tree_logs: BTreeSet::new(),
             tree_hits: BTreeMap::new(),
@@ -622,11 +642,64 @@ impl World {
         (delivered, crushed, in_flight, active, bottleneck)
     }
 
+    /// Iron ingots sitting inside `Kind::Chest` machines within 30 m of `near` (or all chests if `None`).
+    pub fn nearby_chest_iron(&self, near: Option<Vec3>) -> i64 {
+        self.save
+            .machines
+            .iter()
+            .enumerate()
+            .filter(|(idx, m)| {
+                m.part.kind == Kind::Chest
+                    && near.is_none_or(|p| self.wiring.nodes[*idx].pose.origin.distance_to(p) <= 30.0)
+            })
+            .map(|(_, m)| m.state.input)
+            .sum()
+    }
+
+    /// Spends `needed` iron ingots, pulling any shortfall beyond personal `stock.iron` from chests within 30 m.
+    pub(crate) fn spend_iron_with_pull(&mut self, needed: i64, near: Option<Vec3>) -> (i64, i64) {
+        if needed <= 0 {
+            return (0, 0);
+        }
+        let from_self = self.save.stock.iron.min(needed);
+        self.save.stock.iron -= from_self;
+        let mut remain = needed - from_self;
+        if remain > 0 {
+            for idx in 0..self.save.machines.len() {
+                if remain == 0 {
+                    break;
+                }
+                if self.part_at(idx).kind != Kind::Chest {
+                    continue;
+                }
+                if let Some(p) = near
+                    && self.wiring.nodes[idx].pose.origin.distance_to(p) > 30.0
+                {
+                    continue;
+                }
+                let take = self.state_at(idx).input.min(remain);
+                if take > 0 {
+                    self.state_mut(idx).input -= take;
+                    remain -= take;
+                }
+            }
+        }
+        let pulled = needed - from_self - remain;
+        self.save.stock.spent += needed;
+        (from_self, pulled)
+    }
+
     /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.
     pub fn iron_total(&self) -> i64 {
         let stock = &self.save.stock;
         let held: i64 = self.save.machines.iter().map(|m| iron_in(m.part.kind, &m.state)).sum();
-        stock.ore + stock.raw_ore + stock.salvage + 2 * (stock.iron + stock.spent) + held
+        let worker_held: i64 = self
+            .save
+            .workers
+            .iter()
+            .map(|w| w.carried * recipes::cargo_iron_equiv(w.cargo))
+            .sum();
+        stock.ore + stock.raw_ore + stock.salvage + 2 * (stock.iron + stock.spent) + held + worker_held
     }
 
     /// Whatever a box would collide with, or nothing if the space is free.

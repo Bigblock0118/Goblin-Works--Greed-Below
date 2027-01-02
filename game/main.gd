@@ -129,7 +129,7 @@ func _ready() -> void:
 			music_cues.play_cue("milestone")
 		return err
 	workbench_menu.on_craft = func(recipe_id: String, has_bench: bool, has_anvil: bool) -> String:
-		var err: String = send.call({"c": "craft", "recipe": recipe_id, "workbench": has_bench, "anvil": has_anvil})
+		var err: String = send.call({"c": "craft", "recipe": recipe_id, "workbench": has_bench, "anvil": has_anvil, "p": player.global_position})
 		if err == "":
 			sounds.play_named("placing_part")
 			music_cues.play_cue("craft")
@@ -461,7 +461,7 @@ func _physics_process(delta: float) -> void:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
 	net.send_position(player.position, player.rotation.y)
 	var st := world.stock()
-	player.encumbered = int(st.get("stone", 0)) >= 8000 or (int(st.get("raw_ore", 0)) + int(st.get("iron", 0))) >= 18
+	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25
 	player.has_rag_chute = int(st.get("rag_chute_tier", 0)) >= 1 or not bool(st.get("gated", false))
 	player.has_pot_helmet = int(st.get("pot_hat_tier", 0)) >= 1 or str(net.look.get("hat", "")) in ["pot", "helmet"]
 	var raw_now := int(st.get("raw_ore", 0))

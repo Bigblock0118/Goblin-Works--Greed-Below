@@ -2,7 +2,7 @@
 //! The dictionary layout is the save format, so its keys must not change.
 use factory_land::Tool;
 use factory_rules::{
-    Command, Machine, Place, Save, Stock,
+    Command, Machine, Place, Save, Stock, Worker,
     layout::{Block, Layout, Site, Solid},
     maths::{self, Pose, Vec3, vec3},
     parts::*,
@@ -157,6 +157,53 @@ pub fn blueprints_dict(blueprints: &[(String, Vec<Part>)], keys: &Keys) -> VarDi
     blueprints.iter().map(|(name, list)| (name.to_variant(), parts(list).to_variant())).collect()
 }
 
+pub fn workers_array(workers: &[Worker]) -> VarArray {
+    workers
+        .iter()
+        .map(|w| {
+            vdict! {
+                "id" => w.id,
+                "name" => w.name.as_str(),
+                "look_seed" => w.look_seed,
+                "pos" => &numbers(&w.pos),
+                "role" => w.role,
+                "src" => w.src,
+                "dst" => w.dst,
+                "cargo" => w.cargo,
+                "carried" => w.carried,
+                "nap" => w.nap,
+                "status" => w.status.as_str(),
+            }
+            .to_variant()
+        })
+        .collect()
+}
+
+pub fn read_workers(arr: &VarArray) -> Vec<Worker> {
+    arr.iter_shared()
+        .filter_map(|v| {
+            let d = v.try_to::<VarDictionary>().ok()?;
+            let pos_a: VarArray = get(&d, "pos")?;
+            if pos_a.len() != 3 {
+                return None;
+            }
+            Some(Worker {
+                id: get_whole(&d, "id")?,
+                name: text(&d.get("name")?)?,
+                look_seed: get_whole(&d, "look_seed").unwrap_or(1),
+                pos: [number(&pos_a.at(0))?, number(&pos_a.at(1))?, number(&pos_a.at(2))?],
+                role: get_whole(&d, "role").unwrap_or(0),
+                src: get_whole(&d, "src").unwrap_or(0),
+                dst: get_whole(&d, "dst").unwrap_or(0),
+                cargo: get_whole(&d, "cargo").unwrap_or(0),
+                carried: get_whole(&d, "carried").unwrap_or(0),
+                nap: d.get("nap").and_then(|n| number(&n)).unwrap_or(0.0),
+                status: d.get("status").and_then(|s| text(&s)).unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
 /// A whole save, except its parts and their states, in the order the keys are saved.
 pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     let mut dict =
@@ -165,6 +212,8 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     dict.set("loose", &loose_array(&save.loose));
     dict.set("webs", &webs_dict(&save.webs));
     dict.set("scraps", &webs_dict(&save.scraps));
+    dict.set("rescued", &webs_dict(&save.rescued));
+    dict.set("workers", &workers_array(&save.workers));
     dict.set("trees", &webs_dict(&save.trees));
     dict.set("tree_logs", &webs_dict(&save.tree_logs));
     dict.set("tree_hits", &hits_dict(&save.tree_hits));
@@ -357,6 +406,14 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
             .get("scraps")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
             .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
+        rescued: dict
+            .get("rescued")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
+        workers: dict
+            .get("workers")
+            .and_then(|v| v.try_to::<VarArray>().ok())
+            .map_or_else(Vec::new, |a| read_workers(&a)),
         trees: dict
             .get("trees")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
@@ -501,6 +558,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
             recipe: word("recipe")?,
             near_workbench: get(c, "workbench").unwrap_or(false),
             near_anvil: get(c, "anvil").unwrap_or(false),
+            at: get::<Vector3>(c, "p").map(from_vector),
         },
         "use_torch" => Command::UseTorch,
         "zoop" => {
@@ -511,6 +569,17 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
                 .collect::<Option<_>>()?;
             Command::Zoop { places }
         }
+        "ring_bell" => Command::RingBell(id()?),
+        "rescue_worker" => Command::RescueWorker {
+            rescue_id: id()?,
+            at: from_vector(get(c, "p")?),
+        },
+        "assign_worker" => Command::AssignWorker {
+            worker_id: get_whole(c, "worker")?,
+            role: get_whole(c, "role")?,
+            src: get_whole(c, "src").unwrap_or(0),
+            dst: get_whole(c, "dst").unwrap_or(0),
+        },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),

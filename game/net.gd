@@ -144,7 +144,7 @@ func claim_edit_lock(actor: int, command: Dictionary) -> String:
 	if is_guest or not online:
 		return ""
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch"]:
+	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch", "ring_bell", "rescue_worker", "assign_worker"]:
 		return ""
 	var targets: Array[int] = _command_part_ids(command)
 	if targets.is_empty():
@@ -192,7 +192,7 @@ func _command_part_ids(command: Dictionary) -> Array[int]:
 
 func _check_guest_reach(sender: int, command: Dictionary) -> String:
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["mine_vein", "strike_tree", "strike_log", "gather"]:
+	if cmd_name in ["mine_vein", "strike_tree", "strike_log", "gather", "rescue_worker"]:
 		var p_val: Variant = command.get("p")
 		if not (p_val is Vector3):
 			return "Missing target position."
@@ -265,6 +265,8 @@ func _extras_of(full: Dictionary) -> Dictionary:
 		"loose": full.get("loose", []),
 		"webs": full.get("webs", {}),
 		"scraps": full.get("scraps", {}),
+		"rescued": full.get("rescued", {}),
+		"workers": full.get("workers", []),
 		"trees": full.get("trees", {}),
 		"tree_logs": full.get("tree_logs", {}),
 		"tree_hits": full.get("tree_hits", {}),

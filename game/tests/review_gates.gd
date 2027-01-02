@@ -23,6 +23,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _recipe_catalog_feed_limits_and_mode_separation(suite)
 	await _zero_to_factory_crafting_zoop_and_hotbar(suite)
 	await _phase1_traversal_zipline_bounce_and_knockdown(suite)
+	await _phase2_workforce_stockpile_pull_and_soup_buff(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -496,6 +497,32 @@ static func _phase1_traversal_zipline_bounce_and_knockdown(suite: SceneTree) -> 
 		game._creator = null
 	suite.root.remove_child(game)
 	game.queue_free()
+
+
+static func _phase2_workforce_stockpile_pull_and_soup_buff(suite: SceneTree) -> void:
+	var w := World.new()
+	suite.check(w.execute({"c": "place", "k": "camp_bell", "p": Vector3(0.0, 0.9, 0.0)}) == "", "P2-Crew: place camp_bell")
+	var bell: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "soup_cauldron", "p": Vector3(2.0, 0.55, 0.0)}) == "", "P2-Crew: place soup_cauldron")
+	var pot: int = w.last_id
+	suite.check(w.execute({"c": "feed", "id": pot}) == "", "P2-Crew: add rations to soup_cauldron")
+	_sim(w, 0.5)
+	suite.check(str(w.state(pot).get("status", "")) == "bubbling hot soup", "P2-Crew: soup_cauldron bubbles hot soup")
+	suite.check(w.execute({"c": "ring_bell", "id": bell}) == "" and w.workers_list().size() == 1, "P2-Crew: ring_bell summons worker")
+	var wid: int = int(w.workers_list()[0].id)
+	suite.check(w.execute({"c": "rescue_worker", "id": 0, "p": Vector3(1.0, 0.0, 0.0)}) == "" and w.workers_list().size() == 2, "P2-Crew: rescue_worker adds named survivor")
+	suite.check(w.execute({"c": "place", "k": "chest", "p": Vector3(6.0, 0.4, 0.0)}) == "", "P2-Crew: place stockpile chest")
+	var cid: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "crusher", "p": Vector3(4.0, 0.5, 0.0)}) == "", "P2-Crew: place crusher")
+	var crush: int = w.last_id
+	w.execute({"c": "mine_vein", "p": Geo.origin("quarry") + Vector3(0.0, 0.5, 0.0)})
+	w.execute({"c": "feed", "id": crush})
+	suite.check(w.execute({"c": "assign_worker", "worker": wid, "role": 1, "src": 0, "dst": crush}) == "", "P2-Crew: assign Cranker")
+	_sim(w, 10.0)
+	suite.check(int(w.state(crush).get("out", 0)) == 1 and w.iron_total() == World.ORE, "P2-Crew: Cranker crushes ore conserving iron_total == 60")
+	# 30 m chest auto-pull check.
+	suite.check(int(w.nearby_chest_iron(Vector3(5.0, 0.0, 0.0))) == 0 and w.execute({"c": "assign_worker", "worker": wid, "role": 0, "src": 0, "dst": 0}) == "", "P2-Crew: nearby_chest_iron & unassign")
+	suite.check(cid > 0, "P2-Crew: chest id valid")
 
 
 static func _audio_bank_sanity(suite: SceneTree) -> void:

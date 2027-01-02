@@ -17,4 +17,4 @@ mod world;
 
 pub use commands::{Command, Place};
 pub use spin::Power;
-pub use world::{Machine, Save, Stock, World};
+pub use world::{Machine, Save, Stock, Worker, World};

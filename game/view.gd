@@ -21,6 +21,7 @@ var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay mad
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
+var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _yard_grizzle: GoblinNpc = null
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
@@ -976,6 +977,9 @@ func refresh() -> void:
 			_place_npcs("yard")
 		elif site == "quarry":
 			_place_npcs("quarry")
+			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
+		elif site == "grove":
+			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "cap"})
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:
@@ -1014,8 +1018,106 @@ func refresh() -> void:
 			var taken_s: bool = bool(world.scrap_gathered(sid))
 			child.visible = not taken_s
 			child.get_child(0).disabled = taken_s
+		elif tag.begins_with("rescue:") and world != null:
+			var rid: int = int(tag.get_slice(":", 1))
+			var saved: bool = bool(world.worker_rescued(rid))
+			child.visible = not saved
+			child.get_child(0).disabled = saved
+	_sync_workers()
 	if site == "yard" and _yard_grizzle != null and is_instance_valid(_yard_grizzle) and builder != null and builder.tutorial_step >= 2:
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+
+
+func _add_rescue_goblin(rid: int, at: Vector3, gname: String, look: Dictionary) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "rescue:%d" % rid)
+	body.position = at
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.9, 1.4, 0.9)
+	shape.shape = box
+	shape.position.y = 0.7
+	body.add_child(shape)
+	var gob := Goblin.new()
+	GoblinLook.dress(gob, GoblinLook.plain().merged(look, true))
+	gob.rotation.x = 0.35
+	body.add_child(gob)
+	var lbl := Label3D.new()
+	lbl.text = "STRANDED: %s\n[E] Rescue Crew #3" % gname
+	lbl.font = Art.ui_font()
+	lbl.position = Vector3(0.0, 1.62, 0.0)
+	lbl.pixel_size = 0.0036
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(1.0, 0.85, 0.42)
+	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+	lbl.outline_size = 8
+	lbl.visibility_range_end = 12.0
+	body.add_child(lbl)
+	_scenery.add_child(body)
+
+
+func _sync_workers() -> void:
+	if world == null:
+		return
+	var list: Array = world.workers_list()
+	var seen: Dictionary = {}
+	for item: Variant in list:
+		var wd: Dictionary = item
+		var wid: int = int(wd.get("id", 0))
+		var pos_a: Array = wd.get("pos", [0.0, 0.0, 0.0])
+		var wp := Vector3(float(pos_a[0]), float(pos_a[1]), float(pos_a[2]))
+		if Geo.site_at(wp) != site:
+			continue
+		seen[wid] = true
+		var body: StaticBody3D = _worker_nodes.get(wid)
+		if body == null or not is_instance_valid(body):
+			body = StaticBody3D.new()
+			body.set_meta("tag", "worker:%d" % wid)
+			var col := CollisionShape3D.new()
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(0.8, 1.45, 0.8)
+			col.shape = bx
+			col.position.y = 0.72
+			body.add_child(col)
+			var gob := Goblin.new()
+			gob.name = "Goblin"
+			var seed_v: int = int(wd.get("look_seed", 1))
+			GoblinLook.dress(gob, GoblinLook.plain().merged({"skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
+			body.add_child(gob)
+			var lbl := Label3D.new()
+			lbl.name = "Label"
+			lbl.font = Art.ui_font()
+			lbl.position = Vector3(0.0, 1.65, 0.0)
+			lbl.pixel_size = 0.0034
+			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			lbl.modulate = Color(0.95, 0.89, 0.74)
+			lbl.outline_modulate = Color(0.13, 0.08, 0.04)
+			lbl.outline_size = 8
+			lbl.visibility_range_end = 11.0
+			body.add_child(lbl)
+			add_child(body)
+			_worker_nodes[wid] = body
+		var prev_pos: Vector3 = body.position
+		body.position = wp
+		var gob_n := body.get_node_or_null("Goblin") as Goblin
+		if gob_n != null:
+			var step_v: Vector3 = wp - prev_pos
+			var yaw_w: float = atan2(-step_v.x, -step_v.z) if step_v.length() > 0.005 else gob_n.rotation.y
+			gob_n.go(Vector3.ZERO, yaw_w)
+			gob_n.rotation.x = 0.45 if float(wd.get("nap", 0.0)) > 0.0 else 0.0
+		var lbl_n := body.get_node_or_null("Label") as Label3D
+		if lbl_n != null:
+			var role_names: Array[String] = ["Idle", "Cranker", "Porter", "Stoker", "Watchman"]
+			var ri: int = clampi(int(wd.get("role", 0)), 0, 4)
+			var status_s: String = str(wd.get("status", ""))
+			lbl_n.text = "%s (%s)\n%s" % [str(wd.get("name", "Goblin")), role_names[ri], status_s]
+	for wid_v: Variant in _worker_nodes.keys():
+		var wkey: int = int(wid_v)
+		if not seen.has(wkey):
+			var old_n: Node = _worker_nodes[wkey]
+			if is_instance_valid(old_n):
+				old_n.queue_free()
+			_worker_nodes.erase(wkey)
 
 
 func _show_ground() -> void:
