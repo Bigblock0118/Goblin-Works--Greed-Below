@@ -50,6 +50,7 @@ static func run_all(t: SceneTree) -> void:
 
 	_gate(t)
 	_ores(t)
+	_porter(t)
 
 
 ## Each seam on the real map, and a miner that gets the right thing from each.
@@ -89,3 +90,31 @@ static func _gate(t: SceneTree) -> void:
 static func _place(w: World, kind: String, at: Vector3) -> int:
 	w.execute({"c": "place", "k": kind, "p": at})
 	return w.get_last_id()
+
+
+## A porter's basket: what the panel says, what is drawn, and what a save and a guest keep.
+static func _porter(t: SceneTree) -> void:
+	var w: World = t.new_world()
+	var at := Geo.origin("quarry") + Vector3(0, 0, 4)
+	var from := _place(w, "chest", at + Vector3(-3, 0.4, 0))
+	var to := _place(w, "chest", at + Vector3(3, 0.4, 0))
+	var data: Dictionary = w.data.duplicate(true)
+	data.state[str(from) if data.state.has(str(from)) else from].merge({"in": 7, "cargo": 5}, true)
+	# As a save from before baskets has it.
+	data.workers = [{"id": 1, "name": "Tester", "look_seed": 3, "pos": [at.x - 3.0, at.y, at.z + 1.5], "role": 2, "src": from, "dst": to, "cargo": 0, "carried": 0, "nap": 0.0, "status": ""}]
+	t.check(w.restore(data) and int(w.workers_list()[0].want) == -1, "a porter from an older save carries whatever fits")
+	t.check(Cargo.porter_lines(w, w.workers_list()[0]) == ["T   change what they carry (whatever fits there)"], "the panel says so")
+	t.check(w.execute({"c": "porter_load", "worker": 1, "want": 5}) == "" and w.porter_choices(1).has(5), "and a player can choose")
+	for i in int(3.0 / TICK):
+		w.step(TICK)
+	var porter: Dictionary = w.workers_list()[0]
+	t.check(Cargo.porter_lines(w, porter)[0] == "In the basket: 5 of 5, %s" % w.porter_says(5), "a full basket of steel (%s)" % [porter])
+	var copy: World = t.new_world()
+	t.check(copy.restore(w.data) and copy.workers_list()[0].carried == 5 and copy.workers_list()[0].want == 5, "a save and a guest keep the basket and the choice")
+	for i in int(25.0 / TICK):
+		w.step(TICK)
+	t.check(w.state(to).in == 7 and w.state(to).cargo == 5, "all of it arrives (%s)" % w.state(to).in)
+	var basket := preload("res://art/basket.gd")
+	for cargo: int in Cargo.MODELS:
+		var box: AABB = basket.holding(Cargo.model(cargo), 5).get_aabb()
+		t.check(box.size.x < 0.55 and box.size.z < 0.55 and box.size.y < 0.5, "five of %s lie in a basket (%s)" % [Cargo.model(cargo), box.size])
