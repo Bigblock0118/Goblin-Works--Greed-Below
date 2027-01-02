@@ -82,8 +82,11 @@ static func _open(solid: Array, at: Vector3) -> bool:
 
 func _crate(at: Vector3, kind: int, sids: Array) -> void:
 	var holder := Node3D.new()
-	holder.position = at
-	holder.rotation_degrees.y = float(sids[0] * 37)
+	# In the village they stand on floors, and elsewhere on the slope as it is.
+	if absf(world.land_top(at.x, at.z) - at.y) < 0.05:
+		holder.transform = Footing.rest(at, 0.6, float(sids[0] * 37), world.land_top)
+	else:
+		holder.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(sids[0] * 37))), at)
 	var crate := MeshInstance3D.new()
 	crate.mesh = Ruins.look("crate").mesh
 	Undergrowth.softly(crate, 90.0, 6.0)

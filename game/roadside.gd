@@ -54,7 +54,8 @@ static func build(parent: Node3D, height: Callable) -> void:
 			var boulder := Rocks.boulder([2, 0, 3, 1][(i + int(spot.x)) % 4], size)
 			boulder.set_meta("tag", "scenery")
 			# Sunk in, as things are that have lain there since the ice.
-			boulder.position = Vector3(spot.x, height.call(spot.x, spot.y) + size * 0.25, spot.y)
+			var at := Vector3(spot.x, 0, spot.y)
+			boulder.position = Vector3(spot.x, Footing.low(at, size * 1.3, height) + size * 0.14, spot.y)
 			boulder.rotation = Vector3(luck.randf_range(-0.18, 0.18), luck.randf() * TAU, luck.randf_range(-0.18, 0.18))
 			(boulder.get_child(0) as MeshInstance3D).visibility_range_end = 320.0
 			parent.add_child(boulder)

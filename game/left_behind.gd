@@ -41,9 +41,9 @@ static func build(parent: Node3D, height: Callable) -> void:
 	for place in laid:
 		var group := Node3D.new()
 		group.name = "Left_%s" % place[0]
-		group.position = place[1]
+		group.transform = Footing.rest(place[1], 0.9, place[2], height)
 		parent.add_child(group)
-		Leftovers.dress(group, [[place[0], Vector3.ZERO, place[2]]], int(absf(place[1].x + place[1].z * 7.0)))
+		Leftovers.dress(group, [[place[0], Vector3.ZERO, 0.0]], int(absf(place[1].x + place[1].z * 7.0)))
 
 
 ## Every scene outside the village's rooms, as [name, where, yaw], on level ground clear of walls and roads.
