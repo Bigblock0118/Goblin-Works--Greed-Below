@@ -13,6 +13,8 @@ signal join_pressed(address: String)
 const SAVES_DIR := "user://saves"
 
 var settings_manager: Node
+var campaign_path := "user://goblinworks.json"
+var saves_dir := SAVES_DIR
 var has_active_game := false
 
 var _root := Control.new()
@@ -24,6 +26,8 @@ var _coop_panel := VBoxContainer.new()
 var _options_panel := VBoxContainer.new()
 var _continue_btn := Button.new()
 var _slot_list := VBoxContainer.new()
+var _slot_msg: Label
+var _question: Control
 var _join_edit := LineEdit.new()
 var _coop_msg := Label.new()
 var _vol_slider := HSlider.new()
@@ -53,14 +57,68 @@ func is_open() -> bool:
 
 func open(active_game := false) -> void:
 	has_active_game = active_game
-	_continue_btn.visible = FileAccess.file_exists("user://goblinworks.json")
+	_continue_btn.visible = FileAccess.file_exists(campaign_path) or FileAccess.file_exists(campaign_path + ".bak")
+	_dismiss()
 	_coop_msg.text = ""
 	_show_panel(_main_col)
 	_root.show()
 
 
 func close() -> void:
+	_dismiss()
 	_root.hide()
+
+
+## Says how saving or loading a slot went.
+func report(text: String) -> void:
+	_slot_msg.text = text
+
+
+## Puts a question over the menu. Each choice is [label], [label, what it does] or
+## [label, what it does, whether it can be pressed].
+func ask(title: String, text: String, choices: Array) -> void:
+	_dismiss()
+	_question = Control.new()
+	_question.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_question.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_question)
+	_question.add_child(UiKit.shade(0.6))
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 460
+	col.add_theme_constant_override("separation", 12)
+	col.add_child(UiKit.heading(title, 26))
+	var words := UiKit.label(text)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(words)
+	for choice: Array in choices:
+		var button := UiKit.button(choice[0])
+		button.disabled = choice.size() > 2 and not choice[2]
+		button.pressed.connect(func() -> void:
+			_dismiss()
+			if choice.size() > 1:
+				(choice[1] as Callable).call())
+		col.add_child(button)
+	var card := UiKit.boxed(col, "board")
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_question.add_child(card)
+
+
+func _dismiss() -> void:
+	if _question != null:
+		_question.queue_free()
+		_question = null
+
+
+## A new campaign saves over the old one, so say so first.
+func _ask_if_saved(start: Callable) -> void:
+	if not FileAccess.file_exists(campaign_path):
+		start.call()
+		return
+	ask("New Campaign", "You have a saved campaign. Once you save the new one, the old one is only its backup, and the save after that replaces it. Copy it to a save slot to keep it.", [
+		["Start New Campaign", start],
+		["Cancel"]])
 
 
 func set_coop_status(text: String) -> void:
@@ -68,6 +126,7 @@ func set_coop_status(text: String) -> void:
 
 
 func _show_panel(target: Control) -> void:
+	_slot_msg.text = ""
 	for p: Control in [_main_col, _saves_panel, _coop_panel, _options_panel]:
 		p.visible = (p == target)
 	_card.visible = target != _main_col
@@ -124,7 +183,7 @@ func _build_ui() -> void:
 	_continue_btn.pressed.connect(func() -> void: continue_pressed.emit())
 	_main_col.add_child(_continue_btn)
 	var new_btn := UiKit.button("New Campaign")
-	new_btn.pressed.connect(func() -> void: new_game_pressed.emit())
+	new_btn.pressed.connect(_ask_if_saved.bind(new_game_pressed.emit))
 	_main_col.add_child(new_btn)
 	var sandbox_btn := UiKit.button("Free-Build Sandbox")
 	sandbox_btn.pressed.connect(func() -> void: sandbox_pressed.emit())
@@ -156,6 +215,9 @@ func _build_ui() -> void:
 	_saves_panel.add_child(UiKit.heading("Save Slots"))
 	_slot_list.add_theme_constant_override("separation", 8)
 	_saves_panel.add_child(_slot_list)
+	_slot_msg = UiKit.label("", 14, UiKit.GOLD)
+	_slot_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_saves_panel.add_child(_slot_msg)
 	var s_back := UiKit.button("Back")
 	s_back.pressed.connect(func() -> void: _show_panel(_main_col))
 	_saves_panel.add_child(s_back)
@@ -165,7 +227,7 @@ func _build_ui() -> void:
 	inner.add_child(_coop_panel)
 	_coop_panel.add_child(UiKit.heading("Co-op"))
 	var host_btn := UiKit.button("Host Game (Port 24567)")
-	host_btn.pressed.connect(func() -> void: host_pressed.emit())
+	host_btn.pressed.connect(_ask_if_saved.bind(host_pressed.emit))
 	_coop_panel.add_child(host_btn)
 	_coop_panel.add_child(UiKit.label("Join Address", 14, UiKit.SOFT))
 	_join_edit.text = "127.0.0.1"
@@ -211,7 +273,7 @@ func _refresh_slots() -> void:
 	for ch in _slot_list.get_children():
 		ch.queue_free()
 	for i in range(1, 6):
-		var path := "%s/slot_%d.json" % [SAVES_DIR, i]
+		var path := "%s/slot_%d.json" % [saves_dir, i]
 		var exists: bool = FileAccess.file_exists(path)
 		var summary := "Empty"
 		if exists:
@@ -235,15 +297,22 @@ func _refresh_slots() -> void:
 			row.add_child(lbtn)
 		if has_active_game:
 			var sbtn := UiKit.button("Save", 14, 30)
-			sbtn.pressed.connect(func() -> void:
+			var save := func() -> void:
 				save_slot_pressed.emit(path)
-				_refresh_slots())
+				_refresh_slots()
+			sbtn.pressed.connect(func() -> void:
+				if not FileAccess.file_exists(path):
+					save.call()
+					return
+				ask("Overwrite Slot %d?" % i, "The game saved there will be replaced.", [["Overwrite", save], ["Cancel"]]))
 			row.add_child(sbtn)
 		if exists:
 			var dbtn := UiKit.button("Del", 14, 30)
+			var delete := func() -> void:
+				report("Deleted." if DirAccess.remove_absolute(path) == OK else "Could not delete that slot.")
+				_refresh_slots()
 			dbtn.pressed.connect(func() -> void:
-				DirAccess.remove_absolute(path)
-				_refresh_slots())
+				ask("Delete Slot %d?" % i, "This cannot be undone.", [["Delete", delete], ["Cancel"]]))
 			row.add_child(dbtn)
 		_slot_list.add_child(UiKit.boxed(row, "row"))
 

@@ -1,8 +1,9 @@
 extends RefCounted
-## Birds come and go as decoration, and never touch the game. Called from run_tests.gd.
+## Birds and insects come and go as decoration, and never touch the game. Called from run_tests.gd.
 
 const Geo := preload("res://geo.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const Insects := preload("res://wildlife/insects.gd")
 const SAVE := "user://test_wildlife.json"
 const LOOK := "user://test_wildlife_look.json"
 
@@ -10,6 +11,7 @@ const LOOK := "user://test_wildlife_look.json"
 static func run_all(suite: SceneTree) -> void:
 	print("-- Wildlife")
 	await _birds(suite)
+	await _insects(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
 		DirAccess.remove_absolute(path)
 
@@ -51,5 +53,30 @@ static func _birds(suite: SceneTree) -> void:
 	game.time_of_day = 0.0
 	await suite.frames(30)
 	suite.check(birds.sky.is_empty() and birds.ground.is_empty(), "no birds fly at night")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+static func _insects(suite: SceneTree) -> void:
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = LOOK
+	suite.root.add_child(game)
+	await suite.frames(3)
+	game.start_sandbox_game()
+	game.world.save_path = SAVE
+	game.time_of_day = 0.5
+	game.player.position = Geo.origin("yard") + Vector3(0, 0.1, 6)
+	var bugs: Node = game.insects
+	await suite.frames(60 * 3)
+	var parts: int = game.world.ids().size()
+	suite.check(not bugs.butterflies.is_empty() and bugs.butterflies.size() <= Insects.MAX_BUTTERFLIES, "butterflies by day (%d)" % bugs.butterflies.size())
+	suite.check(bugs.fireflies.is_empty() and bugs.moths.is_empty(), "no fireflies or moths at noon")
+	game.time_of_day = 0.8
+	await suite.frames(60 * 5)
+	suite.check(not bugs.fireflies.is_empty() and bugs.fireflies.size() <= Insects.MAX_FIREFLIES, "fireflies at dusk (%d)" % bugs.fireflies.size())
+	suite.check(not bugs.midges.is_empty() and bugs.midges.size() <= Insects.MAX_MIDGES, "midges at dusk (%d)" % bugs.midges.size())
+	suite.check(not bugs.moths.is_empty() and bugs.moths.size() <= Insects.MAX_MOTHS, "moths round the lanterns (%d)" % bugs.moths.size())
+	suite.check(bugs.butterflies.is_empty(), "butterflies have gone to bed")
+	suite.check(game.world.ids().size() == parts, "insects change nothing in the world")
 	suite.root.remove_child(game)
 	game.queue_free()
