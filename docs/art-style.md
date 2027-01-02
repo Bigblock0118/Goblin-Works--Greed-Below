@@ -119,6 +119,7 @@ The graphics card sets the frame rate, and about three in four of its draw calls
 - **Give solid meshes a bare copy for shadows.** `Shapes.build()` does this by itself. For others, set `shadow_mesh = Shapes.shadow_of(mesh)` once every surface is in.
 - **Use few materials on one model.** Each is a draw call of its own, and up to four more in the shadows.
 - **No shadow for what is too small or too far to throw one you can see.**
+- **Far plants are [`FarGrowth`](../game/art/far_growth.gd)'s.** Bushes reach 300 m and far grass fills 40 to 150 m. Real grass and small things stop at about 43 m. Cut leaves out by their outline, without blending, and sink what stands on far land by `Ground.FAR_DROP`.
 - **Measure it.** Start the game with `-- --benchmark` for frame rates, or `-- --costs` for what each effect costs, on a computer with a real graphics card.
 
 ## Adding a new material

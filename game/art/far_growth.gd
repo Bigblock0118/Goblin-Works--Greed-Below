@@ -225,7 +225,7 @@ static func _bushes(tile: Vector2i) -> Array[PackedFloat32Array]:
 			if Wilds.chance(salt, 45) > share * minf(BUSHY[biome] * 1.6, 1.0) or _kept_open(x, z):
 				continue
 			var ground := _ground(x, z)
-			if ground[1] < 0.80 or ground[2] < 0.22:
+			if ground[1] < 0.80 or ground[2] < 0.22 or _on_road(x, z):
 				continue
 			var big := 0.60 + 0.95 * Wilds.chance(salt, 46) * (0.5 + 0.5 * smoothstep(0.50, 0.70, thicket)) + 0.55 * pow(Wilds.chance(salt, 47), 5.0)
 			out.append(PackedFloat32Array([x, z, big, Wilds.chance(salt, 48) * TAU, 0.75 + 0.5 * Wilds.chance(salt, 49), biome]))
