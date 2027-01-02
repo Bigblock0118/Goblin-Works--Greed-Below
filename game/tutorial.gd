@@ -13,12 +13,12 @@ const CAMP := 5  # The chapter that starts in the camp, where the limits end.
 ## id, chapter, what to do, and where the needle on the sheet points (from the yard's middle).
 ## "want" is what the crafting menu opens on. "line" is what a goblin says as the step starts.
 const STEPS := [
-	{"id": "gather", "ch": 1, "name": "Gather scraps", "do": "Look at each pile and press E to take it: sticks, flint and reeds.", "line": ["grizzle", "tut_wake"]},
+	{"id": "gather", "ch": 1, "name": "Find sticks, flint and reeds", "do": "Look for dead roots on the wall, flint in the rock and reeds by the pool. Press E to take them.", "line": ["grizzle", "tut_wake"]},
 	{"id": "pick", "ch": 1, "name": "Craft a pickaxe", "do": "Press C and craft the Crude Stone Pick.", "want": "crude_pick"},
 	{"id": "breakout", "ch": 1, "name": "Break out", "do": "Break through the rockfall. Look at it and hold the left mouse button.", "at": Vector3(21.8, 1.2, 19.4), "line": ["grizzle", "tut_grizzle_dig"]},
 	{"id": "hatchet", "ch": 2, "name": "Craft a hatchet", "do": "A fallen oak blocks the way. Press C and craft the Crude Stone Hatchet.", "want": "crude_axe", "line": ["grizzle", "tut_oak"]},
 	{"id": "oak", "ch": 2, "name": "Clear the oak", "do": "Chop the trunk apart. Look at a log and hold the left mouse button.", "at": Vector3(18.0, 0.6, 6.8)},
-	{"id": "gather2", "ch": 3, "name": "Gather scraps", "do": "Take the three piles beside Splinter.", "line": ["splinter", "tut_ditch"]},
+	{"id": "gather2", "ch": 3, "name": "Find sticks, flint and reeds", "do": "Take the dead bush, the flint in the rock and the reeds near Splinter.", "line": ["splinter", "tut_ditch"]},
 	{"id": "spade", "ch": 3, "name": "Craft a spade", "do": "Press C and craft the Wooden Spade.", "want": "wooden_spade"},
 	{"id": "ditch", "ch": 3, "name": "Fill the ditch", "do": "Fill a way across the ditch. Left click digs earth from the mound, right click drops it in the ditch.", "at": Vector3(18.5, -1.0, 2.1)},
 	{"id": "over", "ch": 3, "name": "Walk across", "do": "The gate is open. Walk across to Clank.", "at": Vector3(18.5, 0.5, -1.2)},
@@ -26,7 +26,7 @@ const STEPS := [
 	{"id": "mallet", "ch": 4, "name": "Craft a mallet", "do": "Press C and craft the Wooden Mallet. It lets you build.", "want": "wooden_mallet"},
 	{"id": "bridge", "ch": 4, "name": "Bridge the gap", "do": "Bridge the gap. Press B, look at the stone edge, and left click to lay a deck.", "at": Vector3(18.5, 0.0, -4.0), "line": ["clank", "tut_bridge"]},
 	{"id": "cross", "ch": 4, "name": "Walk into the camp", "do": "The gate is open. Walk over your bridge into the camp.", "at": Vector3(18.0, 0.5, -8.0)},
-	{"id": "stores", "ch": 5, "name": "Empty the stores", "do": "Take the flint and the reeds from the camp's stores.", "line": ["clank", "tut_iron"]},
+	{"id": "stores", "ch": 5, "name": "Find flint and reeds", "do": "Pry the flint out of the north cliff and cut the reeds by the pool under the flume.", "line": ["clank", "tut_iron"]},
 	{"id": "ore", "ch": 5, "name": "Mine ore", "do": "Mine two lumps of ore from the iron vein. Press B to put the mallet away first.", "at": Vector3(19.6, 0.7, -9.5)},
 	{"id": "kiln", "ch": 5, "name": "Build a kiln", "do": "Press C and build a Charcoal Kiln. Left click sets it down.", "want": "kiln"},
 	{"id": "charcoal", "ch": 5, "name": "Burn charcoal", "do": "Press E on the kiln to load a timber, then wait for the charcoal.", "part": "kiln"},
@@ -380,7 +380,7 @@ func _count(id: String) -> String:
 	var w: World = builder.world
 	var st: Dictionary = w.stock()
 	match id:
-		"gather", "gather2", "stores": return "%d / %d piles" % [_taken(PILES[id]), PILES[id].size()]
+		"gather", "gather2", "stores": return "%d / %d found" % [_taken(PILES[id]), PILES[id].size()]
 		"oak": return "%d / 3 logs" % [1, 2, 3].filter(func(seg: int) -> bool: return w.log_chopped(8, seg)).size()
 		"ditch": return "%d / %d filled, %.1f m³ of earth and stone in hand" % [ditch_filled(), DITCH.size(), int(st.stone) / 1000.0]
 		"ore": return "%d / 2 ore" % mini(2, int(st.raw_ore))

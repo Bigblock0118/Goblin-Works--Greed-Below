@@ -11,7 +11,7 @@ const USEC := 1500  # Time a tick for making land farther off, and for what grow
 const USEC_BEHIND := 3000  # The most of it, when a lot is waiting: about 25 for each chunk.
 const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
-const REACH := 5  # Chunks made on every side of the player.
+const REACH := 6  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
 const DEEP_AT_ONCE := 1  # The same up and down. Layers beyond it are made in time in the background.
 const FREED_A_TICK := 2  # Chunks left behind that are freed each tick. Freeing a whole row holds up a frame.
@@ -210,9 +210,12 @@ func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.position = middle
-	node.visibility_range_end = far
-	node.visibility_range_end_margin = 4.0
-	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	var look := Undergrowth.growing(mesh.surface_get_material(0), far + 4.0)
+	if look != null:
+		node.material_override = look
+		node.visibility_range_end = far + 11.0  # From the middle of a square 10 m wide.
+	else:
+		Undergrowth.softly(node, far, 10.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	var bounds := AABB(middle, Vector3.ZERO)
