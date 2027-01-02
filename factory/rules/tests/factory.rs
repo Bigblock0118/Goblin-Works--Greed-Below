@@ -253,3 +253,56 @@ fn campaign_gating_manual_crusher_and_workbench_unlock_conserve_iron() {
     assert!(world.kind_unlocked(Kind::Wheel));
     assert_eq!(world.iron_total(), ORE);
 }
+
+#[test]
+fn logistics_parts_multi_cargo_safe_reset_and_warnings() {
+    let mut world = quarry();
+    // Crushing on the pit floor, lifting crushed ore in a bin, tipping through hopper + chute to a rim smelter.
+    let miner = place(&mut world, Kind::Miner, -6.0, 0.5, -8.5, 0);
+    let crusher = place(&mut world, Kind::Crusher, -6.0, 0.5, -6.5, 0);
+    let pit_wheel = place(&mut world, Kind::Wheel, -8.5, 0.75, -7.5, 0);
+    let deck = place(&mut world, Kind::Deck, -3.5, 0.075, -8.5, 0);
+    let bin = place(&mut world, Kind::Bin, -3.5, 0.55, -8.5, deck);
+    assert_eq!(world.unanchored_if_removed(&[deck]), 1);
+
+    let sheave = place(&mut world, Kind::Sheave, -3.5, 14.3, -8.5, 0);
+    let winch = place(&mut world, Kind::Winch, -1.5, 12.3, -11.5, 0);
+    let rim_wheel = place(&mut world, Kind::Wheel, 1.0, 12.75, -13.5, 0);
+    let tipper = place(&mut world, Kind::Tipper, -3.5, 12.35, -10.6, 0);
+    let hopper = place(&mut world, Kind::Hopper, -3.5, 12.4, -12.0, 0);
+    let chute = place(&mut world, Kind::Chute, -1.5, 12.35, -12.0, 0);
+    let smelter = place(&mut world, Kind::Smelter, 0.5, 12.5, -12.0, 0);
+    let chest = place(&mut world, Kind::Chest, 2.5, 12.4, -12.0, 0);
+
+    link(&mut world, pit_wheel, miner);
+    link(&mut world, pit_wheel, crusher);
+    link(&mut world, miner, crusher);
+    link(&mut world, crusher, bin);
+    link(&mut world, winch, sheave);
+    link(&mut world, sheave, deck);
+    link(&mut world, rim_wheel, winch);
+    link(&mut world, rim_wheel, smelter);
+    link(&mut world, bin, tipper);
+    link(&mut world, tipper, hopper);
+    link(&mut world, hopper, chute);
+    link(&mut world, chute, smelter);
+    link(&mut world, smelter, chest);
+
+    run(&mut world, 150);
+    let (_crushed, _in_flight, hint) = world.quarry_report();
+    assert!(!hint.is_empty());
+    assert_eq!(world.iron_total(), ORE);
+    world.execute(Command::Collect(chest)).unwrap();
+    assert!(world.save().stock.iron >= 4, "expected ingots from crushed-ore lift + chute relay");
+    assert_eq!(world.iron_total(), ORE);
+
+    // SafeReset preserves exact conserved iron.
+    world.execute(Command::SafeReset(winch)).unwrap();
+    assert_eq!(world.iron_total(), ORE);
+
+    // Locked boundary feedback contract.
+    let edge_err = world.execute(Command::Dig(Tool::Carve { at: [30_000, 0, 0], radius: 1_000 })).unwrap_err();
+    assert!(edge_err.contains("Valley wall"));
+    let bed_err = world.execute(Command::Dig(Tool::Carve { at: [0, -16_000, 0], radius: 1_000 })).unwrap_err();
+    assert!(bed_err.contains("Bedrock"));
+}

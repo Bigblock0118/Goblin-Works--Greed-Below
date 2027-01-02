@@ -375,8 +375,10 @@ impl World {
         let Path { chute, length } = match route {
             Ok(path) => path,
             Err(why) => {
-                // A bin is only expected to reach its outlet at the top of the lift.
-                if !is_bin {
+                // A bin on a lift only reaches its pit feeder at the bottom and its outlet at the top.
+                let to_lifted_bin = self.part_at(to).kind == Kind::Bin
+                    && self.wiring.nodes[to].driver.is_some_and(|d| self.state_at(d).progress > 0.0);
+                if !is_bin && !to_lifted_bin {
                     self.state_mut(at).status = Status::NoRoute(why);
                 }
                 return;

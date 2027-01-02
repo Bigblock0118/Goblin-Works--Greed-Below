@@ -957,7 +957,17 @@ func _sync_parts() -> void:
 				l.set_meta("base_energy", l.light_energy)
 				body.add_child(l)
 				_lantern_lights.append(l)
-			if spec.k in ["deck", "miner", "crusher", "smelter", "chest"] and world.mover_of(id) == 0 and not spec.get("up", false):
+			if spec.k in ["wheel", "winch"]:
+				var dial := MeshInstance3D.new()
+				dial.name = "GaugeDial"
+				dial.mesh = Models.fitting("gauge_dial")
+				dial.position = Vector3(0.0, 0.36, 0.28) if spec.k == "wheel" else Vector3(0.0, 0.26, 0.46)
+				var needle := MeshInstance3D.new()
+				needle.name = "GaugeNeedle"
+				needle.mesh = Models.fitting("gauge_needle")
+				dial.add_child(needle)
+				body.add_child(dial)
+			if spec.k in ["deck", "miner", "crusher", "smelter", "chest", "hopper", "tipper"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
 			if spec.k == "smelter":
 				var smoke := _make_puff_particles(Vector3(0.0, 0.56, 0.0), false, 12)
@@ -1005,8 +1015,35 @@ func _physics_process(_delta: float) -> void:
 		if label != null:
 			var kind: String = world.part(id).k
 			var s := world.state(id)
+			var st_txt := str(s.status)
+			var state_info := _machine_state_badge(st_txt)
 			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
-			label.text = World.title(kind) if s.status == "" else "%s: %s" % [World.title(kind), s.status]
+			label.modulate = state_info[1]
+			var wrench_out: bool = builder == null or bool(builder.build_mode)
+			var urgent: bool = state_info[2]
+			label.visible = wrench_out or urgent or kind == "chest"
+			label.text = "%s %s" % [state_info[0], World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+			if state_info[0] == "[⚡]":
+				var jitter := sin(Time.get_ticks_msec() * 0.045 + float(id)) * 0.012
+				body.global_position = target.origin + Vector3(jitter, 0.0, -jitter)
+		var dial := body.get_node_or_null("GaugeDial") as Node3D
+		if dial != null:
+			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D
+			if needle != null:
+				var ratio := 0.0
+				var k_str: String = world.part(id).k
+				if k_str == "wheel":
+					var pw := world.power(id)
+					if not pw.is_empty() and float(pw.gives) > 0.0:
+						ratio = float(pw.needs) / float(pw.gives)
+				elif k_str == "winch":
+					var cap := maxi(1, world.capacity_of(id))
+					var load_w := 0
+					for mid: int in world.moves(id):
+						load_w += maxi(1, World.cost_of(world.part(mid))) + int(world.state(mid).get("in", 0))
+					ratio = float(load_w) / float(cap)
+				var jitter_deg := sin(Time.get_ticks_msec() * 0.05) * 6.0 if ratio > 1.0 else 0.0
+				needle.rotation_degrees.z = -lerpf(-110.0, 110.0, clampf(ratio, 0.0, 1.15)) + jitter_deg
 		if _smelter_smoke.has(id):
 			var smoke: CPUParticles3D = _smelter_smoke[id]
 			if is_instance_valid(smoke):
@@ -1149,15 +1186,28 @@ func _driveshaft(from: int, to: int) -> void:
 	_lay(Models.fitting("yoke"), Transform3D(turn * Basis(Vector3.UP, PI), b.origin))
 
 
+func _machine_state_badge(st: String) -> Array:
+	if st == "" or st.begins_with("ready") or st.begins_with("waiting") or st in ["locked", "unlocked", "let out"] or st.ends_with("ore") or st.ends_with("ingots"):
+		return ["[◯]", Color(0.92, 0.88, 0.78), false]
+	if st.begins_with("overloaded") or st.begins_with("too heavy") or st.begins_with("too slow") or st.begins_with("too fast") or st in ["no power", "no belt", "conveyor is not turning"] or st.begins_with("stuck"):
+		return ["[⚡]", Color(1.0, 0.76, 0.28), true]
+	if st.begins_with("jammed") or st.begins_with("Blocked") or st in ["output full", "full", "out of charcoal", "ground dug away", "seam empty", "no ore here"] or st.begins_with("belt ") or st == "out of reach":
+		return ["[✖]", Color(1.0, 0.50, 0.44), true]
+	return ["[▶]", Color(0.58, 0.96, 0.62), false]
+
+
 func _conveyor(id: int, spec: Dictionary) -> void:
 	var a := world.pose(id).origin + Vector3.UP * 0.5
 	var b := world.pose(spec.to).origin + Vector3.UP * 0.5
-	if "bin" in [spec.k, world.part(spec.to).k] and a.distance_to(b) > 3.3:
-		return  # A bin tips its ore out once it is near enough.
-	_run("belt", a, b)
+	if "bin" in [spec.k, world.part(spec.to).k] and a.distance_to(b) > 3.6:
+		return  # A bin tips its cargo out once it is near enough.
+	var st := world.state(id)
+	if spec.k != "chute":
+		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	for travelled: float in world.state(id).belt:
-		_lay(Models.cargo("iron_ingot" if spec.k == "smelter" else "iron_ore"), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+	var cargo_kind := "iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k == "crusher" or int(st.get("cargo", 0)) == 1) else "iron_ore")
+	for travelled: float in st.belt:
+		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.

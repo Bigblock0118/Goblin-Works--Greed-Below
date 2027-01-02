@@ -21,6 +21,7 @@ var _mouse_val := Label.new()
 var _fov_slider := HSlider.new()
 var _fov_val := Label.new()
 var _quality_button := Button.new()
+var _comfort_button := Button.new()
 
 
 func _ready() -> void:
@@ -102,6 +103,10 @@ func _build_ui() -> void:
 	_quality_button.pressed.connect(_on_quality_pressed)
 	col.add_child(_quality_button)
 
+	_comfort_button.custom_minimum_size.y = 36
+	_comfort_button.pressed.connect(_on_comfort_pressed)
+	col.add_child(_comfort_button)
+
 	var save_row := HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 8)
 	col.add_child(save_row)
@@ -173,6 +178,14 @@ func _sync_ui() -> void:
 	_fov_slider.set_value_no_signal(s.input.fov)
 	_fov_val.text = "%d°" % roundi(s.input.fov)
 	_quality_button.text = "Graphics Quality: " + str(s.video.quality).capitalize()
+	_comfort_button.text = "Lift Camera Stabilization: " + ("On" if bool(s.input.get("lift_comfort", true)) else "Off")
+
+
+func _on_comfort_pressed() -> void:
+	if settings_manager == null:
+		return
+	var cur: bool = bool(settings_manager.settings.input.get("lift_comfort", true))
+	settings_manager.update_setting("input", "lift_comfort", not cur)
 
 
 func _on_quality_pressed() -> void:

@@ -5,6 +5,7 @@ signal refused(reason: String)
 signal peer_moved(id: int, at: Vector3, yaw: float)
 signal peer_left(id: int)
 signal peer_dressed(id: int, look: Dictionary)
+signal pinged(at: Vector3, label_text: String)
 
 const PORT := 24567
 
@@ -14,6 +15,9 @@ var online := false
 var look := {}  # This player's goblin, sent to everyone who connects.
 var _ticks := 0
 var _sent := 0
+var _sent_rev := -1
+var _sent_stock := 0
+var _sent_states: Dictionary = {}
 var _epoch := 0
 
 
@@ -72,6 +76,13 @@ func send_time(tod: float) -> void:
 		_time.rpc(tod)
 
 
+func send_ping(at: Vector3, label_text: String) -> void:
+	if connected():
+		_ping.rpc(at, label_text)
+	else:
+		pinged.emit(at, label_text)
+
+
 ## Changes this player's goblin for everyone.
 func wear(new_look: Dictionary) -> void:
 	look = new_look
@@ -83,23 +94,53 @@ func _send_look(id: int) -> void:
 	_look.rpc_id(id, look)
 
 
+func _record_full(full: Dictionary) -> void:
+	_sent = full.hash()
+	_sent_rev = main.world.revision
+	_sent_stock = main.world.stock().hash()
+	_sent_states.clear()
+	var st_map: Dictionary = full.get("state", {})
+	for k in st_map:
+		var one: Dictionary = st_map[k]
+		_sent_states[int(k)] = one.duplicate(true)
+
+
 func _physics_process(_delta: float) -> void:
 	_ticks += 1
 	if not is_guest:
 		_share_digs()
 	if is_guest or _ticks % 3 != 0 or not connected() or multiplayer.get_peers().is_empty():
 		return
-	var now: int = main.world.data.hash()
-	if now != _sent:
-		_sent = now
-		_state.rpc(main.world.data)
+	var need_full: bool = _sent == 0 or main.world.revision != _sent_rev or main.world.stock().hash() != _sent_stock or _ticks % 60 == 0
+	if need_full:
+		var full: Dictionary = main.world.data
+		var now: int = full.hash()
+		if _sent == 0 or now != _sent:
+			_record_full(full)
+			_state.rpc(full)
+		return
+	var deltas: Dictionary = {}
+	for id: int in main.world.ids():
+		var st: Dictionary = main.world.state(id)
+		var prev: Dictionary = _sent_states.get(id, {})
+		var diff: Dictionary = {}
+		for k in st:
+			if not prev.has(k) or prev[k] != st[k]:
+				diff[k] = st[k]
+		if not diff.is_empty():
+			_sent_states[id] = st.duplicate(true)
+			deltas[id] = diff
+	if not deltas.is_empty():
+		_motion.rpc(deltas)
 
 
 ## Guests get the whole land once. After that, the same digs on both give the same land.
 func _welcome(id: int) -> void:
 	_share_digs()
 	_land.rpc_id(id, main.world.pack_land(), main.world.land_checksum())
-	_state.rpc_id(id, main.world.data)
+	var full: Dictionary = main.world.data
+	_record_full(full)
+	_state.rpc_id(id, full)
 	if "time_of_day" in main:
 		_time.rpc_id(id, float(main.time_of_day))
 
@@ -138,13 +179,27 @@ func _command(command: Dictionary) -> void:
 	if reason != "":
 		_refuse.rpc_id(sender, reason)
 	_share_digs()  # First, so that the state never speaks of digs the guest hasn't made.
-	_state.rpc(main.world.data)
+	var full: Dictionary = main.world.data
+	_record_full(full)
+	_state.rpc(full)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _state(data: Dictionary) -> void:
 	main.world.data = data
 	main.world.revision += 1
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _motion(deltas: Dictionary) -> void:
+	if not is_guest:
+		return
+	for id in deltas:
+		var dst: Dictionary = main.world.state(int(id))
+		if not dst.is_empty():
+			var src: Dictionary = deltas[id]
+			for k in src:
+				dst[str(k)] = src[k]
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -166,3 +221,8 @@ func _look(worn: Dictionary) -> void:
 func _time(tod: float) -> void:
 	if is_guest and "time_of_day" in main:
 		main.time_of_day = tod
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _ping(at: Vector3, label_text: String) -> void:
+	pinged.emit(at, label_text)

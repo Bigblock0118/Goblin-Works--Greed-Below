@@ -87,6 +87,7 @@ func _run() -> void:
 	await scene_checks()
 	await coop()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".bak")
 	DirAccess.remove_absolute(LOOK_PATH)
 	check(script_errors.count == 0, "no script errors")
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
@@ -182,12 +183,16 @@ func m1_building() -> void:
 	check(w.execute({"c": "remove", "ids": [deck]}) == "" and w.execute({"c": "undo"}) == "" and snapshot(w) == before, "remove then undo restores exactly")
 	check(w.execute({"c": "redo"}) == "" and w.part(deck).is_empty() and w.execute({"c": "undo"}) == "", "redo")
 	check(w.save_game(), "save")
+	check(w.save_game(), "rolling backup .bak written on second save")
+	check(w.unanchored_if_removed([deck]) == 1, "pre-commit warning spots unanchored post")
 	w.execute({"c": "remove", "ids": [deck, post]})
 	check(w.load_game() and snapshot(w) == before, "reload gives identical parts, groups and material counts")
 	var file := FileAccess.open(PATH, FileAccess.WRITE)
 	file.store_string("{\"version\": 2, \"parts\": {\"1\": {\"k\": \"gold\"}}}")
 	file.close()
 	check(not w.load_game() and snapshot(w) == before, "damaged save is refused")
+	w.execute({"c": "remove", "ids": [deck, post]})
+	check(w.load_backup() and snapshot(w) == before, "rolling .bak backup restores undamaged state")
 
 
 func m2_machines() -> void:
@@ -291,6 +296,18 @@ func m3_quarry() -> void:
 		w.execute({"c": "collect", "id": built.chest})
 		sim(w, 90)
 		check(w.state(built.chest).in > 0 and w.iron_total() == World.ORE, "%s: recovers when power and outlet return" % entry[0])
+
+	var rw := new_world()
+	var relay := Examples.chute_relay(rw)
+	check(not relay.values().has(0), "chute_relay: all logistics parts fit and mount cleanly")
+	sim(rw, 300)
+	var relay_made: int = rw.state(relay.chest).in
+	check(relay_made >= 20, "chute_relay delivers %d ingots in 5 minutes (target 20)" % relay_made)
+	check(rw.iron_total() == World.ORE, "chute_relay: all 60 iron accounted for across multi-cargo logistics")
+	var rep: Dictionary = rw.quarry_report()
+	check(str(rep.get("bottleneck", "")) != "", "quarry_report identifies live bottleneck (%s)" % str(rep.get("bottleneck", "")))
+	rw.state(relay.winch).prog = 0.65
+	check(rw.execute({"c": "safe_reset", "id": relay.winch}) == "" and is_equal_approx(float(rw.state(relay.winch).prog), 0.0) and rw.iron_total() == World.ORE, "safe_reset parks winch without losing cargo")
 
 
 func m4_terrain() -> void:
@@ -628,5 +645,8 @@ func coop() -> void:
 	await frames(30)
 	check(snapshot(host.world) == snapshot(guest.world) and host.world.land_checksum() == guest.world.land_checksum(), "same terrain, machines and inventory on both")
 	check(host.world.iron_total() == World.ORE, "iron conserved across the co-op session")
+	host.net.send_ping(Vector3(1.0, 2.0, 3.0), "Iron Seam")
+	await frames(10)
+	check(guest.view._pings.size() == 1 and host.view._pings.size() == 1, "3D ping appears on both host and guest")
 	guest.net.leave()
 	host.net.leave()

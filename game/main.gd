@@ -62,6 +62,7 @@ func _ready() -> void:
 	builder.view = view
 	builder.voices = voices
 	builder.send = send
+	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
 	builder.open_workbench = open_workbench
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
@@ -72,6 +73,9 @@ func _ready() -> void:
 	net.peer_moved.connect(_on_peer_moved)
 	net.peer_left.connect(_on_peer_left)
 	net.peer_dressed.connect(_on_peer_dressed)
+	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
+		view.show_ping(at, label_text)
+		sounds.play_named("placing_part"))
 	net.look = GoblinLook.load_saved(look_path)
 	builder.set_look(net.look)
 	add_child(net)
@@ -277,6 +281,7 @@ func _apply_settings() -> void:
 	if vol > 0.001:
 		AudioServer.set_bus_volume_db(0, linear_to_db(vol))
 	player.sensitivity_scale = float(s.input.mouse_sensitivity)
+	player.lift_comfort = bool(s.input.get("lift_comfort", true))
 	if player.camera != null:
 		player.camera.fov = float(s.input.fov)
 	var vp := get_viewport()

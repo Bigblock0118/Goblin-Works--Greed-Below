@@ -11,8 +11,8 @@ const BAD := Color(1.0, 0.52, 0.45)
 const BACK := Color(0.08, 0.06, 0.045, 0.94)
 
 const KITS := [
-	{"id": 1, "title": "Water Power Kit", "parts": "Waterwheel, Pulley, Clutch", "timber": 6, "iron": 1},
-	{"id": 2, "title": "Winch & Lift Kit", "parts": "Winch, Rope Pulley, Ram", "timber": 8, "iron": 2},
+	{"id": 1, "title": "Water Power & Belt Kit", "parts": "Waterwheel, Pulley, Clutch, Powered Slat Belt", "timber": 6, "iron": 1},
+	{"id": 2, "title": "Winch & Lift Kit", "parts": "Winch, Rope Pulley, Ram, Tipper Coupler", "timber": 8, "iron": 2},
 	{"id": 3, "title": "Gears & Driveshafts Kit", "parts": "Gear, Bevel Gear, Driveshaft, Universal Joint", "timber": 8, "iron": 2},
 	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
 	{"id": 5, "title": "Mechanical Controls Kit", "parts": "Lever, Trip Plate, Governor, Linkage, Timer", "timber": 6, "iron": 2},

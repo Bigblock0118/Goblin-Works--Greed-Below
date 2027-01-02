@@ -31,7 +31,11 @@ const PARTS := {
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest. Only its conveyor has to be turned."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
-	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
+	"bin": ["Bin", "Carries raw ore, crushed ore or ingots (one kind at a time). Lifts when full and returns empty."],
+	"hopper": ["Hopper", "Buffers raw ore, crushed ore or ingots and feeds the next chute, belt or machine."],
+	"chute": ["Gravity chute", "Slides cargo downhill with no power needed. [ and ] change its length."],
+	"slat_belt": ["Powered slat belt", "Carries cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"tipper": ["Tipper coupler", "Catches a lifted bin at the top of a shaft and tips its cargo into a hopper, chute or machine."],
 	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
 	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
 	"work_lamp": ["Work-Lamp", "Bright copper-hooded hanging lamp for deep quarry pits, cranes and lifts. Costs 1 timber."],
@@ -39,10 +43,10 @@ const PARTS := {
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
-	["Motion & Lifting", ["hinge", "ram", "winch", "sheave"]],
+	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
 	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
-	["Quarry Machines", ["miner", "crusher", "smelter"]],
+	["Quarry & Logistics", ["miner", "crusher", "smelter", "hopper", "chute", "slat_belt"]],
 ]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
@@ -249,7 +253,7 @@ func show_subtitle(speaker: String, text: String) -> void:
 	_dialogue_box.show()
 
 
-func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float) -> void:
+func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float, report: Dictionary = {}) -> void:
 	_quarry_box.visible = visible_now and not is_open()
 	if not _quarry_box.visible:
 		return
@@ -258,7 +262,13 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 	var mins := elapsed / 60.0
 	var rate := delivered / mins if mins > 0.05 else 0.0
 	var secs := int(elapsed)
-	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d" % [rate, secs / 60, secs % 60, ore_left, charcoal]
+	var crushed := int(report.get("crushed", 0))
+	var in_flight := int(report.get("in_flight", 0))
+	var bottleneck := str(report.get("bottleneck", ""))
+	var extra := "\nCrushed: %d   •   In-flight iron: %d" % [crushed, in_flight]
+	if bottleneck != "":
+		extra += "\nLimiter: " + bottleneck
+	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
 
 
 func show_stock(stock: Dictionary, timber: int) -> void:

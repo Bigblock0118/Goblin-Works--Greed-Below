@@ -32,9 +32,13 @@ var player: CharacterBody3D
 var view: Node3D
 var voices
 var send: Callable  # Sends a command to the world (or to the co-op host).
+var send_ping: Callable
 var open_workbench: Callable
 
 var build_mode := false
+var hologram_locked := false
+var _locked_candidate: Dictionary = {}
+var _sweep_warning := ""
 var tool := "dig"
 var unlocked_tools: Array[String] = ["dig", "fill", "axe", "level", "ramp"]
 var build_unlocked := true
@@ -73,6 +77,7 @@ var _partners_for := [0, 0]
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
+var _sweep := StandardMaterial3D.new()
 var _arms := Node3D.new()
 var _fp_goblin: Goblin = null
 var _tool_socket := BoneAttachment3D.new()
@@ -97,7 +102,7 @@ var _arm_lag := Vector2.ZERO
 
 
 func _ready() -> void:
-	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_mark, Color(1.0, 0.9, 0.2, 0.3)]]:
+	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
@@ -147,6 +152,8 @@ func aim(force_build := false) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
 		_check_pickup_assist(camera)
+		if (build_mode or force_build) and hologram_locked and not _locked_candidate.is_empty():
+			_refresh_locked_candidate()
 		return
 	aimed_id = hit.collider.get_meta("part_id", 0)
 	aimed_tag = hit.collider.get_meta("tag", "")
@@ -157,6 +164,9 @@ func aim(force_build := false) -> void:
 		_check_pickup_assist(camera)
 	if not build_mode and not force_build:
 		problem = ""
+		return
+	if hologram_locked and not _locked_candidate.is_empty():
+		_refresh_locked_candidate()
 		return
 	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 	# Snap decks & beams cleanly flush onto stone retaining walls / bridge abutments.
@@ -251,6 +261,20 @@ func aim(force_build := false) -> void:
 			return
 
 
+func _refresh_locked_candidate() -> void:
+	_locked_candidate["k"] = kind
+	_locked_candidate["yaw"] = yaw
+	_locked_candidate["up"] = upright
+	_locked_candidate["len"] = length
+	_locked_candidate["wid"] = width
+	candidate = _locked_candidate.duplicate()
+	problem = world.place_problem(candidate)
+	var lbody := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
+	var lxf := World.base_of(_candidate_spec())
+	if problem == "" and Geo.overlap(lxf, World.size_of(candidate) / 2.0, lbody, Vector3(0.3, 0.65, 0.3)):
+		problem = "You are standing there."
+
+
 func _candidate_spec() -> Dictionary:
 	var at: Vector3 = candidate.p
 	return {"k": kind, "len": length, "wid": width, "p": [at.x, at.y, at.z], "yaw": candidate.yaw, "up": candidate.up}
@@ -279,6 +303,8 @@ func try_place() -> void:
 		return
 	message = send.call(candidate)
 	if message == "":
+		hologram_locked = false
+		_locked_candidate = {}
 		_swing = 1.0
 		if player.has_method("add_kick"):
 			player.add_kick(-1.1, 0.008)
@@ -362,6 +388,10 @@ func _targets() -> Array:
 
 func _do(command: Dictionary, done := "") -> void:
 	var result: String = send.call(command)
+	if result != "" and (result.contains("Bedrock") or result.contains("Valley wall")):
+		_spawn_debris(hit_point, hit_normal, 10, true)
+		if player != null and player.has_method("add_kick"):
+			player.add_kick(3.2, 0.035)
 	message = result if result != "" else done
 
 
@@ -479,6 +509,9 @@ func _start_tool_swing(action: String) -> void:
 		return
 	if action == "fill_place":
 		if not ("fill" in unlocked_tools):
+			return
+		if world != null and int(world.stock().get("stone", 0)) <= 0:
+			message = "Out of carried fill stone (0 L) — dig rock or dirt first!"
 			return
 	elif not (action in unlocked_tools):
 		return
@@ -777,15 +810,69 @@ func _draw_preview() -> void:
 		for id in _find_partners():
 			_ghost(world.pose(id), world.part(id), _good, 1.04)
 		return
-	# Travel preview: where an aimed hinge, winch or ram would carry its load.
+	# Target plane / slope preview for Rake (level) and Grader (ramp).
+	if not build_mode and aimed_tag == "land" and tool in ["level", "ramp"]:
+		_draw_grading_preview()
+	# 4-step stop-to-stop motion-sweep trail: where an aimed hinge, winch or ram carries its load.
+	_sweep_warning = ""
 	var driver := world.mover_of(aimed_id)
-	if driver != 0 and world.part(aimed_id).k in ["hinge", "winch", "ram", "sheave"]:
+	if driver != 0 and (world.part(aimed_id).get("k", "") in ["hinge", "winch", "ram", "sheave"] or build_mode):
 		var moves := world.moves(driver)
 		var ignore := Array(moves) + [driver, world.motor_of(driver)]
-		for id in moves:
-			var xf := world.pose_if(id, driver, 1.0)
-			var clear := world.blocker(xf, World.size_of(world.part(id)) / 2.0, ignore) == ""
-			_ghost(xf, world.part(id), _mark if clear else _bad)
+		for step_t: float in [0.25, 0.5, 0.75, 1.0]:
+			for id in moves:
+				var xf := world.pose_if(id, driver, step_t)
+				var why: String = world.blocker(xf, World.size_of(world.part(id)) / 2.0, ignore)
+				var clear := why == ""
+				if not clear and _sweep_warning == "":
+					_sweep_warning = "Motion sweep hits %s around %d%% travel" % [why, roundi(step_t * 100.0)]
+				var mat: Material = (_mark if is_equal_approx(step_t, 1.0) else _sweep) if clear else _bad
+				_ghost(xf, world.part(id), mat)
+
+
+func _draw_grading_preview() -> void:
+	var wire := ImmediateMesh.new()
+	wire.surface_begin(Mesh.PRIMITIVE_LINES)
+	if tool == "level":
+		var y: float = _floor_height() + 0.02
+		var r: float = dig_size
+		var cx: float = hit_point.x
+		var cz: float = hit_point.z
+		for s: float in [-1.0, -0.33, 0.33, 1.0]:
+			wire.surface_add_vertex(Vector3(cx - r, y, cz + s * r))
+			wire.surface_add_vertex(Vector3(cx + r, y, cz + s * r))
+			wire.surface_add_vertex(Vector3(cx + s * r, y, cz - r))
+			wire.surface_add_vertex(Vector3(cx + s * r, y, cz + r))
+		wire.surface_add_vertex(hit_point)
+		wire.surface_add_vertex(Vector3(cx, y, cz))
+	elif tool == "ramp":
+		var hw: float = dig_size * 1.5
+		if ramp_from == Vector3.INF:
+			var p0: Vector3 = hit_point + Vector3.UP * 0.03
+			wire.surface_add_vertex(p0 + Vector3(-hw * 0.5, 0, 0))
+			wire.surface_add_vertex(p0 + Vector3(hw * 0.5, 0, 0))
+			wire.surface_add_vertex(p0 + Vector3(0, 0, -hw * 0.5))
+			wire.surface_add_vertex(p0 + Vector3(0, 0, hw * 0.5))
+		else:
+			var a: Vector3 = ramp_from + Vector3.UP * 0.03
+			var b: Vector3 = hit_point + Vector3.UP * 0.03
+			var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+			var side: Vector3 = (flat.normalized().cross(Vector3.UP) if flat.length() > 0.05 else Vector3.RIGHT) * hw
+			wire.surface_add_vertex(a - side)
+			wire.surface_add_vertex(b - side)
+			wire.surface_add_vertex(a + side)
+			wire.surface_add_vertex(b + side)
+			for i in 7:
+				var f: float = float(i) / 6.0
+				var mid: Vector3 = a.lerp(b, f)
+				wire.surface_add_vertex(mid - side)
+				wire.surface_add_vertex(mid + side)
+	wire.surface_end()
+	var node := MeshInstance3D.new()
+	node.mesh = wire
+	node.material_override = _wire_good
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghosts.add_child(node)
 
 
 ## Parts that the one being connected can go to. Worked out again only when the build changes.
@@ -842,6 +929,15 @@ func aim_text() -> String:
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
 			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
+		elif aimed_tag == "land" and not build_mode and tool in ["dig", "fill", "level", "ramp"]:
+			var near_lost: int = int(world.unanchored_near_dig(hit_point, dig_size))
+			if near_lost > 0:
+				lines.append("Warning: digging here undermines %d grounded part(s)!" % near_lost)
+			if tool == "fill":
+				var litres: int = int(world.stock().get("stone", 0))
+				lines.append("Right-click / C: fill (%s)" % ("%d L stone carried" % litres if litres > 0 else "0 L stone — dig rock or dirt first"))
+			elif tool == "level":
+				lines.append("Click / M: flatten to boot height (%.2f m)" % _floor_height())
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
@@ -850,6 +946,13 @@ func aim_text() -> String:
 	var hinge := world.hinge_of(aimed_id)
 	var locked: bool = hinge != 0 and not world.state(hinge).free
 	lines.append(Hud.PARTS[spec.k][0] + ("" if status == "" else ": " + status))
+	if build_mode:
+		var rem_ids: Array = selected if aimed_id in selected else [aimed_id]
+		var lost: int = int(world.unanchored_if_removed(rem_ids))
+		if lost > 0:
+			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
+	if _sweep_warning != "":
+		lines.append(_sweep_warning)
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
@@ -904,10 +1007,12 @@ func aim_text() -> String:
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "chest":
 		keys.append("E   collect")
-	elif spec.k in ["bin", "crusher"] and world.stock().raw_ore > 0:
+	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
 		keys.append("E   feed 1 ore (%d carried)" % world.stock().raw_ore)
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
+	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
+		keys.append("Backspace   Safe Reset")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
 		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
@@ -971,7 +1076,7 @@ func _physics_process(delta: float) -> void:
 	for id in world.ids():
 		if world.part(id).get("k") == "chest":
 			delivered += int(world.state(id).get("input", 0))
-	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time)
+	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time, world.quarry_report())
 	if tutorial_step == 1 and "dig" in unlocked_tools and player.position.z < 10.1:
 		tutorial_step = 2
 		message = "Daylight! Grab the Axe from the stump and chop the fallen oak barrier!"
@@ -1106,6 +1211,8 @@ func _build_arms() -> void:
 ## Takes a part in hand, at its usual size, and enters Build Mode.
 func hold(part: String) -> void:
 	build_mode = true
+	hologram_locked = false
+	_locked_candidate = {}
 	kind = part
 	var size: Vector3 = World.KINDS[kind].size
 	length = size.x
@@ -1138,21 +1245,50 @@ func shape_text() -> String:
 	var dist_text := ""
 	if not candidate.is_empty() and player != null:
 		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
-	return "%s%s%s   turned %d°   snapping %s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text]
+	var lock_text := "   •   LOCKED [H] (Arrows/PgUp/PgDn nudge)" if hologram_locked else "   •   H: Lock ghost"
+	return "%s%s%s   turned %d°   snapping %s%s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text]
+
+
+func _blueprint_summary(bp_name: String) -> String:
+	var copies: Dictionary = world.data.get("blueprints", {})
+	if bp_name == "" or not copies.has(bp_name):
+		return ""
+	var entries: Array = copies[bp_name]
+	var total_timber: int = 0
+	var power_need: float = 0.0
+	var power_give: float = 0.0
+	for item in entries:
+		var entry: Dictionary = item
+		total_timber += World.cost_of(entry)
+		var nk: String = str(entry.get("k", ""))
+		if nk == "wheel":
+			power_give += World.WHEEL_POWER
+		elif World.NEEDS.has(nk):
+			var n: Array = World.NEEDS[nk]
+			power_need += float(n[0]) * float(n[2])
+	var extra := ""
+	if power_need > 0.0 or power_give > 0.0:
+		extra = " • power %s/%s" % [Hud.number(power_need), Hud.number(power_give)] if power_give > 0.0 else " • ~%s power load" % Hud.number(power_need)
+	return "Blueprint '%s': %d parts • %d timber (have %d)%s — J to stamp" % [bp_name, entries.size(), total_timber, world.timber_left(), extra]
 
 
 ## What a click would do here, or why it can't.
 func hint_text() -> String:
+	var bp_line := _blueprint_summary(blueprint) if build_mode and blueprint != "" else ""
 	if link_from != 0 or candidate.is_empty() or _just_told():
-		return ""
+		return bp_line
+	var base := ""
 	if problem == "" and kind in TURNING and world.part(aimed_id).get("k", "") == kind and kind in ["gear", "bevel"]:
-		return "Click: these two gears will turn each other"
-	if problem != "":
-		return "Can't place here: " + problem
-	var onto := world.part(aimed_id)
-	if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
-		return "Click: this %s will %s" % [Hud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
-	return ""
+		base = "Click: these two gears will turn each other"
+	elif problem != "":
+		base = "Can't place here: " + problem
+	else:
+		var onto := world.part(aimed_id)
+		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
+			base = "Click: this %s will %s" % [Hud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
+	if bp_line != "" and base != "":
+		return bp_line + "\n" + base
+	return bp_line if base == "" else base
 
 
 ## The result of the last thing done, for a few seconds.
@@ -1193,6 +1329,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					yaw = posmod(yaw - turn_step, 360)
 				elif unlocked_tools.size() > 1:
 					tool = unlocked_tools[posmod(unlocked_tools.find(tool) + 1, unlocked_tools.size())]
+			MOUSE_BUTTON_MIDDLE:
+				aim()
+				_ping_aimed()
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
 		if hud.is_open():
@@ -1220,6 +1359,9 @@ func press(code: Key, ctrl := false) -> void:
 				message = "Talk to Clank or grab the Builder's Wrench to unlock Build Mode."
 				return
 			build_mode = not build_mode
+			if not build_mode:
+				hologram_locked = false
+				_locked_candidate = {}
 			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
 		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
 		KEY_V: upright = not upright
@@ -1229,13 +1371,19 @@ func press(code: Key, ctrl := false) -> void:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
 			var size_step := 0.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.5
-			if aimed_id != 0:
+			if aimed_id != 0 and not hologram_locked:
 				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
 			elif wide:
 				width = clampf(width + direction * size_step, 0.5, 6.0)
 			else:
 				var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
 				length = clampf(length + direction * size_step, limits[0], limits[1])
+		KEY_BACKSPACE:
+			if aimed_id != 0:
+				_do({"c": "safe_reset", "id": aimed_id}, "Safe reset: machine parked at start, cargo intact.")
+		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN:
+			if build_mode and hologram_locked and not _locked_candidate.is_empty():
+				_nudge_locked_hologram(code)
 		KEY_L:
 			if link_from == 0:
 				link_from = aimed_id
@@ -1273,10 +1421,21 @@ func press(code: Key, ctrl := false) -> void:
 			_do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved " + blueprint + ".")
 			selected.clear()
 		KEY_H:
-			var titles: Array = world.data.blueprints.keys()
-			if not titles.is_empty():
-				blueprint = titles[(titles.find(blueprint) + 1) % titles.size()]
-				message = "Blueprint: " + blueprint
+			if Input.is_physical_key_pressed(KEY_SHIFT) or not build_mode:
+				var titles: Array = world.data.blueprints.keys()
+				if not titles.is_empty():
+					blueprint = titles[(titles.find(blueprint) + 1) % titles.size()]
+					message = "Blueprint: " + blueprint
+			elif hologram_locked:
+				hologram_locked = false
+				_locked_candidate = {}
+				message = "Hologram unlocked."
+			elif not candidate.is_empty():
+				hologram_locked = true
+				_locked_candidate = candidate.duplicate()
+				message = "Hologram locked! Walk around to inspect, Arrow keys / PgUp / PgDn to nudge, Click to build."
+			else:
+				message = "Aim at a surface first to lock the hologram."
 		KEY_J:
 			if not candidate.is_empty():
 				# The first copied part lands where the ghost is.
@@ -1336,7 +1495,7 @@ func press(code: Key, ctrl := false) -> void:
 			elif world.hinge_of(aimed_id) != 0 and world.part(aimed_id).k != "chest":
 				var free: bool = world.state(world.hinge_of(aimed_id)).free
 				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
-			elif world.part(aimed_id).get("k", "") in ["bin", "crusher"]:
+			elif world.part(aimed_id).get("k", "") in ["bin", "crusher", "hopper"]:
 				_do({"c": "feed", "id": aimed_id}, "Fed 1 iron ore.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
@@ -1376,3 +1535,51 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6: _do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
+
+
+func _nudge_locked_hologram(code: Key) -> void:
+	var step: float = FINE_GRID if (Input.is_physical_key_pressed(KEY_SHIFT) or Input.is_physical_key_pressed(KEY_ALT)) else GRID
+	var cam_fwd: Vector3 = -player.camera.global_basis.z
+	cam_fwd.y = 0.0
+	var fwd_axis: Vector3 = Vector3(signf(cam_fwd.x), 0.0, 0.0) if absf(cam_fwd.x) >= absf(cam_fwd.z) else Vector3(0.0, 0.0, signf(cam_fwd.z))
+	if fwd_axis == Vector3.ZERO:
+		fwd_axis = Vector3.FORWARD
+	var right_axis: Vector3 = fwd_axis.cross(Vector3.UP)
+	var offset := Vector3.ZERO
+	match code:
+		KEY_LEFT: offset = -right_axis * step
+		KEY_RIGHT: offset = right_axis * step
+		KEY_UP: offset = fwd_axis * step
+		KEY_DOWN: offset = -fwd_axis * step
+		KEY_PAGEUP: offset = Vector3.UP * step
+		KEY_PAGEDOWN: offset = Vector3.DOWN * step
+	var prev_p: Vector3 = _locked_candidate["p"]
+	_locked_candidate["p"] = prev_p + offset
+	_locked_candidate["on"] = 0
+	_refresh_locked_candidate()
+
+
+func _ping_aimed() -> void:
+	if not send_ping.is_valid() or (aimed_id == 0 and aimed_tag == ""):
+		return
+	var label := "Here"
+	if aimed_id != 0:
+		var pspec := world.part(aimed_id)
+		var pk: String = str(pspec.get("k", ""))
+		var pst: String = str(world.state(aimed_id).get("status", ""))
+		var ptitle: String = str(Hud.PARTS[pk][0]) if Hud.PARTS.has(pk) else pk
+		label = ptitle if pst == "" else "%s (%s)" % [ptitle, pst]
+	elif aimed_tag == "camp_ore":
+		label = "Iron Seam"
+	elif aimed_tag == "land" and Geo.site_at(hit_point) == "quarry":
+		var qo := Geo.origin("quarry")
+		if Geo.ORE_ZONE.has_point(Vector2(hit_point.x - qo.x, hit_point.z - qo.z)):
+			label = "Iron Seam"
+	elif aimed_tag.begins_with("tree:") or aimed_tag.begins_with("log:"):
+		label = "Oak Timber"
+	elif aimed_tag.begins_with("npc:"):
+		label = aimed_tag.get_slice(":", 1).capitalize()
+	elif aimed_tag == "camp_bench":
+		label = "Camp Workbench"
+	send_ping.call(hit_point, label)
+	message = "Pinged: " + label

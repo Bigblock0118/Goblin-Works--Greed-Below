@@ -12,7 +12,8 @@ var settings = {
 	},
 	"input": {
 		"mouse_sensitivity": 1.0,
-		"fov": 75.0
+		"fov": 75.0,
+		"lift_comfort": true
 	},
 	"video": {
 		"quality": "medium"

@@ -71,15 +71,31 @@ func save_game() -> bool:
 		save.land = Marshalls.raw_to_base64(land)
 	file.store_string(JSON.stringify(save, "\t", false, true))
 	file.close()
+	if FileAccess.file_exists(save_path):
+		var prev_bytes: PackedByteArray = FileAccess.get_file_as_bytes(save_path)
+		if not prev_bytes.is_empty():
+			var bak := FileAccess.open(save_path + ".bak", FileAccess.WRITE)
+			if bak != null:
+				bak.store_buffer(prev_bytes)
+				bak.close()
 	return DirAccess.rename_absolute(save_path + ".tmp", save_path) == OK
 
 
 ## A missing or damaged save changes nothing.
 func load_game() -> bool:
-	if not FileAccess.file_exists(save_path):
+	return _load_from(save_path)
+
+
+## Restores the previous rolling save backup (.bak) when requested.
+func load_backup() -> bool:
+	return _load_from(save_path + ".bak")
+
+
+func _load_from(path: String) -> bool:
+	if not FileAccess.file_exists(path):
 		return false
 	var json := JSON.new()
-	if json.parse(FileAccess.get_file_as_string(save_path)) != OK:
+	if json.parse(FileAccess.get_file_as_string(path)) != OK:
 		return false
 	if not json.data is Dictionary:
 		return false

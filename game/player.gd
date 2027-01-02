@@ -15,6 +15,7 @@ const AIR_ACCEL := 5.5
 var camera: Camera3D
 var frozen := false  # Ignores the keyboard, for example while a screen is open.
 var sensitivity_scale := 1.0
+var lift_comfort := true
 var sprint_blocked := false
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
@@ -83,8 +84,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y = JUMP_SPEED
 
 	move_and_slide()
+	var on_moving_lift: bool = lift_comfort and is_on_floor() and get_platform_velocity().length() > 0.05
 
-	if is_on_floor() and not _was_on_floor and _last_vy < -2.0:
+	if is_on_floor() and not _was_on_floor and _last_vy < -2.0 and not on_moving_lift:
 		land_dip = clampf(_last_vy * 0.025, -0.18, 0.0)
 		add_kick(-1.5, 0.015)
 	_was_on_floor = is_on_floor()
@@ -95,7 +97,7 @@ func _physics_process(delta: float) -> void:
 
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var bob_y := 0.0
-	if is_on_floor() and flat_speed > 0.4 and not frozen:
+	if is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
 		var bob_mult := 1.25 if sprinting else (0.75 if crouching else 1.0)
 		var bob_amp := 0.042 if sprinting else (0.02 if crouching else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
@@ -105,8 +107,9 @@ func _physics_process(delta: float) -> void:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
 	var eye_base := CROUCH_EYE if crouching else STAND_EYE
-	var target_y := eye_base + bob_y + land_dip
-	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-16.0 * delta))
+	var target_y := eye_base + bob_y + (0.0 if on_moving_lift else land_dip)
+	var eye_rate := 32.0 if on_moving_lift else 16.0
+	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-eye_rate * delta))
 	if _kick_shake > 0.0:
 		camera.position.x = randf_range(-_kick_shake, _kick_shake)
 		_kick_shake = maxf(0.0, _kick_shake - delta * 0.12)

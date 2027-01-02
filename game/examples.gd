@@ -123,3 +123,43 @@ static func ramp(w: World) -> Dictionary:
 	_put(w, "wheel", Geo.origin("quarry") + Vector3(9, 0.75, 7), {"yaw": 90})
 	_link(w, out.miner, out.crusher)
 	return out
+
+
+## Route C: pit crushing into a multi-cargo lift bin, dumping via tipper, hopper, gravity chute and powered slat belt.
+static func chute_relay(w: World) -> Dictionary:
+	var o := Geo.origin("quarry")
+	var out := {}
+	out.miner = _put(w, "miner", o + Vector3(0.0, 0.5, -8.9))
+	out.crusher = _put(w, "crusher", o + Vector3(1.6, 0.5, -8.9))
+	out.pit_wheel = _put(w, "wheel", o + Vector3(-1.2, 0.75, -6.5), {"yaw": 90})
+	out.deck = _put(w, "deck", o + Vector3(3.6, 0.075, -8.9))
+	out.bin = _put(w, "bin", o + Vector3(3.2, 0.55, -8.9), {"on": out.deck})
+	_put(w, "beam", o + Vector3(3.6, 13.25, -10.3), {"up": true, "len": 2.5})
+	_put(w, "beam", o + Vector3(3.6, 14.6, -9.5), {"yaw": 90, "len": 2.0})
+	out.sheave = _put(w, "sheave", o + Vector3(3.6, 14.3, -8.9))
+	out.winch = _put(w, "winch", o + Vector3(6.0, 12.3, -11.5), {"yaw": 270})
+	out.clutch = _put(w, "clutch", o + Vector3(6.8, 12.3, -13.0))
+	out.wheel = _put(w, "wheel", o + Vector3(7.6, 12.75, -14.0))
+	var tipper_pad := _put(w, "beam", o + Vector3(3.2, 12.1, -11.1), {"len": 1.0})
+	out.tipper = _put(w, "tipper", o + Vector3(3.2, 12.55, -11.1), {"on": tipper_pad})
+	var hopper_pad := _put(w, "beam", o + Vector3(3.2, 12.1, -12.4), {"len": 1.0})
+	out.hopper = _put(w, "hopper", o + Vector3(3.2, 12.6, -12.4), {"on": hopper_pad})
+	var chute_pad := _put(w, "beam", o + Vector3(3.2, 12.1, -13.8), {"len": 1.0})
+	out.chute = _put(w, "chute", o + Vector3(3.2, 12.375, -13.8), {"on": chute_pad, "yaw": 90, "len": 1.2})
+	out.smelter = _put(w, "smelter", o + Vector3(3.2, 12.5, -15.3))
+	out.slat_belt = _put(w, "slat_belt", o + Vector3(3.2, 12.175, -17.0), {"yaw": 90, "len": 1.8})
+	out.chest = _put(w, "chest", o + Vector3(3.2, 12.4, -18.8))
+	_link(w, out.winch, out.sheave)
+	_link(w, out.sheave, out.deck)
+	_link(w, out.wheel, out.clutch)
+	_link(w, out.clutch, out.winch)
+	_link(w, out.wheel, out.slat_belt)
+	_link(w, out.miner, out.crusher)
+	_link(w, out.crusher, out.bin)
+	_link(w, out.bin, out.tipper)
+	_link(w, out.tipper, out.hopper)
+	_link(w, out.hopper, out.chute)
+	_link(w, out.chute, out.smelter)
+	_link(w, out.smelter, out.slat_belt)
+	_link(w, out.slat_belt, out.chest)
+	return out
