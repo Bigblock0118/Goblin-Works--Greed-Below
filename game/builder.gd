@@ -58,6 +58,11 @@ var _partners_for := [0, 0]
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
+var _arms := Node3D.new()
+var _right_arm := Node3D.new()
+var _left_arm := Node3D.new()
+var _skin_mat := StandardMaterial3D.new()
+var _shirt_mat := StandardMaterial3D.new()
 var _hand_tool := MeshInstance3D.new()
 var _hand_kind := ""
 var _swing := 0.0
@@ -71,9 +76,9 @@ func _ready() -> void:
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
 	add_child(hud)
-	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if player != null and player.camera != null and _hand_tool.get_parent() == null:
-		player.camera.add_child(_hand_tool)
+	_build_arms()
+	if player != null and player.camera != null and _arms.get_parent() == null:
+		player.camera.add_child(_arms)
 	hud.part_picked.connect(func(picked: String) -> void:
 		hold(picked)
 		show_inventory(false))
@@ -511,13 +516,53 @@ func _update_hand_tool(delta: float) -> void:
 	if _hand_kind != wanted:
 		_hand_kind = wanted
 		_hand_tool.mesh = Models.tool(wanted)
-	_hand_tool.visible = not hud.is_open() and not player.frozen
+	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * 4.5)
 	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
 	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
 	var swing_arc := sin(_swing * PI)
-	_hand_tool.position = Vector3(0.32, -0.25 + sin(_bob) * 0.012 - swing_arc * 0.06, -0.46 - swing_arc * 0.12)
-	_hand_tool.rotation_degrees = Vector3(-18.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 12.0)
+	_right_arm.position = Vector3(0.32, -0.26 + sin(_bob) * 0.012 - swing_arc * 0.05, -0.34 - swing_arc * 0.1)
+	_right_arm.rotation_degrees = Vector3(-15.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 10.0)
+	_left_arm.position = Vector3(-0.32, -0.30 - sin(_bob) * 0.010 + swing_arc * 0.015, -0.36)
+	_left_arm.rotation_degrees = Vector3(-10.0 + swing_arc * 12.0, 18.0, -12.0)
+
+
+func set_look(look: Dictionary) -> void:
+	var skins: Array = GoblinLook.COLORS.skin
+	var shirts: Array = GoblinLook.COLORS.shirt
+	_skin_mat.albedo_color = skins[clampi(int(look.get("skin", 0)), 0, skins.size() - 1)][1]
+	_shirt_mat.albedo_color = shirts[clampi(int(look.get("shirt", 0)), 0, shirts.size() - 1)][1]
+
+
+func _build_arms() -> void:
+	_skin_mat.albedo_color = GoblinLook.COLORS.skin[0][1]
+	_skin_mat.roughness = 0.78
+	_shirt_mat.albedo_color = GoblinLook.COLORS.shirt[0][1]
+	_shirt_mat.roughness = 0.9
+	for pair: Array in [[_right_arm, true], [_left_arm, false]]:
+		var arm: Node3D = pair[0]
+		var is_right: bool = pair[1]
+		_arms.add_child(arm)
+		_add_limb(arm, Vector3(0, -0.04, 0.14), Vector3(0.095, 0.095, 0.24), _shirt_mat)
+		_add_limb(arm, Vector3(0, -0.01, -0.03), Vector3(0.072, 0.072, 0.18), _skin_mat)
+		_add_limb(arm, Vector3(0, 0.0, -0.14), Vector3(0.085, 0.068, 0.09), _skin_mat)
+		var thumb_x := -0.042 if is_right else 0.042
+		_add_limb(arm, Vector3(thumb_x, 0.028, -0.13), Vector3(0.032, 0.042, 0.05), _skin_mat)
+	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hand_tool.position = Vector3(0, 0.04, -0.15)
+	_hand_tool.rotation_degrees = Vector3(-8, 0, 0)
+	_right_arm.add_child(_hand_tool)
+
+
+func _add_limb(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = mat
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.position = at
+	parent.add_child(mesh)
 
 
 ## Takes a part in hand, at its usual size, and enters Build Mode.

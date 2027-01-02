@@ -64,6 +64,11 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-30, -10, -15), Vector3(-20, 4.5, -5), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
+	elif site == "grove":
+		# Rocky karst walls framing the silk hollow.
+		out.append(_block(Vector3(-24, -10, -28), Vector3(24, 9, -15), Soil.ROCK, 1.0, 0.4))
+		out.append(_block(Vector3(-28, -10, -22), Vector3(-16, 7, 12), Soil.ROCK, 1.0, 0.5))
+		out.append(_block(Vector3(16, -10, -22), Vector3(28, 6, 10), Soil.ROCK, 1.0, 0.5))
 	for block in out:
 		block.at += origin(site)
 	return out

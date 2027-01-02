@@ -99,6 +99,27 @@ func _place_props(site_name: String) -> void:
 			lbl.outline_size = 8
 			mesh.add_child(lbl)
 		_scenery.add_child(mesh)
+	if site_name == "quarry":
+		# Stream feeding the quarry's western power takeoff and exiting south.
+		var stream := MeshInstance3D.new()
+		var plane := BoxMesh.new()
+		plane.size = Vector3(2.4, 0.06, 38.0)
+		var water := StandardMaterial3D.new()
+		water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		water.albedo_color = Color(0.16, 0.36, 0.42, 0.75)
+		water.roughness = 0.12
+		stream.mesh = plane
+		stream.material_override = water
+		stream.position = o + Vector3(-16.5, 0.05, 4.0)
+		_scenery.add_child(stream)
+		# Exposed iron ore outcrops on the quarry floor.
+		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
+			var ore := MeshInstance3D.new()
+			ore.mesh = Models.cargo("iron_ore")
+			ore.position = o + spot
+			ore.scale = Vector3.ONE * 1.6
+			ore.rotation_degrees.y = spot.x * 23.0
+			_scenery.add_child(ore)
 
 
 func _clear(parent: Node) -> void:

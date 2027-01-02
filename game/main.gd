@@ -49,6 +49,7 @@ func _ready() -> void:
 	net.peer_left.connect(_on_peer_left)
 	net.peer_dressed.connect(_on_peer_dressed)
 	net.look = GoblinLook.load_saved(look_path)
+	builder.set_look(net.look)
 	add_child(net)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
@@ -137,6 +138,7 @@ func _on_creator_closed(look: Dictionary) -> void:
 	_pause_player(false)
 	if not GoblinLook.save(look, look_path):
 		builder.message = "Could not save your goblin."
+	builder.set_look(look)
 	net.wear(look)
 
 
