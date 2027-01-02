@@ -25,3 +25,22 @@ static func run_all(suite: SceneTree) -> void:
 			used.append("canvas")
 		for id: String in used:
 			suite.check(Guide.SOURCES.has(id), "there is somewhere to get " + id)
+
+
+## Search and pin in the crafting menu. `suite` has a screen to put them on.
+static func menu(suite: SceneTree) -> void:
+	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
+	suite.root.add_child(craft)
+	craft._filter("flint")
+	var shown: Array = craft._craft_rows.filter(func(r: Dictionary) -> bool: return r.row.visible).map(func(r: Dictionary) -> String: return r.rec.id)
+	suite.check("crude_pick" in shown and not "hemp_rope" in shown, "search finds recipes by what goes into them")
+	craft._filter("waterwheel")
+	suite.check(craft._tab == 2 and craft._kit_rows[0].row.visible and not craft._kit_rows[3].row.visible, "search turns to the tab that has a match")
+	craft._filter("")
+	suite.check(craft._craft_rows.all(func(r: Dictionary) -> bool: return r.row.visible), "an empty search shows everything")
+	craft.pin("crude_pick")
+	craft.pin("crude_axe")
+	suite.check(craft.pinned == "crude_axe", "one recipe is pinned at a time")
+	craft.pin("crude_axe")
+	suite.check(craft.pinned == "", "pressing it again unpins it")
+	craft.queue_free()

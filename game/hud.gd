@@ -153,7 +153,11 @@ var _sheet_chapter := _label("", 14, SOFT)
 var _sheet_count := _label("", 15, SOFT)
 var _sheet_needle := Needle.new()
 var _sheet_far := _label("", 13, SOFT)
+var _sheet_jobs := VBoxContainer.new()  # The job just done, the one in hand and the one after it.
 var _dialogue_box: PanelContainer
+var _pin_box: PanelContainer
+var _pin_title := UiKit.heading("", 17, GOLD)
+var _pin_text := _label("", 14, TEXT)
 var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
 var _dialogue_hint := _label("Press E to continue", 14, SOFT)
@@ -371,7 +375,7 @@ func show_radial(open_now: bool, active_idx: int) -> void:
 		(_radial_labels[i].get_parent() as PanelContainer).add_theme_stylebox_override("panel", UiKit.box("button_on" if i == active_idx else "button"))
 
 
-## What to do next: {chapter, title, do, count, toward}, or nothing. The needle turns as `player` does.
+## What to do next: {chapter, title, do, count, toward, steps}, or nothing. The needle turns as `player` does.
 func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
 	_sheet_box.visible = not sheet.is_empty() and not is_open()
 	if sheet.is_empty():
@@ -380,6 +384,7 @@ func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
 	_sheet_chapter.text = sheet.chapter
 	_tutorial.text = sheet.do
 	_say(_sheet_count, sheet.count)
+	_show_jobs(sheet.get("steps", []))
 	var toward: Vector3 = sheet.toward
 	_sheet_needle.visible = player != null and toward.is_finite()
 	_sheet_far.visible = _sheet_needle.visible
@@ -388,6 +393,28 @@ func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
 		_sheet_needle.turn = atan2(way.x, -way.z)
 		_sheet_needle.queue_redraw()
 		_sheet_far.text = "%d m" % roundi(Vector2(way.x, way.z).length())
+
+
+## The recipe pinned in the crafting menu, or nothing.
+func show_pin(title_text: String, text: String) -> void:
+	_pin_title.text = title_text
+	_pin_text.text = text
+	_pin_box.visible = title_text != "" and not is_open()
+
+
+## Where this job stands among the others of its part: {text, done, now} for each.
+func _show_jobs(steps: Array) -> void:
+	var at := 0
+	while at < steps.size() - 1 and not steps[at].now:
+		at += 1
+	for i in _sheet_jobs.get_child_count():
+		var line: Label = _sheet_jobs.get_child(i)
+		var step := at - 1 + i
+		line.visible = steps.size() > 1 and step >= 0 and step < steps.size()
+		if line.visible:
+			line.text = "%s: %s" % [["Done", "Now", "Next"][i], steps[step].text]
+			if i == 1:
+				line.text += "  (%d of %d)" % [at + 1, steps.size()]
 
 
 func show_subtitle(speaker: String, text: String) -> void:
@@ -530,7 +557,10 @@ func _make_centre() -> void:
 	sheet_top.add_child(_sheet_chapter)
 	var sheet_text := VBoxContainer.new()
 	sheet_text.add_theme_constant_override("separation", -2)
-	for line: Control in [sheet_top, _tutorial, _sheet_count]:
+	_sheet_jobs.add_theme_constant_override("separation", -3)
+	for color: Color in [UiKit.FAINT, TEXT, SOFT]:
+		_sheet_jobs.add_child(_label("", 14, color))
+	for line: Control in [sheet_top, _tutorial, _sheet_count, _sheet_jobs]:
 		sheet_text.add_child(line)
 	var dial := VBoxContainer.new()
 	dial.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -551,6 +581,16 @@ func _make_centre() -> void:
 	_sheet_box.offset_top = 62
 	_sheet_box.visible = false
 	_centre.add_child(_sheet_box)
+	var pin_lines := VBoxContainer.new()
+	pin_lines.add_theme_constant_override("separation", -3)
+	_pin_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pin_text.custom_minimum_size.x = 250
+	pin_lines.add_child(_pin_title)
+	pin_lines.add_child(_pin_text)
+	_pin_box = UiKit.boxed(pin_lines)
+	_pin_box.position = Vector2(8, 66)
+	_pin_box.hide()
+	_centre.add_child(_pin_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
