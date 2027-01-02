@@ -562,6 +562,12 @@ impl GoblinFactory {
         }
     }
 
+    /// The machine kit that unlocks a kind of part, or 0 if it needs none.
+    #[func]
+    fn part_kit(kind: GString) -> i64 {
+        Kind::named(&kind.to_string()).map_or(0, Kind::kit)
+    }
+
     #[func]
     fn part_cost_of(spec: VarDictionary, gated: bool) -> VarDictionary {
         let Some(place) = read_place(&spec) else { return VarDictionary::new() };

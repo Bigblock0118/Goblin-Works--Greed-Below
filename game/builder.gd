@@ -5,6 +5,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 const Hud := preload("res://hud.gd")
+const Guide := preload("res://guide.gd")
 const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
@@ -1686,14 +1687,20 @@ func shape_text() -> String:
 		size = "%.1f m wide, %d teeth   " % [length, roundi(length * 16.0)]
 	elif kind == "deck":
 		size = "%.1f x %.1f m   " % [length, width]
-	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
+	var cost := Guide.cost_text(_part_cost(), world.components_left())
 	var snap_text := "fine" if snap and Input.is_physical_key_pressed(KEY_SHIFT) else ("on" if snap else "off")
 	var dist_text := ""
 	if not candidate.is_empty() and player != null:
 		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
 	var lock_text := "   •   LOCKED [H] (Arrows/PgUp/PgDn nudge)" if hologram_locked else "   •   H: Lock ghost"
 	var zoop_text: String = "   •   ZOOP x%d (Z off)" % _zoop_places.size() if _zoop_active else ("   •   Z: Zoop" if kind in ZOOP_KINDS else "")
-	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
+	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == "" else cost + "   ", "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
+
+
+## What the part about to be placed would use up.
+func _part_cost() -> Dictionary:
+	var spec := {"k": kind, "p": Vector3.ZERO, "len": length, "wid": width}
+	return GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, bool(world.stock().get("gated", false)))
 
 
 func _blueprint_summary(bp_name: String) -> String:
@@ -1723,13 +1730,22 @@ func _blueprint_summary(bp_name: String) -> String:
 ## What a click would do here, or why it can't.
 func hint_text() -> String:
 	var bp_line := _blueprint_summary(blueprint) if build_mode and blueprint != "" else ""
-	if link_from != 0 or candidate.is_empty() or _just_told():
+	if link_from != 0 or _just_told():
 		return bp_line
+	if candidate.is_empty():
+		var far := build_mode and blueprint == "" and problem == "Nothing in reach."
+		return "Can't place: out of reach. Aim at the ground or a part nearer to you." if far else bp_line
 	var base := ""
 	if problem == "" and kind in TURNING and world.part(aimed_id).get("k", "") == kind and kind in ["gear", "bevel"]:
 		base = "Click: these two gears will turn each other"
 	elif problem != "":
-		base = "Can't place here: " + problem
+		var cost := _part_cost()
+		var have: Dictionary = world.components_left()
+		var short := problem.begins_with("Need ") and not Guide.shortfalls(cost, have).is_empty()
+		base = "Can't place here: " + ("not enough materials." if short else problem)
+		var fix := Guide.fix(problem, kind, cost, have)
+		if fix != "":
+			base += "\n" + fix
 	else:
 		var onto := world.part(aimed_id)
 		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
