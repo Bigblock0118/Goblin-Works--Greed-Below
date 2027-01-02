@@ -62,7 +62,7 @@ pub const ALL: &[Material] = &[
     of("quarry_rock", Scan("quarry_rock"), 2.7, [0.72, 0.83, 0.95]),
     // Loose stones, as grey as the land shader makes the cliffs.
     of("loose_rock", Scan("quarry_rock"), 2.7, [0.44, 0.54, 0.66]),
-    of("grass", Scan("grass"), 2.0, [0.52, 0.57, 0.42]),
+    of("grass", Scan("turf"), 2.0, [0.52, 0.55, 0.44]),
     of("gravel", Scan("gravel"), 2.0, [0.35, 0.36, 0.365]),
     of("earth", Scan("earth"), 1.3, [0.47, 0.50, 0.53]),
     of("ore_ground", Scan("ore_ground"), 1.5, [0.62, 0.68, 0.71]),
