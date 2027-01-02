@@ -4,6 +4,8 @@ class_name Goblin extends Node3D
 ## free for changing a goblin's proportions.
 
 const STRIDE := 1.15  # Metres covered by two steps.
+const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
+const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 
 var body: MeshInstance3D
@@ -17,6 +19,10 @@ var _walk := 0.0  # 0 standing, 1 at full walking speed.
 var _air := 0.0  # 0 on its feet, 1 falling or jumping.
 var _step := 0.0
 var _time := randf() * 20.0
+var _gag := ""  # A pose from `GoblinGags`, laid over the usual one.
+var _gag_time := 0.0
+var _drop := 0.0
+var _drop_speed := 0.0
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -39,6 +45,16 @@ func go(at: Vector3, yaw: float) -> void:
 		_placed = true
 
 
+## Starts a gag from `GoblinGags`. "" stops the one it is doing.
+func act(gag: String) -> void:
+	_gag = gag
+	_gag_time = 0.0
+
+
+func acting() -> String:
+	return _gag
+
+
 func _process(delta: float) -> void:
 	if not animate:
 		return
@@ -55,6 +71,18 @@ func _process(delta: float) -> void:
 	_step = fposmod(_step + ahead * flat.length() * delta / STRIDE * TAU, TAU)
 	_time += delta
 	pose(_step, _walk * (1.0 - _air), _air, _time)
+	if falls and moved.y < 0.0:
+		_drop -= moved.y * delta
+		_drop_speed = maxf(_drop_speed, -moved.y)
+	elif _drop > 0.0:
+		if _drop > HARD_LANDING and _drop_speed > HARD_SPEED:
+			act("landing")
+		_drop = 0.0
+		_drop_speed = 0.0
+	if _gag != "":
+		_gag_time += delta
+		if not GoblinGags.apply(self, _gag, _gag_time):
+			_gag = ""
 
 
 ## Sets every bone. `step` runs from 0 to TAU over a left and a right step.
