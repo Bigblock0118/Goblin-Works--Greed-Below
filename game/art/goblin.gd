@@ -4,10 +4,13 @@ class_name Goblin extends Node3D
 ## free for changing a goblin's proportions.
 
 const STRIDE := 1.15  # Metres covered by two steps.
+const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
+const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 
 var body: MeshInstance3D
 var skeleton: Skeleton3D
+var kind := GoblinBody.PLAIN
 var _bones: Dictionary = {}
 var _hips: Vector3
 var _goal: Vector3
@@ -17,6 +20,10 @@ var _walk := 0.0  # 0 standing, 1 at full walking speed.
 var _air := 0.0  # 0 on its feet, 1 falling or jumping.
 var _step := 0.0
 var _time := randf() * 20.0
+var _gag := ""  # A pose from `GoblinGags`, laid over the usual one.
+var _gag_time := 0.0
+var _drop := 0.0
+var _drop_speed := 0.0
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -30,6 +37,20 @@ func _init() -> void:
 	_hips = skeleton.get_bone_rest(_bones.hips).origin
 
 
+## Changes to another body from GoblinBody.KINDS. The skeleton stays and only its joints move,
+## so anything attached to it or posing it carries on. GoblinLook.dress puts the new mesh on.
+func become(new_kind: String) -> void:
+	kind = new_kind
+	var model: Node3D = load(Models.FILE % kind).instantiate()
+	var joints: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for bone: String in _bones:
+		skeleton.set_bone_rest(_bones[bone], joints.get_bone_rest(joints.find_bone(bone)))
+		skeleton.reset_bone_pose(_bones[bone])
+	body.skin = model.find_children("*", "MeshInstance3D", true, false)[0].skin
+	_hips = skeleton.get_bone_rest(_bones.hips).origin
+	model.free()
+
+
 func go(at: Vector3, yaw: float) -> void:
 	_goal = at
 	_yaw = yaw
@@ -37,6 +58,16 @@ func go(at: Vector3, yaw: float) -> void:
 		position = at
 		rotation.y = yaw
 		_placed = true
+
+
+## Starts a gag from `GoblinGags`. "" stops the one it is doing.
+func act(gag: String) -> void:
+	_gag = gag
+	_gag_time = 0.0
+
+
+func acting() -> String:
+	return _gag
 
 
 func _process(delta: float) -> void:
@@ -55,6 +86,18 @@ func _process(delta: float) -> void:
 	_step = fposmod(_step + ahead * flat.length() * delta / STRIDE * TAU, TAU)
 	_time += delta
 	pose(_step, _walk * (1.0 - _air), _air, _time)
+	if falls and moved.y < 0.0:
+		_drop -= moved.y * delta
+		_drop_speed = maxf(_drop_speed, -moved.y)
+	elif _drop > 0.0:
+		if _drop > HARD_LANDING and _drop_speed > HARD_SPEED:
+			act("landing")
+		_drop = 0.0
+		_drop_speed = 0.0
+	if _gag != "":
+		_gag_time += delta
+		if not GoblinGags.apply(self, _gag, _gag_time):
+			_gag = ""
 
 
 ## Sets every bone. `step` runs from 0 to TAU over a left and a right step.
@@ -95,9 +138,10 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 ## Height of the lowest heel or toe above the goblin's origin.
 func sole() -> float:
 	var low := INF
+	var about: Dictionary = GoblinBody.ABOUT[kind]
 	for side: String in ["left", "right"]:
 		var foot := skeleton.get_bone_global_pose(_bones[side + "_foot"])
-		for point: Vector3 in [Vector3(0, -0.13, -0.25), Vector3(0, -0.13, 0.1)]:
+		for point: Vector3 in [about.toe, about.heel]:
 			low = minf(low, (foot * point).y)
 	return low
 

@@ -292,6 +292,7 @@ func _record_full(full: Dictionary) -> void:
 func _extras_of(full: Dictionary) -> Dictionary:
 	return {
 		"loose": full.get("loose", []),
+		"jammed": full.get("jammed", []),
 		"webs": full.get("webs", {}),
 		"scraps": full.get("scraps", {}),
 		"rescued": full.get("rescued", {}),

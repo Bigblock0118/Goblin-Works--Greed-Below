@@ -855,6 +855,7 @@ impl World {
                 (Some(at), None) => {
                     let gone = self.save.machines.remove(at);
                     self.save.loose.remove(&id);
+                    self.save.jammed.remove(&id);
                     self.save.stock.salvage += iron_in(gone.part.kind, &gone.state);
                 }
                 (None, Some(part)) => {

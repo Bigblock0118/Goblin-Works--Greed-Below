@@ -228,6 +228,7 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
         vdict! { "version" => VERSION, "parts" => &VarDictionary::new(), "state" => &VarDictionary::new() };
     write_stock(&mut dict, &save.stock);
     dict.set("loose", &loose_array(&save.loose));
+    dict.set("jammed", &loose_array(&save.jammed));
     dict.set("webs", &webs_dict(&save.webs));
     dict.set("scraps", &webs_dict(&save.scraps));
     dict.set("rescued", &webs_dict(&save.rescued));
@@ -436,6 +437,8 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
         machines: parts.iter_shared().map(machine).collect::<Option<_>>()?,
         stock: read_stock(dict)?,
         loose: get::<AnyArray>(dict, "loose")
+            .map_or(Some(BTreeSet::new()), |ids| ids.iter_shared().map(|id| whole(&id)).collect())?,
+        jammed: get::<AnyArray>(dict, "jammed")
             .map_or(Some(BTreeSet::new()), |ids| ids.iter_shared().map(|id| whole(&id)).collect())?,
         webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
         scraps: dict

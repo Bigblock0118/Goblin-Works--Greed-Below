@@ -25,6 +25,7 @@ After pulling new scripts or art, open `game/` in the Godot editor once, or run 
 - `rules/src/links.rs` decides what may connect to what by belt, rope or contact, and makes the plain connections for you as you build.
 - `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
 - `rules/src/spin.rs` works out how fast and which way everything turns: gears, driveshafts, belts and clutches, and what each waterwheel can drive. `rules/src/rods.rs` is the mechanical logic.
+- `rules/src/crawl.rs` finds a creature's way over dug ground and around parts. It runs only while one is awake. The creatures themselves are in `game/creatures/`.
 - `godot/` is the thin layer that turns Godot's dictionaries into the rules' types and back.
 
 The map itself stays in `game/geo.gd`, and the game hands it to the rules when it starts.
@@ -40,3 +41,5 @@ godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
 ```
 
 The first needs no Godot and takes seconds. The second checks the audio and voice banks (`AUDIO RESULT: PASS`). The third is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.
+
+On Linux, `GODOT=/path/to/godot tools/test-game.sh` from the repo folder runs the second and third together. GitHub runs it, and the Rust tests, for every pull request. It picks up any file named `game/tests/run_*.gd`, but `tools/goblinworks.ps1 finish` runs only `run_tests.gd`, so put a check there, or in a file it calls, if it must run in both.

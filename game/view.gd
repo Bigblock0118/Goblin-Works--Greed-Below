@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
+const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
@@ -23,6 +24,9 @@ var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _yard_grizzle: GoblinNpc = null
+var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
+var _seen_step := -1  # The tutorial step last frame.
+var _seen_delivered := -1
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -934,20 +938,20 @@ func _place_npcs(site_name: String) -> void:
 	_yard_grizzle = null
 	if site_name == "yard":
 		npcs = [
-			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
+			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
-			["splinter", "scout", Vector3(17.3, 0.0, 4.9), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4, "eyewear": "goggles", "hat": "cap"},
+			["splinter", "scout", Vector3(17.3, 0.0, 4.9), 1.3, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
 				[Vector3.ZERO, Vector3(0.6, 0.0, 0.6), Vector3(-0.4, 0.0, 0.9), Vector3(-0.5, 0.0, -0.4)]],
-			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "bandana"},
+			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
 	elif site_name == "quarry":
 		npcs = [
-			["grizzle", "quartermaster", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
+			["grizzle", "quartermaster", Vector3(-2.5, 12.0, -11.5), 0.2, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(1.5, 0.0, -1.5), Vector3(-2.0, 0.0, -0.5)]],
-			["splinter", "scout", Vector3(-15.0, 0.3, 14.5), 1.1, {"skin": 0, "shirt": 4, "eyewear": "goggles", "hat": "cap"},
+			["splinter", "scout", Vector3(-15.0, 0.3, 14.5), 1.1, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
 				[Vector3.ZERO, Vector3(1.8, 0.0, 0.5), Vector3(0.8, 0.0, 1.8), Vector3(-1.0, 0.0, 1.0)]],
-			["clank", "tinker", Vector3(-11.2, 0.3, 14.2), -0.4, {"skin": 2, "shirt": 3, "eyewear": "monocle", "hat": "bandana"},
+			["clank", "tinker", Vector3(-11.2, 0.3, 14.2), -0.4, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(2.0, 0.0, -0.6), Vector3(1.2, 0.0, 1.6), Vector3(-0.8, 0.0, 0.8)]],
 		]
 	for entry: Array in npcs:
@@ -957,6 +961,7 @@ func _place_npcs(site_name: String) -> void:
 		npc.setup(entry[0], o + entry[2], entry[3], entry[4], player, patrol, entry[1], voice_sys)
 		if site_name == "yard" and entry[0] == "grizzle":
 			_yard_grizzle = npc
+		_npcs[entry[0]] = npc
 		_scenery.add_child(npc)
 
 
@@ -1095,6 +1100,7 @@ func refresh() -> void:
 		_incident_labels.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
+		_npcs.clear()
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
@@ -1108,11 +1114,11 @@ func refresh() -> void:
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
 		elif site == "grove":
-			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "cap"})
+			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "miner_cap"})
 		elif site == "marsh":
 			_add_rescue_goblin(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"})
 		elif site == "mountain":
-			_add_rescue_goblin(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "cap"})
+			_add_rescue_goblin(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "miner_cap"})
 		elif site == "workshop":
 			_add_motherlode_hoist(Geo.origin("workshop") + Vector3(0.0, 0.0, 0.0))
 		_show_ground()
@@ -1160,7 +1166,51 @@ func refresh() -> void:
 			child.get_child(0).disabled = saved
 	_sync_workers()
 	if site == "yard" and _yard_grizzle != null and is_instance_valid(_yard_grizzle) and builder != null and builder.tutorial_step >= 2:
+		# He trips on the way out only as the player breaks through, not on later visits.
+		if _seen_step == 1 and builder.tutorial_step == 2:
+			_yard_grizzle.trip_after(1.6)
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+	_seen_step = builder.tutorial_step if builder != null else -1
+	var delivered: int = int(world.quarry_report().get("delivered", 0))
+	if _seen_delivered == 0 and delivered > 0:
+		_grizzle_sees_ingot()
+	_seen_delivered = delivered
+
+
+## Clank can't look when a yard machine jams, then points at what jammed it. The machine
+## stops, sparks and says why first, so he only ever repeats it.
+func _clank_sees_jam(id: int, why: String) -> void:
+	var clank: GoblinNpc = _npcs.get("clank")
+	if site != "yard" or clank == null or clank.performing():
+		return
+	var at: Vector3 = world.pose(id).origin
+	if clank.global_position.distance_to(at) > JAM_SEEN_FROM:
+		return
+	# Point at the culprit only if there is no doubt which part it is.
+	var culprits: Array[Vector3] = []
+	for other: int in world.ids():
+		if other != id and str(world.part(other).k) == why.trim_prefix("jammed by ") and world.pose(other).origin.distance_to(at) < 5.0:
+			culprits.append(world.pose(other).origin)
+	if culprits.size() == 1:
+		at = culprits[0]
+	clank.perform([{"secs": 0.9}, {"secs": GoblinGags.length("cover_and_point"), "look": at, "gag": "cover_and_point"}])
+
+
+## The foreman leans over the rim at the first ingot, checks the chest, then eyes the pit again.
+func _grizzle_sees_ingot() -> void:
+	var grizzle: GoblinNpc = _npcs.get("grizzle")
+	if site != "quarry" or grizzle == null:
+		return
+	var pit := Geo.origin("quarry") + Vector3(0.0, 0.0, 4.0)
+	var chest := Vector3.INF
+	for id: int in world.ids():
+		var at: Vector3 = world.pose(id).origin
+		# Only chests up on the rim count, as in the scoreboard.
+		if world.part(id).k == "chest" and at.y >= 6.0 and grizzle.global_position.distance_to(at) < grizzle.global_position.distance_to(chest):
+			chest = at
+	if not chest.is_finite():
+		chest = pit
+	grizzle.perform([{"secs": GoblinGags.length("lean"), "look": pit, "gag": "lean"}, {"secs": 1.6, "look": chest}, {"secs": 1.6, "look": pit}])
 
 
 func _add_rescue_goblin(rid: int, at: Vector3, gname: String, look: Dictionary) -> void:
@@ -1244,7 +1294,7 @@ func _sync_workers() -> void:
 			var gob := Goblin.new()
 			gob.name = "Goblin"
 			var seed_v: int = int(wd.get("look_seed", 1))
-			GoblinLook.dress(gob, GoblinLook.plain().merged({"skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
+			GoblinLook.dress(gob, GoblinLook.plain().merged({"body": GoblinBody.KINDS.keys()[posmod(seed_v, GoblinBody.KINDS.size())], "skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
 			body.add_child(gob)
 			var lbl := Label3D.new()
 			lbl.name = "Label"
@@ -1462,6 +1512,7 @@ func _physics_process(_delta: float) -> void:
 		var is_jammed: bool = canon == "Blocked" and st_txt.begins_with("jammed")
 		if is_jammed and not bool(_was_blocked.get(id, false)):
 			_spawn_jam_sparks(target.origin + Vector3.UP * 0.25)
+			_clank_sees_jam(id, st_txt)
 		_was_blocked[id] = is_jammed
 		var label := body.get_node_or_null("Status") as Label3D
 		if label != null:

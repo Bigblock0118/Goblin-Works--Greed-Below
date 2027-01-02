@@ -16,6 +16,7 @@ const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
+const Creatures := preload("res://creatures/creatures.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
 var world := World.new()
@@ -30,6 +31,7 @@ var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
+var creatures := Creatures.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -100,6 +102,9 @@ func _ready() -> void:
 	net.look = GoblinLook.load_saved(look_path)
 	builder.set_look(net.look)
 	add_child(net)
+	creatures.name = "Creatures"
+	creatures.game = self
+	add_child(creatures)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
@@ -143,6 +148,7 @@ func _ready() -> void:
 	main_menu.continue_pressed.connect(_continue_game)
 	main_menu.new_game_pressed.connect(start_new_game)
 	main_menu.sandbox_pressed.connect(start_sandbox_game)
+	main_menu.creatures_pressed.connect(start_creature_practice)
 	main_menu.load_slot_pressed.connect(_load_slot)
 	main_menu.save_slot_pressed.connect(_save_slot)
 	main_menu.host_pressed.connect(func() -> void:
@@ -258,8 +264,10 @@ func _bind_world_session(w: World) -> void:
 		meta["pitch"] = player.camera.rotation.x if player.camera != null else 0.0
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
+		meta["creatures"] = creatures.den.save()
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
+		creatures.den.restore(meta.get("creatures"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -292,6 +300,7 @@ func _rebind_world(new_world: World) -> void:
 	view.world = world
 	builder.world = world
 	sounds.world = world
+	creatures.bind(world)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
 	view.forget_ground()
@@ -355,6 +364,16 @@ func start_sandbox_game() -> void:
 	_leave_menu_to_player()
 	builder.unlock_sandbox_tools()
 	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+
+
+## A small burrow to try creatures in, apart from the campaign and the scored quarry.
+func start_creature_practice() -> void:
+	start_sandbox_game()
+	world.save_path = Creatures.PRACTICE_SAVE
+	creatures.build_practice()
+	player.position = Geo.origin("grove") + Creatures.PRACTICE_START
+	player.rotation.y = PI * 0.5
+	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes it. Left click hits it."
 
 
 func _apply_settings() -> void:
@@ -423,6 +442,9 @@ func send(command: Dictionary) -> String:
 
 ## Applies a command to the authoritative world.
 func run(command: Dictionary, actor := 1) -> String:
+	var answer: Variant = creatures.handle(command, actor)
+	if answer != null:
+		return answer
 	if command.get("c") == "morning":
 		time_of_day = 0.28
 		days_without_incident += 1
@@ -435,7 +457,10 @@ func run(command: Dictionary, actor := 1) -> String:
 		if lock_err != "":
 			return lock_err
 	if command.get("c") != "example":
-		return world.execute(command, actor)
+		var refusal: String = world.execute(command, actor)
+		if refusal == "":
+			creatures.heard(command)
+		return refusal
 	if bool(world.stock().get("gated", false)):
 		return "Examples (F6) are only available in Free-Build Sandbox mode."
 	var before: int = world.data.parts.size()
