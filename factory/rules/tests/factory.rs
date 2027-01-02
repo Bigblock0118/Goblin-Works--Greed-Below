@@ -12,7 +12,7 @@ const TICK: f64 = 1.0 / 60.0;
 
 /// A flat quarry with a 12 m cliff, like the game's but without its slopes.
 fn quarry() -> World {
-    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2 };
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2, wander: 0.0 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
@@ -359,6 +359,17 @@ fn review_gates_reset_per_actor_undo_tree_strikes_vein_and_canonical_states() {
     assert_eq!(world.save().stock.wood, 0);
     world.execute(Command::StrikeLog { tree: 1, seg: 1, at: vec3(0.0, 0.5, 0.0) }).unwrap();
     assert_eq!(world.save().stock.wood, 4);
+
+    // A tree of the woods gives its wood when it falls, and undo takes that back.
+    for _ in 0..4 {
+        world.execute(Command::StrikeTree { tree: 1000, at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    }
+    assert!(world.tree_felled(1000));
+    assert_eq!(world.save().stock.wood, 10);
+    world.execute(Command::Undo).unwrap();
+    assert!(!world.tree_felled(1000));
+    assert_eq!(world.save().stock.wood, 4);
+    assert!(world.execute(Command::StrikeTree { tree: 500, at: vec3(0.0, 0.5, 0.0) }).is_err());
 
     // Per-actor undo isolation.
     world.execute_as(Command::Place(Place { kind: Kind::Beam, at: vec3(-4.0, 0.1, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 }), 1).unwrap();
@@ -764,8 +775,8 @@ fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
         dig_min: [-248.0, -88.0, -448.0],
         dig_max: [648.0, 120.0, 448.0],
     };
-    let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5 }];
-    let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0 }];
+    let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0 }];
+    let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0, wander: 0.0 }];
     let map = Map::new_valley(
         solid,
         &[[200.0, 0.0, 0.0]],
