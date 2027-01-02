@@ -28,7 +28,7 @@ static func _day(suite: SceneTree) -> void:
 	suite.check(light.sun.light_energy < 0.6 and light.env.ambient_light_energy < 0.2, "caves are dark at noon")
 	for quality: String in ["low", "medium", "high"]:
 		light.set_quality(quality)
-		suite.check(light.env.sdfgi_enabled == (quality == "high") and light.env.ssao_enabled == (quality != "low"), "%s quality pays for what it says" % quality)
+		suite.check(light.env.ssr_enabled == (quality == "high") and light.env.ssao_enabled == (quality != "low"), "%s quality pays for what it says" % quality)
 	light.set_quality("medium")
 	light.free()
 
