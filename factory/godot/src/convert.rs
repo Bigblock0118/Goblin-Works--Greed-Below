@@ -355,7 +355,7 @@ pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
     })
 }
 
-fn read_status(dict: &VarDictionary, keys: &Keys) -> Option<Status> {
+pub fn read_status(dict: &VarDictionary, keys: &Keys) -> Option<Status> {
     let status = text(&dict.get(&keys.state[8])?)?;
     Some(if status.is_empty() { Status::Blank } else { Status::Saved(status.into()) })
 }
