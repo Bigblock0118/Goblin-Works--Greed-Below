@@ -308,12 +308,17 @@ func refresh_slots() -> void:
 			_describe(target)
 
 
-func show_part(kind: String, shape: String) -> void:
+## `copy` is the name of the copy in hand, when it isn't a single part.
+func show_part(kind: String, shape: String, copy := "") -> void:
 	_tool_bar.hide()
 	_part_bar.visible = not is_open()
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
+	if copy != "":
+		_about_title.text = "Build mode: " + copy.capitalize()
+		_about.text = "Click to build it   •   M to mirror   •   Wheel or R to turn\nPick a part to put it away   •   B for Hand Tools"
+		return
 	_about_title.text = "Build mode: " + PARTS[kind][0]
 	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 

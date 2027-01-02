@@ -1430,7 +1430,7 @@ func _physics_process(delta: float) -> void:
 	tutorial.update(delta)
 	hud.show_tutorial(tutorial.sheet(), player)
 	if build_mode:
-		hud.show_part(kind, shape_text())
+		hud.show_part(kind, shape_text(), blueprint if stamping else "")
 	elif unlocked_tools.is_empty():
 		hud.show_tool("", unlocked_tools, "Empty hands", "E: Gather  •  C: Craft", stock)
 	else:
