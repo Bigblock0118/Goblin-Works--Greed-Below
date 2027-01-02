@@ -64,6 +64,11 @@ static func _stand(parent: Node3D, kind: String, at: Vector3, yaw: float, lamps:
 		shape.position = box[0]
 		body.add_child(shape)
 	for spot: Array in _lamps(kind):
+		var hung := MeshInstance3D.new()
+		hung.mesh = Models.fitting("hung_lantern")
+		hung.position = spot[3]
+		hung.visibility_range_end = 160.0
+		body.add_child(hung)
 		var lamp := OmniLight3D.new()
 		lamp.position = spot[0]
 		lamp.light_color = Color(1.0, 0.68, 0.40)
@@ -98,17 +103,17 @@ static func _solid(kind: String) -> Array:
 	return []
 
 
-## Lamps, as [place, brightness, reach].
+## Lamps, as [where the light is, brightness, reach, what the lantern hangs from].
 static func _lamps(kind: String) -> Array:
 	match kind:
 		"hoist":
-			return [[Vector3(1.45, 9.9, 1.3), 1.6, 7.0]]
+			return [[Vector3(1.4, 9.82, 1.9), 1.6, 7.0, Vector3(1.4, 10.25, 1.9)]]
 		"mine":
-			return [[Vector3(0.55, 1.9, 0.0), 3.4, 8.0]]
+			return [[Vector3(0.55, 1.9, 0.0), 3.4, 8.0, Vector3(0.95, 2.66, 0.9)]]
 		"walk":
-			return [[Vector3(0.95, 1.55, -2.0), 1.3, 6.0]]
+			return [[Vector3(1.08, 1.54, -2.0), 1.3, 6.0, Vector3(1.08, 1.96, -2.0)]]
 		"tent":
-			return [[Vector3(0, 1.55, 1.2), 2.2, 7.5]]  # Canvas lit from inside shows far across the valley.
+			return [[Vector3(0, 1.55, 1.2), 2.2, 7.5, Vector3(0, 2.34, 1.75)]]  # Canvas lit from inside shows far across the valley.
 	return []
 
 
@@ -135,13 +140,6 @@ static func _beam(kit: Shapes, from: Vector3, to: Vector3, wide := 0.2, name := 
 
 static func _strap(kit: Shapes, at: Vector3, size: Vector3) -> void:
 	kit.bar(at - Vector3(0, size.y / 2, 0), at + Vector3(0, size.y / 2, 0), size.x, size.z, Vector3.BACK, "iron_bar", 0.0)
-
-
-static func _lantern(kit: Shapes, at: Vector3) -> void:
-	kit.pipe(at + Vector3(0, 0.2, 0), at + Vector3(0, 0.42, 0), 0.012, "iron_bar", 6)
-	kit.turned(at, Vector3.UP, [Vector2(0, 0.07), Vector2(0.14, 0.085), Vector2(0.18, 0.03)], "embers", 8)
-	kit.turned(at + Vector3(0, 0.17, 0), Vector3.UP, [Vector2(0, 0.115), Vector2(0.06, 0.02)], "iron_bar", 8)
-	kit.turned(at - Vector3(0, 0.03, 0), Vector3.UP, [Vector2(0, 0.0), Vector2(0, 0.10), Vector2(0.03, 0.10), Vector2(0.03, 0.0)], "iron_bar", 8)
 
 
 static func _planks(kit: Shapes, from: Vector3, run: Vector3, across: Vector3, count: int, name := "oak_board") -> void:
@@ -180,7 +178,7 @@ static func _hoist(kit: Shapes) -> void:
 			_beam(kit, Vector3(x, 9.3, z), Vector3(x, 10.4, z), 0.10)
 		_beam(kit, Vector3(-1.55, 10.25, z), Vector3(1.55, 10.25, z), 0.09)
 		_beam(kit, Vector3(-1.55, 9.85, z), Vector3(1.55, 9.85, z), 0.07)
-	_lantern(kit, Vector3(1.45, 9.8, 1.3))
+	_beam(kit, Vector3(1.4, 10.29, 1.45), Vector3(1.4, 10.29, 2.0), 0.08)
 	# The jib reaches out over the brook, with its wheel, rope and a crate of ore.
 	_beam(kit, Vector3(-2.6, 15.6, 0), Vector3(4.6, 16.1, 0), 0.34)
 	_beam(kit, Vector3(1.0, 13.2, 0), Vector3(3.6, 15.9, 0), 0.22)
@@ -226,7 +224,6 @@ static func _mine(kit: Shapes) -> void:
 	for i in 6:
 		var size := kit._luck.randf_range(0.35, 0.7)
 		kit.stone(Vector3(kit._luck.randf_range(-0.2, 0.5), 3.4, (i - 2.5) * 0.75), Vector3(size, size * 0.7, size), "loose_rock", 0.4, 0.25, Basis.from_euler(Vector3(i, i * 2.0, i)), 4)
-	_lantern(kit, Vector3(0.95, 2.05, 0.9))
 	# Rails run out of the dark, and ore has spilled beside them.
 	for z: float in [-0.4, 0.4]:
 		kit.bar(Vector3(back, 0.14, z), Vector3(2.0, 0.10, z), 0.07, 0.09, Vector3.UP, "iron_bar", 0.0)
@@ -248,8 +245,8 @@ static func _walk(kit: Shapes) -> void:
 			kit.pipe(Vector3(0.82, 1.0, z), Vector3(0.84, 0.86, z + 0.97), 0.022, "rope", 6)
 			kit.pipe(Vector3(0.84, 0.86, z + 0.97), Vector3(0.82, 1.0, z + 1.93), 0.022, "rope", 6)
 			_beam(kit, Vector3(0.82, 0.55, z), Vector3(0.82, 0.55, z + 1.93), 0.07)
-	_beam(kit, Vector3(0.85, 0.9, -2.0), Vector3(0.85, 2.0, -2.0), 0.10)
-	_lantern(kit, Vector3(0.98, 1.45, -2.0))
+	_beam(kit, Vector3(0.85, 0.9, -2.0), Vector3(0.85, 2.1, -2.0), 0.10)
+	_beam(kit, Vector3(0.78, 1.98, -2.0), Vector3(1.16, 2.0, -2.0), 0.07)
 
 
 static func _tent(kit: Shapes) -> void:
@@ -262,7 +259,6 @@ static func _tent(kit: Shapes) -> void:
 		for z: float in [-1.8, 1.8]:
 			kit.pipe(Vector3(side * 1.7, 0.3, z), Vector3(side * 2.5, 0.0, z * 1.15), 0.015, "rope", 5)
 	_cloth(kit, Vector3(0.45, 1.93, -0.9), Vector3(0, 0, 1.1), Vector3(0.62, -0.80, 0), "red_cloth")
-	_lantern(kit, Vector3(0, 1.75, 1.75))
 	for i in 3:
 		kit.turned(Vector3(-0.55 + i * 0.5, 0, 2.3 + (i % 2) * 0.35), Vector3.UP, [Vector2(0, 0.17), Vector2(0.05, 0.2), Vector2(0.28, 0.24), Vector2(0.52, 0.2), Vector2(0.55, 0.0)], "oak_board", 12, 0.004)
 
