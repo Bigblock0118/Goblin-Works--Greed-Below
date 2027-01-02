@@ -882,18 +882,18 @@ func _place_npcs(site_name: String) -> void:
 		npcs = [
 			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
-			["splinter", "scout", Vector3(14.5, 0.0, 4.1), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
+			["splinter", "scout", Vector3(14.5, 0.0, 4.1), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "hat": "pointy"},
 				[Vector3.ZERO, Vector3(0.7, 0.0, 0.1), Vector3(0.3, 0.0, 0.3)]],
-			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
+			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "goggles", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
 	elif site_name == "quarry":
 		npcs = [
 			["grizzle", "quartermaster", Vector3(-2.5, 12.0, -11.5), 0.2, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(1.5, 0.0, -1.5), Vector3(-2.0, 0.0, -0.5)]],
-			["splinter", "scout", Vector3(-15.0, 0.3, 14.5), 1.1, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
+			["splinter", "scout", Vector3(-15.0, 0.3, 14.5), 1.1, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "hat": "pointy"},
 				[Vector3.ZERO, Vector3(1.8, 0.0, 0.5), Vector3(0.8, 0.0, 1.8), Vector3(-1.0, 0.0, 1.0)]],
-			["clank", "tinker", Vector3(-11.2, 0.3, 14.2), -0.4, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
+			["clank", "tinker", Vector3(-11.2, 0.3, 14.2), -0.4, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "goggles", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(2.0, 0.0, -0.6), Vector3(1.2, 0.0, 1.6), Vector3(-0.8, 0.0, 0.8)]],
 		]
 	for entry: Array in npcs:
@@ -902,6 +902,7 @@ func _place_npcs(site_name: String) -> void:
 		patrol.assign(entry[5])
 		npc.setup(entry[0], o + entry[2], entry[3], entry[4], player, patrol, entry[1], voice_sys)
 		npc.world = world
+		GoblinOutfit.dress(npc.goblin, entry[0], entry[4].get("belly", 0.0))
 		if site_name == "yard" and entry[0] == "grizzle":
 			_yard_grizzle = npc
 		_npcs[entry[0]] = npc
