@@ -77,8 +77,11 @@ static func pine(variant := 0) -> ArrayMesh:
 	for i in 3:  # The leading shoot.
 		_bough(needles, on_trunk.call(tall - 0.75), (Vector3.UP * 3.0 + Vector3(cos(i * 2.1), 0, sin(i * 2.1))).normalized(), 1.0, 0.34, 0.0, i * 1.05, 1.0, 0.8)
 	needles.generate_tangents()
+	needles.index()
+	mesh.shadow_mesh = null  # It has one surface fewer than the finished pine.
 	needles.commit(mesh)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, leaves("pine"))
+	mesh.shadow_mesh = Shapes.shadow_of(mesh)
 	_made[key] = mesh
 	return mesh
 
@@ -137,8 +140,11 @@ static func oak(variant := 0) -> ArrayMesh:
 			var off := Vector3(luck.randfn(0, 0.40), luck.randfn(0.02, 0.27), luck.randfn(0, 0.40))
 			_leaf_card(crown, at + off, heart, 0.46, 2.5, luck)
 	crown.generate_tangents()
+	crown.index()
+	mesh.shadow_mesh = null
 	crown.commit(mesh)
 	mesh.surface_set_material(mesh.get_surface_count() - 1, leaves("oak"))
+	mesh.shadow_mesh = Shapes.shadow_of(mesh)
 	_made[key] = mesh
 	return mesh
 
