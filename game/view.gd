@@ -51,6 +51,7 @@ var _smoke_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
+var _forest: Forest  # The woods between the sites.
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
 var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
 var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
@@ -905,29 +906,9 @@ func _place_waysigns(holder: Node3D) -> void:
 
 
 ## Pines along the roads between the sites, the same ones for every player.
-func _plant_valley(holder: Node3D) -> void:
-	var luck := RandomNumberGenerator.new()
-	luck.seed = 4107
-	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
-	var beds: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.CUT)
-	for road in roads:
-		var run: Vector3 = road.to - road.from
-		var side := Vector3(run.z, 0, -run.x).normalized()
-		for i in int(run.length() / 5.0):
-			var at: Vector3 = road.from + run * luck.randf() + side * luck.randf_range(7.0, 34.0) * (1.0 if luck.randf() < 0.5 else -1.0)
-			var size := luck.randf_range(0.85, 1.35)
-			var yaw := luck.randf() * 360.0
-			var clear := true
-			for other in roads + beds:
-				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
-				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
-			for site_land in Geo.footprints():
-				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
-			at.y = world.land_top(at.x, at.z)
-			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
-				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % Trees.PINES, yaw, size)
-				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
-				holder.add_child(pine)
+func shake_wild_tree(id: int) -> void:
+	if _forest != null:
+		_forest.shake(id)
 
 
 func set_incident_days(days: int) -> void:
@@ -1358,7 +1339,12 @@ func _show_ground() -> void:
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
-		_plant_valley(_ground)
+		for foot in Wilds.plunges():
+			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
+			spray.visibility_range_end = 160.0
+			_ground.add_child(spray)
+		_forest = Forest.new(world)
+		_ground.add_child(_forest)
 	_ground.enter(site, eye())
 
 
@@ -1506,6 +1492,7 @@ func _physics_process(delta: float) -> void:
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())
+	_forest.follow(eye())
 	_ground.remake(remade, eye())
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]

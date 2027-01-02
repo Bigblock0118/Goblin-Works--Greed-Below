@@ -48,25 +48,43 @@ static func material() -> ShaderMaterial:
 		depths.resize(16)
 		_material.set_shader_parameter("seam_zones", zones)
 		_material.set_shader_parameter("seam_depths", depths)
-		var roads := PackedVector4Array()
-		var wide := PackedFloat32Array()
-		for road in cart_roads():
-			if roads.size() < 48:
-				roads.append(Vector4(road.from.x, road.from.z, road.to.x, road.to.z))
-				wide.append(road.width)
-		_material.set_shader_parameter("road_count", roads.size())
-		roads.resize(48)
-		wide.resize(48)
-		_material.set_shader_parameter("roads", roads)
-		_material.set_shader_parameter("road_wide", wide)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+		show_roads(Vector3.ZERO)
 	return _material
+
+
+## Tells the ground which roads are near, as it has room for only so many at once.
+static func show_roads(at: Vector3) -> void:
+	var here := Vector2(at.x, at.z)
+	var near: Array = []
+	for road in cart_roads():
+		var on := Geometry2D.get_closest_point_to_segment(here, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z))
+		near.append([on.distance_squared_to(here), road])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var roads := PackedVector4Array()
+	var wide := PackedFloat32Array()
+	var starts := PackedFloat32Array()
+	for entry: Array in near.slice(0, 48):
+		var road: Dictionary = entry[1]
+		roads.append(Vector4(road.from.x, road.from.z, road.to.x, road.to.z))
+		wide.append(road.width)
+		starts.append(road.start)
+	_material.set_shader_parameter("road_count", roads.size())
+	_material.set_shader_parameter("roads", roads)
+	_material.set_shader_parameter("road_wide", wide)
+	_material.set_shader_parameter("road_start", starts)
 
 
 ## Every stretch that wheels have marked: the roads and the tracks inside the quarry.
 static func cart_roads() -> Array[Dictionary]:
 	if _roads.is_empty():
-		_roads.assign(Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH) + CART_TRACKS)
+		_roads.assign(Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH) + CART_TRACKS.map(func(t: Dictionary) -> Dictionary: return t.duplicate()))
+		# How far along its road each stretch starts, so that ruts run on round the bends.
+		var far := 0.0
+		for i in _roads.size():
+			far = far if i > 0 and _roads[i - 1].to.is_equal_approx(_roads[i].from) else far + 37.0
+			_roads[i].start = far
+			far += Vector2(_roads[i].to.x - _roads[i].from.x, _roads[i].to.z - _roads[i].from.z).length()
 	return _roads
 
 

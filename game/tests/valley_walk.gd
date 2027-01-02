@@ -79,9 +79,41 @@ static func run_all(suite: SceneTree) -> void:
 				hollow += 1
 	suite.check(hollow == 0, "solid rock lies under the whole valley (%d holes)" % hollow)
 	suite.check(absf(game.world.land_top(200, 12)) < 0.1 and absf(game.world.land_top(360, 88) + 46.0) < 0.1 and absf(game.world.land_top(330, 60) - 8.0) < 0.1, "land_top finds the ground under open sky")
+	await _woods(suite, game)
 	suite.root.remove_child(space)
 	space.queue_free()
 	await suite.frames(2)
+
+
+## The woods keep off the roads and the first building grounds, and their trees can be felled.
+static func _woods(suite: SceneTree, game: Node3D) -> void:
+	var world: RefCounted = game.world
+	var forest: Forest = game.view._forest
+	suite.check(Forest._ids.size() > 6000, "the valley is wooded (%d trees)" % Forest._ids.size())
+	var roads := Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
+	var blocking := 0
+	for at in Forest._places:
+		var flat := Vector2(at.x, at.z)
+		for road: Dictionary in roads:
+			if Geometry2D.get_closest_point_to_segment(flat, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(flat) < road.width / 2.0 + 0.5:
+				blocking += 1
+		for spot: Array in Forest.OPEN:
+			if Vector2(spot[0], spot[1]).distance_to(flat) < spot[2]:
+				blocking += 1
+	suite.check(blocking == 0, "no tree stands on a road or an open building ground (%d do)" % blocking)
+	var id := Forest._ids[0]
+	var at := Forest._places[0]
+	forest.follow(at)
+	suite.check(forest._near.has(id) and forest._near[id].get_meta("tag") == "tree:%d" % id, "a tree close by is a real one")
+	var wood: int = world.stock().wood
+	for blow in 4:
+		suite.check(world.execute({"c": "strike_tree", "tree": id, "p": at}) == "", "the axe bites")
+	forest.follow(at)
+	suite.check(world.tree_felled(id) and world.stock().wood == wood + 6 and forest._near[id].get_meta("tag") == "stump", "four blows fell it for 6 timber")
+	world.execute({"c": "undo"})
+	forest.follow(at)
+	suite.check(not world.tree_felled(id) and world.stock().wood == wood and forest._near[id].get_meta("tag") == "tree:%d" % id, "undo puts it back")
+	suite.check("No tree" in world.execute({"c": "strike_tree", "tree": 500, "p": at}), "there is no tree without a number of its own")
 
 
 ## Crosses the gorge as a player would: oak is too weak, strapped oak reaches the old pier, and
