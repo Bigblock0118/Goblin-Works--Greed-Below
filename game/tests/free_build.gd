@@ -14,9 +14,10 @@ static func campaign_menu(suite: SceneTree) -> void:
 	suite.root.add_child(craft)
 	if not craft.is_node_ready():
 		await craft.ready
-	craft.open()
-	var free: Array = craft._station_rows.filter(func(row: Dictionary) -> bool: return not row.status.text.contains("timber")).map(func(row: Dictionary) -> String: return "%s: %s" % [row.k, row.status.text])
-	suite.check(craft._station_rows.size() > 3 and free.is_empty(), "the crafting menu prices every machine in a campaign %s" % [free])
+	craft.refresh()
+	var stations: Array = craft._entries.keys().filter(func(key: String) -> bool: return not craft._entries[key].has("rec") and not craft._entries[key].has("kit"))
+	var free: Array = stations.filter(func(key: String) -> bool: return not craft._state(craft._entries[key], w.stock()).cost.has("timber") or craft._is_free(craft._entries[key], w.stock()))
+	suite.check(stations.size() > 3 and free.is_empty(), "the crafting menu prices every machine in a campaign %s" % [free])
 	craft.queue_free()
 	var unpriced: Array = World.KINDS.keys().filter(func(kind: String) -> bool: return Guide.cost_text(GoblinFactory.part_cost_of({"k": kind}, true), {}) == "")
 	suite.check(unpriced.is_empty(), "and so does anything else that asks for a price %s" % [unpriced])
