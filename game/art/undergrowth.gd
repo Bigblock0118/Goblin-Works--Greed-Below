@@ -4,9 +4,9 @@ class_name Undergrowth
 ## Only for looks, with nothing to bump into.
 
 const Geo := preload("res://geo.gd")
-enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES }
+enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES, HEATHER, REEDS, THORN, TOADSTOOL, FAR_HEATHER }
 ## How far off each kind is still drawn, in metres.
-const SEEN := [34.0, 42.0, 42.0, 46.0, 34.0, 26.0, 46.0, 60.0, 60.0, 60.0, 24.0]
+const SEEN := [34.0, 42.0, 42.0, 46.0, 34.0, 26.0, 46.0, 60.0, 60.0, 60.0, 24.0, 20.0, 60.0, 46.0, 22.0, 64.0]
 
 static var thick := 1.0  # Share of it that is drawn. The graphics setting changes this.
 static var _meshes: Array[Mesh] = []
@@ -27,7 +27,8 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		spots.append(PackedFloat32Array())
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	var kept := _kept_clear(middle)
-	var growth: float = Biomes.GROWTH[Biomes.quick(middle.x, middle.z, chunk.x * 977 + chunk.z)]
+	var biome := Biomes.quick(middle.x, middle.z, chunk.x * 977 + chunk.z)
+	var growth: float = Biomes.GROWTH[biome]
 	# Where the land is too steep to stand on, by square metre, so that fallen rock can gather beside it.
 	var steep: Dictionary = {}
 	for i in points.size():
@@ -47,6 +48,10 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 				var big := 0.18 + pow(_hash(at * 2.9), 4.0) * 1.0
 				_put(spots[[Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK][int(fell * 1000.0) % 3]], at - middle, fell, big, big * (0.7 + _hash(at * 4.1) * 0.5))
 		if luck > 0.62 and luck < 0.77 or _bare(at, kept):
+			continue
+		var own := BiomePlants.pick(biome, at, up, soils[i].r)
+		if own >= 0:
+			_put(spots[own], at - middle, luck, BiomePlants.size_of(own, _hash(at * 3.7)))
 			continue
 		if growth < 1.0 and (luck < 0.77 or luck > 0.845) and _hash(at * 11.0) > growth:
 			continue
@@ -84,6 +89,7 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 			_put(spots[Kind.ROCK if luck < 0.84 else Kind.FLAT_ROCK], at - middle, luck, 0.3 + pow(_hash(at * 5.0), 3.0) * 1.1)
 		elif luck > 0.77 and luck < 0.79:
 			_put(spots[Kind.PEBBLES], at - middle, luck, 0.7 + _hash(at * 5.0) * 0.6)
+	spots[Kind.FAR_HEATHER] = spots[Kind.HEATHER]
 	for kind in Kind.size():
 		if spots[kind].is_empty():
 			continue
@@ -97,6 +103,9 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		node.position = middle
 		node.visibility_range_end = SEEN[kind]
 		node.visibility_range_end_margin = 7.0
+		if kind == Kind.FAR_HEATHER:  # Takes over where the detailed one fades.
+			node.visibility_range_begin = SEEN[Kind.HEATHER]
+			node.visibility_range_begin_margin = 7.0
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in [Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK, Kind.SCRUB, Kind.FERN, Kind.SMALL_FERN] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -152,7 +161,8 @@ static func _mesh(kind: int) -> Mesh:
 		_meshes = [
 				_blades(1, 20, 0.24, 0.10, 0.26, 0.0055, 0.07, Color(0.110, 0.125, 0.060), Color(0.290, 0.315, 0.150)),
 				_blades(4, 15, 0.20, 0.34, 0.62, 0.0060, 0.20, Color(0.105, 0.118, 0.055), Color(0.315, 0.325, 0.165)),
-				_seeds(), _plant("fern_0", "fern"), _plant("fern_1", "fern"), _plant("dock", "dock"), _scrub(), Rocks.stone(0), Rocks.stone(1), Rocks.stone(2), _pebbles()]
+				_seeds(), _plant("fern_0", "fern"), _plant("fern_1", "fern"), _plant("dock", "dock"), _scrub(), Rocks.stone(0), Rocks.stone(1), Rocks.stone(2), _pebbles(),
+				BiomePlants.heather(), BiomePlants.reeds(), BiomePlants.thorn(), BiomePlants.toadstool(), BiomePlants.heather(true)]
 	return _meshes[kind]
 
 

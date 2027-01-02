@@ -95,8 +95,9 @@ static func dress(goblin: Goblin, look: Dictionary) -> void:
 	var body := goblin.body
 	if goblin.kind != look.body:
 		goblin.become(look.body)
-	if body.mesh != _shaped(look.body):
-		body.mesh = _shaped(look.body)
+	if goblin.get_meta("body", "") != look.body:
+		goblin.set_meta("body", look.body)
+		GoblinMouth.rig(goblin, look.body, _shaped(look.body))
 		body.material_override = _material(look.body)
 	var material: ShaderMaterial = body.material_override
 	for part: String in COLORS:

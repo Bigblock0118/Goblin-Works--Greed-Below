@@ -14,6 +14,7 @@ pub mod layout;
 mod links;
 pub mod maths;
 pub mod meters;
+pub mod packs;
 pub mod parts;
 pub mod porters;
 mod rails;

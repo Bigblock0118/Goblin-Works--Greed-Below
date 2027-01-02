@@ -5,6 +5,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 const Hud := preload("res://hud.gd")
+const Guide := preload("res://guide.gd")
 const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
@@ -686,6 +687,8 @@ func _execute_tool_impact(action: String) -> void:
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
 				_overshoot = 1.0
+				if bool(world.stock().get("gated", false)) and world.my_ore() >= World.ARMFUL and int(world.seam_at(hit_point).get("cargo", -1)) == 0:
+					message = "Your arms are full (%d ore), so this ore stays in the rock. Feed a machine or a bin." % World.ARMFUL
 		"fill":
 			if not _on_land():
 				return
@@ -1290,13 +1293,13 @@ func aim_text() -> String:
 		var load_key := Cargo.load_key(world, aimed_id)
 		if load_key != "":
 			keys.append(load_key)
-	elif spec.k == "crusher" and world.stock().raw_ore > 0:
+	elif spec.k == "crusher" and world.my_ore() > 0:
 		var cap := 8
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
 		if held_in >= cap:
 			keys.append("Input full (%d/%d)" % [held_in, cap])
 		else:
-			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, int(world.stock().raw_ore)])
+			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, world.my_ore()])
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
@@ -1404,7 +1407,9 @@ func _physics_process(delta: float) -> void:
 			if mdir.length() > 16.0:
 				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
 	hud.show_radial(_radial_open, _radial_idx)
-	hud.show_stock(stock, world.timber_left(), world.components_left())
+	var left := world.components_left()
+	left.raw_ore = world.my_ore()  # The rest of it is in the other goblins' arms.
+	hud.show_stock(stock, world.timber_left(), left)
 	var in_quarry := Geo.site_at(player.position) == "quarry" and tutorial.step_id() != "road"
 	var qrep: Dictionary = world.quarry_report()
 	var delivered: int = int(qrep.get("delivered", 0))
@@ -1676,14 +1681,20 @@ func shape_text() -> String:
 		size = "%.1f m wide, %d teeth   " % [length, roundi(length * 16.0)]
 	elif kind == "deck":
 		size = "%.1f x %.1f m   " % [length, width]
-	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
+	var cost := Guide.cost_text(_part_cost(), world.components_left())
 	var snap_text := "fine" if snap and Input.is_physical_key_pressed(KEY_SHIFT) else ("on" if snap else "off")
 	var dist_text := ""
 	if not candidate.is_empty() and player != null:
 		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
 	var lock_text := "   •   LOCKED [H] (Arrows/PgUp/PgDn nudge)" if hologram_locked else "   •   H: Lock ghost"
 	var zoop_text: String = "   •   ZOOP x%d (Z off)" % _zoop_places.size() if _zoop_active else ("   •   Z: Zoop" if kind in ZOOP_KINDS else "")
-	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
+	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == "" else cost + "   ", "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
+
+
+## What the part about to be placed would use up.
+func _part_cost() -> Dictionary:
+	var spec := {"k": kind, "p": Vector3.ZERO, "len": length, "wid": width}
+	return GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, bool(world.stock().get("gated", false)))
 
 
 func _blueprint_summary(bp_name: String) -> String:
@@ -1713,13 +1724,22 @@ func _blueprint_summary(bp_name: String) -> String:
 ## What a click would do here, or why it can't.
 func hint_text() -> String:
 	var bp_line := _blueprint_summary(blueprint) if build_mode and blueprint != "" else ""
-	if link_from != 0 or candidate.is_empty() or _just_told():
+	if link_from != 0 or _just_told():
 		return bp_line
+	if candidate.is_empty():
+		var far := build_mode and blueprint == "" and problem == "Nothing in reach."
+		return "Can't place: out of reach. Aim at the ground or a part nearer to you." if far else bp_line
 	var base := ""
 	if problem == "" and kind in TURNING and world.part(aimed_id).get("k", "") == kind and kind in ["gear", "bevel"]:
 		base = "Click: these two gears will turn each other"
 	elif problem != "":
-		base = "Can't place here: " + problem
+		var cost := _part_cost()
+		var have: Dictionary = world.components_left()
+		var short := problem.begins_with("Need ") and not Guide.shortfalls(cost, have).is_empty()
+		base = "Can't place here: " + ("not enough materials." if short else problem)
+		var fix := Guide.fix(problem, kind, cost, have)
+		if fix != "":
+			base += "\n" + fix
 	else:
 		var onto := world.part(aimed_id)
 		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:

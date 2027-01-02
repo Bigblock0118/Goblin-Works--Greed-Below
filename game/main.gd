@@ -654,10 +654,12 @@ func _physics_process(delta: float) -> void:
 	world.watch(delta)
 	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
-	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25
+	world.who = multiplayer.get_unique_id() if net.is_guest and net.online else 1
+	var raw_now := world.my_ore()
+	# More than fits only comes from older saves, or a friend who left.
+	player.encumbered = bool(st.get("gated", false)) and raw_now > World.ARMFUL
 	player.has_rag_chute = int(st.get("rag_chute_tier", 0)) >= 1 or not bool(st.get("gated", false))
 	player.has_pot_helmet = int(st.get("pot_hat_tier", 0)) >= 1 or str(net.look.get("hat", "")) in ["pot", "helmet"]
-	var raw_now := int(st.get("raw_ore", 0))
 	if raw_now > _last_raw_ore:
 		voices.trigger_bark("on_ore_mined")
 	_last_raw_ore = raw_now
@@ -675,7 +677,12 @@ func _physics_process(delta: float) -> void:
 		_last_milestone = milestone
 		music_cues.play_cue("milestone")
 		if first_20:
-			voices.play_2d("qm_complete")
+			# From Grizzle himself when he is there to be seen saying it.
+			var grizzle: Node3D = view._yard_grizzle
+			if grizzle != null and grizzle.is_visible_in_tree() and grizzle.goblin.global_position.distance_to(player.position) < 20.0:
+				voices.play_npc(grizzle, "qm_complete")
+			else:
+				voices.play_2d("qm_complete")
 			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat."
 			_equip_crafted_gear("top_hat_trophy")
 		else:

@@ -306,6 +306,9 @@ impl World {
 
     /// Loads one item by hand. Ask `accepts_cargo` first.
     pub(crate) fn load_by_hand(&mut self, at: usize, cargo: i64) -> Result<(), String> {
+        if cargo == 0 {
+            self.need_carried_ore()?;
+        }
         if !self.fetch(cargo) {
             return Err(match cargo {
                 0 => "No raw ore carried. Mine the quarry floor with your Pickaxe.".into(),

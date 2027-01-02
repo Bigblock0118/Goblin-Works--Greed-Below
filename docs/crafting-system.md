@@ -8,6 +8,7 @@
 - **Component + Build-Mode Model:** Craft universal components (**Rope**, **Iron Fittings**, **Iron Mechanisms**) at stations and spend them directly in Build Mode (`B`) with **100% material refund on part removal**.
 - **True Empty-Hands Campaign Start:** No pre-built `Crusher -> Smelter -> Chest` or free tool crates. Wake up empty-handed, gather sticks, flint cobbles, and reeds, pocket-craft crude stone tools (`C`), and build your own **Hand Crusher, Brick Smelter, Chest, and Workbench/Anvil upgrades** from scratch.
 - **Permanent Tool Tier Upgrades:** **Crude Stone/Wood -> Forged Iron -> Act 3 Steel** — faster swing speed, wider dig/fill radius, and access to harder rock/ore tiers with **zero tool breakage chores**.
+- **Ore Is Carried by Hand, a Little at a Time:** in a campaign each goblin holds at most 8 mined ore of their own, so a cliff calls for a lift, belt or cart. Building materials belong to the whole crew. Free-build has no limit.
 - **Free-Build Sandbox Compatibility:** Free-build mode (`gated == false`, used by the Creative Yard and automated Quarry tests in [`game/tests/run_tests.gd`](../game/tests/run_tests.gd)) keeps full unlocked parts and unlimited stock.
 
 ---
