@@ -186,6 +186,10 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("coin", stock.coin);
     dict.set("hired", stock.hired);
     dict.set("selling", stock.selling);
+    dict.set("buttons", stock.buttons);
+    dict.set("buttons_made", stock.buttons_made);
+    dict.set("tipped", stock.tipped);
+    dict.set("tipping", stock.tipping);
     dict.set("glut", &stock.glut.iter().copied().collect::<Array<i64>>());
     dict.set("power", stock.power);
 }
@@ -473,6 +477,10 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         coin: get_whole(dict, "coin").unwrap_or(0),
         hired: get_whole(dict, "hired").unwrap_or(0),
         selling: get_whole(dict, "selling").unwrap_or(0),
+        buttons: get_whole(dict, "buttons").unwrap_or(0),
+        buttons_made: get_whole(dict, "buttons_made").unwrap_or(0),
+        tipped: get_whole(dict, "tipped").unwrap_or(0),
+        tipping: get_whole(dict, "tipping").unwrap_or(0),
         glut: {
             // Typed when it comes from here, untyped when it comes out of a file.
             let old = get::<AnyArray>(dict, "glut");
@@ -773,6 +781,8 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
         "sell" => Command::Sell { offer: get_whole(c, "offer")?, count: get_whole(c, "n")? },
         "sell_always" => Command::SellAlways { offer: get_whole(c, "offer")?, on: get(c, "on")? },
+        "tip" => Command::Tip { good: get_whole(c, "good")?, count: get_whole(c, "n")? },
+        "tip_always" => Command::TipAlways { good: get_whole(c, "good")?, on: get(c, "on")? },
         "buy" => Command::Buy(text(&c.get("what")?)?),
         "take_order" => Command::TakeOrder(get_whole(c, "order")?),
         "deliver_motherlode" => Command::DeliverMotherlode,

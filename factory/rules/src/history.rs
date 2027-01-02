@@ -38,7 +38,7 @@ macro_rules! goods {
 goods! {
     ore drawn raw_ore charcoal iron silk stone wood timber_spent spent sticks flint fiber rope fittings
     mechanisms pitch torches canvas slime coal limestone steel slag clay brick cut_stone copper_ore
-    copper rock_oil brass braided_cable raw_crystal crystal silver_ore silver slime_jars kegs
+    copper rock_oil brass braided_cable raw_crystal crystal silver_ore silver slime_jars kegs buttons
 }
 
 /// What one action did besides building. Whatever it used or made is in its entry's `goods`.
@@ -201,7 +201,7 @@ impl World {
         }
         let fresh = changes.iter().filter(|c| self.part(c.id).is_none()).filter_map(|c| c.target(way));
         for part in fresh {
-            ensure(self.kind_unlocked(part.kind), "Reverse-engineer that at the Camp Workbench first.")?;
+            self.has_unlocked(part.kind)?;
         }
         self.can_pay(changes, way)?;
         ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;

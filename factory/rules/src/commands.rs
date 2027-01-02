@@ -7,7 +7,7 @@ use crate::{
     parts::*,
     rails::solid_of,
     recipes,
-    unlocks::UNLOCKS,
+    unlocks::{UNLOCKS, WARES},
     world::{Machine, World, iron_in},
 };
 use factory_land::Tool;
@@ -126,6 +126,16 @@ pub enum Command {
     SellAlways { offer: i64, on: bool },
     /// Supplies by their name, or "crew" for room for one more goblin.
     Buy(String),
+    /// Gives Old Tolliver this many from the shared stock, by the good's number. See tips.rs.
+    Tip {
+        good: i64,
+        count: i64,
+    },
+    /// Starts or stops giving him all that comes up to the rim's chests.
+    TipAlways {
+        good: i64,
+        on: bool,
+    },
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -469,6 +479,8 @@ impl World {
             Command::Sell { offer, count } => self.sell(offer, count),
             Command::SellAlways { offer, on } => self.sell_always(offer, on),
             Command::Buy(what) => self.buy(&what),
+            Command::Tip { good, count } => self.tip(good, count),
+            Command::TipAlways { good, on } => self.tip_always(good, on),
             Command::DeliverMotherlode => {
                 ensure(
                     self.save.stock.motherlode_tier == 0,
@@ -617,6 +629,7 @@ impl World {
         let place = &self.settle(place)?;
         let part = self.as_strong(place);
         self.may_build(place.kind, part.origin())?;
+        self.may_cut(&part)?;
         self.need_part_cost(part.campaign_cost())?;
         self.need_space(&part, &[], "Blocked")?;
         self.can_strengthen(part.tier)?;
@@ -625,9 +638,30 @@ impl World {
 
     /// Has this kind been unlocked, and is there water for it if it needs any?
     pub(crate) fn may_build(&self, kind: Kind, at: Vec3) -> Outcome {
-        ensure(self.kind_unlocked(kind), "Reverse-engineer that at the Camp Workbench first.")?;
-        let dry = self.save.stock.gated && matches!(kind, Kind::Wheel | Kind::Pump) && !self.layout.has_water(at);
+        self.has_unlocked(kind)?;
+        let dry =
+            self.save.stock.gated && matches!(kind, Kind::Wheel | Kind::Pump) && !self.layout.has_water(at);
         ensure(!dry, "Place waterwheels and water pumps in a flowing stream or waterfall channel.")
+    }
+
+    pub(crate) fn has_unlocked(&self, kind: Kind) -> Outcome {
+        let why = if kind.kit() >= WARES {
+            "Old Tolliver sells that at his button cart."
+        } else {
+            "Reverse-engineer that at the Camp Workbench first."
+        };
+        ensure(self.kind_unlocked(kind), why)
+    }
+
+    /// Has the crew what it takes to handle one this long?
+    fn may_cut(&self, part: &Part) -> Outcome {
+        let most = self.longest(part.kind);
+        ensure(
+            part.len <= most && (part.kind != Kind::Deck || part.wid <= most),
+            &format!(
+                "Longer than {most} m takes a winch to lift. Unlock Winches & Lifts at the Camp Workbench."
+            ),
+        )
     }
 
     pub(crate) fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
@@ -742,6 +776,9 @@ impl World {
             after.len = (before.len + direction * 0.5).clamp(shortest, longest);
         } else {
             return refuse("Nothing to adjust on that.");
+        }
+        if after.len > before.len || after.wid > before.wid {
+            self.may_cut(&after)?;
         }
         self.need_part_cost(after.campaign_cost().sub(before.campaign_cost()))?;
         if after.size() != before.size() {

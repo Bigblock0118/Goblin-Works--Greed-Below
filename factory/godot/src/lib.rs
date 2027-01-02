@@ -6,8 +6,16 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, market, meters::Doing, orders, parts::*, porters,
-    unlocks::{self, Deed, unlock}};
+use factory_rules::{
+    Command, Power, World,
+    belt_cost::belts_of,
+    goods, market,
+    meters::Doing,
+    orders,
+    parts::*,
+    porters, tips,
+    unlocks::{self, Deed, unlock},
+};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -367,7 +375,28 @@ impl GoblinFactory {
         "supplies" => &supplies.collect::<Array<VarDictionary>>(), "hire" => hire }
     }
 
-    /// What each group of machines asks for: {kit, open, goods: [[good, needed, had]], deed, done, needed}.
+    /// Old Tolliver's button cart: {buttons, tipped, takes, rim, tips: [{good, name, worth, have, always}]}.
+    /// `always` is null for what belts don't carry. What he sells is in `unlocks`, priced in buttons.
+    #[func]
+    fn button_cart(&self) -> VarDictionary {
+        let world = &self.world;
+        let tips = tips::TIPS.iter().enumerate().map(|(i, tip)| {
+            let always = if tip.cargo < 0 { Variant::nil() } else { world.tips_always(i).to_variant() };
+            vdict! { "good" => i as i64, "name" => tip.good, "worth" => tip.worth,
+            "have" => world.good_left(tip.good), "always" => &always }
+        });
+        let stock = &world.save().stock;
+        vdict! { "buttons" => stock.buttons, "tipped" => stock.tipped, "takes" => world.button_takes(),
+        "rim" => world.orders_open(), "tips" => &tips.collect::<Array<VarDictionary>>() }
+    }
+
+    /// How long the crew can cut a part yet.
+    #[func]
+    fn longest(&self, kind: GString) -> f64 {
+        Kind::named(&kind.to_string()).map_or(8.0, |kind| self.world.longest(kind))
+    }
+
+    /// What each group of machines asks for: {kit, open, bought, goods: [[good, needed, had]], deed, done, needed}.
     /// `deed` is "" if it only wants goods. See rules/src/unlocks.rs, and game/unlocks.gd for the words.
     #[func]
     fn unlocks(&self) -> Array<VarDictionary> {
@@ -387,7 +416,8 @@ impl GoblinFactory {
                 Some(Deed::Orders(_)) => "orders",
                 Some(Deed::Order(_)) => "order",
             };
-            vdict! { "kit" => unlock.kit, "open" => world.kit_unlocked(unlock.kit), "goods" => &goods,
+            vdict! { "kit" => unlock.kit, "open" => world.kit_unlocked(unlock.kit),
+            "bought" => world.save().kits.contains(&unlock.kit), "goods" => &goods,
             "deed" => deed, "done" => done, "needed" => needed }
         };
         unlocks::UNLOCKS.iter().map(tell).collect()

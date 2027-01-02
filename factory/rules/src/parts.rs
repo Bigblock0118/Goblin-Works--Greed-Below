@@ -427,9 +427,8 @@ impl Kind {
     /// Which Act 1 reverse-engineering kit unlocks this part (0 = starter).
     pub fn kit(self) -> i64 {
         match self {
-            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
-            | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
-            | SoupCauldron | FlapGate => 0,
+            Beam | Deck | Hinge | Crusher | Smelter | Chest | Torch | Chute | Workbench | Kiln | Anvil
+            | Ladder | CampBell | SoupCauldron => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
             Winch | Sheave | Ram | Tipper | Pump | WaterPipe => 2,
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows => 3,
@@ -439,6 +438,12 @@ impl Kind {
             Rail | Cart | Dock | Hauler => 7,
             BlastFurnace => 8,
             RunicRelay => 9,
+            Bin | Hopper => 10,
+            Stairs => 21,
+            Guardrail => 22,
+            PostLantern | WorkLamp => 23,
+            FlapGate => 24,
+            SlimePad => 25,
         }
     }
 

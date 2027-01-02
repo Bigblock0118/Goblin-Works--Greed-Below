@@ -34,7 +34,18 @@ pub struct Unlock {
     pub was: i64,
 }
 
-pub const UNLOCKS: [Unlock; 9] = [
+/// Long timbers come with the winches that lift them.
+pub const LIFTS: i64 = 2;
+/// Only in saves from when any length could be cut from the start. It isn't for sale.
+pub const LONG: i64 = 11;
+/// How long a beam or a deck can be before then.
+pub const SHORT: f64 = 4.0;
+/// From here on up it is Old Tolliver who sells them, for buttons, and nobody needs them to get on.
+pub const WARES: i64 = 20;
+/// From here on up they are only for looks.
+pub const LOOKS: i64 = 40;
+
+pub const UNLOCKS: [Unlock; 18] = [
     // Water and wind. The tutorial asks for it.
     Unlock { kit: 1, goods: &[("timber", 6), ("iron", 1)], deed: None, was: 0 },
     // Winches, lifts and pumps.
@@ -53,10 +64,34 @@ pub const UNLOCKS: [Unlock; 9] = [
     Unlock { kit: 8, goods: &[("brick", 4), ("limestone", 4)], deed: None, was: 3 },
     // Runestones.
     Unlock { kit: 9, goods: &[("silver", 1), ("crystal", 1)], deed: None, was: 5 },
+    // Bins and hoppers.
+    Unlock { kit: 10, goods: &[("timber", 6), ("iron", 2)], deed: Some(Deed::Deliver(4)), was: 0 },
+    ware(21, 2), // Stairs.
+    ware(22, 2), // Guardrails.
+    ware(23, 3), // Lantern posts and work-lamps.
+    ware(24, 3), // The flap gate.
+    ware(25, 4), // Slime pads.
+    ware(41, 2), // Cooking pots for the crew to wear.
+    ware(42, 4), // Pointy hats.
+    ware(43, 8), // Top hats.
 ];
 
-/// 1: the five groups became nine.
-pub const RULES: i64 = 1;
+const fn ware(kit: i64, buttons: i64) -> Unlock {
+    // One price for each number of buttons, since a list this short can't be worked out here.
+    let goods: &'static [(&'static str, i64)] = match buttons {
+        2 => &[("buttons", 2)],
+        3 => &[("buttons", 3)],
+        4 => &[("buttons", 4)],
+        8 => &[("buttons", 8)],
+        _ => panic!("add that price"),
+    };
+    Unlock { kit, goods, deed: None, was: 0 }
+}
+
+/// 1: the five groups became nine. 2: some of what the crew used to start with has to be unlocked.
+pub const RULES: i64 = 2;
+/// What a save from before that keeps.
+const ONCE_FREE: [i64; 7] = [10, LONG, 21, 22, 23, 24, 25];
 
 pub fn unlock(kit: i64) -> Option<&'static Unlock> {
     UNLOCKS.iter().find(|unlock| unlock.kit == kit)
@@ -92,11 +127,13 @@ impl World {
             let (done, needed) = self.deed_done(deed);
             ensure(done >= needed, "The camp has not earned that one yet. The Craft page says how.")?;
         }
-        for &(good, count) in unlock.goods {
+        // In Free-Build the hats are there to try on.
+        let price = if self.save.stock.gated || kit < LOOKS { unlock.goods } else { &[] };
+        for &(good, count) in price {
             let has = self.unlock_has(good);
             ensure(has >= count, &format!("Need {count} {}, and you have {has}.", good.replace('_', " ")))?;
         }
-        for &(good, count) in unlock.goods {
+        for &(good, count) in price {
             match good {
                 "timber" => self.save.stock.timber_spent += count,
                 "iron" => {
@@ -118,7 +155,11 @@ impl World {
 
     /// Saves from before the groups were split keep every machine they had.
     pub(crate) fn split_old_kits(&mut self) {
-        if std::mem::replace(&mut self.save.stock.unlock_rules, RULES) < 1 {
+        let seen = std::mem::replace(&mut self.save.stock.unlock_rules, RULES);
+        if seen < 2 && self.save.stock.gated {
+            self.save.kits.extend(ONCE_FREE);
+        }
+        if seen < 1 {
             for unlock in UNLOCKS.iter().filter(|unlock| unlock.was != 0) {
                 if self.save.kits.contains(&unlock.was) {
                     self.save.kits.insert(unlock.kit);

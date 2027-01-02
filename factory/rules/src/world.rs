@@ -134,6 +134,13 @@ pub struct Stock {
     pub selling: i64,
     /// How many of each offer were sold lately, which wears its price down.
     pub glut: [i64; crate::market::ROOM],
+    /// Old Tolliver's buttons: how many are left, how many he ever gave, and what was tipped towards
+    /// the next one. See tips.rs.
+    pub buttons: i64,
+    pub buttons_made: i64,
+    pub tipped: i64,
+    /// One bit for each good that he empties the chests on the rim of.
+    pub tipping: i64,
     pub power: bool,
 }
 
@@ -238,6 +245,10 @@ impl Default for Save {
                 hired: 0,
                 selling: 0,
                 glut: [0; crate::market::ROOM],
+                buttons: 0,
+                buttons_made: 0,
+                tipped: 0,
+                tipping: 0,
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -657,6 +668,13 @@ impl World {
 
     pub fn kind_unlocked(&self, kind: Kind) -> bool {
         self.kit_unlocked(kind.kit())
+    }
+
+    /// The longest that the crew can cut a part yet.
+    pub fn longest(&self, kind: Kind) -> f64 {
+        let most = kind.lengths().map_or(8.0, |(_, longest)| longest);
+        let long = [crate::unlocks::LIFTS, crate::unlocks::LONG].iter().any(|&kit| self.kit_unlocked(kit));
+        if matches!(kind, Kind::Beam | Kind::Deck) && !long { crate::unlocks::SHORT } else { most }
     }
 
     /// How many other parts would lose their support if `targets` were removed.

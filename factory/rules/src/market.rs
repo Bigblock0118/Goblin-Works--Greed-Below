@@ -7,6 +7,7 @@ use crate::{
     orders::STEADY,
     parts::Kind,
     recipes::cargo_iron_equiv,
+    tips::TIPS,
     world::World,
 };
 
@@ -93,6 +94,15 @@ impl World {
         }
     }
 
+    /// Takes this out of the shared stock for good.
+    pub(crate) fn give_away(&mut self, good: &str, count: i64) {
+        self.add_stock_mat(good, -count);
+        // Fittings and mechanisms were booked as used iron when they were made.
+        if matches!(good, "iron" | "steel") {
+            self.save.stock.spent += count;
+        }
+    }
+
     /// Pays for one and wears the price down a little.
     fn pay_for_one(&mut self, number: usize) {
         self.save.stock.coin += self.price(number);
@@ -111,11 +121,7 @@ impl World {
         if has < count {
             return refuse(format!("You have {has} {good} to sell."));
         }
-        self.add_stock_mat(good, -count);
-        // Fittings and mechanisms were booked as used iron when they were made.
-        if matches!(good, "iron" | "steel") {
-            self.save.stock.spent += count;
-        }
+        self.give_away(good, count);
         for _ in 0..count {
             self.pay_for_one(number);
         }
@@ -128,10 +134,9 @@ impl World {
         let number = self.offer_at(number)?;
         let cargo = OFFERS[number].cargo;
         ensure(cargo >= 0, "Belts don't carry that. Sell it from the camp's stores.")?;
-        for (other, offer) in OFFERS.iter().enumerate() {
-            if offer.cargo == cargo {
-                self.save.stock.selling &= !(1 << other);
-            }
+        self.stop_selling(cargo);
+        if on {
+            self.stop_tipping(cargo);
         }
         self.save.stock.selling |= i64::from(on) << number;
         Ok(())
@@ -178,7 +183,7 @@ impl World {
             self.save.stock.glut.iter_mut().for_each(|sold| *sold = (*sold - 1).max(0));
         }
         self.market_wait.1 += delta;
-        if self.market_wait.1 < LOAD || self.save.stock.selling == 0 {
+        if self.market_wait.1 < LOAD || self.save.stock.selling | self.save.stock.tipping == 0 {
             return;
         }
         self.market_wait.1 = 0.0;
@@ -187,15 +192,21 @@ impl World {
                 continue;
             }
             let cargo = in_chest(self.state_at(at));
-            let sold = OFFERS.iter().enumerate().position(|(i, offer)| offer.cargo == cargo && self.sells_always(i));
-            let Some(number) = sold else { continue };
-            if self.on_order(cargo) || !self.on_rim(at) {
+            let sold =
+                OFFERS.iter().enumerate().position(|(i, offer)| offer.cargo == cargo && self.sells_always(i));
+            let tipped =
+                TIPS.iter().enumerate().position(|(i, tip)| tip.cargo == cargo && self.tips_always(i));
+            if sold.or(tipped).is_none() || self.on_order(cargo) || !self.on_rim(at) {
                 continue;
             }
             self.state_mut(at).input -= 1;
             // Iron that leaves is booked as used, and so is steel.
             self.save.stock.spent += cargo_iron_equiv(cargo) / 2;
-            self.pay_for_one(number);
+            if let Some(number) = sold {
+                self.pay_for_one(number);
+            } else if let Some(number) = tipped {
+                self.count_tip(TIPS[number].worth);
+            }
         }
     }
 }

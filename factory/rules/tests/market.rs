@@ -90,9 +90,17 @@ fn nobody_buys_before_the_first_order_or_what_is_not_there() {
 #[test]
 fn fittings_in_standing_machines_are_not_for_sale() {
     let mut world = campaign();
-    let at = vec3(4.0, 12.3, 4.0);
+    let at = vec3(4.0, 13.0, 4.0);
     world
-        .execute(Command::Place(Place { kind: Kind::WorkLamp, at, yaw: 0, up: false, len: None, wid: None, on: 0 }))
+        .execute(Command::Place(Place {
+            kind: Kind::CampBell,
+            at,
+            yaw: 0,
+            up: false,
+            len: None,
+            wid: None,
+            on: 0,
+        }))
         .unwrap();
     assert!(world.execute(Command::Sell { offer: number("fittings"), count: 10 }).is_err());
     world.execute(Command::Sell { offer: number("fittings"), count: 9 }).unwrap();

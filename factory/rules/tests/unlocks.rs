@@ -20,7 +20,9 @@ fn give(world: &mut World, change: impl FnOnce(&mut factory_rules::Stock)) {
 
 fn rich(world: &mut World) {
     give(world, |s| {
-        (s.wood, s.iron, s.copper, s.brass, s.brick, s.limestone, s.silver, s.crystal) = (99, 99, 99, 99, 99, 99, 99, 99)
+        (s.wood, s.iron, s.copper, s.brass, s.brick, s.limestone, s.silver, s.crystal) =
+            (99, 99, 99, 99, 99, 99, 99, 99);
+        s.buttons = 99;
     });
 }
 
