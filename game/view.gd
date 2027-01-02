@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
+const RailsView := preload("res://rails_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
@@ -27,6 +28,7 @@ var _yard_grizzle: GoblinNpc = null
 var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
+var _rails := RailsView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -52,6 +54,7 @@ var _pings: Array[Dictionary] = []  # {node, life}
 func _ready() -> void:
 	add_child(_scenery)
 	add_child(_moving)
+	add_child(_rails)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -1127,6 +1130,8 @@ func refresh() -> void:
 	if _built_revision != world.revision:
 		_built_revision = world.revision
 		_sync_parts()
+		_rails.world = world
+		_rails.refresh()
 	for child in _scenery.get_children():
 		var tag: String = child.get_meta("tag", "")
 		if tag.begins_with("web:"):
@@ -1362,7 +1367,9 @@ func _sync_parts() -> void:
 	var wanted: Dictionary = {}
 	for id in world.ids():
 		var spec := world.part(id)
-		if Geo.site_at(World.base_of(spec).origin) == site:
+		# A cart and its load leave the area they were built in.
+		var hauled: bool = spec.k == "rail" or world.part(world.driver_of(id)).get("k") == "rail"
+		if hauled or Geo.site_at(World.base_of(spec).origin) == site:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
 		if wanted.get(id) != _signatures.get(id):
@@ -1402,14 +1409,16 @@ func _sync_parts() -> void:
 					body.add_child(smesh)
 			else:
 				_fill_body(body, sz, vis_mesh)
-			if not halves.is_empty():
+			if spec.k == "cart":
+				RailsView.add_wheels(body)
+			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
-			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]:
+			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "rail"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				label.font = Art.ui_font()
@@ -1565,9 +1574,7 @@ func _physics_process(_delta: float) -> void:
 						ratio = float(pw.needs) / float(pw.gives)
 				elif k_str == "winch":
 					var cap := maxi(1, world.capacity_of(id))
-					var load_w := 0
-					for mid: int in world.moves(id):
-						load_w += maxi(1, World.cost_of(world.part(mid))) + int(world.state(mid).get("in", 0))
+					var load_w: int = world.strain_of(id)
 					ratio = float(load_w) / float(cap)
 				var jitter_deg := sin(Time.get_ticks_msec() * 0.05) * 6.0 if ratio > 1.0 else 0.0
 				needle.rotation_degrees.z = -lerpf(-110.0, 110.0, clampf(ratio, 0.0, 1.15)) + jitter_deg
@@ -1710,6 +1717,8 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
+		elif spec.k == "cart":
+			RailsView.roll(id, nodes[id], world)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():
@@ -1821,6 +1830,11 @@ func _rope(id: int, spec: Dictionary) -> void:
 		if line.size() > 1:
 			# Off the side of the drum, not out of its middle.
 			start += world.pose(id).basis.z.cross(line[1] - line[0]).normalized() * DRUM
+	if world.part(spec.to).get("k") == "rail":
+		# To a cart, it lies between the rails.
+		for i in range(1, line.size()):
+			_run(kind, start if i == 1 else line[i - 1], line[i])
+		return
 	for i in range(1, line.size()):
 		if i == line.size() - 1:
 			_run(kind, start, line[i])

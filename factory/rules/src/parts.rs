@@ -124,6 +124,8 @@ pub enum Kind {
     Bellows,
     BlastFurnace,
     RunicRelay,
+    Rail,
+    Cart,
 }
 use Kind::*;
 
@@ -144,13 +146,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 50] = [
+    pub const ALL: [Kind; 52] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
-        RunicRelay,
+        RunicRelay, Rail, Cart,
     ];
 
     pub fn name(self) -> &'static str {
@@ -205,6 +207,8 @@ impl Kind {
             Bellows => "bellows",
             BlastFurnace => "blast_furnace",
             RunicRelay => "runic_relay",
+            Rail => "rail",
+            Cart => "cart",
         }
     }
 
@@ -243,6 +247,7 @@ impl Kind {
             Bellows => "mechanical bellows",
             BlastFurnace => "blast furnace",
             RunicRelay => "runic relay",
+            Cart => "mine cart",
             _ => self.name(),
         }
     }
@@ -300,6 +305,8 @@ impl Kind {
             Bellows => vec3(1.1, 0.95, 0.9),
             BlastFurnace => vec3(1.5, 1.9, 1.5),
             RunicRelay => vec3(0.6, 0.9, 0.6),
+            Rail => vec3(0.6, 0.2, 0.6),
+            Cart => vec3(1.6, 0.6, 1.1),
         }
     }
 
@@ -334,8 +341,8 @@ impl Kind {
             Beam | Shaft | Guardrail => (len / 3.0).ceil() as i64,
             Ladder => (len / 2.5).ceil() as i64,
             Stairs => 2,
-            SlimePad => 1,
-            CampBell | SoupCauldron | Pump | Bellows | RunicRelay => 2,
+            SlimePad | Rail => 1,
+            CampBell | SoupCauldron | Pump | Bellows | RunicRelay | Cart => 2,
             WaterPipe => (len / 2.0).ceil() as i64,
             CrushingRollers => 3,
             Windmill | SteamEngine | CamHammer | BlastFurnace => 4,
@@ -411,6 +418,8 @@ impl Kind {
             RunicRelay => {
                 PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
             }
+            Rail => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
+            Cart => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
         }
     }
 
@@ -421,7 +430,7 @@ impl Kind {
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
-            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine => 2,
+            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart => 2,
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
             | BlastFurnace => 3,
             Miner => 4,
@@ -490,9 +499,9 @@ impl Kind {
         matches!(self, Wheel | Windmill | SteamEngine)
     }
 
-    /// These move other parts.
+    /// These move other parts. A rail moves the cart that starts on it.
     pub fn drives(self) -> bool {
-        matches!(self, Winch | Hinge | Ram)
+        matches!(self, Winch | Hinge | Ram | Rail)
     }
 
     /// Machines with moving jaws, drums or doors that a creature can wedge itself into.
@@ -633,6 +642,11 @@ impl Kind {
     /// These can also move a hinge.
     pub fn is_motor(self) -> bool {
         matches!(self, Winch | Ram)
+    }
+
+    /// A winch on one of these works it, rather than lifting it.
+    pub fn takes_motor(self) -> bool {
+        matches!(self, Hinge | Rail)
     }
 }
 

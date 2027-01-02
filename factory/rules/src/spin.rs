@@ -655,6 +655,9 @@ impl World {
     /// Where a new part would turn together with the one it is pointed at, best first: gears with
     /// their teeth meshed, or gears and machines in line on a shaft. Empty if they don't go together.
     pub fn mounts(&self, place: &Place, hit: Vec3, normal: Vec3) -> Vec<Place> {
+        if place.kind == Kind::Cart {
+            return self.cart_spot(place).into_iter().collect();
+        }
         let Some(at) = self.find(place.on) else { return Vec::new() };
         let part = place.part();
         let node = &self.wiring.nodes[at];

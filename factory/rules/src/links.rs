@@ -29,6 +29,9 @@ impl World {
         if let Some((puller, pulled)) = self.plan_rod(from, to) {
             return self.plan_pull(puller, pulled);
         }
+        if let Some(plan) = self.plan_rails(from, to) {
+            return plan;
+        }
         if a.kind == Kind::Joint && b.kind == Kind::Joint {
             return self.plan_driveshaft(from, to);
         }
@@ -295,6 +298,9 @@ impl World {
             return nothing; // Part of the winch's own rope.
         }
         let (over, end) = self.wiring.rope(&self.save.machines, at);
+        if let Some(start) = end.filter(|&end| self.part_at(end).kind == Kind::Rail) {
+            return (self.haul_line(at, start), Vec::new());
+        }
         let top = if kind == Kind::Ram { self.wiring.nodes[at].half.y } else { 0.0 };
         let mut line = vec![self.wiring.nodes[at].pose * (Vec3::UP * top)];
         line.extend(over.iter().map(|&at| self.place_of(at)));
@@ -390,7 +396,7 @@ impl World {
         foot
     }
 
-    fn change(&self, id: Id, edit: impl FnOnce(&mut Part)) -> Change {
+    pub(crate) fn change(&self, id: Id, edit: impl FnOnce(&mut Part)) -> Change {
         let before = self.part(id).cloned();
         let mut after = before.clone();
         if let Some(part) = &mut after {
@@ -415,12 +421,17 @@ impl World {
     /// Connects a part just placed to whatever it plainly belongs with. Undone along with it.
     pub(crate) fn connect_new(&mut self, id: Id) {
         let Some(part) = self.part(id).cloned() else { return };
+        match part.kind {
+            Kind::Rail => return self.connect_rail(id),
+            Kind::Cart => return self.connect_cart(id),
+            _ => {}
+        }
         if part.kind.is_gearing() {
             self.connect_belts(id);
             return;
         }
         let support = self.part(part.on).cloned();
-        let idle = |part: &Part| part.kind.drives() && part.to == 0;
+        let idle = |part: &Part| part.kind.drives() && part.kind != Kind::Rail && part.to == 0;
         let on_idle = support.as_ref().filter(|support| idle(support) && support.kind != Kind::Winch);
         if let Some(support) = on_idle {
             let powers = part.kind.is_motor() && support.kind == Kind::Hinge;
@@ -491,6 +502,9 @@ impl World {
         match sheave {
             Some(sheave) => self.hang(id, sheave),
             None => self.connect_below(id),
+        }
+        if self.part(id).is_some_and(|part| part.to == 0) {
+            self.connect_hauler(id);
         }
     }
 
@@ -574,7 +588,7 @@ impl World {
         let at = self.find(winch).filter(|&at| self.part_at(at).kind == Kind::Winch);
         let (Some(at), Some(setting)) = (at, Kind::Winch.setting()) else { return };
         let (over, end) = self.wiring.rope(&self.save.machines, at);
-        let Some(end) = end.filter(|&end| self.part_at(end).kind != Kind::Hinge) else { return };
+        let Some(end) = end.filter(|&end| !self.part_at(end).kind.takes_motor()) else { return };
         let (top, low) = (&self.wiring.nodes[over.last().copied().unwrap_or(at)], &self.wiring.nodes[end]);
         // Leave room for what rides on it.
         let room = top.pose.origin.y - top.half.y - low.pose.origin.y - low.half.y - 2.0;
@@ -619,7 +633,7 @@ impl World {
     }
 
     /// The nearest other part that passes the test.
-    fn nearest(&self, id: Id, wanted: impl Fn(&World, usize) -> bool) -> Option<Id> {
+    pub(crate) fn nearest(&self, id: Id, wanted: impl Fn(&World, usize) -> bool) -> Option<Id> {
         let here = self.place_of(self.find(id)?);
         let apart = |at: usize| here.distance_to(self.place_of(at));
         (0..self.save.machines.len())
@@ -633,7 +647,7 @@ impl World {
     }
 
     /// Links two parts as a piece of the last command. False, with nothing changed, if refused.
-    fn join(&mut self, from: Id, to: Id) -> bool {
+    pub(crate) fn join(&mut self, from: Id, to: Id) -> bool {
         if self.moved(from) || self.moved(to) {
             return false;
         }
