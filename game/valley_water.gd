@@ -60,6 +60,8 @@ static func rows(points: Array, width: float, world: RefCounted = null) -> Array
 					out.append([at, width, lerpf(0.14, lerpf(0.30, part.z, sudden), strong), STEP_BEND * strong])
 		i += 1
 	var last: Vector3 = points[-1] - Vector3.UP * sunk
+	if sunk > 0.0 and out[-1][0].y < last.y:
+		last.y = out[-1][0].y
 	out.append([last, width, out[-1][2] if sunk == 0.0 else 0.2])
 	if sunk > 0.0:
 		# Run in under the bank, so that the land draws the end as well.
@@ -98,6 +100,13 @@ static func _pour(out: Array, from: Vector3, to: Vector3, width: float, world: R
 	# It churns where it lands, and quietens on its way out.
 	var foot: Vector3 = out[-1][0]
 	foot.y = to.y
+	if world != null:
+		var bank := Vector3(-way.z, 0, way.x) * width * 0.45
+		var gap: float = minf(world.land_distance(foot + bank), world.land_distance(foot - bank))
+		if gap > 0.0:
+			# No banks hold it, as on a cave's floor: a thin puddle that the bumps in the floor break up.
+			foot.y -= gap - 0.02
+			to.y = foot.y
 	out.append([foot + way * 0.5, width * 0.72, 0.64])
 	out.append([foot + way * 2.5, width * 0.95, 0.60])
 	var rest := (to - foot).dot(way)
