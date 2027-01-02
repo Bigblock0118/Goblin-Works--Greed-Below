@@ -183,7 +183,7 @@ func _show(event: Dictionary) -> void:
 		"windup":
 			_sound("goblin_grunts", event.at)
 		"gnaw":
-			_sound("crusher", event.at)
+			_sound("digging", event.at)
 		"jam":
 			_sound("blocked_machine", event.at)
 			if near:
@@ -199,7 +199,7 @@ func _show(event: Dictionary) -> void:
 		"crushed", "pounded":
 			_view.flinch()
 			_view.dust(event.at)
-			_sound("crusher" if event.e == "pounded" else "placing_part", event.at)
+			_sound("placing_part", event.at)
 			if near:
 				game.builder.message = "The hammer came down on it!" if event.e == "pounded" else "Flattened! Your trap caught it."
 		"won":
