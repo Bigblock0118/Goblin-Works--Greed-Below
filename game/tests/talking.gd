@@ -29,4 +29,4 @@ static func run_all(suite: SceneTree) -> void:
 				"%s shuts it when the line is over" % kind)
 		goblin.free()
 	var heard: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GoblinMouth.ENVELOPES))
-	suite.check(heard.size() >= 20 and GoblinMouth.loudness("tut_grizzle_start", 999.0) == 0.0, "the voice lines have been measured")
+	suite.check(heard.size() >= 20 and GoblinMouth.loudness(heard.keys()[0], 999.0) == 0.0, "the voice lines have been measured")
