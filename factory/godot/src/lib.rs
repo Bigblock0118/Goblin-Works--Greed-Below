@@ -311,6 +311,10 @@ impl GoblinFactory {
             self.mirror_all();
         } else {
             self.nothing_lent();
+            // `data` may be the handed-out dictionaries, changed in place. Note what they say now.
+            for at in 0..self.mirrors.len() {
+                self.refresh(at);
+            }
             self.mirror_extras(true);
         }
         true
@@ -902,6 +906,29 @@ impl GoblinFactory {
     #[func]
     fn batter(&mut self, id: i64) -> bool {
         self.wedge(|world| world.batter(id))
+    }
+
+    /// What a thief could take from a machine: (kind of cargo, how much). Nothing is (0, 0).
+    #[func]
+    fn tempting(&self, id: i64) -> Vector2i {
+        self.world.tempting(id).map_or(Vector2i::ZERO, |(cargo, count)| Vector2i::new(cargo as i32, count as i32))
+    }
+
+    /// What a thief has: (kind of cargo, how much).
+    #[func]
+    fn loot(&self) -> Vector2i {
+        let stock = &self.world.save().stock;
+        Vector2i::new(stock.loot_cargo as i32, stock.loot as i32)
+    }
+
+    #[func]
+    fn swipe(&mut self, id: i64, most: i64) -> bool {
+        self.wedge(|world| world.swipe(id, most))
+    }
+
+    #[func]
+    fn return_loot(&mut self, actor: i64) -> bool {
+        self.wedge(|world| world.return_loot(actor))
     }
 
     /// Places joined to `from` by open tunnel, `least` to `most` metres away along it.

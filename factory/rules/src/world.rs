@@ -56,6 +56,9 @@ pub struct Stock {
     pub charcoal: i64,
     pub salvage: i64,
     pub iron: i64,
+    /// What a thieving creature has carried off, and which cargo it is.
+    pub loot: i64,
+    pub loot_cargo: i64,
     /// Ingots collected specifically from Quarry upper receiving chests (scoreboard isolation).
     pub quarry_iron: i64,
     /// The order being filled, or 0. See orders.rs.
@@ -158,6 +161,8 @@ impl Default for Save {
                 charcoal: CHARCOAL,
                 salvage: 0,
                 iron: 0,
+                loot: 0,
+                loot_cargo: 0,
                 quarry_iron: 0,
                 order: 0,
                 orders_done: 0,
@@ -825,6 +830,7 @@ impl World {
             + 2 * (stock.iron + stock.steel + stock.spent)
             + held
             + worker_held
+            + stock.loot * recipes::cargo_iron_equiv(stock.loot_cargo)
             - stock.drawn
     }
 

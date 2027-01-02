@@ -124,6 +124,8 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("salvage", stock.salvage);
     dict.set("iron", stock.iron);
     dict.set("quarry_iron", stock.quarry_iron);
+    dict.set("loot", stock.loot);
+    dict.set("loot_cargo", stock.loot_cargo);
     dict.set("order", stock.order);
     dict.set("orders_done", stock.orders_done);
     dict.set("order_steady", stock.order_steady);
@@ -409,6 +411,8 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         iron: get_whole(dict, "iron")?,
         drawn: get_whole(dict, "drawn").unwrap_or(0),
         quarry_iron: get_whole(dict, "quarry_iron").unwrap_or(0),
+        loot: get_whole(dict, "loot").unwrap_or(0),
+        loot_cargo: get_whole(dict, "loot_cargo").unwrap_or(0),
         silk: get_whole(dict, "silk")?,
         // Saves from before smooth land counted whole blocks of a cubic metre.
         stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
