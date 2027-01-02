@@ -15,6 +15,8 @@ const STATES := {
 const KINDS := ["wheel", "windmill", "steam_engine", "winch", "ram", "crusher", "smelter", "miner", "tipper", "slat_belt", "kiln", "sawmill",
 	"trip_hammer", "pump", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "dock"]
 
+const SIZE := 1.8  # Big enough to read from across the quarry.
+
 static var _lamps: Dictionary = {}
 
 var state := ""
@@ -26,6 +28,7 @@ var _time := 0.0
 
 func _init() -> void:
 	name = "Signal"
+	scale = Vector3.ONE * SIZE
 	var post := MeshInstance3D.new()
 	post.mesh = Models.fitting("signal_post")
 	add_child(post)
