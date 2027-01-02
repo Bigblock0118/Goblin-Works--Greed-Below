@@ -43,6 +43,9 @@ const DEEP: PackedStringArray = [
 	"oak_crack",
 ]
 
+## The axe. tools/audio/foley_sounds.py makes these and "tree_fall".
+const CHOPS: PackedStringArray = ["axe_chop_1", "axe_chop_2", "axe_chop_3"]
+
 ## What moving things sound like as they roll.
 const RIDES := {"cart": "cart_rolling", "hauler": "wagon_rolling"}
 

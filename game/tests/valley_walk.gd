@@ -141,6 +141,21 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 			uneven = maxf(uneven, absf(world.land_top(foot.x, foot.y) - world.land_top(spot.x, spot.y)))
 		suite.check(near > ruin.clear - 1.0 and (uneven < 1.3 or ruin.has("level")), "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
 		suite.check(Ruins.look(ruin.kind).solid.size() > 4, "and can be walked into")
+	for place in Signs.PLACES:
+		var near := INF
+		for road: Dictionary in roads:
+			near = minf(near, Geometry2D.get_closest_point_to_segment(Vector2(place.at.x, place.at.z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(Vector2(place.at.x, place.at.z)) - road.width / 2.0)
+		if near < 0.3:
+			suite.check(false, "the sign at %s stands in the road (%.1f m)" % [place.at, near])
+	var blank := ""
+	for place in Signs.PLACES:
+		for words: String in place.ways.map(func(way: Array) -> String: return way[0]) + place.get("note", []):
+			for letter in words.replace(" ", ""):
+				var shape: ArrayMesh = Signs._glyph(letter)[0]
+				if shape == null or shape.surface_get_array_len(0) < 6:
+					blank += letter
+	suite.check(blank == "", "every letter on the signs can be drawn (not: %s)" % blank)
+	suite.check(game.find_children("*", "Label3D", true, false).is_empty(), "writing in the world is painted on, and takes the light")
 	var finds: Finds = game.view._ground.get_node("Finds")
 	var lost := 0
 	for pile in finds._piles:
