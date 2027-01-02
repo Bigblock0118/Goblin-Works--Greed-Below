@@ -1255,8 +1255,8 @@ static func fitting(kind: String) -> Mesh:
 			"signal_arm":
 				# Painted canvas on a batten, so it stands out from both stone and sky.
 				kit.bar(Vector3(-0.06, 0, 0), Vector3(0.36, 0, 0), 0.03, 0.018, Y, "iron_bar", 0.0)
-				kit.bar(Vector3(0.10, 0, 0.012), Vector3(0.36, 0, 0.012), 0.11, 0.012, Y, "canvas", 0.0)
-				kit.bar(Vector3(0.20, 0, 0.016), Vector3(0.27, 0, 0.016), 0.112, 0.014, Y, "iron_bar", 0.0)
+				kit.bar(Vector3(0.10, 0, 0.012), Vector3(0.38, 0, 0.012), 0.13, 0.012, Z, "canvas", 0.0)
+				kit.bar(Vector3(0.20, 0, 0.012), Vector3(0.27, 0, 0.012), 0.132, 0.02, Z, "iron_bar", 0.0)
 			"signal_lamp":
 				kit.turned(Vector3(0, -0.04, 0), Y, [Vector2(0, 0), Vector2(0, 0.034), Vector2(0.04, 0.042), Vector2(0.08, 0.034), Vector2(0.085, 0)], "brass", 12)
 			"gauge_dial":

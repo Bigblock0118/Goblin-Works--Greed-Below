@@ -1517,7 +1517,9 @@ func _physics_process(delta: float) -> void:
 			# It stands upright however the machine lies.
 			var half := target.basis.inverse() * Vector3.UP
 			var high: Vector3 = World.size_of(world.part(id)) * 0.5
-			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y), target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * 0.7)
+			var aside := 0.25 if world.part(id).k == "kiln" else 0.7  # A kiln is narrow at the top.
+			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y).scaled(Vector3.ONE * SignalArm.SIZE),
+					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:

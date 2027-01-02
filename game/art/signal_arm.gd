@@ -6,16 +6,16 @@ extends Node3D
 
 ## Machine state -> [angle of the arm in degrees, lamp color, how brightly it burns]
 const STATES := {
-	"Idle": [-78.0, Color(0.62, 0.55, 0.42), 0.15],
-	"Powered": [52.0, Color(0.42, 0.85, 0.40), 1.1],
-	"Stalled": [0.0, Color(1.0, 0.66, 0.16), 1.8],
-	"Blocked": [0.0, Color(1.0, 0.22, 0.12), 2.6],
+	"Idle": [-78.0, Color(0.62, 0.55, 0.42), 0.05],
+	"Powered": [52.0, Color(0.42, 0.85, 0.40), 0.45],
+	"Stalled": [0.0, Color(1.0, 0.66, 0.16), 0.6],
+	"Blocked": [0.0, Color(1.0, 0.22, 0.12), 0.9],
 }
 ## The kinds that carry one.
 const KINDS := ["wheel", "windmill", "steam_engine", "winch", "ram", "crusher", "smelter", "miner", "tipper", "slat_belt", "kiln", "sawmill",
 	"trip_hammer", "pump", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "dock"]
 
-const SIZE := 1.8  # Big enough to read from across the quarry.
+const SIZE := 1.5  # Big enough to read from across the quarry. view.gd scales it.
 
 static var _lamps: Dictionary = {}
 
@@ -28,7 +28,6 @@ var _time := 0.0
 
 func _init() -> void:
 	name = "Signal"
-	scale = Vector3.ONE * SIZE
 	var post := MeshInstance3D.new()
 	post.mesh = Models.fitting("signal_post")
 	add_child(post)
