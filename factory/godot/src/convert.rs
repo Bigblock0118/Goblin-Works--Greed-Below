@@ -200,6 +200,7 @@ pub fn workers_array(workers: &[Worker]) -> VarArray {
                 "dst" => w.dst,
                 "cargo" => w.cargo,
                 "carried" => w.carried,
+                "want" => w.want,
                 "nap" => w.nap,
                 "status" => w.status.as_str(),
             }
@@ -226,6 +227,9 @@ pub fn read_workers(arr: &VarArray) -> Vec<Worker> {
                 dst: get_whole(&d, "dst").unwrap_or(0),
                 cargo: get_whole(&d, "cargo").unwrap_or(0),
                 carried: get_whole(&d, "carried").unwrap_or(0),
+                want: get_whole(&d, "want").unwrap_or(-1),
+                loading: false,
+                wait: 0.0,
                 nap: d.get("nap").and_then(|n| number(&n)).unwrap_or(0.0),
                 status: d.get("status").and_then(|s| text(&s)).unwrap_or_default(),
             })
@@ -582,6 +586,7 @@ fn read_seam(value: Variant) -> Option<Seam> {
         from: from_vector(get(&dict, "from")?),
         to: from_vector(get(&dict, "to")?),
         pace: number(&dict.get("pace")?)?,
+        cargo: dict.get("cargo").and_then(|cargo| whole(&cargo)).unwrap_or(0),
     })
 }
 
@@ -714,6 +719,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
             src: get_whole(c, "src").unwrap_or(0),
             dst: get_whole(c, "dst").unwrap_or(0),
         },
+        "porter_load" => Command::PorterLoad { worker_id: get_whole(c, "worker")?, want: get_whole(c, "want")? },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
         "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),

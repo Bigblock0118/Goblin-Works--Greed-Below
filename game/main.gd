@@ -744,7 +744,7 @@ func _physics_process(delta: float) -> void:
 		_headlamp.light_energy = 1.45 * flick
 		_headlamp_fill.visible = candle_on and not _menu_active
 		_headlamp_fill.light_energy = 0.42 * flick
-	_daylight.show_time(time_of_day, in_cave, delta)
+	_daylight.show_time(time_of_day, in_cave, delta, player.position)
 	_cave.show_light(eye, in_cave, time_of_day, _daylight, delta)
 	player.sprint_blocked = builder.build_mode
 

@@ -723,7 +723,7 @@ func _execute_tool_impact(action: String) -> void:
 					message = err
 				elif tree_idx >= Forest.FIRST:
 					view.shake_wild_tree(tree_idx)
-					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping pine... (%d/4)" % int(world.tree_hit_count(tree_idx))
+					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping... (%d/4)" % int(world.tree_hit_count(tree_idx))
 				elif bool(world.tree_felled(tree_idx)):
 					if view != null and view.has_method("shudder_tree"):
 						view.shudder_tree(tree_idx, player.global_position, not was_felled)
@@ -1121,6 +1121,7 @@ func aim_text() -> String:
 					lines[-1] = "%s, %s" % [str(wd.get("name", "Goblin")), roles[clampi(int(wd.get("role", 0)), 0, 4)].to_lower()]
 					if str(wd.get("status", "")) != "":
 						lines.append(str(wd.status).left(1).to_upper() + str(wd.status).substr(1))
+					lines.append_array(Cargo.porter_lines(world, wd))
 			lines.append("E / L   Assign Role (Cranker / Porter / Stoker / Watchman)")
 		elif aimed_tag.begins_with("rescue:"):
 			lines.append("Stranded Crew #3 Goblin")
@@ -1876,6 +1877,9 @@ func press(code: Key, ctrl := false) -> void:
 					link_from = 0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
+			if aimed_tag.begins_with("worker:"):
+				_change_load(int(aimed_tag.get_slice(":", 1)))
+				return
 			if not _push_cart():
 				_do({"c": "toggle", "id": aimed_id})
 			var tk: String = world.part(aimed_id).get("k", "")
@@ -1945,7 +1949,7 @@ func press(code: Key, ctrl := false) -> void:
 			if aimed_tag.begins_with("worker:"):
 				assign_worker_id = int(aimed_tag.get_slice(":", 1))
 				assign_src_id = 0
-				message = "Assigning Worker #%d: press E on Crusher/Winch (Cranker), Kiln (Stoker), Lever (Watchman), or Source -> Target (Porter)." % assign_worker_id
+				message = "Assigning Worker #%d: press E on Crusher/Winch (Cranker), Kiln (Stoker), Lever (Watchman), or Source -> Target (Porter). Shift+E on a kiln: carry its charcoal." % assign_worker_id
 				return
 			if aimed_tag.begins_with("rescue:"):
 				var rid: int = int(aimed_tag.get_slice(":", 1))
@@ -2128,6 +2132,19 @@ func _sync_tools_from_stock(stock: Dictionary) -> void:
 		tool = unlocked_tools[0]
 
 
+## Tells a porter to carry the next kind of thing that its destination takes.
+func _change_load(worker_id: int) -> void:
+	var choices: Array = world.porter_choices(worker_id)
+	if choices.is_empty():
+		message = "Only a porter who takes from a chest, bin, belt or chute can be told what to carry."
+		return
+	for wd: Dictionary in world.workers_list():
+		if int(wd.id) == worker_id:
+			choices.push_front(-1)
+			var want: int = choices[(choices.find(int(wd.want)) + 1) % choices.size()]
+			_do({"c": "porter_load", "worker": worker_id, "want": want}, "%s will carry %s." % [wd.name, world.porter_says(want)])
+
+
 func _handle_worker_assign_target(target_id: int) -> void:
 	var tk: String = str(world.part(target_id).get("k", ""))
 	if assign_src_id != 0:
@@ -2139,11 +2156,13 @@ func _handle_worker_assign_target(target_id: int) -> void:
 	if tk in ["crusher", "winch"]:
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 1, "src": 0, "dst": target_id}, "Assigned Cranker!")
 		assign_worker_id = 0
-	elif tk in ["kiln", "soup_cauldron", "steam_engine"]:
+	elif tk in ["kiln", "soup_cauldron", "steam_engine"] and not (tk == "kiln" and Input.is_physical_key_pressed(KEY_SHIFT)):
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 3, "src": 0, "dst": target_id}, "Assigned Stoker!")
+		assign_worker_id = 0
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
-	elif tk in ["miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
+		assign_worker_id = 0
+	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
 		assign_src_id = target_id
 		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
 	else:

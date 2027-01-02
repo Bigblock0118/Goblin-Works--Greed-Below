@@ -16,6 +16,7 @@ const KINDS := {
 	"Blackwater": {"murk": 1.5, "chop": 0.5, "deep_color": Color(0.048, 0.054, 0.036), "shallow_color": Color(0.120, 0.108, 0.060)},
 	"The Roar": {"murk": 0.8, "glow": 0.10},
 	"Sootwater": {"murk": 2.1, "chop": 0.7, "deep_color": Color(0.044, 0.048, 0.046), "shallow_color": Color(0.100, 0.096, 0.082), "foam_color": Color(0.40, 0.41, 0.38)},
+	"Hot pools": {"murk": 1.6, "speed": 0.05, "deep_color": Color(0.15, 0.28, 0.27), "shallow_color": Color(0.33, 0.41, 0.34), "foam_color": Color(0.45, 0.46, 0.38)},
 	"Veil Beck": {"murk": 0.6, "deep_color": Color(0.050, 0.082, 0.078), "shallow_color": Color(0.130, 0.160, 0.140)},
 }
 

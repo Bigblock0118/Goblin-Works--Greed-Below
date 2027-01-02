@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -438,18 +439,18 @@ func _place_props(site_name: String) -> void:
 ## Loose ore that shows where a seam reaches the surface.
 func _mark_seams(site_name: String) -> void:
 	for seam in Geo.SEAMS:
-		if seam.site != site_name or seam.kind != "iron":
+		if seam.site != site_name:
 			continue
 		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
+				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0, Geo.ORES[seam.kind].model)
 
 
-func _add_ore_rock(at: Vector3, turn: float) -> void:
+func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
 	var ore := MeshInstance3D.new()
-	ore.mesh = Models.cargo("iron_ore")
+	ore.mesh = Models.cargo(model)
 	ore.position = at
 	ore.scale = Vector3.ONE * 1.6
 	ore.rotation_degrees.y = turn
@@ -1222,7 +1223,7 @@ func _sync_workers() -> void:
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
 				load_kind = Cargo.model(int(wd.get("cargo", 0)))
-			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.carry(Basket.holding(load_kind, int(wd.carried)) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1247,6 +1248,7 @@ func _show_ground() -> void:
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world)
+		HotPools.build(_ground)
 		_forest = Forest.new(world)
 		_ground.add_child(_forest)
 	_ground.enter(site, eye())

@@ -170,6 +170,8 @@ func _move_butterflies(delta: float) -> void:
 			bug.to = bug.home + Vector3(_luck.randf_range(-2.5, 2.5), _luck.randf_range(0.2, 1.2), _luck.randf_range(-2.5, 2.5))
 		var way: Vector3 = (bug.to - node.position).limit_length(1.0)
 		node.position += way * delta * 0.9 + Vector3.UP * sin(bug.clock * 11.0) * delta * 0.35
+		# A gust pushes it off its line, and it has to beat back.
+		node.position += Vector3(Wind.direction.x, 0.0, Wind.direction.y) * maxf(Wind.strength - 0.3, 0.0) * delta * 0.7
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(-way.x, -way.z), delta * 4.0)
 		_flap(node, sin(bug.clock * 15.0) * 0.75 + 0.65)
 
@@ -210,6 +212,8 @@ func _move_fireflies(delta: float) -> void:
 		bug.clock += delta
 		var t: float = bug.clock
 		var at: Vector3 = bug.home + Vector3(sin(t * 0.41) * 1.2 + sin(t * 1.3) * 0.2, sin(t * 0.67) * 0.35, cos(t * 0.33) * 1.2)
+		# The whole swarm leans downwind.
+		at += Vector3(Wind.direction.x, 0.0, Wind.direction.y) * (Wind.strength - 0.3) * 0.8
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
 		# A slow blink, each in its own time.
 		var on := smoothstep(0.3, 0.8, sin(t * 1.9 + i))
@@ -224,6 +228,8 @@ func _move_midges(delta: float) -> void:
 		bug.clock += delta
 		var t: float = bug.clock
 		var at: Vector3 = bug.home + Vector3(sin(t * 3.7) * 0.4 + sin(t * 9.1) * 0.08, sin(t * 2.9) * 0.3, cos(t * 4.3) * 0.4)
+		# The whole swarm leans downwind.
+		at += Vector3(Wind.direction.x, 0.0, Wind.direction.y) * (Wind.strength - 0.3) * 0.8
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
 		many.set_instance_color(i, Color(0.09, 0.08, 0.06))
 

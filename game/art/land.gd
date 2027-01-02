@@ -35,20 +35,32 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("metres", metres)
 		var ore := Geo.ORE_ZONE.get_center() + Vector2(Geo.origin("quarry").x, Geo.origin("quarry").z)
 		_material.set_shader_parameter("ore_zone", Vector4(ore.x, ore.y, Geo.ORE_ZONE.size.x / 2, Geo.ORE_ZONE.size.y / 2))
+		# The quarry's walls, and the brook that falls down them.
+		var quarry := Geo.origin("quarry")
+		_material.set_shader_parameter("worked_zone", Vector4(quarry.x, quarry.z, 44.0, 32.0))
+		_material.set_shader_parameter("worked_fall", Vector4(quarry.x - 20.2, quarry.z - 11.0, 5.5, 11.0))
 		var seams := Geo.seams()
 		assert(seams.size() <= 16, "land.gdshader has room for 16 seams.")
 		var zones: PackedVector4Array = []
 		var depths: PackedVector2Array = []
+		var tints: PackedVector3Array = []
 		for seam in seams:
 			var middle: Vector3 = (seam.from + seam.to) / 2.0
 			zones.append(Vector4(middle.x, middle.z, seam.to.x - middle.x, seam.to.z - middle.z))
 			depths.append(Vector2(seam.from.y, seam.to.y))
+			for kind: Dictionary in Geo.ORES.values():
+				if kind.cargo == seam.cargo:
+					tints.append(kind.tint)
 		_material.set_shader_parameter("seam_count", seams.size())
 		zones.resize(16)
 		depths.resize(16)
+		tints.resize(16)
 		_material.set_shader_parameter("seam_zones", zones)
 		_material.set_shader_parameter("seam_depths", depths)
+		_material.set_shader_parameter("seam_tints", tints)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+		_material.set_shader_parameter("biomes", Biomes.tints())
+		_material.set_shader_parameter("biome_sheet", Vector4(Biomes.LOW.x - Biomes.STEP / 2.0, Biomes.LOW.y - Biomes.STEP / 2.0, Biomes.WIDE * Biomes.STEP, Biomes.ROWS * Biomes.STEP))
 		show_roads(Vector3.ZERO)
 		for map: String in ["albedo", "normal", "orm"]:
 			_material.set_shader_parameter("crag_" + map, load("res://art/textures/crags_%s.jpg" % map))
@@ -101,6 +113,7 @@ static func far_material() -> ShaderMaterial:
 	var far: ShaderMaterial = material().duplicate()
 	far.set_shader_parameter("ore_zone", Vector4.ZERO)
 	far.set_shader_parameter("seam_count", 0)
+	far.set_shader_parameter("worked_zone", Vector4.ZERO)
 	far.set_shader_parameter("close_up", 0.0)
 	far.set_shader_parameter("crag_metres", 26.0)
 	return far

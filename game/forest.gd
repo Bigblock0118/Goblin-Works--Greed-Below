@@ -14,12 +14,9 @@ const HIGH := Vector2(900, 636)
 const BLOCK := 96.0
 const REACH := 40.0  # Trees nearer than this are real.
 const SEEN := 620.0
-## Where the woods are thick, as x, z, how far they reach, and how much they add.
-const THICK := [
-	[-230, -80, 300, 0.24], [250, 480, 270, 0.22], [470, 20, 170, 0.18], [190, -130, 120, 0.16], [30, 160, 120, 0.16], [700, -190, 150, 0.16], [-300, -460, 200, 0.14],
-]
-## And where there are few.
-const THIN := [[330, -470, 240, 0.34], [120, 30, 150, 0.30], [360, 88, 90, 0.25], [700, 260, 120, 0.2]]
+## How much thicker or thinner the woods are in each biome, in the order of Biomes.NAMES.
+const WOODED := [-0.16, 0.20, 0.03, -0.05, 0.0, 0.03, 0.19, -0.30, -0.33, 0.12, -0.13, -0.05]
+
 ## Worn ways through the woods that are no road, as x and z of both ends.
 const WAYS := [[380, -110, 270, -190], [270, -20, 380, -110], [198, 120, 178, 194]]
 ## Level ground kept open for the first factories: x, z and how far it reaches.
@@ -28,10 +25,11 @@ const OPEN := [[104, 14, 34], [139, 85, 34], [247, 95, 38]]
 static var _places: PackedVector3Array  # Where every tree stands. Its size is in _sizes.
 static var _ids: PackedInt32Array
 static var _sizes: PackedFloat32Array
+static var _kinds: PackedByteArray  # See BiomeTrees.
 
 var world: World
 var _near: Dictionary = {}  # id -> the tree's body
-var _blocks: Dictionary = {}  # Vector2i -> {many: [4 MultiMesh], slots: {id: [variant, slot]}, trees: indices}
+var _blocks: Dictionary = {}  # Vector2i -> {many: {kind: MultiMesh}, slots: {id: [kind, slot, index]}, trees: indices}
 var _gone: Dictionary = {}  # id -> true, for trees that were cut or had the ground dug from under them
 var _here := Vector3.INF
 
@@ -60,25 +58,46 @@ static func _grow(of_world: World) -> void:
 			var salt := row * ACROSS + column
 			var x := LOW.x + (column + 0.15 + 0.7 * Wilds.chance(salt, 1)) * CELL
 			var z := LOW.y + (row + 0.15 + 0.7 * Wilds.chance(salt, 2)) * CELL
-			if taken.has(Vector2i(column, row)) or Wilds.chance(salt, 3) > _wood(x, z):
+			if taken.has(Vector2i(column, row)):
+				continue
+			var biome := Biomes.quick(x, z, salt)
+			var wood := _wood(x, z, WOODED[biome])
+			# Great oaks need room around them.
+			var oak := biome == Biomes.OAKWOOD and Wilds.chance(salt, 8) < 0.8 or biome == Biomes.MEADOW and Wilds.chance(salt, 8) < 0.5
+			if Wilds.chance(salt, 3) > wood * (0.40 if oak else 1.0):
 				continue
 			var y: float = of_world.land_top(x, z)
 			if absf(of_world.land_top(x + 1.0, z) - y) > 0.75 or absf(of_world.land_top(x, z + 1.0) - y) > 0.75:
 				continue
 			_ids.append(FIRST + salt)
 			_places.append(Vector3(x, y - 0.15, z))
-			_sizes.append(0.72 + 0.75 * Wilds.chance(salt, 4))
+			# Old trees stand in the middle of a wood, and young ones along its edges.
+			_sizes.append((0.50 + 0.80 * Wilds.chance(salt, 4)) * (0.72 + 0.36 * minf(wood / 0.6, 1.0)) * (0.85 if oak else 1.0))
+			_kinds.append(_kind(biome, oak, salt))
+
+
+static func _kind(biome: int, oak: bool, salt: int) -> int:
+	var any := int(Wilds.chance(salt, 9) * 3.999)
+	if oak:
+		return BiomeTrees.OAK + any % Trees.OAKS
+	match biome:
+		Biomes.SNOW:
+			return BiomeTrees.SNOWY + any
+		Biomes.BURNT:
+			return BiomeTrees.CHARRED + any
+		Biomes.STEAM, Biomes.CANYON:
+			return BiomeTrees.DEAD + any if Wilds.chance(salt, 10) < 0.7 else any
+		Biomes.MARSH, Biomes.PINEWOOD, Biomes.CRAG:
+			return BiomeTrees.DEAD + any if Wilds.chance(salt, 10) < 0.09 else any
+	return any
 
 
 ## How likely a tree is at a place, from 0 to 1.
-static func _wood(x: float, z: float) -> float:
-	var much := _lumps(x, z, 95.0, 5) * 0.7 + _lumps(x, z, 34.0, 6) * 0.3
-	for spot: Array in THICK:
-		much += spot[3] * maxf(0.0, 1.0 - sqrt((x - spot[0]) * (x - spot[0]) + (z - spot[1]) * (z - spot[1])) / spot[2])
-	for spot: Array in THIN:
-		much -= spot[3] * maxf(0.0, 1.0 - sqrt((x - spot[0]) * (x - spot[0]) + (z - spot[1]) * (z - spot[1])) / spot[2])
-	# A few stand alone. Inside a wood they stand close.
-	return 0.015 + 0.72 * clampf((much - 0.50) / 0.12, 0.0, 1.0)
+static func _wood(x: float, z: float, more: float) -> float:
+	var much := _lumps(x, z, 95.0, 5) * 0.62 + _lumps(x, z, 34.0, 6) * 0.38 + more
+	# A few stand alone. Inside a wood they stand close, around clearings.
+	var clearing := clampf((_lumps(x, z, 27.0, 11) - 0.68) / 0.08, 0.0, 1.0)
+	return 0.012 + 0.74 * clampf((much - 0.50) / 0.12, 0.0, 1.0) * (1.0 - 0.94 * clearing)
 
 
 ## Soft lumps from 0 to 1, each about so wide.
@@ -110,6 +129,8 @@ static func _kept_free() -> Dictionary:
 				taken[Vector2i(column, row)] = true
 	for way: Array in WAYS:
 		_keep(taken, Vector2(way[0], way[1]), Vector2(way[2], way[3]), 2.5)
+	for pool: Vector4 in HotPools.POOLS:
+		_keep(taken, Vector2(pool.x, pool.z), Vector2(pool.x, pool.z), pool.w + 2.0)
 	for spot: Array in OPEN:
 		_keep(taken, Vector2(spot[0], spot[1]), Vector2(spot[0], spot[1]), spot[2])
 	return taken
@@ -133,25 +154,25 @@ static func _yaw(id: int) -> float:
 ## One block of far-off trees, in a mesh for each kind.
 func _plant(block: Vector2i, trees: PackedInt32Array) -> void:
 	var middle := Vector3((block.x + 0.5) * BLOCK, _places[trees[0]].y, (block.y + 0.5) * BLOCK)
-	var held: Dictionary = {"many": [], "slots": {}, "trees": trees, "middle": middle}
-	for variant in Trees.PINES:
-		var mine: Array[int] = []
-		for i in trees:
-			if _ids[i] % Trees.PINES == variant:
-				mine.append(i)
+	var held: Dictionary = {"many": {}, "slots": {}, "trees": trees, "middle": middle}
+	var groups: Dictionary = {}
+	for i in trees:
+		if not groups.has(_kinds[i]):
+			groups[_kinds[i]] = []
+		groups[_kinds[i]].append(i)
+	for kind: int in groups:
+		var mine: Array = groups[kind]
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = Trees.far_pine(variant)
+		many.mesh = BiomeTrees.far(kind)
 		many.instance_count = mine.size()
-		held.many.append(many)
+		held.many[kind] = many
 		for slot in mine.size():
 			var id := _ids[mine[slot]]
-			held.slots[id] = [variant, slot, mine[slot]]
+			held.slots[id] = [kind, slot, mine[slot]]
 			if world.tree_felled(id):
 				_gone[id] = true
 			_show_far(held, id, not _gone.has(id))
-		if mine.is_empty():
-			continue
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = many
 		node.position = middle
@@ -164,7 +185,7 @@ func _plant(block: Vector2i, trees: PackedInt32Array) -> void:
 func _show_far(held: Dictionary, id: int, there: bool) -> void:
 	var slot: Array = held.slots[id]
 	var at: Vector3 = _places[slot[2]] - held.middle
-	var size := _sizes[slot[2]] if there else 0.0001
+	var size := _sizes[slot[2]] * BiomeTrees.scale_of(slot[0]) if there else 0.0001
 	held.many[slot[0]].set_instance_transform(slot[1], Transform3D(Basis(Vector3.UP, _yaw(id)).scaled(Vector3.ONE * size), at if there else at + Vector3.DOWN * 30.0))
 
 
@@ -205,7 +226,8 @@ func _come_near(held: Dictionary, id: int, i: int) -> void:
 		_gone[id] = true
 	elif _gone.has(id):
 		return
-	var size := _sizes[i]
+	var kind := _kinds[i]
+	var size := _sizes[i] * BiomeTrees.scale_of(kind)
 	var body := StaticBody3D.new()
 	body.set_meta("tag", "stump" if cut else "tree:%d" % id)
 	body.position = _places[i]
@@ -224,9 +246,11 @@ func _come_near(held: Dictionary, id: int, i: int) -> void:
 		return
 	var pine := MeshInstance3D.new()
 	pine.name = "Pine"
-	pine.mesh = Trees.pine(id % Trees.PINES)
+	pine.mesh = BiomeTrees.near(kind)
 	pine.scale = Vector3.ONE * size
 	body.add_child(pine)
+	if kind >= BiomeTrees.OAK:  # Its foot is a mesh of its own.
+		_stump(body, size / 0.7)
 
 
 func _stump(body: Node3D, size: float) -> void:
@@ -254,7 +278,9 @@ func _watch_cut() -> void:
 		var shape: CollisionShape3D = body.get_child(0)
 		shape.shape.height = 0.5
 		shape.position.y = 0.25
-		_stump(body, _sizes[_block_of(body.position).slots[id][2]])
+		var slot: Array = _block_of(body.position).slots[id]
+		if slot[0] < BiomeTrees.OAK:
+			_stump(body, _sizes[slot[2]])
 		var pine: Node3D = body.get_node("Pine")
 		pine.position.y += 0.35
 		var fall := create_tween()

@@ -49,6 +49,21 @@ static func run_all(t: SceneTree) -> void:
 	t.check(Cargo.load_key(w, hopper).begins_with("E   load 1 timber (0/"), "one that feeds a sawmill takes timber (%s)" % Cargo.load_key(w, hopper))
 
 	_gate(t)
+	_ores(t)
+	_porter(t)
+
+
+## Each seam on the real map, and a miner that gets the right thing from each.
+static func _ores(t: SceneTree) -> void:
+	var w: World = t.new_world()
+	for seam in Geo.seams():
+		var middle: Vector3 = (seam.from + seam.to) / 2.0
+		t.check(w.seam_at(middle).get("cargo", -1) == seam.cargo, "%s gives %s" % [seam.name, Cargo.NAMES[seam.cargo]])
+		if seam.cargo == 0:
+			continue
+		var top: float = w.land_top(middle.x, middle.z)
+		w.execute({"c": "place", "k": "miner", "p": Vector3(middle.x, top + 0.5, middle.z)})
+		t.check(not w.seam_at(w.pose(w.get_last_id()).origin).is_empty(), "a miner can stand on it (the ground is at %.1f m, the seam goes up to %.1f)" % [top, seam.to.y])
 
 
 ## A flap gate that takes coal out of a mixed chute.
@@ -75,3 +90,46 @@ static func _gate(t: SceneTree) -> void:
 static func _place(w: World, kind: String, at: Vector3) -> int:
 	w.execute({"c": "place", "k": kind, "p": at})
 	return w.get_last_id()
+
+
+## A porter's basket: what the panel says, what is drawn, and what a save and a guest keep.
+static func _porter(t: SceneTree) -> void:
+	var w: World = t.new_world()
+	var at := Geo.origin("quarry") + Vector3(0, 0, 4)
+	var from := _place(w, "chest", at + Vector3(-3, 0.4, 0))
+	var to := _place(w, "chest", at + Vector3(3, 0.4, 0))
+	var data: Dictionary = w.data.duplicate(true)
+	data.state[str(from) if data.state.has(str(from)) else from].merge({"in": 7, "cargo": 5}, true)
+	# As a save from before baskets has it.
+	data.workers = [{"id": 1, "name": "Tester", "look_seed": 3, "pos": [at.x - 3.0, at.y, at.z + 1.5], "role": 2, "src": from, "dst": to, "cargo": 0, "carried": 0, "nap": 0.0, "status": ""}]
+	t.check(w.restore(data) and int(w.workers_list()[0].want) == -1, "a porter from an older save carries whatever fits")
+	t.check(Cargo.porter_lines(w, w.workers_list()[0]) == ["T   change what they carry (whatever fits there)"], "the panel says so")
+	t.check(w.execute({"c": "porter_load", "worker": 1, "want": 5}) == "" and w.porter_choices(1).has(5), "and a player can choose")
+	for i in int(3.0 / TICK):
+		w.step(TICK)
+	var porter: Dictionary = w.workers_list()[0]
+	t.check(Cargo.porter_lines(w, porter)[0] == "In the basket: 5 of 5, %s" % w.porter_says(5), "a full basket of steel (%s)" % [porter])
+	var copy: World = t.new_world()
+	t.check(copy.restore(w.data) and copy.workers_list()[0].carried == 5 and copy.workers_list()[0].want == 5, "a save and a guest keep the basket and the choice")
+	for i in int(25.0 / TICK):
+		w.step(TICK)
+	t.check(w.state(to).in == 7 and w.state(to).cargo == 5, "all of it arrives (%s)" % w.state(to).in)
+	var basket := preload("res://art/basket.gd")
+	for cargo: int in Cargo.MODELS:
+		var box: AABB = basket.holding(Cargo.model(cargo), 5).get_aabb()
+		t.check(box.size.x < 0.55 and box.size.z < 0.55 and box.size.y < 0.5, "five of %s lie in a basket (%s)" % [Cargo.model(cargo), box.size])
+	# Whatever its build, a goblin has both hands on the basket.
+	for kind: String in GoblinBody.KINDS:
+		var goblin := Goblin.new()
+		t.root.add_child(goblin)
+		goblin.become(kind)
+		goblin.carry(basket.holding("charcoal", 5))
+		goblin.pose(1.0, 0.5, 0.0, 0.0)
+		GoblinJobs.apply(goblin, "haul", 0.0)
+		var held := GoblinGrip.basket_place(goblin)
+		for side: String in ["left", "right"]:
+			var wrist := goblin.skeleton.get_bone_global_pose(goblin.skeleton.find_bone(side + "_hand")).origin
+			var beside := absf(wrist.x) - basket.HAND.x
+			var ahead := wrist.z - held.z
+			t.check(beside > -0.02 and beside < 0.12 and ahead > -0.05 and ahead < 0.14 and absf(wrist.y - held.y - 0.1) < 0.1, "the %s's %s hand is on the basket (%.2f out, %.2f back, %.2f up)" % [kind, side, beside, ahead, wrist.y - held.y])
+		goblin.free()

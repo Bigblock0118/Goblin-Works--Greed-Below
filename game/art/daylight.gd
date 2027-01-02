@@ -23,6 +23,7 @@ var env := Environment.new()
 var _sky := ShaderMaterial.new()
 var _mist: MeshInstance3D
 var _shown := -1.0  # The time of day that the sky was last drawn for.
+var _local := Color(1, 1, 1, 1)  # What the biome around the player does to the haze.
 var _shade := 1.0  # 1 under the open sky, 0 deep underground.
 
 static var _noise: NoiseTexture2D
@@ -156,7 +157,8 @@ static func _mix(colors: Array, part: Vector3, warm: float) -> Color:
 
 
 ## Sets the light for a time of day. `delta` eases the change when somebody walks into a cave.
-func show_time(time: float, in_cave: bool, delta: float) -> void:
+func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -> void:
+	_local = _local.lerp(Biomes.air(here), 1.0 - exp(-0.7 * delta))
 	var part := parts(time)
 	_shade = lerpf(_shade, 0.0 if in_cave else 1.0, 1.0 - exp(-6.0 * delta))
 	sun.rotation_degrees = Art.sun_angles((time - 0.16) / 0.66)
@@ -171,8 +173,8 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 		var air := _mix(AIR, part, 0.7).srgb_to_linear()
 		var mist := _mix(MIST, part, 0.7).srgb_to_linear()
 		var glow := sun.light_color.srgb_to_linear()
-		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r, air.g, air.b, AIR_THICK * _shade))
-		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r, mist.g, mist.b, MIST_THICK * _shade * (1.0 + part.y * 0.5)))
+		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r * _local.r, air.g * _local.g, air.b * _local.b, AIR_THICK * _shade * _local.a))
+		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r * _local.r, mist.g * _local.g, mist.b * _local.b, MIST_THICK * _shade * (1.0 + part.y * 0.5)))
 		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.03, 0.10, part.z)))
 		RenderingServer.global_shader_parameter_set("haze_sun_from", from)
 		(_mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("drift", Vector2(time * 2.0, time * 1.1))
