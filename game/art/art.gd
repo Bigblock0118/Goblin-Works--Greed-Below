@@ -31,18 +31,49 @@ static func material(name: String) -> Material:
 	return _materials[name]
 
 
+## Heaped grey cloud with gaps of blue, drawn over the sky.
+static func _clouds() -> ImageTexture:
+	var noise := FastNoiseLite.new()
+	noise.seed = 17
+	noise.frequency = 0.008
+	noise.fractal_octaves = 5
+	var heaps := noise.get_seamless_image(1024, 512)
+	var image := Image.create_empty(1024, 512, false, Image.FORMAT_RGBA8)
+	for y in 512:
+		for x in 1024:
+			var thick := smoothstep(0.38, 0.75, heaps.get_pixel(x, y).r)
+			var shade := lerpf(0.62, 0.30, smoothstep(0.55, 0.9, heaps.get_pixel(x, y).r))
+			image.set_pixel(x, y, Color(shade, shade * 1.01, shade * 1.04, thick * smoothstep(0.52, 0.40, y / 512.0)))
+	return ImageTexture.create_from_image(image)
+
+
+## The sun stays low all day, in the south-east through the working hours, so it rakes the
+## quarry face. `day` runs from 0 at first light to 1 at last light.
+static func sun_angles(day: float) -> Vector3:
+	return Vector3(lerpf(-30.0, -43.0, sin(clampf(day, 0.0, 1.0) * PI)), lerpf(58.0, -12.0, day), 0.0)
+
+
+const SUN_ROTATION := Vector3(-42, 38, 0)
+const SUN_COLOR := Color(1.0, 0.91, 0.78)
+const SUN_ENERGY := 1.9
+const HAZE_COLOR := Color(0.66, 0.69, 0.70)
+const SKY_TOP := Color(0.31, 0.42, 0.55)
+const SKY_HORIZON := Color(0.72, 0.74, 0.74)
+
+
 ## Late-afternoon quarry light: a warm low sun, cool shade and a little haze.
 static func light(parent: Node) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-42, 38, 0)
-	sun.light_color = Color(1.0, 0.92, 0.8)
-	sun.light_energy = 1.7
+	sun.rotation_degrees = SUN_ROTATION
+	sun.light_color = SUN_COLOR
+	sun.light_energy = SUN_ENERGY
 	sun.shadow_enabled = true
 	parent.add_child(sun)
 	var sky_look := ProceduralSkyMaterial.new()
-	sky_look.sky_top_color = Color(0.25, 0.43, 0.63)
-	sky_look.sky_horizon_color = Color(0.78, 0.76, 0.68)
+	sky_look.sky_top_color = SKY_TOP
+	sky_look.sky_horizon_color = SKY_HORIZON
+	sky_look.sky_cover = _clouds()
 	sky_look.ground_horizon_color = Color(0.62, 0.58, 0.5)
 	sky_look.ground_bottom_color = Color(0.4, 0.36, 0.31)
 	var env := Environment.new()
@@ -54,7 +85,7 @@ static func light(parent: Node) -> void:
 	env.ssao_enabled = true
 	env.glow_enabled = true
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.7, 0.64)
+	env.fog_light_color = HAZE_COLOR
 	env.fog_density = 0.002
 	env.fog_sky_affect = 0.15
 	env.adjustment_enabled = true
