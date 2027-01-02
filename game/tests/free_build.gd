@@ -25,9 +25,9 @@ static func campaign_menu(suite: SceneTree) -> void:
 ## Belts were free at any length.
 static func belts(suite: SceneTree) -> void:
 	var w: World = suite.new_world()
-	w.execute({"c": "place", "k": "crusher", "p": Vector3(-6, 0.6, -3)})
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.6, -3)})
 	var crusher := w.last_id
-	w.execute({"c": "place", "k": "smelter", "p": Vector3(4, 0.6, -3)})
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(0, 0.6, 7)})
 	var smelter := w.last_id
 	w.execute({"c": "unlink", "id": crusher})
 	var apart := w.bill_near(Vector3.ZERO, Bill.NEAR)
