@@ -2,7 +2,7 @@
 //!
 //! The map gives a few lines, and the ground is drawn through them. Near a trail it is as high as
 //! the trail; farther off it rolls. Only plain arithmetic and `sqrt`, as in `map.rs`.
-use crate::{Cell, Point, SIDE, STEP, map::noise};
+use crate::{Cell, Point, SIDE, STEP, map::{hash, noise}};
 use std::collections::BTreeSet;
 
 /// How far the ground between sites reaches in under a site's own edge, so that no crack opens.
@@ -12,6 +12,15 @@ const PLAIN: f32 = 6.0;
 /// How near the edge of the diggable land the valley walls start to rise, and how high they get.
 const WALL_FROM: f32 = 32.0;
 const WALL_TALL: f32 = 72.0;
+/// Farther from a road or a guide than this, the ground takes no notice of it.
+const PULL: f32 = 180.0;
+/// No cut is so gentle that its sides still lie below the ground this far out.
+const CUT_REACH: f32 = 46.0;
+/// Where the ground is strewn thickest with outcrops: the middle as x and z, and how far it reaches.
+const STONY: [[f32; 3]; 5] =
+    [[330.0, -470.0, 240.0], [730.0, -250.0, 220.0], [730.0, 260.0, 200.0], [-360.0, 340.0, 170.0], [300.0, -110.0, 90.0]];
+/// Metres between the places where an outcrop may stand.
+const SPACING: f32 = 11.0;
 /// A cut with sides this steep is a gorge. Anything gentler is the bed of a stream.
 pub const SHEER: f32 = 2.0;
 
@@ -76,6 +85,49 @@ pub(crate) struct Spot {
     pub wild: f32,
     /// 1 on a trail, 0 beside it.
     pub worn: f32,
+    /// 1 on an outcrop of rock.
+    pub stone: f32,
+}
+
+/// How high an outcrop stands over the ground here, if one does. They come in fields, larger and
+/// smaller ones together, and players can dig them away like any other rock.
+fn outcrop(x: f32, z: f32, wild: f32) -> f32 {
+    if wild < 0.12 {
+        return 0.0;
+    }
+    let (at, row) = ((x / SPACING).floor(), (z / SPACING).floor());
+    let mut tall = 0.0f32;
+    for dx in -1..=1 {
+        for dz in -1..=1 {
+            let cell = [(at as i32) + dx, (row as i32) + dz];
+            let luck = |salt: i32| hash(cell[0], salt, cell[1]);
+            let middle = [(cell[0] as f32 + luck(1)) * SPACING, (cell[1] as f32 + luck(2)) * SPACING];
+            let mut thick = noise([middle[0] * 0.013, 61.0, middle[1] * 0.013]) * 0.5 - 0.22;
+            for [sx, sz, reach] in STONY {
+                let away = ((middle[0] - sx) * (middle[0] - sx) + (middle[1] - sz) * (middle[1] - sz)).sqrt();
+                thick += 0.9 * (1.0 - away / reach).max(0.0);
+            }
+            if luck(3) > thick {
+                continue;
+            }
+            let size = 1.2 + luck(4) * luck(4) * (4.3 + 3.0 * thick.min(1.0));
+            // Longer one way than the other, turned any way, and broken at the edges.
+            let (lx, lz) = (luck(5) * 2.0 - 1.0, luck(6) * 2.0 - 1.0);
+            let long = (lx * lx + lz * lz).sqrt().max(0.05);
+            let (ux, uz) = (lx / long, lz / long);
+            let (ox, oz) = (x - middle[0], z - middle[1]);
+            let (along, across) = (ox * ux + oz * uz, (oz * ux - ox * uz) * (1.25 + luck(7) * 0.6));
+            let ragged = noise([x * 0.55, 67.0, z * 0.55]) * 0.35 + noise([x * 1.3, 71.0, z * 1.3]) * 0.12;
+            let out = (along * along + across * across).sqrt() / size + ragged;
+            if out < 1.0 {
+                // A leaning top and steep sides.
+                let lean = 1.0 + along / size * (luck(8) - 0.5) * 0.9;
+                let side = (1.0 - out.max(0.0) * out.max(0.0) * out.max(0.0)).sqrt();
+                tall = tall.max(size * (0.45 + luck(9) * 0.5) * side * lean);
+            }
+        }
+    }
+    tall * smooth((wild - 0.12) / 0.2)
 }
 
 fn smooth(t: f32) -> f32 {
@@ -84,6 +136,15 @@ fn smooth(t: f32) -> f32 {
 }
 
 impl Trail {
+    /// Whether a place may lie within `reach` of the line. Quick, to leave most lines out early.
+    fn within(&self, x: f32, z: f32, reach: f32) -> bool {
+        let reach = reach + self.width / 2.0;
+        x >= self.from[0].min(self.to[0]) - reach
+            && x <= self.from[0].max(self.to[0]) + reach
+            && z >= self.from[2].min(self.to[2]) - reach
+            && z <= self.from[2].max(self.to[2]) + reach
+    }
+
     /// Distance to the side of the line, how high the line is there, and how far past its ends.
     pub fn beside(&self, x: f32, z: f32) -> (f32, f32, f32) {
         let run = [self.to[0] - self.from[0], self.to[2] - self.from[2]];
@@ -199,10 +260,13 @@ impl Valley {
         let mut sum = PLAIN * total;
         let mut nearest = 1000.0f32;
         let mut worn = 0.0f32;
-        for trail in self.trails.iter().filter(|t| matches!(t.way, Way::Path | Way::Guide)) {
+        let lines = self.trails.iter().filter(|t| matches!(t.way, Way::Path | Way::Guide));
+        for trail in lines.filter(|t| t.within(x, z, PULL)) {
             let (side, height, _) = trail.beside(x, z);
             let away = (side - trail.width / 2.0).max(0.0);
-            let share = weigh(away) * if trail.way == Way::Path { 300.0 } else { 1.0 };
+            // The pull fades to nothing, so that leaving a line out makes no step in the ground.
+            let fade = (1.0 - away / PULL).max(0.0);
+            let share = weigh(away) * fade * fade * if trail.way == Way::Path { 300.0 } else { 1.0 };
             total += share;
             sum += height * share;
             nearest = nearest.min(away);
@@ -221,24 +285,36 @@ impl Valley {
         let hills = noise([x * 0.018, 3.0, z * 0.018]) * 13.0 + noise([x * 0.06, 9.0, z * 0.06]) * 3.5;
         let (low, high) = (self.bounds.dig_min, self.bounds.dig_max);
         let inside = (x - low[0]).min(high[0] - x).min(z - low[2]).min(high[2] - z);
+        // Spurs and hollows, so that the valley's sides don't follow the straight edge of the world.
+        let spurs = noise([x * 0.011, 41.0, z * 0.011]) * 22.0 + noise([x * 0.034, 47.0, z * 0.034]) * 5.0;
+        let inside = inside - (spurs + 12.0).max(0.0) * smooth(1.6 - inside / 90.0);
         let wall = (1.0 - inside / WALL_FROM).clamp(0.0, 1.3);
         let rugged = 1.0 + 0.4 * noise([x * 0.022, 21.0, z * 0.022]) + 0.2 * noise([x * 0.08, 5.0, z * 0.08]);
         let height = sum / total + wild * hills + wall * wall * WALL_TALL * rugged;
-        let mut spot = Spot { height: height.clamp(-60.0, 124.0), wild, worn };
-        for cut in self.trails.iter().filter(|t| t.way == Way::Cut) {
+        // The brink of the outer walls rises and dips.
+        let brink = 98.0 + noise([x * 0.014, 51.0, z * 0.014]) * 20.0 + noise([x * 0.05, 53.0, z * 0.05]) * 5.0;
+        let mut spot = Spot { height: height.clamp(-60.0, brink), wild, worn, stone: 0.0 };
+        let stone = outcrop(x, z, wild);
+        if stone > 0.0 && wall <= 0.0 {
+            spot.height += stone;
+            spot.stone = (stone / 0.3).min(1.0);
+        }
+        for cut in self.trails.iter().filter(|t| t.way == Way::Cut && t.within(x, z, CUT_REACH)) {
             let (side, floor, _) = cut.beside(x, z);
             let out = (side - cut.width / 2.0).max(0.0);
             // Ribs and hollows, so that a long wall is not one flat face.
             let ribs = noise([x * 0.07, 31.0, z * 0.07]) * 1.6 + noise([x * 0.21, 37.0, z * 0.21]) * 0.8;
+            // Bays bite into the rim. Nothing juts out, or a bridge would have less far to go.
+            let bluffs = (noise([x * 0.028, 43.0, z * 0.028]) * 6.5).min(0.0);
             let side_wall = if cut.tall >= SHEER {
-                floor + (out + ribs * smooth(out / 4.0)) * cut.tall
+                floor + (out + ribs * smooth(out / 4.0) + bluffs * smooth(out / 12.0)) * cut.tall
             } else {
                 // Banks that steepen, so that a stream changes only the ground beside it.
                 floor + out * cut.tall * (1.0 + out * 0.5)
             };
             if side_wall < spot.height {
                 // Gravel on the bed, and bare ground up the sides.
-                spot = Spot { height: side_wall, wild: 0.0, worn: 1.0 - smooth(out - 0.5) };
+                spot = Spot { height: side_wall, wild: 0.0, worn: 1.0 - smooth(out - 0.5), stone: 0.0 };
             }
         }
         spot

@@ -15,10 +15,10 @@ use std::{
 };
 
 const VALLEY_BOUNDS: ValleyBounds = ValleyBounds {
-    min: [-312.0, -96.0, -512.0],
-    max: [712.0, 128.0, 512.0],
-    dig_min: [-248.0, -88.0, -448.0],
-    dig_max: [648.0, 120.0, 448.0],
+    min: [-512.0, -96.0, -704.0],
+    max: [968.0, 128.0, 704.0],
+    dig_min: [-448.0, -88.0, -640.0],
+    dig_max: [904.0, 120.0, 640.0],
 };
 
 /// How near the ground a part must be to stand on it or be fixed to it, in metres. Natural
