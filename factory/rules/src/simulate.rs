@@ -634,15 +634,7 @@ impl World {
                 }
             }
             Kind::BlastFurnace => {
-                let my_id = self.save.machines[at].id;
-                let my_pos = self.wiring.nodes[at].pose.origin;
-                let has_bellows = (0..self.save.machines.len()).any(|b| {
-                    self.part_at(b).kind == Kind::Bellows
-                        && !self.ungrounded(b)
-                        && self.runs_at(b).abs() > 0.0
-                        && (self.part_at(b).to == my_id
-                            || self.wiring.nodes[b].pose.origin.distance_to(my_pos) <= 2.5)
-                });
+                let has_bellows = self.has_bellows(at);
                 if self.state_at(at).goal == 1 {
                     if !has_bellows {
                         Status::Says("needs powered bellows")
@@ -737,15 +729,37 @@ impl World {
         }
     }
 
-    /// Spends time on a machine's current job. True when it finishes.
+    /// True if bellows that turn blow into this furnace.
+    pub(crate) fn has_bellows(&self, at: usize) -> bool {
+        let my_id = self.save.machines[at].id;
+        let my_pos = self.wiring.nodes[at].pose.origin;
+        (0..self.save.machines.len()).any(|b| {
+            self.part_at(b).kind == Kind::Bellows
+                && !self.ungrounded(b)
+                && self.runs_at(b).abs() > 0.0
+                && (self.part_at(b).to == my_id
+                    || self.wiring.nodes[b].pose.origin.distance_to(my_pos) <= 2.5)
+        })
+    }
+
+    /// Spends time on a machine's current job. True when it finishes, which counts as made.
     fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
-        let job = &mut self.state_mut(at).job;
-        *job += delta;
-        let done = *job >= length;
+        let batch = crate::meters::batch(self.part_at(at).kind, self.state_at(at));
+        let state = self.state_mut(at);
+        state.job += delta;
+        let done = state.job >= length;
         if done {
-            *job = 0.0;
+            state.job = 0.0;
+            state.made += batch;
         }
         done
+    }
+
+    /// Counts an item that arrived at a part that only carries things.
+    fn brought(&mut self, at: usize) {
+        if crate::meters::carries(self.part_at(at).kind) {
+            self.state_mut(at).made += 1;
+        }
     }
 
     fn feed(&mut self, at: usize, to: usize, delta: f64) {
@@ -783,6 +797,7 @@ impl World {
                     dest.cargo = cargo;
                 }
                 dest.input += 1;
+                self.brought(to);
                 self.hold_cart(at);
                 self.hold_cart(to);
             }
@@ -815,6 +830,7 @@ impl World {
                 dest.cargo = cargo;
             }
             dest.input += 1;
+            self.brought(to);
         }
     }
 
@@ -1030,6 +1046,7 @@ impl World {
                             dest.cargo = w.cargo;
                         }
                         dest.input += 1;
+                        self.brought(target_at);
                         w.carried = 0;
                         w.status = "delivered cargo".into();
                     } else {

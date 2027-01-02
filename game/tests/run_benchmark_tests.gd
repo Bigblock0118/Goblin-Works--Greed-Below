@@ -66,6 +66,17 @@ func _run() -> void:
 	check(game.warm_up.is_done() and game.warm_up.get_node_or_null("delver") != null and not game.warm_up.visible, "the examples of what comes later are shown, then hidden")
 	var puffs: Array = game.warm_up.find_children("*", "CPUParticles3D", true, false)
 	check(puffs.size() >= 8 and puffs.all(func(puff: CPUParticles3D) -> bool: return puff.local_coords), "and their puffs stay as small as they are")
+	await process_frame
+	benchmark.queue_free()
+	var costs := preload("res://light_costs.gd").new()
+	costs.game = game
+	costs.settle = 0.0
+	costs.seconds = 0.0
+	costs.arrive = 0.1
+	game.add_child(costs)
+	var parts: Dictionary = await costs.finished
+	check(parts.places.size() == costs.PLACES.size() and parts.places[0].parts.size() == costs.switches().size(), "the cost of every part of the picture is measured in every place")
+	check(game._daylight.sun.shadow_enabled and game._daylight._mist.visible, "everything is switched back on")
 	await process_frame  # The report is sent from inside the benchmark, which this frees.
 	root.remove_child(game)
 	game.queue_free()

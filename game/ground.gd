@@ -12,6 +12,8 @@ const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whe
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
 const REACH := 5  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
+const DEEP_AT_ONCE := 1  # The same up and down. Layers beyond it are made in time in the background.
+const FREED_A_TICK := 2  # Chunks left behind that are freed each tick. Freeing a whole row holds up a frame.
 const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
 const FAR_DROP := 0.4  # How far the coarse surface lies under the real one.
 
@@ -25,6 +27,7 @@ var _littered: Dictionary = {}  # site -> true
 var _here := Vector3i.MAX  # The chunk the player is in.
 var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
 var _waited := 0
+var _left: Array[StaticBody3D] = []  # Chunks far behind, still to be freed.
 var _site := ""
 var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
 var _far: ShaderMaterial
@@ -68,12 +71,15 @@ func enter(site: String, at: Vector3) -> void:
 
 ## Makes the land around the player and lets go of what is far behind.
 func follow(at: Vector3) -> void:
+	for i in mini(_left.size(), maxi(FREED_A_TICK, _left.size() / 30)):
+		_left.pop_back().free()
 	var here := Vector3i((at / SIDE).floor())
 	if here != _here:
 		if Vector3(here - _here).length() > 2.0:
 			_far.set_shader_parameter("near_player", Vector4.ZERO)
 			_far.set_shader_parameter("near_site", Vector4.ZERO)
 		_here = here
+		Land.show_roads(at)
 		_wanted.clear()
 		var keep: Dictionary = {}
 		for chunk: Vector3i in world.valley_chunks_around(at, REACH):
@@ -81,7 +87,7 @@ func follow(at: Vector3) -> void:
 			if _chunks.has(chunk):
 				continue
 			var off := (chunk - here).abs()
-			if maxi(off.x, off.z) < AT_ONCE and off.y <= 2:
+			if maxi(off.x, off.z) < AT_ONCE and off.y <= DEEP_AT_ONCE:
 				_have(chunk)
 			else:
 				_wanted.append(chunk)
@@ -92,7 +98,7 @@ func follow(at: Vector3) -> void:
 			var off := (chunk - here).abs()
 			if maxi(off.x, off.z) > REACH + 1 and not keep.has(chunk) and not _site_chunks.has(chunk):
 				if _chunks[chunk] != null:
-					_chunks[chunk].queue_free()
+					_left.append(_chunks[chunk])
 				_chunks.erase(chunk)
 				_waiting.erase(chunk)
 		_waited = 0
