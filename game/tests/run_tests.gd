@@ -27,6 +27,7 @@ const Outfits := preload("res://tests/outfits.gd")
 const Lighting := preload("res://tests/lighting.gd")
 const CaveLook := preload("res://tests/cave.gd")
 const GrimeLook := preload("res://tests/grime.gd")
+const WadingTests := preload("res://tests/wading.gd")
 const WaterLook := preload("res://tests/water.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
 const CoopSync := preload("res://tests/coop_sync.gd")
@@ -148,6 +149,7 @@ func checks() -> void:
 	Outfits.run_all(self)
 	Lighting.run_all(self)
 	WaterLook.run_all(self)
+	await WadingTests.run_all(self)
 	GrimeLook.run_all(self)
 	CaveLook.run_all(self)
 	await CreatorSaves.run_all(self)
@@ -592,6 +594,7 @@ func scene_checks() -> void:
 	builder.press(KEY_1)
 	check(builder.kind == "miner", "the slot's key picks the part moved there")
 	hud.assign("beam", 0)
+	await bag(yard)
 	yard.world.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
 	yard.world.execute({"c": "blueprint", "name": "design 1", "ids": [yard.world.last_id]})
 	builder.press(KEY_TAB)
@@ -691,12 +694,56 @@ func shots(yard: Node3D, folder: String) -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(folder.path_join(view[0] + ".png"))
 	yard.builder.press(KEY_TAB)
-	for page in 2:
-		yard.builder.hud._turn_to(page)
+	for page: String in ["pack", "build"]:
+		yard.builder.hud._inventory.turned.emit(page)
 		await frames(3)
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png(folder.path_join("inventory_%d.png" % page))
+		root.get_texture().get_image().save_png(folder.path_join("inventory_%s.png" % page))
 	yard.builder.press(KEY_TAB)
+
+
+## The pages of the bag, which two menus draw between them.
+func bag(yard: Node3D) -> void:
+	var builder: Node3D = yard.builder
+	var hud: CanvasLayer = builder.hud
+	var asked: Array = []
+	var before: Callable = builder.open_crafting
+	builder.open_crafting = func(mode: String) -> void: asked.append(mode)
+	builder.build_mode = false
+	builder.press(KEY_TAB)
+	check(hud._inventory.page == "pack", "with tools in hand, Tab opens on what you carry")
+	hud._inventory.flip(KEY_Q)
+	hud._inventory.flip(KEY_Q)
+	check(hud._inventory.page == "book", "Q leafs back, round to the last pages")
+	hud._inventory.flip(KEY_E)
+	hud._inventory.flip(KEY_E)
+	check(hud._inventory.page == "pack", "and E leafs on")
+	hud._inventory.flip(KEY_E)
+	check(asked == ["pocket"] and not hud.is_open(), "the Craft tab hands over to the crafting menu")
+	builder.open_crafting = before
+	builder.build_mode = true
+	builder.press(KEY_TAB)
+	check(hud._inventory.page == "build", "while building, Tab opens on the parts")
+	hud._inventory._search.text = "governor"
+	hud._inventory._choose_group(0)
+	check(hud._inventory._parts.governor.visible and not hud._inventory._parts.beam.visible, "search finds a part in any group")
+	var w := new_world()
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.6, -3)})
+	w.execute({"c": "place", "k": "wheel", "p": Vector3(0, 1.5, -12)})
+	var nearby: Callable = hud.bill_nearby
+	hud.bill_nearby = func() -> Dictionary: return w.bill_near(Vector3.ZERO, Bill.NEAR)
+	hud._inventory._nearby.pressed.emit()
+	var sheet: Satchel.Sheet = hud._inventory._part_sheet
+	check(hud._inventory._nearby.visible and sheet.under.text == "2 parts within 40 m" and sheet.rows.get_child_count() == 5 and sheet.text.text.contains("Kits to unlock once"), "a free build's Build page adds up what stands nearby")
+	hud.bill_nearby = nearby
+	var kept: Array = hud.slots.duplicate()
+	hud.assign("governor", 2)
+	check(hud.slots[2] == "governor" and hud._inventory._hotbar[2].caption.text == "Governor", "a part dropped on the hotbar shows there at once")
+	hud.slots.assign(kept)
+	hud.refresh_slots()
+	builder.press(KEY_TAB)
+	check(not hud.is_open() and not yard.player.frozen, "and Tab closes it again")
+	await frames(1)
 
 
 ## A real host and guest over the local network, each with its own game scene.

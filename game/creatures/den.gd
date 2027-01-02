@@ -121,8 +121,11 @@ func step(delta: float, players: Dictionary) -> void:
 			goblins.erase(who)
 	for who: int in players:
 		if not goblins.has(who):
-			goblins[who] = {"hp": HEARTS, "quiet": 0.0, "down": -1.0, "swung": 0.0, "still": 0.0}
+			goblins[who] = {"hp": HEARTS, "quiet": 0.0, "down": -1.0, "swung": 0.0, "still": 0.0, "heads": Vector3.ZERO}
 		var moved: float = players[who].distance_to(were.get(who, players[who]))
+		var way := Vector3(players[who].x - were.get(who, players[who]).x, 0.0, players[who].z - were.get(who, players[who]).z)
+		if way.length() > 0.2 * delta:
+			goblins[who].heads = way.normalized()
 		goblins[who].still = 0.0 if moved > 0.4 * delta else goblins[who].still + delta
 		_mend_goblin(who, delta)
 	calm = maxf(0.0, calm - delta)
@@ -290,6 +293,8 @@ func in_front(eye: Vector3, way: Vector3, reach: float) -> Dictionary:
 func hurt(beast: Dictionary, much: int, hold: float, by := 0) -> void:
 	beast.hp = maxi(0, beast.hp - much)
 	beast.bored = 0.0
+	if by != 0:
+		beast.angry = Habits.GRUDGE
 	if beast.hp <= 0:
 		_mood(beast, "beaten")
 		_say("won", beast.at, by, {"kind": beast.kind})
@@ -396,6 +401,7 @@ func put_beast(kind: String, at: Vector3) -> Dictionary:
 		"prey": 0, "part": 0, "bored": 0.0, "stun": 0.0, "hold": STUN, "slow": 0.0, "scald": 0,
 		"way": PackedVector3Array(), "next": 0, "think": 0.0, "poses": {}, "beat": {}, "safe": 0.0,
 		"over": false, "mark": at, "look": 0.0, "run": Vector3.ZERO, "ran": 0.0, "skid": false, "blows": 0,
+		"angry": 0.0, "fled": false, "stalk": 0.0, "creeps": false, "healed": 0,
 	}
 	_next_id += 1
 	beasts.append(beast)
@@ -417,6 +423,7 @@ func _live(beast: Dictionary, delta: float) -> void:
 	var kind: Dictionary = KINDS[beast.kind]
 	beast.t += delta
 	beast.stun = maxf(0.0, beast.stun - delta)
+	beast.angry = maxf(0.0, beast.angry - delta)
 	if habits.live(beast, delta):
 		return
 	match beast.mood:
@@ -482,17 +489,20 @@ func _choose(beast: Dictionary) -> Vector3:
 	var near := 0
 	var near_far := FAR
 	for who: int in _players:
-		var far: float = _players[who].distance_to(beast.at)
+		var far: float = _players[who].distance_to(beast.at) + habits.put_off(beast, who)
 		if far < near_far and _prey_ok(who) and habits.notices(beast, who) and habits.dares(beast, _players[who]):
 			near = who
 			near_far = far
-	if near == 0 or near_far > SMELLS:
+	if near == 0 or near_far > habits.minds(beast):
 		var best := -INF
 		for id: int in world.ids():
 			if not world.can_wedge(id) or world.is_jammed(id):
 				continue
 			# A gate or lift that hangs still gives nothing away.
 			if world.part(id).k in ["hinge", "winch", "ram"] and world.machine_noise(id) <= 0.0:
+				continue
+			# Only a machine that runs is worth turning its back on a goblin for, and a falling gate is none.
+			if near != 0 and near_far <= SMELLS and (world.machine_noise(id) <= 0.0 or world.part(id).k in ["hinge", "winch", "ram"]):
 				continue
 			var at: Vector3 = world.pose(id).origin
 			var far: float = at.distance_to(beast.at)
@@ -516,9 +526,11 @@ func _hunt(beast: Dictionary, delta: float) -> void:
 		var goal := _choose(beast)
 		beast.next = 0
 		beast.way = habits.way_to(beast, goal) if goal != Vector3.INF else PackedVector3Array()
-		if not beast.over and not beast.way.is_empty() and beast.way[-1].distance_to(goal) > 1.6:
+		if not beast.over and not beast.creeps and not beast.way.is_empty() and beast.way[-1].distance_to(goal) > 1.6:
 			beast.think = 1.5  # Something is in the way, and looking everywhere takes longest.
 	beast.bored += delta
+	if habits.breaks(beast):
+		return
 	if habits.attacks(beast):
 		return
 	var way: PackedVector3Array = beast.way
@@ -592,7 +604,7 @@ func save() -> Dictionary:
 	if practice.has_volume():
 		out.practice = [_list(practice.position), _list(practice.size)]
 	out.beasts = beasts.filter(fights).map(func(beast: Dictionary) -> Dictionary:
-		return {"kind": beast.kind, "hp": beast.hp, "at": _list(beast.at)})
+		return {"kind": beast.kind, "hp": beast.hp, "at": _list(beast.at), "fled": beast.fled})
 	if goblins.has(1):
 		out.hearts = goblins[1].hp
 	return out
@@ -611,7 +623,7 @@ func restore(saved: Variant) -> void:
 	var space: Variant = saved.get("practice")
 	if space is Array and space.size() == 2 and _vector(space[0]) != Vector3.INF and _vector(space[1]) != Vector3.INF:
 		practice = AABB(_vector(space[0]), _vector(space[1]))
-	goblins[1] = {"hp": clampi(int(saved.get("hearts", HEARTS)), 1, HEARTS), "quiet": 0.0, "down": -1.0, "swung": 0.0, "still": 0.0}
+	goblins[1] = {"hp": clampi(int(saved.get("hearts", HEARTS)), 1, HEARTS), "quiet": 0.0, "down": -1.0, "swung": 0.0, "still": 0.0, "heads": Vector3.ZERO}
 	# A save from when there was only the grub has just that.
 	var kept: Variant = saved.get("beasts", [saved.get("grub")])
 	for one: Variant in kept if kept is Array else []:
@@ -620,6 +632,7 @@ func restore(saved: Variant) -> void:
 			if KINDS.has(kind):
 				var beast := put_beast(kind, _vector(one.at))
 				beast.hp = clampi(int(one.get("hp", KINDS[kind].hp)), 1, KINDS[kind].hp)
+				beast.fled = bool(one.get("fled", false))
 				_mood(beast, "hunt")
 	var silk: Variant = saved.get("webs")
 	for id: Variant in silk if silk is Array else []:

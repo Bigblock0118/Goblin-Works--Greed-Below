@@ -29,7 +29,7 @@ static func build(parent: Node3D, height: Callable) -> void:
 			var look := MeshInstance3D.new()
 			look.mesh = ore
 			look.scale = Vector3(1.0, luck.randf_range(0.9, 1.35), 1.0) * size / reach
-			look.visibility_range_end = 260.0 if big else 70.0
+			Undergrowth.softly(look, 260.0 if big else 70.0, 15.0 if big else 6.0)
 			body.add_child(look)
 			if big:
 				var shape := CollisionShape3D.new()
