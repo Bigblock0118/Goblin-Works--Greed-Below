@@ -4,9 +4,9 @@ extends Node3D
 ## the way out, and what the crew before left behind. Positions are from the yard's middle.
 
 const Daylight := preload("res://art/daylight.gd")
-const CRACK := Vector3(16.75, 2.82, 13.62)
-const FLOOR := Vector3(15.75, 0.03, 16.1)
-const SEAL := [Vector3(16.3, 1.2, 12.0), Vector3(16.3, 2.0, 12.0), Vector3(15.6, 1.4, 12.0), Vector3(17.0, 1.4, 12.0)]
+const CRACK := Vector3(22.3, 3.15, 20.98)
+const FLOOR := Vector3(21.5, 0.05, 24.3)
+const SEAL := [Vector3(21.8, 1.2, 19.6), Vector3(21.8, 2.0, 19.6), Vector3(21.1, 1.4, 19.6), Vector3(22.5, 1.4, 19.6)]
 const WARM := Color(1.0, 0.80, 0.52)
 const SIDES := 18
 
@@ -110,7 +110,7 @@ func _daylight(patches: Texture2D) -> void:
 ## Three bedrolls for a crew of three, one of them never rolled up, and the days they counted.
 func _belongings() -> void:
 	var kit := Shapes.new(hash("crew 3"))
-	for bed: Array in [[Vector3(15.3, 0.0, 18.9), 0.06, true], [Vector3(16.25, 0.0, 18.95), -0.05, true], [Vector3(17.05, 0.0, 18.8), 0.12, false]]:
+	for bed: Array in [[Vector3(15.5, 0.06, 27.0), 0.5, true], [Vector3(16.5, 0.06, 28.2), 0.2, true], [Vector3(17.7, 0.06, 28.9), -0.15, false]]:
 		var at: Vector3 = bed[0]
 		var along := Vector3(sin(bed[1]), 0, cos(bed[1])) * 0.62
 		if bed[2]:
@@ -131,12 +131,12 @@ func _belongings() -> void:
 			kit.stone(at + along * 0.8 + Vector3.UP * 0.07, Vector3(0.22, 0.075, 0.13), "leather", 0.4, 0.14, Basis(Vector3.UP, 0.2), 4)
 	# Tally marks on the prop by the rockfall: two weeks, and then no more.
 	for i in 14:
-		var x := 14.09 + (i % 5) * 0.045
+		var x := 20.09 + (i % 5) * 0.045
 		var y := 1.72 - floori(i / 5.0) * 0.17
 		if i % 5 == 4:
-			kit.bar(Vector3(14.07, y - 0.05, 14.325), Vector3(14.26, y + 0.05, 14.325), 0.012, 0.006, Vector3.BACK, "oak_end", 0.0)
+			kit.bar(Vector3(20.07, y - 0.05, 23.525), Vector3(20.26, y + 0.05, 23.525), 0.012, 0.006, Vector3.BACK, "oak_end", 0.0)
 		else:
-			kit.bar(Vector3(x, y - 0.06, 14.325), Vector3(x + 0.008, y + 0.06, 14.325), 0.012, 0.006, Vector3.BACK, "oak_end", 0.0)
+			kit.bar(Vector3(x, y - 0.06, 23.525), Vector3(x + 0.008, y + 0.06, 23.525), 0.012, 0.006, Vector3.BACK, "oak_end", 0.0)
 	_show(kit.build())
 
 

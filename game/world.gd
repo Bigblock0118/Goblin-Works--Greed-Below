@@ -138,6 +138,8 @@ func _load_from(path: String) -> bool:
 	var before := land_save()
 	if not unpack_land(land):
 		return false
+	if json.data.get("session") is Dictionary and TutorialLand.is_old(json.data.session):
+		land_restore(TutorialLand.without_old(land_save()))
 	if not restore(json.data):
 		land_restore(before)
 		return false

@@ -127,6 +127,8 @@ var designs := Designs.new()
 var stamping := false  # A copy is in hand instead of a single part.
 var bp_mirror := false
 var inspector_mode := false
+var show_bill := true  # Free-Build's sheet of what a build would cost in a campaign. F10.
+var _next_bill := 0.0
 var dig_size := 0.75  # Radius in metres.
 var ramp_from := Vector3.INF
 var message := "":
@@ -239,7 +241,7 @@ func _ready() -> void:
 			return ""
 		var size: Vector3 = World.KINDS[k].size
 		var spec := {"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}
-		return Guide.cost_text(GoblinFactory.part_cost_of(spec, bool(world.stock().get("gated", false))), world.components_left())
+		return _price(GoblinFactory.part_cost_of(spec, true))
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
 		player.camera.add_child(_arms)
@@ -685,6 +687,7 @@ func export_session() -> Dictionary:
 	return {
 		"tutorial_step": tutorial_step,
 		"tutorial": tutorial.step_id(),
+		"tutorial_land": TutorialLand.SHAPE,
 		"unlocked_tools": unlocked_tools.duplicate(),
 		"build_unlocked": build_unlocked,
 		"build_mode": build_mode,
@@ -1567,6 +1570,7 @@ func _physics_process(delta: float) -> void:
 		if delivered >= 20 and bool(stock.get("gated", false)):
 			qrep["order"] = Orders.sheet(world.orders())
 	hud.show_quarry(in_quarry, delivered, int(stock.get("ore", 0)), int(stock.get("charcoal", 0)), _quarry_time, qrep)
+	_show_bill(delta, bool(stock.get("gated", false)))
 	tutorial.update(delta)
 	hud.show_tutorial(tutorial.sheet(), player)
 	if build_mode:
@@ -1911,7 +1915,7 @@ func shape_text() -> String:
 		facts.append("%.1f x %.1f m" % [length, width])
 	elif World.LENGTHS.has(kind):
 		facts.append("%.1f m" % length)
-	var cost := Guide.cost_text(_part_cost(), world.components_left())
+	var cost := _price(_part_cost())
 	if cost != "":
 		facts.append(cost)
 	if _zoop_active and _zoop_places.size() > 1:
@@ -1928,10 +1932,27 @@ func shape_text() -> String:
 	return "   •   ".join(facts) + ("\n" if not facts.is_empty() else "") + "   ".join(keys)
 
 
-## What the part about to be placed would use up.
+## Free-Build's planning sheet: the copy in hand, or else everything standing nearby.
+func _show_bill(delta: float, gated: bool) -> void:
+	_next_bill -= delta
+	if gated or not show_bill or not build_mode:
+		hud.show_bill("", "")
+	elif _next_bill <= 0.0:
+		_next_bill = 0.25
+		var copies: Dictionary = world.data.get("blueprints", {})
+		var held: bool = stamping and copies.has(blueprint)
+		var bill: Dictionary = GoblinFactory.bill_of(copies[blueprint]) if held else world.bill_near(player.position, Bill.NEAR)
+		hud.show_bill("The copy in hand" if held else "Built around you", ("" if held or bill.parts == 0 else "Within %d m: " % Bill.NEAR) + Bill.text(bill, GoblinFactory.catalog().craft_recipes))
+
+
+func _price(cost: Dictionary) -> String:
+	return Guide.price(cost, world.components_left(), bool(world.stock().get("gated", false)))
+
+
+## What the part about to be placed would use up in a campaign.
 func _part_cost() -> Dictionary:
 	var spec := {"k": kind, "p": Vector3.ZERO, "len": length, "wid": width}
-	var cost: Dictionary = GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, bool(world.stock().get("gated", false)))
+	var cost: Dictionary = GoblinFactory.part_cost_of(spec if candidate.is_empty() else candidate, true)
 	if _zoop_active and not stamping:
 		for item: String in cost:
 			cost[item] = int(cost[item]) * maxi(1, _zoop_places.size())
@@ -1943,12 +1964,10 @@ func _blueprint_summary(bp_name: String) -> String:
 	if bp_name == "" or not copies.has(bp_name):
 		return ""
 	var entries: Array = copies[bp_name]
-	var total_timber: int = 0
 	var power_need: float = 0.0
 	var power_give: float = 0.0
 	for item in entries:
 		var entry: Dictionary = item
-		total_timber += World.cost_of(entry)
 		var nk: String = str(entry.get("k", ""))
 		if nk == "wheel":
 			power_give += World.WHEEL_POWER
@@ -1962,7 +1981,7 @@ func _blueprint_summary(bp_name: String) -> String:
 	if not stamping:
 		return "J: put down '%s' (%d parts)" % [bp_name, entries.size()]
 	var said: String = designs.says()
-	return "Copy '%s'%s: %d parts • %d timber (have %d)%s%s" % [bp_name, mir_s, entries.size(), total_timber, world.timber_left(), extra, "" if said == "" else "\n" + said]
+	return "Copy '%s'%s: %d parts • %s%s%s" % [bp_name, mir_s, entries.size(), _price(GoblinFactory.bill_of(entries)), extra, "" if said == "" else "\n" + said]
 
 
 ## What a click would do here, or why it can't.
@@ -2445,6 +2464,13 @@ func press(code: Key, ctrl := false) -> void:
 			inspector_mode = not inspector_mode
 			message = "Load & Bottleneck Inspector: %s" % ("ON" if inspector_mode else "OFF")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
+		KEY_F10:
+			if bool(world.stock().get("gated", false)):
+				message = "The cost sheet is for planning in Free-Build."
+			else:
+				show_bill = not show_bill
+				_next_bill = 0.0
+				message = "Campaign cost sheet: %s" % ("shown in Build Mode" if show_bill else "hidden")
 		KEY_F6:
 			if _dev_off():
 				message = "Developer shortcuts are off in this campaign."
