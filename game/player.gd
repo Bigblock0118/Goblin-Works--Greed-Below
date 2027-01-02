@@ -35,6 +35,7 @@ var crouched := false
 var riding := false  # Driving.gd or riding.gd keeps the player in a seat.
 var seat_eye := SEAT_EYE  # Above that seat.
 var seat_tilt := 0.0  # Leaning over in it.
+var seat_hint := ""  # Shown instead of what they aim at, to keep the view clear.
 var gliding := false
 var knockdown_timer := 0.0
 var look_delta := Vector2.ZERO

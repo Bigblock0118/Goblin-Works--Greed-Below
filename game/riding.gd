@@ -73,8 +73,8 @@ func get_on(cart: int) -> bool:
 		game.player.riding = true
 		game.player.seat_eye = EYE
 		game.player.velocity = Vector3.ZERO
-		game.builder.message = "W   pump      S   drag a foot      A, D   lean into corners      Space   jump off" if world.motor_of(rail) == 0 \
-				else "The winch does the work here. Press O on the cart to take its rope off and ride it yourself."
+		game.builder.message = "Lean into corners with A and D, and mind the end of the track." if world.motor_of(rail) == 0 \
+				else "The winch does the work here. Press O on the winch to take its rope off, and the cart is yours to ride."
 	return true
 
 
@@ -184,6 +184,7 @@ func _stand_up() -> void:
 	game.player.riding = false
 	game.player.seat_eye = game.player.SEAT_EYE
 	game.player.seat_tilt = 0.0
+	game.player.seat_hint = ""
 	game.player.velocity = Vector3.ZERO
 
 
@@ -245,6 +246,8 @@ func _physics_process(delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_SPACE) and _since > 0.4:
 			_leap(_going + player.basis.z * -1.5 + Vector3.UP * 3.8)
 			return
+	# Only while it stands, as that is when they need to know and not to see.
+	player.seat_hint = "W   pump      S   drag a foot      Space   jump off      E   get off" if absf(speed) < 0.6 else ""
 	_braking = pump != 0.0 and (_braking or pump * speed < 0.0 and absf(speed) > 0.3)
 	player.seat_tilt = -_lean * 0.07
 	_wait -= delta

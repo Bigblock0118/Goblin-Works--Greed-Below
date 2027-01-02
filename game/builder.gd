@@ -1501,7 +1501,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
-	hud.show_prompts(aim_text(), hint_text(), message_text())
+	hud.show_prompts(player.seat_hint if player.riding else aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
 	_update_thrown_torches(delta)
