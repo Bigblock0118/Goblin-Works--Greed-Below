@@ -12,6 +12,8 @@ const DUCK_DROP := 0.17  # How far the hips sink in a crouch, in metres.
 const DUCK_LEAN := 0.6
 const BLEND := 0.28  # Seconds to ease from one thing it is doing into the next.
 
+const Basket := preload("res://art/basket.gd")
+
 var body: MeshInstance3D
 var skeleton: Skeleton3D
 var kind := GoblinBody.PLAIN
@@ -337,11 +339,22 @@ func carry(mesh: Mesh) -> void:
 		if mesh == null:
 			return
 		_load = MeshInstance3D.new()
-		_load.position = Vector3(0.0, 0.82, -0.34)
-		_load.scale = Vector3.ONE * 1.5
 		add_child(_load)
 	_load.mesh = mesh
 	_load.visible = mesh != null
+	if mesh != null:
+		_load.position = GoblinGrip.basket_place(self)
+
+
+## A palm on each side of what it carries, which rides up and down with its steps.
+func hold_load() -> void:
+	if _load == null or not _load.visible:
+		return
+	_load.position = GoblinGrip.basket_place(self) + Vector3.UP * (skeleton.get_bone_pose_position(_bones.hips).y - _hips.y)
+	for side: String in ["left", "right"]:
+		var out := Vector3.LEFT if side == "left" else Vector3.RIGHT
+		GoblinGrip.reach(self, side, _load.position + Vector3(out.x * Basket.HAND.x, Basket.HAND.y, Basket.HAND.z),
+				Vector3(-out.x * 0.4, -0.6, -0.7), Vector3(-out.x, 0.6, 0.0), Vector3(out.x * 0.7, -0.6, 0.5))
 
 
 ## Hand over hand and foot over foot, close in to the rungs.

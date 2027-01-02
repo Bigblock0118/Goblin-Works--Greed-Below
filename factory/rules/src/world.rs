@@ -32,7 +32,14 @@ pub struct Worker {
     pub src: Id,
     pub dst: Id,
     pub cargo: i64,
+    /// How many are in its basket, all of one kind.
     pub carried: i64,
+    /// The only kind of cargo a porter takes, or -1 for whatever fits where it goes.
+    pub want: i64,
+    /// Still filling its basket. Not saved: a porter goes on with what it has.
+    pub loading: bool,
+    /// Seconds since something last went in or out of the basket. Not saved.
+    pub wait: f64,
     pub nap: f64,
     pub status: String,
 }

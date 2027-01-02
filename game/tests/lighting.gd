@@ -3,6 +3,7 @@ extends RefCounted
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const Ground := preload("res://ground.gd")
 
 
 static func run_all(suite: SceneTree) -> void:
@@ -11,6 +12,7 @@ static func run_all(suite: SceneTree) -> void:
 	_works(suite)
 	_undergrowth(suite)
 	_rocks(suite)
+	_site_walls(suite)
 	_trees(suite)
 	_forest_floor(suite)
 
@@ -134,3 +136,15 @@ static func _forest_floor(suite: SceneTree) -> void:
 	light.set_quality("medium")
 	light.free()
 	woods.free()
+
+
+## The coarse far land must not cover a site's walls while the land around it is still being made.
+static func _site_walls(suite: SceneTree) -> void:
+	var world := World.new()
+	var ground := Ground.new(world)
+	suite.root.add_child(ground)
+	ground.enter("quarry", Geo.SPAWNS[1])
+	var left_out: Vector4 = ground._far.get_shader_parameter("near_site")
+	suite.check(left_out.x == Geo.origin("quarry").x and left_out.z > 0.0, "the quarry's walls show in full as soon as you are there")
+	suite.check(Land.material().get_shader_parameter("worked_zone").z > 0.0 and ground._far.get_shader_parameter("worked_zone").z == 0.0, "only the near quarry shows its iron and drill marks")
+	ground.free()
