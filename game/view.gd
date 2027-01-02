@@ -33,6 +33,8 @@ var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
 var _mist_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
+var _spark_mat: StandardMaterial3D
+var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
 var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
@@ -1006,14 +1008,22 @@ func _physics_process(_delta: float) -> void:
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)
+		var canon: String = str(world.machine_state(id))
+		var st_txt := str(world.state(id).get("status", ""))
 		if not body.global_transform.is_equal_approx(target):
 			body.global_transform = target
+		# Visible strain rattle on ANY stalled/overloaded part (gears, shafts, wheels, winches, machines).
+		if canon == "Stalled":
+			var jitter := sin(Time.get_ticks_msec() * 0.045 + float(id)) * 0.012
+			body.global_position = target.origin + Vector3(jitter, 0.0, -jitter)
+		# Short spark burst when a part newly jams.
+		var is_jammed: bool = canon == "Blocked" and st_txt.begins_with("jammed")
+		if is_jammed and not bool(_was_blocked.get(id, false)):
+			_spawn_jam_sparks(target.origin + Vector3.UP * 0.25)
+		_was_blocked[id] = is_jammed
 		var label := body.get_node_or_null("Status") as Label3D
 		if label != null:
 			var kind: String = world.part(id).k
-			var s := world.state(id)
-			var st_txt := str(s.status)
-			var canon: String = str(world.machine_state(id))
 			var state_info := _machine_state_badge(canon)
 			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
 			label.modulate = state_info[1]
@@ -1021,9 +1031,6 @@ func _physics_process(_delta: float) -> void:
 			var urgent: bool = state_info[2]
 			label.visible = wrench_out or urgent or kind == "chest"
 			label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
-			if canon == "Stalled":
-				var jitter := sin(Time.get_ticks_msec() * 0.045 + float(id)) * 0.012
-				body.global_position = target.origin + Vector3(jitter, 0.0, -jitter)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
 			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D
@@ -1046,6 +1053,34 @@ func _physics_process(_delta: float) -> void:
 			var smoke: CPUParticles3D = _smelter_smoke[id]
 			if is_instance_valid(smoke):
 				smoke.emitting = str(world.state(id).get("status", "")) == "smelting"
+
+
+func _spawn_jam_sparks(at: Vector3) -> void:
+	if _spark_mat == null:
+		_spark_mat = StandardMaterial3D.new()
+		_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_spark_mat.albedo_color = Color(1.0, 0.68, 0.22)
+	var p := CPUParticles3D.new()
+	p.mesh = Models.smoke_puff()
+	p.material_override = _spark_mat
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 10
+	p.lifetime = 0.45
+	p.position = at
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.gravity = Vector3(0.0, -9.8, 0.0)
+	p.initial_velocity_min = 2.2
+	p.initial_velocity_max = 4.6
+	p.scale_amount_min = 0.14
+	p.scale_amount_max = 0.28
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(0.6).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free())
 
 
 func show_ping(at: Vector3, label_text: String) -> void:

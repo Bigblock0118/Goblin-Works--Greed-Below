@@ -8,6 +8,7 @@ pub mod layout;
 mod links;
 pub mod maths;
 pub mod parts;
+pub mod recipes;
 mod rods;
 mod simulate;
 mod spin;

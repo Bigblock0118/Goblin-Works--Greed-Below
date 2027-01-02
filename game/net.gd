@@ -219,6 +219,18 @@ func _check_guest_reach(sender: int, command: Dictionary) -> String:
 			var web_pos: Vector3 = Geo.origin("grove") + Vector3(-11.0 + (widx % 6) * 4.4, 0.6, -6.0 - int(widx / 6) * 5.0)
 			if (_peer_pos[sender] as Vector3).distance_to(web_pos) > GUEST_REACH:
 				return "Move closer to the silk web."
+	elif bool(main.world.stock().get("gated", false)) and _peer_pos.has(sender):
+		var gpos2: Vector3 = _peer_pos[sender]
+		if cmd_name in ["dig", "fill", "level", "place", "stamp"] and command.get("p") is Vector3:
+			if gpos2.distance_to(command.p) > GUEST_REACH:
+				return "Move closer first."
+		elif cmd_name == "grade" and command.get("to") is Vector3:
+			if gpos2.distance_to(command.to) > GUEST_REACH * 1.5:
+				return "Move closer first."
+		elif cmd_name in ["collect", "feed"] and command.has("id"):
+			var pid: int = int(command.id)
+			if not main.world.part(pid).is_empty() and gpos2.distance_to(main.world.pose(pid).origin) > GUEST_REACH:
+				return "Move closer first."
 	return ""
 
 

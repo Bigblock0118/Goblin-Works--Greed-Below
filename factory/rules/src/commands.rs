@@ -46,9 +46,6 @@ pub enum Command {
     Harvest {
         web: i64,
     },
-    Chop {
-        tree: i64,
-    },
     FellTree {
         tree: i64,
     },
@@ -268,13 +265,6 @@ impl World {
                 self.push_delta(WorldDelta { d_silk: 1, web_added: Some(web), ..WorldDelta::default() });
                 Ok(())
             }
-            Command::Chop { tree } => {
-                let new = (0..16).contains(&tree) && self.save.trees.insert(tree);
-                ensure(new, "Already chopped.")?;
-                self.save.stock.wood += 12;
-                self.push_delta(WorldDelta { d_wood: 12, tree_added: Some(tree), ..WorldDelta::default() });
-                Ok(())
-            }
             Command::FellTree { tree } => {
                 ensure((0..16).contains(&tree), "No tree there.")?;
                 ensure(!self.tree_felled(tree), "Tree is already felled.")?;
@@ -415,6 +405,7 @@ impl World {
                 Ok(())
             }
             Command::UnlockAllKits => {
+                ensure(!self.save.stock.gated, "Unlocking all kits is only available in Free-Build mode.")?;
                 self.save.stock.gated = false;
                 for kit in 1..=5 {
                     self.save.kits.insert(kit);
@@ -450,6 +441,12 @@ impl World {
                     && (state.input > 0 || state.output > 0 || !state.belt.is_empty())
                     && state.cargo != 0;
                 ensure(!mixed, "That already holds another cargo.")?;
+                if kind == Kind::Bin
+                    && self.wiring.nodes[at].driver.is_some_and(|d| self.state_at(d).progress != 0.0)
+                {
+                    return refuse("Wait for the bin to return to the bottom.");
+                }
+                ensure(self.accepts_cargo(at, 0), &format!("That {} is full.", kind.title()))?;
                 ensure(self.save.stock.raw_ore > 0, "No raw ore carried. Mine the quarry floor with your Pickaxe.")?;
                 self.save.stock.raw_ore -= 1;
                 let dest = self.state_mut(at);

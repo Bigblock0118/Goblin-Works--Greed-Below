@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal continue_pressed
 signal new_game_pressed
+signal sandbox_pressed
 signal load_slot_pressed(path: String)
 signal save_slot_pressed(path: String)
 signal host_pressed
@@ -118,9 +119,12 @@ func _build_ui() -> void:
 	_continue_btn = _button("Continue")
 	_continue_btn.pressed.connect(func() -> void: continue_pressed.emit())
 	_main_col.add_child(_continue_btn)
-	var new_btn := _button("New Game")
+	var new_btn := _button("New Campaign")
 	new_btn.pressed.connect(func() -> void: new_game_pressed.emit())
 	_main_col.add_child(new_btn)
+	var sandbox_btn := _button("Free-Build Sandbox")
+	sandbox_btn.pressed.connect(func() -> void: sandbox_pressed.emit())
+	_main_col.add_child(sandbox_btn)
 	var saves_btn := _button("Saves")
 	saves_btn.pressed.connect(func() -> void: _show_panel(_saves_panel))
 	_main_col.add_child(saves_btn)
@@ -202,9 +206,10 @@ func _refresh_slots() -> void:
 			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if parsed is Dictionary:
 				var d: Dictionary = parsed
+				var mode_lbl: String = "Campaign" if bool(d.get("gated", false)) else "Free-Build"
 				var ingots: int = int(d.get("iron", 0))
 				var parts_n: int = (d.get("parts", {}) as Dictionary).size()
-				summary = "%d ingots • %d parts" % [ingots, parts_n]
+				summary = "%s • %d ingots • %d parts" % [mode_lbl, ingots, parts_n]
 			else:
 				summary = "Saved"
 		var row := HBoxContainer.new()

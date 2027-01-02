@@ -114,6 +114,7 @@ func _ready() -> void:
 	main_menu.settings_manager = settings_manager
 	main_menu.continue_pressed.connect(_continue_game)
 	main_menu.new_game_pressed.connect(start_new_game)
+	main_menu.sandbox_pressed.connect(start_sandbox_game)
 	main_menu.load_slot_pressed.connect(_load_slot)
 	main_menu.save_slot_pressed.connect(_save_slot)
 	main_menu.host_pressed.connect(func() -> void:
@@ -302,6 +303,19 @@ func start_new_game() -> void:
 			view._yard_grizzle.speak("tut_grizzle_start"))
 
 
+func start_sandbox_game() -> void:
+	_rebind_world(World.new())
+	world.save_path = "user://goblinworks_sandbox.json"
+	_last_iron = 0
+	_last_raw_ore = 0
+	time_of_day = 0.34
+	player.position = Geo.SPAWNS[0]
+	player.velocity = Vector3.ZERO
+	_leave_menu_to_player()
+	builder.unlock_sandbox_tools()
+	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+
+
 func _apply_settings() -> void:
 	var s: Dictionary = settings_manager.settings
 	var vol: float = clampf(float(s.audio.volume), 0.0, 1.0)
@@ -371,6 +385,8 @@ func run(command: Dictionary, actor := 1) -> String:
 			return lock_err
 	if command.get("c") != "example":
 		return world.execute(command, actor)
+	if bool(world.stock().get("gated", false)):
+		return "Examples (F6) are only available in Free-Build Sandbox mode."
 	var before: int = world.data.parts.size()
 	var site: String = command.get("site", "")
 	if site == "yard":

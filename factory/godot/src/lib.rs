@@ -116,6 +116,41 @@ impl GoblinFactory {
         "lengths" => &lengths, "needs" => &needs }
     }
 
+    /// Data-driven resource and recipe registry covering Tiers 1–5.
+    #[func]
+    fn catalog() -> VarDictionary {
+        let mut resources = VarArray::new();
+        for res in factory_rules::recipes::RESOURCES {
+            let cargo = res.cargo_code.map_or(-1, |c| c);
+            let item = vdict! {
+                "id" => res.id,
+                "title" => res.title,
+                "tier" => res.tier as i64,
+                "cargo_code" => cargo,
+                "iron_ore_equiv" => res.iron_ore_equiv,
+            };
+            resources.push(&item.to_variant());
+        }
+        let mut recipes = VarArray::new();
+        for rec in factory_rules::recipes::RECIPES {
+            let item = vdict! {
+                "id" => rec.id,
+                "machine" => rec.machine.name(),
+                "input_cargo" => rec.input_cargo,
+                "input_count" => rec.input_count,
+                "fuel_charcoal" => rec.fuel_charcoal,
+                "output_cargo" => rec.output_cargo,
+                "output_count" => rec.output_count,
+                "seconds" => rec.seconds,
+                "max_input" => rec.max_input,
+                "max_output" => rec.max_output,
+                "rpm_scaled" => rec.rpm_scaled,
+            };
+            recipes.push(&item.to_variant());
+        }
+        vdict! { "resources" => &resources, "recipes" => &recipes }
+    }
+
     /// An empty world, as saved.
     #[func]
     fn fresh() -> VarDictionary {
@@ -488,7 +523,6 @@ impl GoblinFactory {
             command,
             Command::Harvest { .. }
                 | Command::Blueprint { .. }
-                | Command::Chop { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
                 | Command::StrikeTree { .. }

@@ -1068,7 +1068,12 @@ func aim_text() -> String:
 	if spec.k == "chest":
 		keys.append("E   collect")
 	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
-		keys.append("E   feed 1 ore (%d carried)" % world.stock().raw_ore)
+		var cap: int = 8 if spec.k == "crusher" else int(spec.set)
+		var held_in: int = int(world.state(aimed_id).get("in", 0))
+		if held_in >= cap:
+			keys.append("Input full (%d/%d)" % [held_in, cap])
+		else:
+			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, int(world.stock().raw_ore)])
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
@@ -1346,6 +1351,12 @@ func hint_text() -> String:
 		var onto := world.part(aimed_id)
 		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
 			base = "Click: this %s will %s" % [Hud.title(kind), "swing on the hinge" if onto.k == "hinge" else "be pushed by the ram"]
+		elif World.NEEDS.has(kind) and aimed_id != 0:
+			var pinfo: Dictionary = world.power(aimed_id)
+			if not pinfo.is_empty():
+				var extra_need: float = float(World.NEEDS[kind][0]) * float(World.NEEDS[kind][2])
+				if float(pinfo.needs) + extra_need > float(pinfo.gives):
+					base = "Note: adding this will overload the connected waterwheel (slowing the line)."
 	if bp_line != "" and base != "":
 		return bp_line + "\n" + base
 	return bp_line if base == "" else base
@@ -1603,7 +1614,11 @@ func press(code: Key, ctrl := false) -> void:
 				_quarry_running = false
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
-		KEY_F6: _do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
+		KEY_F6:
+			if bool(world.stock().get("gated", false)):
+				message = "Examples (F6) are only available in Free-Build Sandbox mode."
+				return
+			_do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
 
 
 func _nudge_locked_hologram(code: Key) -> void:

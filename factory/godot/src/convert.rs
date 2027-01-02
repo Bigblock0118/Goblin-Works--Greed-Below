@@ -450,7 +450,6 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "mine_vein" => Command::MineVeinAt { at: from_vector(get(c, "p")?) },
         "start_campaign" => Command::StartCampaign,
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
-        "unlock_all_kits" => Command::UnlockAllKits,
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),
         "safe_reset" => Command::SafeReset(id()?),

@@ -351,3 +351,39 @@ fn review_gates_reset_per_actor_undo_tree_strikes_vein_and_canonical_states() {
     assert_eq!(factory_rules::parts::Status::Overloaded { load: 20, capacity: 12 }.canonical(), "Stalled");
     assert_eq!(factory_rules::parts::Status::Turning(1.0).canonical(), "Powered");
 }
+
+#[test]
+fn crusher_bin_and_hopper_enforce_manual_feed_capacity_and_recipe_catalog() {
+    let mut world = quarry();
+    let crusher = place(&mut world, Kind::Crusher, 0.0, 0.5, 0.0, 0);
+    let bin = place(&mut world, Kind::Bin, 2.0, 0.4, 0.0, 0);
+    for _ in 0..14 {
+        world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    }
+    for _ in 0..8 {
+        world.execute(Command::Feed(crusher)).unwrap();
+    }
+    assert!(world.execute(Command::Feed(crusher)).is_err(), "9th ore into crusher must be refused");
+    assert_eq!(world.save().machines[world.find(crusher).unwrap()].state.input, 8);
+    assert_eq!(world.iron_total(), ORE);
+
+    for _ in 0..4 {
+        world.execute(Command::Feed(bin)).unwrap();
+    }
+    assert!(world.execute(Command::Feed(bin)).is_err(), "5th ore into default 4-cap bin must be refused");
+    assert_eq!(world.iron_total(), ORE);
+
+    // UnlockAllKits refused when gated.
+    world.execute(Command::StartCampaign).unwrap();
+    assert!(world.execute(Command::UnlockAllKits).is_err());
+
+    // Data-driven recipe & resource catalog covers Tiers 1..=5.
+    for tier in 1..=5 {
+        assert!(
+            factory_rules::recipes::RESOURCES.iter().any(|r| r.tier == tier),
+            "missing resources for tier {tier}"
+        );
+    }
+    assert!(factory_rules::recipes::machine_recipe(Kind::Crusher).is_some());
+    assert!(factory_rules::recipes::machine_recipe(Kind::Smelter).is_some());
+}

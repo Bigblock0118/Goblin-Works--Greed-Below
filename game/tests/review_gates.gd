@@ -20,6 +20,7 @@ static func run_all(suite: SceneTree) -> void:
 	_terrain_undo_canonical_states_and_stamp_time(suite)
 	_quarry_scoreboard_isolation(suite)
 	await _coop_security_per_player_undo_and_locks(suite)
+	await _recipe_catalog_feed_limits_and_mode_separation(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -203,6 +204,10 @@ static func _coop_security_per_player_undo_and_locks(suite: SceneTree) -> void:
 		games.append(g)
 	var host: Node3D = games[0]
 	var guest: Node3D = games[1]
+	host.player.position = Vector3(-3.0, 0.1, 0.0)
+	host.player.velocity = Vector3.ZERO
+	guest.player.position = Vector3(3.0, 0.1, 0.0)
+	guest.player.velocity = Vector3.ZERO
 	host.world.execute({"c": "start_campaign"})
 	suite.check(host.net.host(24601) == OK and guest.net.join("127.0.0.1", 24601) == OK, "H1: security co-op pair connects")
 	await suite.frames(60)
@@ -220,11 +225,16 @@ static func _coop_security_per_player_undo_and_locks(suite: SceneTree) -> void:
 	suite.check(bool(host.world.stock().get("gated", false)) and not bool(host.world.kit_unlocked(1)), "H1: host rejects guest unlock_all_kits, reset_test, save, and chop")
 
 	# H2: per-player undo and per-assembly soft lock.
+	host.player.position = Vector3(-3.0, 0.1, 0.0)
+	host.player.velocity = Vector3.ZERO
+	guest.player.position = Vector3(3.0, 0.1, 0.0)
+	guest.player.velocity = Vector3.ZERO
+	await suite.frames(10)
 	suite.check(host.run({"c": "place", "k": "beam", "p": Vector3(-4.0, 0.1, -3.0)}, 1) == "", "H2: host places beam")
 	var host_beam: int = host.world.last_id
 	guest.send({"c": "place", "k": "beam", "p": Vector3(4.0, 0.1, -3.0)})
-	await suite.frames(20)
-	suite.check(host.world.ids().size() == 2 and guest.world.ids().size() == 2, "H2/H5: guest delta-synced host and guest beams")
+	await suite.frames(40)
+	suite.check(host.world.ids().size() == 2 and guest.world.ids().size() == 2, "H2/H5: guest delta-synced host and guest beams (host=%d guest=%d)" % [host.world.ids().size(), guest.world.ids().size()])
 
 	guest.send({"c": "undo"})
 	await suite.frames(20)
@@ -236,6 +246,89 @@ static func _coop_security_per_player_undo_and_locks(suite: SceneTree) -> void:
 	await suite.frames(20)
 	suite.check(not host.world.part(host_beam).is_empty(), "H2: guest edit on host-locked assembly is refused")
 
+	guest.net.leave()
+	host.net.leave()
+	for g: Node3D in games:
+		var h: Node = g.get_parent()
+		suite.root.remove_child(h)
+		h.free()
+
+
+static func _recipe_catalog_feed_limits_and_mode_separation(suite: SceneTree) -> void:
+	# Data-driven resource/recipe catalog.
+	var cat: Dictionary = World.catalog()
+	var res_list: Array = cat.get("resources", [])
+	var rec_list: Array = cat.get("recipes", [])
+	var seen_tiers: Dictionary = {}
+	for item: Variant in res_list:
+		var d: Dictionary = item
+		seen_tiers[int(d.get("tier", 0))] = true
+	suite.check(res_list.size() >= 20 and seen_tiers.size() == 5, "Catalog: >= 20 resources spanning Tiers 1..5 (%d)" % res_list.size())
+	var machines: Array[String] = []
+	for item: Variant in rec_list:
+		var d: Dictionary = item
+		machines.append(str(d.get("machine", "")))
+	suite.check(("crusher" in machines) and ("smelter" in machines), "Catalog: recipes include crusher and smelter")
+
+	# P1: manual Feed enforces Crusher 8-unit capacity.
+	var fw := World.new()
+	fw.execute({"c": "place", "k": "crusher", "p": Vector3(0.0, 0.5, 0.0)})
+	var cid: int = fw.last_id
+	for i in 10:
+		fw.execute({"c": "mine_vein", "p": Geo.origin("quarry") + Vector3(0.0, 0.5, 0.0)})
+	var fed: int = 0
+	for i in 10:
+		if fw.execute({"c": "feed", "id": cid}) == "":
+			fed += 1
+	suite.check(fed == 8 and int(fw.state(cid).get("in", 0)) == 8 and fw.iron_total() == World.ORE, "P1: manual Feed caps crusher at 8 and conserves iron")
+
+	# P0: Campaign blocks F6 examples & unlock_all_kits; Sandbox allows F6 examples.
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = GATE_LOOK
+	suite.root.add_child(game)
+	await suite.frames(5)
+	game.start_new_game()
+	await suite.frames(3)
+	suite.check(game.run({"c": "example", "site": "yard"}) != "", "P0: F6 example refused in Campaign mode")
+	suite.check(game.world.execute({"c": "unlock_all_kits"}) != "", "P0: unlock_all_kits refused in Campaign mode")
+	game.start_sandbox_game()
+	await suite.frames(3)
+	suite.check(not bool(game.world.stock().get("gated", false)) and game.run({"c": "example", "site": "yard"}) == "", "P0: Free-Build Sandbox is ungated and allows F6 example")
+	if game._creator != null:
+		game._creator.queue_free()
+		game._creator = null
+	suite.root.remove_child(game)
+	game.queue_free()
+
+	# P1: Campaign co-op rejects out-of-reach guest dig & place.
+	var games: Array[Node3D] = []
+	for title: String in ["ReachHost", "ReachGuest"]:
+		var holder := Node.new()
+		holder.name = title
+		suite.root.add_child(holder)
+		suite.set_multiplayer(SceneMultiplayer.new(), holder.get_path())
+		var g: Node3D = load("res://main.tscn").instantiate()
+		g.world.save_path = GATE_PATH
+		g.look_path = GATE_LOOK
+		holder.add_child(g)
+		games.append(g)
+	var host: Node3D = games[0]
+	var guest: Node3D = games[1]
+	host.player.position = Vector3(-3.0, 0.1, 0.0)
+	host.player.velocity = Vector3.ZERO
+	guest.player.position = Vector3(3.0, 0.1, 0.0)
+	guest.player.velocity = Vector3.ZERO
+	host.world.execute({"c": "start_campaign"})
+	host.net.host(24602)
+	guest.net.join("127.0.0.1", 24602)
+	await suite.frames(50)
+	guest.player.position = Geo.origin("yard") + Vector3(0.0, 0.1, 0.0)
+	await suite.frames(10)
+	var far_sum: String = host.world.land_checksum()
+	guest.send({"c": "dig", "p": Geo.origin("quarry") + Vector3(-9.0, 1.0, -10.0), "size": 1.25})
+	guest.send({"c": "place", "k": "beam", "p": Geo.origin("quarry") + Vector3(0.0, 0.5, 0.0)})
+	await suite.frames(20)
+	suite.check(host.world.land_checksum() == far_sum and host.world.ids().is_empty(), "P1: campaign co-op rejects out-of-reach guest dig and place")
 	guest.net.leave()
 	host.net.leave()
 	for g: Node3D in games:

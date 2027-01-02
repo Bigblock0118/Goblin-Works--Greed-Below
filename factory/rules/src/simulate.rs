@@ -2,6 +2,7 @@
 use crate::{
     maths::Vec3,
     parts::*,
+    recipes,
     spin::STUCK,
     wiring::{Path, Route},
     world::World,
@@ -189,21 +190,24 @@ impl World {
     }
 
     fn out_cargo(&self, at: usize) -> i64 {
-        match self.part_at(at).kind {
+        let kind = self.part_at(at).kind;
+        if let Some(recipe) = recipes::machine_recipe(kind) {
+            return recipe.output_cargo;
+        }
+        match kind {
             Kind::Miner => 0,
-            Kind::Crusher => 1,
-            Kind::Smelter => 2,
             _ => self.state_at(at).cargo,
         }
     }
 
-    fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
+    pub(crate) fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
         let (part, state) = (self.part_at(at), self.state_at(at));
         let held = state.input;
         let same_or_empty = (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
+        if let Some(recipe) = recipes::machine_recipe(part.kind) {
+            return cargo == recipe.input_cargo && held < recipe.max_input;
+        }
         match part.kind {
-            Kind::Crusher => cargo == 0 && held < 8,
-            Kind::Smelter => cargo == 1 && held < 4,
             Kind::Chest => cargo == 2 && held < part.set as i64,
             Kind::Bin => {
                 let driver = self.wiring.nodes[at].driver;
@@ -246,50 +250,52 @@ impl World {
                 }
             }
             Kind::Crusher => {
+                let recipe = recipes::machine_recipe(Kind::Crusher).unwrap();
                 let hand = self.state_at(at).hand;
                 let turning = self.runs_at(at).abs();
                 if hand > 0.0 && turning == 0.0 {
                     self.state_mut(at).hand = (hand - delta).max(0.0);
-                    if input == 0 {
+                    if input < recipe.input_count {
                         Status::Says("waiting for ore")
-                    } else if output >= 2 {
+                    } else if output >= recipe.max_output {
                         Status::Says("output full")
                     } else {
-                        if self.job_done(at, delta, 5.0 - 0.001) {
+                        if self.job_done(at, delta, recipe.seconds - 0.001) {
                             let state = self.state_mut(at);
-                            state.input -= 1;
-                            state.output += 1;
+                            state.input -= recipe.input_count;
+                            state.output += recipe.output_count;
                         }
                         Status::Says("crushing (by hand)")
                     }
                 } else if let Some(why) = self.stopped(at) {
                     why
-                } else if input == 0 {
+                } else if input < recipe.input_count {
                     Status::Says("waiting for ore")
-                } else if output >= 2 {
+                } else if output >= recipe.max_output {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta * turning, 5.0 - 0.001) {
+                    if self.job_done(at, delta * turning, recipe.seconds - 0.001) {
                         let state = self.state_mut(at);
-                        state.input -= 1;
-                        state.output += 1;
+                        state.input -= recipe.input_count;
+                        state.output += recipe.output_count;
                     }
                     Status::Says("crushing")
                 }
             }
             Kind::Smelter => {
-                if self.save.stock.charcoal == 0 {
+                let recipe = recipes::machine_recipe(Kind::Smelter).unwrap();
+                if self.save.stock.charcoal < recipe.fuel_charcoal {
                     Status::Says("out of charcoal")
-                } else if input < 2 {
+                } else if input < recipe.input_count {
                     Status::Says("waiting for ore")
-                } else if output >= 2 {
+                } else if output >= recipe.max_output {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta, 10.0 - 0.001) {
+                    if self.job_done(at, delta, recipe.seconds - 0.001) {
                         let state = self.state_mut(at);
-                        state.input -= 2;
-                        state.output += 1;
-                        self.save.stock.charcoal -= 1;
+                        state.input -= recipe.input_count;
+                        state.output += recipe.output_count;
+                        self.save.stock.charcoal -= recipe.fuel_charcoal;
                     }
                     Status::Says("smelting")
                 }

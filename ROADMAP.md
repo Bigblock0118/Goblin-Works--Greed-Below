@@ -1,17 +1,18 @@
 # Development roadmap
 
-**Planning status.** The product direction and all five `M0` baseline decisions are locked (2026-12-31). `M0` is in progress: the first technical trial ([`trials/gw-001/`](trials/gw-001/), PR #2) passes its headless elevator ride test and awaits its manual playtest check. No full milestone is marked complete yet. The prototype in [`game/`](game/) already has early versions of work from `M1` to `M5`, but none of it has passed an exit gate. Estimate dates after the remaining `M0` technical trials, using actual team availability. The final readiness review can send any part of the game back for another iteration.
+**Planning status.** Baseline decisions `M0` are locked (2026-12-31). Core foundation systems are now **implemented on `main`** (smooth SDF excavation in `factory-land`, 30-part mechanical/logistics/lighting kit in `factory-rules`, data-driven resource/recipe registry in `recipes.rs`, 5-step gated tutorial + Camp Workbench + Free-Build Sandbox separation, rolling `.bak` saves with session/slot persistence, compact co-op delta sync with per-player undo and 3 s assembly soft locks, and GitHub Actions Rust CI). Official milestone exit gates remain in progress pending live solo and two-player playtests.
 
-## What we finish first
+## Immediate Target: Goblinworks 0.1 – The Quarry
 
-**The quarry with a friend.** Two players on two computers can play [The Goblin Quarry](docs/quarry-test.md) from start to finish. New regions, vehicles and creatures wait until that works.
+**The quarry with a friend.** A player starts with basic tools, escapes the opening mine, gathers materials, unlocks machinery at the Camp Workbench, designs their own automated factory, and delivers 20 iron ingots to the upper quarry chest with a friend.
 
-Do it in this order, so that nothing is built twice:
+Current phase order:
 
-1. **Replace the ground.** [`GW-003`](trials/gw-003/README.md) showed that smooth land can be dug anywhere fast enough, apart from a playtest and a run on the reference PC. Next, move the prototype onto it. Today's ground is fixed boxes plus two small patches of blocks, and [it can't grow](docs/decisions/004-dig-anywhere.md).
-2. **Build the real quarry map on it.** All of it can be dug.
-3. **Make the quarry complete.** Mining, lifting, smelting, scoring, saving and the fault run.
-4. **Make it work for two.** Joining, leaving, reconnecting and digging together, without sending the whole game state every time something moves.
+1. **Phase 1 — Stabilize the foundation** *(in progress on `main`)*: progression & conservation accounting, Campaign vs. Free-Build Sandbox separation, save/load & co-op delta reliability, construction warnings, and automated CI.
+2. **Phase 2 — Complete playable Quarry 0.1**: polish the opening tutorial, verify lift/ramp/chute-relay routes, and run solo + two-player playtests.
+3. **Phase 3 — Expand construction & visual tiers**: primitive timber/rope → wrought iron/copper mechanical industry → reinforced arcane industry, plus modular machinery and item previews.
+4. **Phase 4 — Connected `1,024 × 1,024 m` world**: continuous terrain streaming, multi-region resource chains (Flooded Marsh, Mountain Seam, Fungal Cavern, Ruined Workshop), and expanded Tiers 2–5 recipes.
+5. **Phase 5 — Advanced engineering**: player-built vehicles, rails, underground creatures, and automated defenses.
 
 ## Locked baseline decisions
 

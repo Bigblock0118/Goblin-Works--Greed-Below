@@ -5,6 +5,7 @@ use crate::{
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
     parts::*,
+    recipes,
     spin::Spins,
     wiring::Wiring,
 };
@@ -266,7 +267,7 @@ impl World {
     pub(crate) fn weigh(&self, members: &[usize]) -> i64 {
         let weight = |&at: &usize| {
             let Machine { part, state, .. } = &self.save.machines[at];
-            let each = if state.cargo == 2 { 2 } else { 1 };
+            let each = crate::recipes::cargo_iron_equiv(state.cargo).max(1);
             let held = match part.kind {
                 Kind::Bin | Kind::Hopper => (state.input + state.output) * each,
                 _ => 0,
@@ -498,7 +499,7 @@ pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
     match kind {
         Kind::Miner | Kind::Crusher => state.input + state.output + belt,
         Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
-            let each = if state.cargo == 2 { 2 } else { 1 };
+            let each = recipes::cargo_iron_equiv(state.cargo);
             (state.input + state.output + belt) * each
         }
         Kind::Smelter => state.input + 2 * (state.output + belt),
