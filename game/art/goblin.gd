@@ -45,6 +45,10 @@ var driving := false  # Sitting on a hauler, pedalling.
 var crouched := false  # Ducking: bent knees and head down.
 var airborne := false  # Known to be off the ground, as for another player's jump.
 var _duck := 0.0  # Eases towards `crouched`.
+var _line := ""
+var _said := 0.0  # How far into the line it is, and how long the line is.
+var _saying := 0.0
+var _mouth := 0.0  # How far open, from 0 to 1.
 var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
 var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
@@ -96,6 +100,31 @@ func acting() -> String:
 	return _gag
 
 
+## Its mouth follows this recording, `seconds` long, from now.
+func say(line_id: String, seconds: float) -> void:
+	_line = line_id
+	_said = 0.0
+	_saying = seconds
+
+
+func hush() -> void:
+	_saying = 0.0
+
+
+func talking() -> bool:
+	return _said < _saying
+
+
+func _speak(delta: float) -> void:
+	# Counted here, as the audio only says where it has got to in lumps.
+	var want := GoblinMouth.loudness(_line, _said) if talking() else 0.0
+	_said += delta
+	if want == 0.0 and _mouth == 0.0:
+		return
+	_mouth = move_toward(_mouth, want, delta * 14.0)
+	GoblinMouth.open(self, _mouth)
+
+
 func _process(delta: float) -> void:
 	if not animate or delta <= 0.0:
 		return
@@ -139,6 +168,7 @@ func _process(delta: float) -> void:
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
 	_blend(delta)
 	_look_round(delta)
+	_speak(delta)
 	if _gag != "":
 		_gag_time += delta
 		if not GoblinGags.apply(self, _gag, _gag_time):
@@ -255,7 +285,7 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 	_turn("spine", -lean * 0.5 + breath * 0.012 * still - _squat * 1.6, swing * -0.12 * going, shift * 0.03)
 	_turn("chest", -lean * 0.3 + breath * 0.022 * still - _squat * 0.8, swing * (-0.16 - run * 0.08) * going, shift * 0.018)
 	# The head rides steady over all of that.
-	_turn("head", lean * 0.75 + bob * 0.03 * going + 0.15 * air + _squat, swing * 0.11 * going + glance * 0.5 * still,
+	_turn("head", lean * 0.75 + bob * 0.03 * going + 0.15 * air + _squat - _mouth * 0.09, swing * 0.11 * going + glance * 0.5 * still,
 			shift * -0.012 + glance * 0.08 * still - _bank * 0.5)
 	_turn("nose", bob * 0.09 * going + breath * 0.02, 0.0, sin(step - 0.6) * 0.07 * going)
 	for side: String in ["left", "right"]:
