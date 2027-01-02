@@ -111,9 +111,9 @@ func _build_ui() -> void:
 	_mouse_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("input", "mouse_sensitivity", v))
 
-	col.add_child(UiKit.slider_row("Field of View", _fov_slider, _fov_val, 60.0, 110.0, 1.0))
+	col.add_child(UiKit.slider_row("Field of View (Up and Down)", _fov_slider, _fov_val, 50.0, 110.0, 1.0))
 	_fov_slider.value_changed.connect(func(v: float) -> void:
-		if settings_manager: settings_manager.update_setting("input", "fov", v))
+		if settings_manager: settings_manager.update_setting("input", "view", v))
 
 	_quality_button.pressed.connect(_on_quality_pressed)
 	col.add_child(_quality_button)
@@ -168,8 +168,8 @@ func _sync_ui() -> void:
 	_music_val.text = "%d%%" % roundi(float(s.audio.get("music_volume", 0.5)) * 100.0)
 	_mouse_slider.set_value_no_signal(s.input.mouse_sensitivity)
 	_mouse_val.text = "%.1fx" % s.input.mouse_sensitivity
-	_fov_slider.set_value_no_signal(s.input.fov)
-	_fov_val.text = "%d°" % roundi(s.input.fov)
+	_fov_slider.set_value_no_signal(s.input.view)
+	_fov_val.text = "%d°" % roundi(s.input.view)
 	_quality_button.text = "Graphics Quality: " + str(s.video.quality).capitalize()
 	_comfort_button.text = "Lift Camera Stabilization: " + ("On" if bool(s.input.get("lift_comfort", true)) else "Off")
 	_dev_button.text = "Developer Shortcuts (F1-F6): " + ("On" if bool(s.input.get("dev_shortcuts", true)) else "Off")

@@ -23,6 +23,7 @@ fn campaign() -> World {
             kind: 0,
             rough: 1.0,
             round: 0.2,
+            wander: 0.0,
         }],
         ore_site: 0,
         ore_from: [-1.0, -1.0],

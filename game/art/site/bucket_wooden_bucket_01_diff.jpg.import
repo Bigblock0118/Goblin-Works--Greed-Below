@@ -2,17 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c58yc75ufpw3n"
-path.s3tc="res://.godot/imported/grass_orm.jpg-18c8928b10f39a036e4b7e5462b4e6dc.s3tc.ctex"
+uid="uid://dkoikundkmis8"
+path.s3tc="res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
+generator_parameters={
+"md5": "374759c54e2737584d12f5be0d111414"
+}
 
 [deps]
 
-source_file="res://art/textures/grass_orm.jpg"
-dest_files=["res://.godot/imported/grass_orm.jpg-18c8928b10f39a036e4b7e5462b4e6dc.s3tc.ctex"]
+source_file="res://art/site/bucket_wooden_bucket_01_diff.jpg"
+dest_files=["res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.s3tc.ctex"]
 
 [params]
 
@@ -41,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

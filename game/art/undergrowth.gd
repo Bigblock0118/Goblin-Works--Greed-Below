@@ -41,6 +41,9 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		if grassy > 0.4 and up > 0.78:
 			if luck < 0.62 * thick:
 				_put(spots[Kind.TURF], at - middle, luck, 0.75 + stand * 0.55)
+			if thick > 1.0:  # More blades between those, for the High setting.
+				for more in 3:
+					_put(spots[Kind.TURF], at - middle, _hash(at * (2.0 + more)), 0.6 + stand * 0.5)
 			if luck > 0.935 and stand > 0.02:
 				_put(spots[Kind.FERN], at - middle, luck, 0.55 + _hash(at * 7.0) * 0.45)
 			elif luck > 0.88 and luck < 0.935 and stand < 0.05:

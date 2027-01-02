@@ -16,7 +16,7 @@ const VERSION: i64 = 2;
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
     part: [Variant; 14],
-    state: [Variant; 13],
+    state: [Variant; 14],
 }
 
 impl Default for Keys {
@@ -26,7 +26,7 @@ impl Default for Keys {
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
-                "cargo",
+                "cargo", "made",
             ]
             .map(|key| key.to_variant()),
         }
@@ -102,6 +102,7 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
     put(10, old.free != state.free, &|| state.free.to_variant());
     put(11, old.speed != state.speed, &|| state.speed.to_variant());
     put(12, old.cargo != state.cargo, &|| state.cargo.to_variant());
+    put(13, old.made != state.made, &|| state.made.to_variant());
 }
 
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
@@ -337,7 +338,7 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
 
 /// Reads everything but the status line, which only the rules write.
 pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
-    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo] = &keys.state;
+    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo, made] = &keys.state;
     let belt: VarArray = dict.get(belt)?.try_to().ok()?;
     Some(State {
         input: whole(&dict.get(input)?)?,
@@ -349,6 +350,7 @@ pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
         progress: number(&dict.get(progress)?)?,
         goal: whole(&dict.get(goal)?)?,
         cycles: whole(&dict.get(cycles)?)?,
+        made: dict.get(made).and_then(|made| whole(&made)).unwrap_or(0),
         // Saves from before hinges could be unlocked have none of these.
         hand: dict.get(hand).and_then(|hand| number(&hand)).unwrap_or(0.0),
         free: dict.get(free).and_then(|free| free.try_to().ok()).unwrap_or(false),
@@ -521,6 +523,7 @@ fn read_block(value: Variant) -> Option<Block> {
         kind: get_whole(&dict, "kind")?.clamp(0, 3) as usize,
         rough: number(&dict.get("rough")?)? as f32,
         round: number(&dict.get("round")?)? as f32,
+        wander: dict.get("wander").and_then(|v| number(&v)).unwrap_or(0.0) as f32,
     })
 }
 
