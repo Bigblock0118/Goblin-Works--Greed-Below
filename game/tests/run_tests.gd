@@ -24,6 +24,7 @@ const Blinking := preload("res://tests/blinking.gd")
 const Breathers := preload("res://tests/breathers.gd")
 const Outfits := preload("res://tests/outfits.gd")
 const Lighting := preload("res://tests/lighting.gd")
+const LandShape := preload("res://tests/land_shape.gd")
 const CaveLook := preload("res://tests/cave.gd")
 const GrimeLook := preload("res://tests/grime.gd")
 const WaterLook := preload("res://tests/water.gd")
@@ -33,6 +34,7 @@ const CreatorSaves := preload("res://tests/creator_saves.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const UiLook := preload("res://tests/ui_look.gd")
 const Guidance := preload("res://tests/guidance.gd")
+const FreeBuild := preload("res://tests/free_build.gd")
 const SaveSafety := preload("res://tests/save_safety.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
@@ -144,12 +146,14 @@ func checks() -> void:
 	Breathers.run_all(self)
 	Outfits.run_all(self)
 	Lighting.run_all(self)
+	LandShape.run_all(self)
 	WaterLook.run_all(self)
 	GrimeLook.run_all(self)
 	CaveLook.run_all(self)
 	await CreatorSaves.run_all(self)
 	await UiLook.run_all(self)
 	Guidance.run_all(self)
+	await FreeBuild.run(self)
 	Guidance.menu(self)
 
 
@@ -274,7 +278,7 @@ func goblin_looks() -> void:
 func m1_building() -> void:
 	print("-- M1 building")
 	var w := new_world()
-	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and w.timber_left() == World.TIMBER - 2, "place a deck and pay for it")
+	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and w.timber_left() == World.TIMBER, "place a deck, free in Free-Build")
 	var deck := w.last_id
 	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) != "", "overlapping parts are refused")
 	w.execute({"c": "place", "k": "beam", "p": Vector3(0, 1.65, -3), "up": true, "yaw": 45, "on": deck})

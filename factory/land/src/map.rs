@@ -53,12 +53,22 @@ pub struct Block {
 impl Block {
     /// Distance from the block's surface, negative inside.
     pub(crate) fn distance(&self, p: Point) -> f32 {
-        let mut p = if self.wander > 0.0 { self.wandered(p) } else { p };
+        self.distance_at(&Here::new(p))
+    }
+
+    fn distance_at(&self, here: &Here) -> f32 {
+        let mut p = here.at;
+        if self.wander > 0.0 && (0..3).all(|i| (p[i] - self.at[i]).abs() <= self.half[i] + self.wander + 9.0) {
+            // Measured from elsewhere. Its height stays, so a level top is still level.
+            let [x, z] = here.sway();
+            p = [p[0] + x * self.wander, p[1], p[2] + z * self.wander];
+        }
         if self.brow > 0.0 {
             let inside = (0..3).step_by(2).map(|i| self.half[i] - (p[i] - self.at[i]).abs());
             let inside = inside.fold(f32::MAX, f32::min).max(0.0) / (self.brow * 3.0);
-            let worn = 1.0 - inside.min(1.0) * inside.min(1.0);
-            p[1] += self.brow * dip(p[0], p[2]) * worn;
+            if inside < 1.0 {
+                p[1] += self.brow * here.dip() * (1.0 - inside * inside);
+            }
         }
         let mut q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i] + self.round);
         if self.lean > 0.0 {
@@ -74,17 +84,13 @@ impl Block {
         corner + q[0].max(q[1]).max(q[2]).min(0.0) - self.round
     }
 
-    /// The place to measure from instead. Its height stays, so a level top is still level.
-    fn wandered(&self, p: Point) -> Point {
-        let far = (0..3).any(|i| (p[i] - self.at[i]).abs() > self.half[i] + self.wander + 9.0);
-        if far {
-            return p;
-        }
-        let sway = |by: f32| {
-            noise([p[0] * 0.055 + by, p[1] * 0.03, p[2] * 0.055]) * 0.7
-                + noise([p[0] * 0.17, p[1] * 0.09 + by, p[2] * 0.17]) * 0.3
-        };
-        [p[0] + sway(13.0) * self.wander, p[1], p[2] + sway(57.0) * self.wander]
+    /// Quick bounds, without any noise: how far along one axis it is at least, and at most.
+    fn about(&self, p: Point) -> (f32, f32) {
+        let q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i]);
+        let side = q[0].max(q[2]);
+        let spread = self.lean * self.below_top(p).clamp(0.0, self.half[1] * 2.0);
+        let least = (side - self.wander - spread).max(q[1]);
+        (least, (side + self.wander).max(q[1] + self.brow) + self.round)
     }
 
     /// The height of its top at a place, or `least` if that is higher.
@@ -116,6 +122,42 @@ impl Block {
     }
 }
 
+/// A place, and the noise there that many blocks share, worked out once and only if one asks.
+struct Here {
+    at: Point,
+    sway: std::cell::Cell<Option<[f32; 2]>>,
+    dip: std::cell::Cell<Option<f32>>,
+}
+
+impl Here {
+    fn new(at: Point) -> Here {
+        Here { at, sway: Default::default(), dip: Default::default() }
+    }
+
+    /// How far upright sides wander here, along x and z, from -1 to 1.
+    fn sway(&self) -> [f32; 2] {
+        let p = self.at;
+        let sway = |by: f32| {
+            noise([p[0] * 0.055 + by, p[1] * 0.03, p[2] * 0.055]) * 0.7
+                + noise([p[0] * 0.17, p[1] * 0.09 + by, p[2] * 0.17]) * 0.3
+        };
+        let made = self.sway.get().unwrap_or_else(|| [sway(13.0), sway(57.0)]);
+        self.sway.set(Some(made));
+        made
+    }
+
+    /// How far down a worn rim lies here, 0 to 1: long dips, with notches in them.
+    fn dip(&self) -> f32 {
+        let [x, _, z] = self.at;
+        let made = self.dip.get().unwrap_or_else(|| {
+            let long = noise([x * 0.06, 91.0, z * 0.06]) * 0.75 + noise([x * 0.19, 93.0, z * 0.19]) * 0.35;
+            (long * 0.9 + 0.42).clamp(0.0, 1.0)
+        });
+        self.dip.set(Some(made));
+        made
+    }
+}
+
 pub(crate) fn hash(x: i32, y: i32, z: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1)
         ^ (y as u32).wrapping_mul(0x85EB_CA77)
@@ -136,12 +178,6 @@ pub(crate) fn noise(p: Point) -> f32 {
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
     let row = |dy, dz| mix(hash(x, y + dy, z + dz), hash(x + 1, y + dy, z + dz), t[0]);
     mix(mix(row(0, 0), row(1, 0), t[1]), mix(row(0, 1), row(1, 1), t[1]), t[2]) * 2.0 - 1.0
-}
-
-/// How far down a worn rim lies here, 0 to 1: long dips, with notches in them.
-fn dip(x: f32, z: f32) -> f32 {
-    let long = noise([x * 0.06, 91.0, z * 0.06]) * 0.75 + noise([x * 0.19, 93.0, z * 0.19]) * 0.35;
-    (long * 0.9 + 0.42).clamp(0.0, 1.0)
 }
 
 /// Great bites out of a rock face, 0 to 1.
@@ -247,8 +283,12 @@ fn mixed(
     if untouched > 0.3 {
         return [0.0, 0.0, 0.5, 0.5]; // Heaped up by players.
     }
+    let here = Here::new(p);
     for block in blocks {
-        let share = nearness(block.distance(p));
+        if block.about(p).0 > 1.5 {
+            continue;
+        }
+        let share = nearness(block.distance_at(&here));
         let share = share * share;
         if block.kind != GRASS {
             kinds[block.kind] += share;
@@ -289,6 +329,8 @@ pub struct Map {
     columns: RwLock<HashMap<[i32; 2], Arc<Columns>>>,
     sum: OnceLock<u64>,
     caves: OnceLock<Vec<Cell>>,
+    /// The lowest and highest chunk that hold the surface, for each column of chunks asked about.
+    heights: RwLock<HashMap<[i32; 2], [i32; 2]>>,
 }
 
 impl Map {
@@ -448,8 +490,17 @@ impl Map {
     fn shape_with(&self, p: Point, blocks: &[&Block]) -> f32 {
         let mut near = 9.0f32;
         let (mut rough, mut deep, mut total) = (0.0, 0.0, 1e-6);
+        let here = Here::new(p);
         for block in blocks {
-            let away = block.distance(p);
+            // Samples only tell distances up to a metre or so, and most blocks are farther than that.
+            let (least, most) = block.about(p);
+            if least > 3.5 {
+                continue;
+            }
+            if most < -4.0 {
+                return most;
+            }
+            let away = block.distance_at(&here);
             near = near.min(away);
             let share = nearness(away);
             let below = block.below_top(p);
@@ -482,7 +533,7 @@ impl Map {
             ground += (1.0 - weather(p)) * 0.12 * spot.wild;
         }
         near = near.min(ground);
-        for carve in carves {
+        for carve in carves.iter().filter(|carve| carve.about(p).0 < 3.5) {
             let c = carve.distance(p);
             near = near.max(-c - (1.0 - weather(p)) * ROUGH * 0.35 * carve.rough);
         }
@@ -541,13 +592,7 @@ impl Map {
                 if !within(0, x) || !within(2, z) {
                     continue;
                 }
-                let (mut low, mut high) = (f32::MAX, f32::MIN);
-                for i in 0..9 {
-                    let spot = [(i % 3) as f32 * 0.5, (i / 3) as f32 * 0.5];
-                    let top = self.top((x as f32 + spot[0]) * size, (z as f32 + spot[1]) * size);
-                    (low, high) = (low.min(top), high.max(top));
-                }
-                let (low, high) = (((low - 1.5) / size).floor() as i32, ((high + 1.0) / size).floor() as i32);
+                let [low, high] = self.surface_chunks(x, z);
                 let mut tall: Vec<i32> = (low..=high).chain(here[1] - 2..=here[1] + 2).collect();
                 tall.sort_unstable();
                 tall.dedup();
@@ -565,6 +610,24 @@ impl Map {
         });
         out.dedup();
         out
+    }
+
+    /// The lowest and highest chunk of a column that hold the surface of the ground. Kept, because
+    /// finding it is slow and somebody who walks asks for nearly the same columns again and again.
+    fn surface_chunks(&self, x: i32, z: i32) -> [i32; 2] {
+        if let Some(known) = self.heights.read().unwrap().get(&[x, z]) {
+            return *known;
+        }
+        let size = SIDE as f32 * STEP;
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        for i in 0..9 {
+            let spot = [(i % 3) as f32 * 0.5, (i / 3) as f32 * 0.5];
+            let top = self.top((x as f32 + spot[0]) * size, (z as f32 + spot[1]) * size);
+            (low, high) = (low.min(top), high.max(top));
+        }
+        let found = [((low - 1.5) / size).floor() as i32, ((high + 1.0) / size).floor() as i32];
+        self.heights.write().unwrap().insert([x, z], found);
+        found
     }
 
     /// The whole valley seen from far away: a point every `step` metres, and what grows there.

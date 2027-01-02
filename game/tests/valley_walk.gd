@@ -140,11 +140,38 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 			uneven = maxf(uneven, absf(world.land_top(foot.x, foot.y) - world.land_top(spot.x, spot.y)))
 		suite.check(near > ruin.clear - 1.0 and (uneven < 1.3 or ruin.has("level")), "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
 		suite.check(Ruins.look(ruin.kind).solid.size() > 4, "and can be walked into")
+	for place in Signs.PLACES:
+		var near := INF
+		for road: Dictionary in roads:
+			near = minf(near, Geometry2D.get_closest_point_to_segment(Vector2(place.at.x, place.at.z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(Vector2(place.at.x, place.at.z)) - road.width / 2.0)
+		if near < 0.3:
+			suite.check(false, "the sign at %s stands in the road (%.1f m)" % [place.at, near])
+	for place in Crossing.PLACES:
+		var near := INF
+		for road: Dictionary in roads:
+			near = minf(near, Geometry2D.get_closest_point_to_segment(place.at, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(place.at) - road.width / 2.0)
+		suite.check(near > minf(place.room.x, place.room.y) / 2.0 - 0.6, "the old %s stands clear of the road (%.1f m)" % [place.kind, near])
+	var foot := Crossing.bents(world.land_top)
+	for i in foot.size():
+		for road: Dictionary in roads:
+			if Geometry2D.get_closest_point_to_segment(Vector2(foot[i].x, foot[i].z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(Vector2(foot[i].x, foot[i].z)) < road.width / 2.0 + 1.0:
+				suite.check(false, "a leg of the tramway stands in the road at %s" % foot[i])
+	await _village(suite, game)
+	var blank := ""
+	for place in Signs.PLACES:
+		for words: String in place.ways.map(func(way: Array) -> String: return way[0]) + place.get("note", []):
+			for letter in words.replace(" ", ""):
+				var shape: ArrayMesh = Signs._glyph(letter)[0]
+				if shape == null or shape.surface_get_array_len(0) < 6:
+					blank += letter
+	suite.check(blank == "", "every letter on the signs can be drawn (not: %s)" % blank)
+	suite.check(game.find_children("*", "Label3D", true, false).is_empty(), "writing in the world is painted on, and takes the light")
 	var finds: Finds = game.view._ground.get_node("Finds")
 	var lost := 0
 	for pile in finds._piles:
-		lost += int(not pile.global_position.is_finite() or absf(world.land_top(pile.global_position.x, pile.global_position.z) - pile.global_position.y) > 0.3)
-	suite.check(finds._piles.size() == Ruins.PLACES.size() * 2 and lost == 0, "two crates lie open on the ground by every ruin (%d out of place)" % lost)
+		if finds._piles.find(pile) < Ruins.PLACES.size() * 2:
+			lost += int(not pile.global_position.is_finite() or absf(world.land_top(pile.global_position.x, pile.global_position.z) - pile.global_position.y) > 0.3)
+	suite.check(finds._piles.size() == Ruins.PLACES.size() * 2 + Crossing.FINDS.size() and lost == 0, "two crates lie open on the ground by every ruin (%d out of place)" % lost)
 	for i in range(1, finds._piles.size()):
 		if finds._piles[i].global_position.distance_to(finds._piles[i - 1].global_position) < 4.0:
 			suite.check(false, "crates %d and %d stand in each other" % [i - 1, i])
@@ -171,6 +198,40 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 
 ## Crosses the gorge as a player would: oak is too weak, strapped oak reaches the old pier, and
 ## steel reaches the far side. Until then nobody gets over.
+## In at the doors of Third Crew's village and up to the tramway, on a player's own feet.
+static func _village(suite: SceneTree, game: Node3D) -> void:
+	var bunks := Crossing.stand("bunkhouse", game.world.land_top)
+	var tower := Crossing.stand("weigh_house", game.world.land_top)
+	var cook := Crossing.stand("cookhouse", game.world.land_top)
+	var store := Crossing.stand("store", game.world.land_top)
+	for route: Array in [
+		["into the bunkhouse", bunks, [Vector3(-2.6, -0.1, 8.0), Vector3(-2.6, 0, 1.2), Vector3(3.9, 0, -0.6)]],
+		["into the cookhouse", cook, [Vector3(1.4, 0, 6.0), Vector3(1.4, 0, 0.3)]],
+		["into the store", store, [Vector3(0.6, 0, 5.0), Vector3(0.6, 0, 0.9)]],
+		["up the weigh tower and out along the tramway", tower, [Vector3(6.5, -3.4, -2.95), Vector3(-0.9, 0, -2.95), Vector3(-1.1, 0, -1.0), Vector3(-0.6, 0, 0.6), Vector3(0, 0, 3.2), Vector3(-0.8, -0.3, 9.0)]],
+	]:
+		var spots: Array = route[2]
+		var player: CharacterBody3D = game.player
+		player.position = route[1] * (spots[0] as Vector3) + Vector3.UP * 0.9
+		player.velocity = Vector3.ZERO
+		await suite.frames(20)
+		var got := true
+		for i in range(1, spots.size()):
+			var goal: Vector3 = route[1] * (spots[i] as Vector3)
+			_press(KEY_W, true)
+			for tick in 600:
+				var away := goal - player.global_position
+				player.rotation.y = atan2(-away.x, -away.z)
+				if Vector2(away.x, away.z).length() < 0.35:
+					break
+				await suite.physics_frame
+			got = got and Vector2(goal.x - player.global_position.x, goal.z - player.global_position.z).length() < 0.6 and absf(player.global_position.y - goal.y) < 0.9
+			if not got:
+				break
+		_press(KEY_W, false)
+		suite.check(got, "a player can walk %s (%s)" % [route[0], route[1].affine_inverse() * player.global_position])
+
+
 static func _bridge(suite: SceneTree, game: Node3D) -> void:
 	var world: RefCounted = game.world
 	var lay := func(from: float, to: float, onto: int) -> String:

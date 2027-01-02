@@ -119,6 +119,7 @@ static func _hands_on(suite: SceneTree) -> void:
 	await suite.frames(3)
 	suite.check(game.driving.riding == hauler, "E gets on (%s)" % builder.message)
 	var from := world.pose(hauler).origin
+	var right: Vector3 = world.pose(hauler).basis.x.cross(Vector3.UP)  # It faces wherever the builder looked.
 	_key(KEY_W, true)
 	await suite.frames(75)
 	_key(KEY_D, true)
@@ -126,7 +127,7 @@ static func _hands_on(suite: SceneTree) -> void:
 	_key(KEY_D, false)
 	_key(KEY_W, false)
 	var there := world.pose(hauler)
-	suite.check(from.distance_to(there.origin) > 2.0 and there.basis.x.z > 0.1, "W pedals and D steers right (%.1f m)" % from.distance_to(there.origin))
+	suite.check(from.distance_to(there.origin) > 2.0 and there.basis.x.dot(right) > 0.1, "W pedals and D steers right (%.1f m)" % from.distance_to(there.origin))
 	suite.check(player.position.distance_to(there * game.driving.SEAT) < 0.25, "the player stays in the seat")
 	suite.check(absf(game.view.nodes[hauler].get_node("Front").get_child(1).rotation.z) > 0.1 and game.view.nodes[hauler].position.distance_to(there.origin) < 0.3, "and its wheels turn")
 	await suite.frames(60)

@@ -76,6 +76,14 @@ func bind(world: RefCounted) -> void:
 	seen = den.picture()
 
 
+## Where something is awake in the deep, or about to be. INF if all is quiet.
+func stirring() -> Vector3:
+	for beast: Dictionary in seen.beasts:
+		if beast.mood not in ["beaten", "leave"]:
+			return beast.at
+	return seen.focus if seen.warning >= 0.0 else Vector3.INF
+
+
 func me() -> int:
 	return multiplayer.get_unique_id() if game.net.online else 1
 

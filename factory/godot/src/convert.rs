@@ -7,6 +7,7 @@ use factory_rules::{
     maths::{self, Pose, Vec3, vec3},
     parts::*,
     seams::Seam,
+    stamps::Join,
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,6 +52,12 @@ pub fn from_transform(xf: Transform3D) -> Pose {
 }
 
 // ---------------------------------------------------------------- To Godot
+
+/// Links that something new would have, each [from, to, drives, the part that is there already].
+pub fn joins_array(joins: &[Join]) -> VarArray {
+    let list = |join: &Join| varray![vector(join.from), vector(join.to), join.drives, join.old].to_variant();
+    joins.iter().map(list).collect()
+}
 
 pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
     let values = [

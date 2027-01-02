@@ -57,6 +57,14 @@ static func about(id: String, recipes: Array) -> String:
 	return "\n".join(out)
 
 
+## What a part costs, for the HUD. Free-Build charges nothing, so there it is only what a campaign would.
+static func price(cost: Dictionary, have: Dictionary, charged: bool) -> String:
+	if charged:
+		return cost_text(cost, have)
+	var text := amounts(cost)
+	return "" if text == "" else text + " in a campaign"
+
+
 ## "3 timber (have 5), 4 flint (have 1)" for a part's cost. "" if it is free.
 static func cost_text(cost: Dictionary, have: Dictionary) -> String:
 	var out: Array[String] = []
@@ -64,6 +72,15 @@ static func cost_text(cost: Dictionary, have: Dictionary) -> String:
 		var need := int(cost.get(id, 0))
 		if need > 0:
 			out.append("%d %s (have %d)" % [need, str(SOURCES[id][0]).to_lower(), int(have.get(id, 0))])
+	return ", ".join(out)
+
+
+## "2 timber, 1 rope" for what a part is made of. "" for nothing.
+static func amounts(of: Dictionary) -> String:
+	var out: Array[String] = []
+	for id: String in COSTS:
+		if int(of.get(id, 0)) > 0:
+			out.append("%d %s" % [of[id], str(SOURCES[id][0]).to_lower()])
 	return ", ".join(out)
 
 
@@ -87,7 +104,7 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 			return "Steel: smelt it in a Blast Furnace with Bellows."
 		return "Iron fittings: %s." % SOURCES.fittings[1] if problem.contains("fitting") else ""
 	if problem == "Not enough timber.":
-		return "Right click a part you don't need to get its timber back."
+		return "Hold right click on a part you don't need to get its timber back."
 	if problem.begins_with("Reverse-engineer"):
 		var kit := GoblinFactory.part_kit(kind)
 		return "Press E on the Camp Workbench and unlock the %s." % KITS[kit] if kit > 0 and kit < KITS.size() else ""
@@ -96,7 +113,7 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 	if problem.begins_with("Blocked by ground"):
 		return "Turn it with the wheel, aim somewhere clearer, or dig the ground away."
 	if problem.begins_with("Blocked by "):
-		return "Move it over, turn it with the wheel, or right click what is in the way."
+		return "Move it over, turn it with the wheel, or hold right click on what is in the way."
 	if problem.begins_with("Too far from solid rock"):
 		return "Build out from the edge, or strengthen the parts that hold it."
 	if problem == "You are standing there.":

@@ -22,6 +22,31 @@ unsafe impl ExtensionLibrary for Extension {
 }
 
 /// A way that is being looked for a bit at a time. See `GoblinFactory.look_for_way`.
+fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>) -> VarDictionary {
+    let (mut cost, mut count, mut stronger) = (PartCost::default(), 0i64, 0i64);
+    let mut kits = std::collections::BTreeSet::new();
+    for part in parts {
+        cost = cost.add(part.campaign_cost());
+        count += 1;
+        stronger += i64::from(part.tier > 0 || part.silk);
+        kits.insert(part.kind.kit());
+    }
+    kits.remove(&0);
+    let paid = kits.iter().filter_map(|&kit| kit_cost(kit)).fold((0, 0), |sum, kit| (sum.0 + kit.0, sum.1 + kit.1));
+    vdict! {
+        "parts" => count,
+        "timber" => cost.timber,
+        "flint" => cost.flint,
+        "rope" => cost.rope,
+        "fittings" => cost.fittings,
+        "mechanisms" => cost.mechanisms,
+        "kits" => &kits.into_iter().collect::<Array<i64>>(),
+        "kit_timber" => paid.0,
+        "kit_iron" => paid.1,
+        "stronger" => stronger,
+    }
+}
+
 #[derive(GodotClass)]
 #[class(no_init, base = RefCounted)]
 pub struct WaySearch {
@@ -568,15 +593,32 @@ impl GoblinFactory {
         Kind::named(&kind.to_string()).map_or(0, Kind::kit)
     }
 
+    /// What the parts of a copy would take in a campaign: each material, how many `parts`, the
+    /// `kits` that unlock them and their price, and how many are `stronger` than they were built.
+    #[func]
+    fn bill_of(copy: VarArray) -> VarDictionary {
+        let keys = Keys::default();
+        let parts = copy.iter_shared().filter_map(|part| read_part(&part.try_to().ok()?, &keys));
+        bill_dict(parts.collect::<Vec<_>>().iter())
+    }
+
+    /// The same for everything standing within `near` metres of `at`.
+    #[func]
+    fn bill_near(&self, at: Vector3, near: f64) -> VarDictionary {
+        let here = |part: &&Part| f64::from((vector(part.origin()) - at).length()) <= near;
+        bill_dict(self.world.save().machines.iter().map(|m| &m.part).filter(here))
+    }
+
+    /// What a part uses up when it is placed. Free-Build (not `gated`) charges nothing. Needs only
+    /// k, and len and wid if it is not the usual size.
     #[func]
     fn part_cost_of(spec: VarDictionary, gated: bool) -> VarDictionary {
+        let mut spec = spec.duplicate_shallow();
+        if !spec.contains_key("p") {
+            spec.set("p", Vector3::ZERO);
+        }
         let Some(place) = read_place(&spec) else { return VarDictionary::new() };
-        let part = place.part();
-        let c = if gated {
-            part.campaign_cost()
-        } else {
-            PartCost { timber: part.cost(), ..PartCost::default() }
-        };
+        let c = if gated { place.part().campaign_cost() } else { PartCost::default() };
         vdict! {
             "timber" => c.timber,
             "flint" => c.flint,
@@ -683,6 +725,21 @@ impl GoblinFactory {
         let joins: VarArray =
             look.joins.iter().map(|&(a, b, drives)| varray![vector(a), vector(b), drives].to_variant()).collect();
         vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
+    }
+
+    /// What a new part would be joined to if it went here, each [from, to, drives, the other part].
+    /// Nothing is built.
+    #[func]
+    fn look_at_place(&mut self, command: VarDictionary) -> VarArray {
+        read_place(&command).map_or_else(VarArray::new, |place| joins_array(&self.world.look_at_place(&place)))
+    }
+
+    /// How many parts of a row can be built, from its first on, and why no more: [count, reason].
+    #[func]
+    fn row_fits(&self, places: VarArray) -> VarArray {
+        let wanted = places.iter_shared().map_while(|place| read_place(&place.try_to().ok()?)).collect::<Vec<_>>();
+        let (count, stop) = self.world.row_fits(&wanted);
+        varray![count as i64, stop.err().unwrap_or_default().as_str()]
     }
 
     /// Why a new part cannot go here, or "".
