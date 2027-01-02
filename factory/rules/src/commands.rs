@@ -1366,6 +1366,7 @@ impl World {
         let stock = &mut self.save.stock;
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
         (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
+        (self.save.stock.loot, self.save.stock.loot_cargo) = (0, 0);
         self.packs.clear();
         self.forget_load();
         self.repose_all();

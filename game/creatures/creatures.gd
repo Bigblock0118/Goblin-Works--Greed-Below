@@ -26,10 +26,14 @@ const CRIES := {
 	"grub": ["grub_chitter", "grub_gnaw", "grub_squeal"],
 	"stalker": ["stalker_hiss", "stalker_silk", "stalker_shriek"],
 	"delver": ["delver_snort", "grub_gnaw", "delver_grunt"],
+	"swagback": ["delver_grunt", "grub_gnaw", "grub_squeal"],
 }
+## Small ones sound higher.
+const VOICE := {"swagback": 1.45}
 const WARNINGS := {
 	"stalker": "A Silk-Stalker! It's blind, and follows you by ear: stand still and it loses you. It hates steam and work-lamps.",
 	"delver": "An Ironback Delver! Step aside when it charges, so that it hits the wall. Plain oak won't stop it, iron straps (I) will.",
+	"swagback": "A Swagback! It doesn't bite, it steals. Stand by your goods, or chase it down and hit it.",
 }
 
 var game: Node  # main.gd
@@ -66,6 +70,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		den.arms.den = null
 		den.habits.den = null
+		den.thief.den = null
 
 
 func bind(world: RefCounted) -> void:
@@ -320,6 +325,8 @@ func _show_beasts(delta: float) -> void:
 			view.world = game.world
 			add_child(view)
 			_views[beast.id] = view
+		if beast.kind == Den.Thief.KIND:
+			_views[beast.id].carries(seen.get("loot", Vector2i.ZERO))
 		_views[beast.id].show_beast(beast, delta)
 	for id: int in _views.keys():
 		if not here.has(id):
@@ -356,6 +363,7 @@ func _show(event: Dictionary) -> void:
 	var player: CharacterBody3D = game.player
 	var near: bool = player.position.distance_to(event.at) < 30.0
 	var kind: String = event.get("kind", _kind_at(event.at))
+	var voice: float = VOICE.get(kind, 1.0)
 	var who: String = Den.KINDS[kind].short
 	match event.e:
 		"dust":
@@ -373,7 +381,7 @@ func _show(event: Dictionary) -> void:
 			if near and WARNINGS.has(event.get("kind", "")):
 				game.builder.message = WARNINGS[event.kind]
 		"windup":
-			_sound(CRIES[kind][0], event.at)
+			_sound(CRIES[kind][0], event.at, voice)
 		"tink":
 			_sound("plate_clank", event.at)
 			if mine:
@@ -393,6 +401,21 @@ func _show(event: Dictionary) -> void:
 			_sound(CRIES[kind][0], event.at, 0.85)
 			if near:
 				game.builder.message = "The %s has licked its wounds. Here it comes!" % who
+		"swipe":
+			_sound(CRIES[kind][0], event.at, voice)
+			if near:
+				game.builder.message = "The swagback is running off with %s! Hit it and it drops them." % _goods(event)
+		"bolt":
+			_sound(CRIES[kind][2], event.at, voice)
+		"munch":
+			_sound(CRIES[kind][1], event.at, voice)
+		"won_back":
+			_effects.grit(event.at)
+			_sound("placing_part", event.at)
+			if near:
+				game.builder.message = "You won back %s. They are in your stock." % _goods(event)
+		"left":
+			game.builder.message = "The swagback grew tired of its loot. You have %s back in your stock." % _goods(event)
 		"thud", "rush":
 			_sound("slam" if event.e == "thud" else "delver_roar", event.at)
 			_effects.grit(event.at)
@@ -416,7 +439,7 @@ func _show(event: Dictionary) -> void:
 				player.add_kick(0.0, 0.03)
 				game.builder.message = "It's dazed! Hit it now."
 		"gnaw":
-			_sound(CRIES[kind][1], event.at)
+			_sound(CRIES[kind][1], event.at, voice)
 		"jam":
 			_sound("blocked_machine", event.at)
 			if near:
@@ -429,7 +452,7 @@ func _show(event: Dictionary) -> void:
 			if not mine:
 				_flinch(event.at)
 				_sound("thwack", event.at)
-			_sound(CRIES[kind][2], event.at)
+			_sound(CRIES[kind][2], event.at, voice)
 		"clang":
 			_sound("skillet_clang" if event.hit else "throw_whoosh", event.at)
 			if mine:
@@ -468,11 +491,11 @@ func _show(event: Dictionary) -> void:
 			_flinch(event.at)
 			_effects.dust(event.at)
 			_sound("slam", event.at)
-			_sound(CRIES[kind][2], event.at)
+			_sound(CRIES[kind][2], event.at, voice)
 			if near:
 				game.builder.message = "The hammer came down on it!" if event.e == "pounded" else "Flattened! Your trap caught it."
 		"won":
-			_sound(CRIES[kind][2], event.at, 0.72)
+			_sound(CRIES[kind][2], event.at, 0.72 * voice)
 			if near:
 				game.builder.message = "The %s has had enough and burrows off. The deep is quiet for now." % who
 		"leave":
@@ -500,6 +523,10 @@ func _show(event: Dictionary) -> void:
 				player.velocity = Vector3.ZERO
 				player.knockdown_timer = 0.0
 				game.builder.message = "You wake at camp covered in soot. You still have everything you carried."
+
+
+func _goods(event: Dictionary) -> String:
+	return "%d %s" % [event.get("count", 0), game.world.porter_says(event.get("cargo", 0))]
 
 
 ## The nearest place on the surface to wake up at.
