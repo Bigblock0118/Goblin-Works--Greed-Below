@@ -704,6 +704,18 @@ impl GoblinFactory {
         self.world.unanchored_near_dig(from_vector(at), radius as f32)
     }
 
+    /// What a machine passes on, by cargo number. See rules/src/goods.rs for the numbers.
+    #[func]
+    fn out_cargo(&self, id: i64) -> i64 {
+        self.world.part_cargo(id)
+    }
+
+    /// What a player loads by hand into a bin, hopper or chute, by cargo number.
+    #[func]
+    fn hand_cargo(&self, id: i64) -> i64 {
+        self.world.hand_cargo(id)
+    }
+
     /// The ore in the ground at a spot: {name, pace, endless, left}. Empty if there is none.
     /// `pace` is how fast a miner works there, next to the scored pit.
     #[func]

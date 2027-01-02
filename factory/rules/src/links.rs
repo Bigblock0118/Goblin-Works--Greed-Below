@@ -609,14 +609,17 @@ impl World {
             let concerns = |to: usize| {
                 Some(from) == fresh || Some(to) == fresh || part.kind == Kind::Bin && lifted.contains(&source)
             };
-            if part.to != 0 || part.kind.feeds().is_empty() {
+            // What these make goes into the shared stock until a player links them to something.
+            let by_choice = |kind: Kind| matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::SteamEngine);
+            let stocks = by_choice(part.kind) || part.kind == Kind::TripHammer;
+            if part.to != 0 || part.kind.feeds().is_empty() || stocks {
                 continue;
             }
             let target = self.nearest(source, |world, to| {
                 let kind = world.part_at(to).kind;
                 let auto_ok =
                     !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
-                let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok;
+                let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok && !by_choice(kind);
                 takes && concerns(to) && world.will_reach(from, to)
             });
             if let Some(target) = target {
