@@ -694,6 +694,8 @@ func _execute_tool_impact(action: String) -> void:
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
 				_overshoot = 1.0
+				if bool(world.stock().get("gated", false)) and world.my_ore() >= World.ARMFUL and int(world.seam_at(hit_point).get("cargo", -1)) == 0:
+					message = "Your arms are full (%d ore), so this ore stays in the rock. Feed a machine or a bin." % World.ARMFUL
 		"fill":
 			if not _on_land():
 				return
@@ -1300,13 +1302,13 @@ func aim_text() -> String:
 		var load_key := Cargo.load_key(world, aimed_id)
 		if load_key != "":
 			keys.append(load_key)
-	elif spec.k == "crusher" and world.stock().raw_ore > 0:
+	elif spec.k == "crusher" and world.my_ore() > 0:
 		var cap := 8
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
 		if held_in >= cap:
 			keys.append("Input full (%d/%d)" % [held_in, cap])
 		else:
-			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, int(world.stock().raw_ore)])
+			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, world.my_ore()])
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
@@ -1415,7 +1417,9 @@ func _physics_process(delta: float) -> void:
 			if mdir.length() > 16.0:
 				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
 	hud.show_radial(_radial_open, _radial_idx)
-	hud.show_stock(stock, world.timber_left(), world.components_left())
+	var left := world.components_left()
+	left.raw_ore = world.my_ore()  # The rest of it is in the other goblins' arms.
+	hud.show_stock(stock, world.timber_left(), left)
 	var in_quarry := Geo.site_at(player.position) == "quarry" and tutorial.step_id() != "road"
 	var qrep: Dictionary = world.quarry_report()
 	var delivered: int = int(qrep.get("delivered", 0))

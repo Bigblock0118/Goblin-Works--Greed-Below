@@ -36,8 +36,6 @@ var gust := 0.0  # 0 is still air, 1 the height of a gust.
 
 var _luck := RandomNumberGenerator.new()
 var _fill_wait := 0.0
-var _gust_in := 6.0
-var _gust_left := 0.0
 var _wind := Vector3.RIGHT
 var _leaf_mesh: MultiMeshInstance3D
 var _meshes: Dictionary = {}
@@ -279,14 +277,10 @@ func _leap(critter: Dictionary, to: Vector3, long: float) -> void:
 	node.rotation.y = atan2(-way.x, -way.z)
 
 
+## The leaves ride the same wind as the grass and trees (art/wind.gd).
 func _blow(delta: float) -> void:
-	_gust_left -= delta
-	_gust_in -= delta
-	if _gust_in <= 0.0:
-		_gust_in = _luck.randf_range(12.0, 30.0)
-		_gust_left = 3.5
-		_wind = Vector3.RIGHT.rotated(Vector3.UP, _luck.randf_range(-0.6, 0.6))
-	var want := sin(clampf(_gust_left / 3.5, 0.0, 1.0) * PI)
+	_wind = Vector3(Wind.direction.x, 0.0, Wind.direction.y)
+	var want := clampf((Wind.strength - 0.3) / 0.7, 0.0, 1.0)
 	gust = move_toward(gust, want, delta * 1.5)
 
 
