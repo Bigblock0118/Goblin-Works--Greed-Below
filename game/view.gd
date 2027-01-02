@@ -52,6 +52,55 @@ func _static(parent: Node3D, box: Dictionary) -> void:
 	parent.add_child(body)
 
 
+func _place_props(site_name: String) -> void:
+	var o := Geo.origin(site_name)
+	var items: Array = []
+	if site_name == "yard":
+		items = [
+			["crate", Vector3(-3.2, 0, 2.5), 18.0],
+			["crate", Vector3(-3.8, 0, 1.9), -12.0],
+			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
+			["lantern", Vector3(-3.6, 0, -2.5), 35.0],
+			["ruined_gear", Vector3(4.5, 0, 3.2), 25.0],
+		]
+	elif site_name == "quarry":
+		items = [
+			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
+			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0],
+			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0],
+			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
+			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
+			["ruined_machine", Vector3(9.5, 0.0, 7.0), -25.0],
+		]
+	else:
+		items = [
+			["lantern", Vector3(-2.0, 0, 2.0), 20.0],
+			["crate", Vector3(1.8, 0, 0.8), -15.0],
+			["barrel", Vector3(2.5, 0, 0.5), 0.0],
+		]
+	for item: Array in items:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = Models.prop(item[0])
+		mesh.position = o + item[1]
+		mesh.rotation_degrees.y = item[2]
+		if item[0] == "lantern":
+			var light := OmniLight3D.new()
+			light.position = Vector3(0.32, 0.9, 0)
+			light.light_color = Color(1.0, 0.72, 0.35)
+			light.light_energy = 1.6
+			light.omni_range = 8.0
+			mesh.add_child(light)
+		elif item[0] == "sign":
+			var lbl := Label3D.new()
+			lbl.text = "Get the iron up here.\nHow is your problem."
+			lbl.position = Vector3(0, 1.05, 0.1)
+			lbl.pixel_size = 0.0045
+			lbl.modulate = Color(0.95, 0.9, 0.78)
+			lbl.outline_size = 8
+			mesh.add_child(lbl)
+		_scenery.add_child(mesh)
+
+
 func _clear(parent: Node) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
@@ -65,6 +114,7 @@ func refresh() -> void:
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
+		_place_props(site)
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:

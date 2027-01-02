@@ -668,3 +668,48 @@ static func fitting(kind: String) -> Mesh:
 					kit.bar(Vector3(x, 0.08, -0.06), Vector3(x, 0.08, 0.06), 0.03, 0.07, Y, "iron_bar", 0.0)
 		_made[kind] = kit.build()
 	return _made[kind]
+
+
+## Decorative goblin worksite props built with the shared materials and Shapes kit.
+static func prop(kind: String) -> Mesh:
+	var key := "prop:" + kind
+	if not _made.has(key):
+		var kit := Shapes.new(11)
+		match kind:
+			"crate":
+				for y: float in [0.05, 0.55]:
+					kit.bar(Vector3(-0.28, y, 0), Vector3(0.28, y, 0), 0.56, 0.08, Y, "oak_planks", 0.002)
+				for x: float in [-0.25, 0.25]:
+					for z: float in [-0.25, 0.25]:
+						kit.bar(Vector3(x, 0.05, z), Vector3(x, 0.55, z), 0.08, 0.08, X, "oak_board")
+				for side: float in [-0.26, 0.26]:
+					kit.bar(Vector3(side, 0.06, -0.26), Vector3(side, 0.54, 0.26), 0.07, 0.03, Y, "oak_board")
+			"barrel":
+				var profile: Array[Vector2] = [Vector2(0, 0.24), Vector2(0.05, 0.28), Vector2(0.38, 0.34), Vector2(0.7, 0.28), Vector2(0.75, 0.24)]
+				kit.turned(Vector3.ZERO, Y, profile, "oak_board", 16, 0.004)
+				for h: float in [0.16, 0.58]:
+					kit.hoop(Vector3(0, h, 0), Y, 0.32, 0.04, 0.018, "iron_bar", 16)
+			"lantern":
+				kit.bar(Vector3.ZERO, Vector3(0, 1.35, 0), 0.09, 0.09, Z, "oak_board")
+				kit.bar(Vector3(0, 1.3, 0), Vector3(0.35, 1.3, 0), 0.07, 0.07, Y, "oak_board")
+				kit.pipe(Vector3(0.32, 1.05, 0), Vector3(0.32, 1.28, 0), 0.015, "iron_bar", 8)
+				kit.turned(Vector3(0.32, 0.85, 0), Y, [Vector2(0, 0.08), Vector2(0.16, 0.1), Vector2(0.2, 0.04)], "embers", 8)
+				kit.turned(Vector3(0.32, 1.03, 0), Y, [Vector2(0, 0.12), Vector2(0.05, 0.02)], "iron_bar", 8)
+			"sign":
+				kit.bar(Vector3.ZERO, Vector3(0, 1.25, 0), 0.1, 0.1, Z, "oak_board")
+				kit.bar(Vector3(-0.65, 1.05, 0.06), Vector3(0.65, 1.05, 0.06), 0.05, 0.55, Z, "oak_planks")
+			"ruined_gear":
+				_gear(kit, Vector3(0, 0.08, 0), Y, 0.55, 0.12, 12)
+				kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.25, 0), 0.07, "iron_bar", 10)
+			"ruined_machine":
+				for y: float in [0.06, 0.86]:
+					for z: float in [-0.36, 0.36]:
+						kit.bar(Vector3(-0.52, y, z), Vector3(0.52, y, z), 0.09, 0.09, Y, "oak_board")
+				for x: float in [-0.48, 0.48]:
+					for z: float in [-0.36, 0.36]:
+						kit.bar(Vector3(x, 0.06, z), Vector3(x, 0.86, z), 0.09, 0.09, X, "oak_board")
+				kit.bar(Vector3(-0.5, 0.2, -0.35), Vector3(0.5, 0.85, 0.35), 0.09, 0.09, Y, "oak_planks")
+				_gear(kit, Vector3(0.58, 0.5, 0), X, 0.32, 0.08, 10)
+				kit.pipe(Vector3(-0.6, 0.5, 0), Vector3(0.65, 0.5, 0), 0.05, "iron_bar", 10)
+		_made[key] = kit.build()
+	return _made[key]
