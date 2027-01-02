@@ -1,24 +1,14 @@
 @echo off
-rem Everything in one go, most useful first. Each result is saved as it is made, so stopping early
-rem keeps what is done. Press Esc in the game to stop.
+rem Lighting costs, then the benchmark, both on High. Results are saved as they are made, so stopping
+rem early keeps what is done. Press Esc in the game to stop.
 set GAME="%~dp0Goblinworks.exe"
-echo Five steps, about 25 minutes. Leave the mouse and keyboard alone. Esc in the game stops.
-echo The lighting costs run three times, once for each quality, so the same places come round again.
+echo Two steps, about 7 minutes. Leave the mouse and keyboard alone. Esc in the game stops.
 echo.
-echo Step 1 of 5: lighting costs on High
-start /wait "" %GAME% -- --costs --quality=high --step=1/5
+echo Step 1 of 2: lighting costs, about 3 minutes
+start /wait "" %GAME% -- --costs --quality=high --step=1/2
 if errorlevel 1 goto stopped
-echo Step 2 of 5: benchmark
-start /wait "" %GAME% -- --benchmark --quality=high --quit --step=2/5
-if errorlevel 1 goto stopped
-echo Step 3 of 5: pictures
-start /wait "" %GAME% -- --benchmark --pictures --quality=high --quit --step=3/5
-if errorlevel 1 goto stopped
-echo Step 4 of 5: lighting costs on Medium
-start /wait "" %GAME% -- --costs --quality=medium --step=4/5
-if errorlevel 1 goto stopped
-echo Step 5 of 5: lighting costs on Low
-start /wait "" %GAME% -- --costs --quality=low --step=5/5
+echo Step 2 of 2: benchmark, about 4 minutes
+start /wait "" %GAME% -- --benchmark --quality=high --seconds=8 --quit --step=2/2
 if errorlevel 1 goto stopped
 echo.
 echo All done. The results are in the benchmark-results folder.

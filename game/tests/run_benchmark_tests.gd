@@ -85,7 +85,7 @@ func _run() -> void:
 	costs.arrive = 0.1
 	game.add_child(costs)
 	var parts: Dictionary = await costs.finished
-	check(parts.places.size() == costs.PLACES.size() and parts.places[0].parts.size() == costs.switches().size(), "the cost of every part of the picture is measured in every place")
+	check(parts.places.size() == costs.SHORT_PLACES.size() and parts.places[0].parts.size() == costs.SHORT_SWITCHES.size(), "the short cost run times each of its places and switches (%d, %d)" % [parts.places.size(), parts.places[0].parts.size()])
 	check(game._daylight.sun.shadow_enabled and game._daylight._mist.visible, "everything is switched back on")
 	await process_frame  # The report is sent from inside the benchmark, which this frees.
 	root.remove_child(game)
