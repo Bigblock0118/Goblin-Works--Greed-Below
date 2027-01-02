@@ -50,6 +50,8 @@ pub(crate) struct Drive {
     pub track: Option<Track>,
     /// Where clamps hold that cart on the way.
     pub stops: Vec<(f64, usize)>,
+    /// A hauler goes anywhere, and takes itself along.
+    pub wanders: bool,
     pub axis: Vec3,
     pub turn: f64,
     /// The ram or winch that moves a hinge. Without one it is only a pivot.
@@ -143,6 +145,10 @@ impl Wiring {
     /// Everywhere a part can ever be.
     fn reach(&self, at: usize) -> Bounds {
         let node = &self.nodes[at];
+        let wanders = |at: usize| self.nodes[at].drive.as_ref().is_some_and(|drive| drive.wanders);
+        if wanders(at) || self.drivers(at).any(wanders) {
+            return Bounds::around(node.base.origin, Vec3::ONE * 1e5);
+        }
         let drives = self.drivers(at).filter_map(|driver| self.nodes[driver].drive.as_ref());
         let (centre, radius) =
             drives.fold((node.base.origin, node.half.length()), |ball, drive| drive.sweep(ball));
@@ -210,7 +216,8 @@ impl World {
         for at in 0..machines.len() {
             let winds = machines[at].part.kind == Kind::Winch;
             let end = if winds { wiring.rope(machines, at).1 } else { wiring.nodes[at].to };
-            wiring.nodes[at].load = end;
+            let itself = machines[at].part.kind == Kind::Hauler;
+            wiring.nodes[at].load = if itself { Some(at) } else { end };
         }
         wiring.join_rails(machines);
         self.wire_drives(&mut wiring);
@@ -274,6 +281,7 @@ impl World {
                 },
                 track: (part.kind == Kind::Rail).then(|| wiring.track_from(at)),
                 stops: Vec::new(),
+                wanders: part.kind == Kind::Hauler,
                 axis,
                 turn: sense * motor.map_or(BY_HAND, |&(_, turn)| turn),
                 motor: motor.map(|&(motor, _)| motor),
@@ -308,6 +316,9 @@ impl World {
             Some((which, progress)) if which == driver => progress,
             _ => self.state_at(driver).progress,
         };
+        if drive.wanders {
+            return self.shift(driver, suppose) * self.haul_motion(driver);
+        }
         self.shift(driver, suppose) * drive.motion(progress)
     }
 
@@ -326,7 +337,13 @@ impl World {
 
     fn repose_from(&mut self, at: usize, shift: Pose) {
         let Some(drive) = self.wiring.nodes[at].drive.take() else { return };
-        let shift = shift * drive.motion(self.state_at(at).progress);
+        let moved =
+            if drive.wanders { self.haul_motion(at) } else { drive.motion(self.state_at(at).progress) };
+        let shift = shift * moved;
+        if drive.wanders {
+            let node = &mut self.wiring.nodes[at];
+            node.pose = shift * node.base;
+        }
         for &member in &drive.carried {
             let node = &mut self.wiring.nodes[member];
             node.pose = shift * node.base;

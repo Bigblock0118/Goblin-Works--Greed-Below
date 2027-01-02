@@ -169,6 +169,10 @@ impl World {
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
+        if self.is_hauler(at) {
+            self.roll_hauler(at, delta);
+            return;
+        }
         if self.ungrounded(at) || self.track_undermined(at) {
             self.state_mut(at).status = Status::Says(NO_GROUND);
             return;

@@ -27,6 +27,8 @@ pub enum Command {
     Toggle(Id),
     /// Keeps cranking a winch or pushing a hinge, for as long as it is sent.
     Work(Id),
+    /// Pedals and steers a hauler, for as long as it is sent. Both go from -1 to 1.
+    Steer { id: Id, pedal: f64, turn: f64 },
     /// Locks a hinge where it is, or sets it free.
     Lock(Id),
     Power,
@@ -228,6 +230,8 @@ pub(crate) fn ensure(ok: bool, reason: &str) -> Outcome {
     if ok { Ok(()) } else { refuse(reason) }
 }
 
+const MOVED: &str =
+    "That has moved. Put it back where it was built first. Backspace sends an empty hauler home.";
 const AIM: &str = "Aim at a part first.";
 /// How near a hinge must be to where it was built to lock there exactly, in radians.
 const LOCK_SNAP: f64 = 0.15;
@@ -290,6 +294,7 @@ impl World {
                 }
                 Ok(())
             }
+            Command::Steer { id, pedal, turn } => self.steer(id, pedal, turn),
             Command::Lock(id) => self.lock(id),
             Command::Power => {
                 self.save.stock.power = !self.save.stock.power;
@@ -618,7 +623,9 @@ impl World {
                     && state.cargo != 0;
                 ensure(!mixed, "That already holds another cargo.")?;
                 if kind == Kind::Bin
-                    && self.wiring.nodes[at].driver.is_some_and(|d| self.state_at(d).progress != 0.0)
+                    && self.wiring.nodes[at]
+                        .driver
+                        .is_some_and(|d| !self.is_hauler(d) && self.state_at(d).progress != 0.0)
                 {
                     return refuse("Wait for the bin to return to the bottom.");
                 }
@@ -672,10 +679,7 @@ impl World {
         self.place_problem(place)?;
         let mut part = place.part();
         if let Some(support) = self.part(place.on) {
-            ensure(
-                !self.moved(place.on),
-                "That has moved. Put it back where it was built before building on it.",
-            )?;
+            ensure(!self.moved(place.on), MOVED)?;
             part.on = place.on;
             // What a driver moves stays separate from the group that the driver stands on.
             if !support.kind.drives() && !part.kind.drives() {
@@ -827,7 +831,7 @@ impl World {
 
     pub(crate) fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
-        ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
+        ensure(!busy, MOVED)?;
         self.apply(&changes, Way::Forward);
         let actor = self.current_actor;
         self.undo.push(HistoryEntry { actor, kind: EntryKind::Build(changes) });
@@ -1118,6 +1122,7 @@ impl World {
         ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
         let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
+        ensure(!self.is_hauler(at), "Press E on a hauler to get on and drive it.")?;
         let docked = self.docked(at);
         let state = self.state_mut(at);
         if docked {
@@ -1171,6 +1176,9 @@ impl World {
     fn safe_reset(&mut self, id: Id) -> Outcome {
         let target = self.mover_of(id).unwrap_or(id);
         let Some(at) = self.find(target) else { return refuse(AIM) };
+        if self.is_hauler(at) {
+            return self.call_home(at);
+        }
         let clear_home = self.wiring.nodes[at].drive.as_ref().is_some_and(|drive| {
             let cur = self.state_at(at).progress;
             [0.75, 0.5, 0.25, 0.0]
