@@ -7,10 +7,13 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const SIDE := 8.0  # Metres across a chunk.
 const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
+const USEC := 1500  # Time a tick for making land farther off. At least one chunk is made, if any is ready.
 const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
 const REACH := 5  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
+const DEEP_AT_ONCE := 1  # The same up and down. Layers beyond it are made in time in the background.
+const FREED_A_TICK := 2  # Chunks left behind that are freed each tick. Freeing a whole row holds up a frame.
 const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
 const FAR_DROP := 0.4  # How far the coarse surface lies under the real one.
 const FAR_PIECE := 48  # Of those steps across each piece of it. Pieces out of view are not drawn.
@@ -26,6 +29,7 @@ var _littered: Dictionary = {}  # site -> true
 var _here := Vector3i.MAX  # The chunk the player is in.
 var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
 var _waited := 0
+var _left: Array[StaticBody3D] = []  # Chunks far behind, still to be freed.
 var _site := ""
 var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
 var _far: ShaderMaterial
@@ -36,6 +40,7 @@ func _init(of_world: World) -> void:
 	if _far_mesh == null:
 		_far_mesh = ArrayMesh.new()
 		var valley := world.valley_far(FAR_STEP)
+		River.open_beds(valley, FAR_STEP)
 		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, valley)
 		var points: PackedVector3Array = valley[Mesh.ARRAY_VERTEX]
 		var across := 1
@@ -79,6 +84,8 @@ func enter(site: String, at: Vector3) -> void:
 
 ## Makes the land around the player and lets go of what is far behind.
 func follow(at: Vector3) -> void:
+	for i in mini(_left.size(), maxi(FREED_A_TICK, _left.size() / 30)):
+		_left.pop_back().free()
 	var here := Vector3i((at / SIDE).floor())
 	if here != _here:
 		if Vector3(here - _here).length() > 2.0:
@@ -93,7 +100,7 @@ func follow(at: Vector3) -> void:
 			if _chunks.has(chunk):
 				continue
 			var off := (chunk - here).abs()
-			if maxi(off.x, off.z) < AT_ONCE and off.y <= 2:
+			if maxi(off.x, off.z) < AT_ONCE and off.y <= DEEP_AT_ONCE:
 				_have(chunk)
 			else:
 				_wanted.append(chunk)
@@ -104,7 +111,7 @@ func follow(at: Vector3) -> void:
 			var off := (chunk - here).abs()
 			if maxi(off.x, off.z) > REACH + 1 and not keep.has(chunk) and not _site_chunks.has(chunk):
 				if _chunks[chunk] != null:
-					_chunks[chunk].queue_free()
+					_left.append(_chunks[chunk])
 				_chunks.erase(chunk)
 				_waiting.erase(chunk)
 		_waited = 0
@@ -115,7 +122,8 @@ func follow(at: Vector3) -> void:
 	# Working out new land is slow, so that is done in the background, and only what is ready is made.
 	var made := 0
 	var i := 0
-	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK:
+	var from := Time.get_ticks_usec()
+	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK and (made == 0 or Time.get_ticks_usec() - from < USEC):
 		if world.land_is_ready(_wanted[i]):
 			_have(_wanted.pop_at(i))
 			made += 1
@@ -163,12 +171,14 @@ func _make(chunk: Vector3i) -> void:
 		body.add_child(MeshInstance3D.new())
 		add_child(body)
 		_chunks[chunk] = body
+	var covered := Cave.shelter(world, surface[0], chunk)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface[0])
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
-	Undergrowth.strew(body, surface[0], chunk)
+	Undergrowth.strew(body, surface[0], chunk, covered)
+	Cave.strew(body, surface[0], chunk, covered)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
