@@ -60,6 +60,7 @@ var _said := 0.0  # How far into the line it is, and how long the line is.
 var _saying := 0.0
 var _mouth := 0.0  # How far open, from 0 to 1.
 var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
+var lifting: Node3D  # Something heavy that it has hold of.
 var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
 var _tool: MeshInstance3D
@@ -426,6 +427,17 @@ func carry(mesh: Mesh) -> void:
 
 ## A palm on each side of what it carries, which rides up and down with its steps.
 func hold_load() -> void:
+	if is_instance_valid(lifting):
+		# Both hands under its near edge, wherever that is.
+		var middle := to_local(lifting.global_position)
+		var way := Vector3(middle.x, 0, middle.z).normalized()
+		var across := way.cross(Vector3.UP)
+		for side: String in ["left", "right"]:
+			var out := -1.0 if side == "left" else 1.0
+			var near := 1.0 if way.z < 0.0 else -1.0  # Behind its back, left and right change places.
+			GoblinGrip.reach(self, side, middle - way * 0.52 + across * out * near * 0.2 + Vector3.UP * 0.1, way + Vector3.DOWN * 0.3,
+					Vector3(0, 1, 0), Vector3(out, -0.4, 0.3))
+		return
 	if _load == null or not _load.visible:
 		return
 	_load.position = GoblinGrip.basket_place(self) + Vector3.UP * (skeleton.get_bone_pose_position(_bones.hips).y - _hips.y)

@@ -120,6 +120,11 @@ func _spots(cart: int) -> Array[Dictionary]:
 				absf(at.basis.x.x) * half.x + absf(at.basis.y.x) * half.y + absf(at.basis.z.x) * half.z,
 				absf(at.basis.x.y) * half.x + absf(at.basis.y.y) * half.y + absf(at.basis.z.y) * half.z,
 				absf(at.basis.x.z) * half.x + absf(at.basis.y.z) * half.y + absf(at.basis.z.z) * half.z)})
+	for id: int in game.heavy.finds:
+		var find: Dictionary = game.heavy.finds[id]
+		if find.on == cart:
+			var size: Vector3 = game.heavy.KINDS[find.kind].size
+			things.append({"id": -id, "k": "find", "at": find.rest + Vector3.UP * size.y * 0.5, "reach": size * 0.5})
 	var out: Array[Dictionary] = []
 	var taken: Array[int] = []
 	for spot in SEATS:

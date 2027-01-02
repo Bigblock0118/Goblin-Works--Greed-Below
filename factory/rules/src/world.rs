@@ -278,6 +278,9 @@ pub struct World {
     pub(crate) packs: BTreeMap<i64, i64>,
     /// Who rides each mine cart. See ride.rs. Not saved.
     pub(crate) riders: BTreeMap<Id, Vec<crate::ride::Rider>>,
+    /// Who works each machine by hand, and for how many seconds more. See together.rs. Not saved.
+    pub(crate) hands: BTreeMap<Id, BTreeMap<i64, f64>>,
+    pub(crate) burdens: BTreeMap<Id, i64>,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
     /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
@@ -327,6 +330,7 @@ impl World {
         self.save = save;
         self.packs.clear();
         self.riders.clear();
+        self.hands.clear();
         self.load.clear();
         self.revision += 1;
         if same {
@@ -476,13 +480,13 @@ impl World {
     /// Weight on a winch or hinge. Cargo in a bin or hopper counts.
     pub(crate) fn weigh(&self, members: &[usize]) -> i64 {
         let weight = |&at: &usize| {
-            let Machine { part, state, .. } = &self.save.machines[at];
+            let Machine { id, part, state } = &self.save.machines[at];
             let each = crate::recipes::cargo_iron_equiv(state.cargo).max(1);
             let held = match part.kind {
                 Kind::Bin | Kind::Hopper => (state.input + state.output) * each,
                 _ => 0,
             };
-            part.cost().max(1) + held
+            part.cost().max(1) + held + self.burdens.get(id).copied().unwrap_or(0)
         };
         members.iter().map(weight).sum()
     }

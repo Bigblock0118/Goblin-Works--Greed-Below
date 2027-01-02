@@ -261,10 +261,10 @@ impl World {
                 self.forget_load();
                 if self.part(id).is_some_and(|p| p.kind == Kind::Crusher) && !self.turning(id) {
                     if let Some(at) = self.find(id) {
-                        self.state_mut(at).hand = HAND_TIME;
+                        self.lay_hand_on(at);
                     }
                 } else if let Some(at) = self.mover_of(id).and_then(|id| self.find(id)) {
-                    self.state_mut(at).hand = HAND_TIME;
+                    self.lay_hand_on(at);
                 }
                 Ok(())
             }
@@ -933,7 +933,7 @@ impl World {
         }
         if part.kind == Kind::Crusher && !self.turning(id) {
             let at = self.find(id).unwrap_or(0);
-            self.state_mut(at).hand = HAND_TIME;
+            self.lay_hand_on(at);
             return Ok(());
         }
         let clutch = part.kind == Kind::Clutch;
@@ -961,7 +961,7 @@ impl World {
             _ => 1 - state.goal,
         };
         if !clutch {
-            state.hand = HAND_TIME;
+            self.lay_hand_on(at);
         }
         Ok(())
     }

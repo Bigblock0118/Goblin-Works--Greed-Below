@@ -29,6 +29,7 @@ pub mod seams;
 mod simulate;
 mod span;
 mod spin;
+pub mod together;
 pub mod stamps;
 pub mod unlocks;
 mod walk;

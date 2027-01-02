@@ -17,6 +17,7 @@ const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const OrderBoard := preload("res://menus/order_board.gd")
+const Heavy := preload("res://heavy.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Riding := preload("res://riding.gd")
@@ -35,6 +36,7 @@ var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
 var sounds := GameSounds.new()
+var heavy := Heavy.new()
 var music_cues := MusicCues.new()
 var voices := Voices.new()
 var _daylight: Daylight
@@ -155,6 +157,9 @@ func _ready() -> void:
 	riding.name = "Riding"
 	riding.game = self
 	add_child(riding)
+	heavy.name = "Heavy"
+	heavy.game = self
+	add_child(heavy)
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
@@ -377,6 +382,7 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["finds"] = heavy.save()
 		meta["crew"] = view.crew.feelings.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
@@ -387,6 +393,7 @@ func _bind_world_session(w: World) -> void:
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
 		view.crew.feelings.restore(meta.get("crew"))
+		heavy.restore(meta.get("finds"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -443,6 +450,7 @@ func _rebind_world(new_world: World) -> void:
 	sounds.world = world
 	_wading.world = world
 	creatures.bind(world)
+	heavy.restore(null)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
 	order_board.world = world
@@ -658,6 +666,8 @@ func send(command: Dictionary) -> String:
 ## Applies a command to the authoritative world.
 func run(command: Dictionary, actor := 1) -> String:
 	var answer: Variant = creatures.handle(command, actor)
+	if answer == null:
+		answer = heavy.handle(command, actor)
 	if answer != null:
 		return answer
 	if command.get("c") == "morning":

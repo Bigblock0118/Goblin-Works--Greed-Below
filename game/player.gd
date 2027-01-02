@@ -38,6 +38,9 @@ var riding := false  # Driving.gd or riding.gd keeps the player in a seat.
 var seat_eye := SEAT_EYE  # Above that seat.
 var seat_tilt := 0.0  # Leaning over in it.
 var seat_hint := ""  # Shown instead of what they aim at, to keep the view clear.
+var load_pace := 0.0  # Set while something heavy is in the player's hands: how fast they can go with it.
+var tether := Vector3.INF  # Where that is, if they can't get further from it than `tether_length`.
+var tether_length := 1.3
 var gliding := false
 var knockdown_timer := 0.0
 var water_deep := 0.0  # How far the feet are under water. Wading.gd says so.
@@ -202,10 +205,12 @@ func _physics_process(delta: float) -> void:
 	# Ctrl+Z and Ctrl+Y are undo and redo, so they don't start a crouch. One already held stays.
 	var undoing := Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_Y)
 	_set_crouched(not frozen and not on_ladder and Input.is_physical_key_pressed(KEY_CTRL) and (crouched or not undoing))
-	var sprinting := not frozen and not crouched and not sprint_blocked and not encumbered and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
+	var sprinting := not frozen and not crouched and not sprint_blocked and not encumbered and load_pace == 0.0 and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
 	var max_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else SPEED)
 	if encumbered:
 		max_speed *= 0.85
+	if load_pace > 0.0:
+		max_speed = minf(max_speed, load_pace)
 	if knockdown_timer > 0.0:
 		max_speed *= 0.25
 	# Water is heavy to walk in: knee deep a little, chest deep a lot.
@@ -219,11 +224,18 @@ func _physics_process(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, direction.x * max_speed + drift.x, accel)
 	velocity.z = move_toward(velocity.z, direction.z * max_speed + drift.z, accel)
 
+	# Whoever shares a load can walk round it, and not away from it.
+	var stretch := Vector3(global_position.x - tether.x, 0, global_position.z - tether.z) if tether.is_finite() else Vector3.ZERO
+	if stretch.length() > tether_length:
+		var out := stretch.normalized()
+		var away := maxf(0.0, velocity.dot(out))
+		velocity -= out * (away + minf(1.5, (stretch.length() - tether_length) * 6.0))
+
 	# Check climbable ladders in scene.
 	on_ladder = false
 	var ladder_top_y: float = 0.0
 	for lad: Node in get_tree().get_nodes_in_group("ladders"):
-		if not (lad is Node3D):
+		if not (lad is Node3D) or load_pace > 0.0:
 			continue
 		var ln: Node3D = lad as Node3D
 		var lpos: Vector3 = ln.global_position
@@ -257,7 +269,7 @@ func _physics_process(delta: float) -> void:
 		if has_rag_chute and _air_time > 0.22 and velocity.y < -2.8 and Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 			gliding = true
 			velocity.y = maxf(velocity.y, -3.1)
-	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and knockdown_timer <= 0.0:
+	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and load_pace == 0.0 and knockdown_timer <= 0.0:
 		velocity.y = (HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED) * lerpf(1.0, 0.7, wade)
 		_air_time = 0.0
 	else:

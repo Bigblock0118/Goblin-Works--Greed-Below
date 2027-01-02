@@ -78,6 +78,8 @@ var turn_to_recipes: Callable  # Shows only the recipes that use something, in t
 var strike: Callable  # A swing at a creature. True if it took the swing.
 var fire: Callable  # Uses the weapon in hand. True if it did something.
 var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
+var find_lines: Callable  # What heavy.gd says about the find under the crosshair, or in hand.
+var hands_full := false  # Carrying one of those, so no tools.
 var interact: Callable  # E on something to do with creatures. True if it did it.
 var editor_of: Callable  # Which friend is changing a part, or 0.
 var dev_shortcuts := true
@@ -484,6 +486,9 @@ func _sides() -> Dictionary:
 
 
 func try_place() -> void:
+	if hands_full:
+		message = "Your hands are full. E puts it down."
+		return
 	build_mode = true
 	aim(true)
 	if stamping:
@@ -942,6 +947,9 @@ func _take_weapon(at: int) -> void:
 
 
 func _use_tool() -> void:
+	if hands_full:
+		message = "Your hands are full. E puts it down."
+		return
 	if tool in Arms.ALL:
 		if fire.is_valid() and fire.call():
 			_swing = 1.0
@@ -1173,6 +1181,8 @@ func aim_text() -> String:
 			if is_instance_valid(aimed_node) and str(aimed_node.get("mood")) not in ["", "<null>"]:
 				lines.append(aimed_node.mood)
 			lines.append("E   talk")
+		elif aimed_tag.begins_with("find:"):
+			lines.append_array(find_lines.call(aimed_tag))
 		elif aimed_tag.begins_with("pickup:"):
 			var item_key := aimed_tag.get_slice(":", 1)
 			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
@@ -1446,7 +1456,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 func _glow_on_aimed() -> void:
 	var now: Node = null
 	if aimed_id == 0 and is_instance_valid(aimed_node):
-		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "order_board", "mishap_log:", "brazier", "web:", "motherlode"]:
+		for start: String in ["find:", "scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "order_board", "mishap_log:", "brazier", "web:", "motherlode"]:
 			if aimed_tag.begins_with(start):
 				now = aimed_node as Node
 	if now == _glowing:
@@ -1475,6 +1485,8 @@ func _physics_process(delta: float) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Input.is_physical_key_pressed(KEY_X) and _next_dig <= 0.0:
 			_dig()
+		elif hands_full:
+			pass
 		elif not build_mode and tool in ["dig", "fill", "axe"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
 			_start_tool_swing(tool)
 		elif not build_mode and tool in ["skillet", "kettle"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -1525,7 +1537,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
-	hud.show_prompts(player.seat_hint if player.riding else aim_text(), hint_text(), message_text())
+	hud.show_prompts(player.seat_hint if player.riding else "\n".join(find_lines.call("")) if hands_full else aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
 	_update_thrown_torches(delta)
@@ -1554,7 +1566,7 @@ func _update_hand_tool(delta: float) -> void:
 		if _hand_kind != mesh_key:
 			_hand_kind = mesh_key
 			_hand_tool.mesh = ArmsModels.mesh(mesh_key) if ArmsModels.has(mesh_key) else Models.tool(mesh_key)
-	_arms.visible = not hud.is_open() and not player.frozen
+	_arms.visible = not hands_full and not hud.is_open() and not player.frozen
 	# The hands are posed for ARMS_VIEW. This keeps them the same size in the picture at any other.
 	var shrink := tan(deg_to_rad(player.camera.fov) / 2.0) / tan(deg_to_rad(ARMS_VIEW) / 2.0)
 	_arms.scale = Vector3(shrink, shrink, 1.0)

@@ -48,7 +48,7 @@ The suites are `game/tests/run_*.gd`; list them, as there may be more than shown
 | 24601, 24602 | `tests/review_gates.gd` |
 | 24603 | `tests/tutorial.gd` |
 | 24613 | `tests/creature_gates.gd` |
-| 24615 | `tests/rails.gd`, `tests/haulers.gd`, `tests/riding.gd` (one after the other) |
+| 24615 | `tests/rails.gd`, `tests/haulers.gd`, `tests/riding.gd`, `tests/heavy.gd` (one after the other) |
 | 24616 | `tests/creator_saves.gd` |
 | 24621, 24622 | `tests/coop_sync.gd` (host, lossy link) |
 

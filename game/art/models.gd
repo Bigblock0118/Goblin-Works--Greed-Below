@@ -1336,6 +1336,24 @@ static func prop(kind: String) -> Mesh:
 			"ruined_gear":
 				_gear(kit, Vector3(0, 0.08, 0), Y, 0.55, 0.12, 12)
 				kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.25, 0), 0.07, "iron_bar", 10)
+			"find_gear":  # A dwarf gearwheel, as thick as a goblin's arm is long.
+				kit.grease = 0.7
+				_gear(kit, Vector3(0, 0.14, 0), Y, 0.56, 0.2, 14)
+				kit.hoop(Vector3(0, 0.14, 0), Y, 0.4, 0.23, 0.03, "brass", 28)
+				kit.turned(Vector3.ZERO, Y, [Vector2(0, 0.1), Vector2(0.0, 0.16), Vector2(0.24, 0.16), Vector2(0.28, 0.13), Vector2(0.28, 0.07), Vector2(0.2, 0.07)], "iron_plate", 20)
+				for i in 7:
+					kit.rivet(Basis(Y, i * TAU / 7) * Vector3(0.29, 0.245, 0), Y, "brass", 0.028)
+			"find_scales":  # A weighing bed for what is too big for a pocket.
+				for i in 7:
+					kit.bar(Vector3(-0.9 + i * 0.3, 0.12, -0.85), Vector3(-0.9 + i * 0.3, 0.12, 0.85), 0.27, 0.06, Y, "oak_planks", 0.006, "oak_end")
+				for z: float in [-0.7, 0.7]:
+					kit.bar(Vector3(-1.02, 0.05, z), Vector3(1.02, 0.05, z), 0.12, 0.1, Y, "oak_beam", 0.006, "oak_end")
+				kit.bar(Vector3(0, 0, -1.05), Vector3(0, 1.9, -1.05), 0.14, 0.14, X, "oak_beam", 0.008, "oak_end")
+				kit.bar(Vector3(-0.7, 1.62, -1.05), Vector3(0.8, 1.72, -1.05), 0.07, 0.09, Y, "iron_bar", 0.004)
+				kit.hoop(Vector3(0, 1.67, -1.05), Z, 0.1, 0.2, 0.02, "brass", 18)
+				kit.pipe(Vector3(-0.66, 1.62, -1.05), Vector3(-0.66, 0.15, -0.85), 0.014, "iron_bar", 6)
+				kit.pipe(Vector3(0.72, 1.7, -1.05), Vector3(0.72, 1.25, -1.05), 0.014, "iron_bar", 6)
+				kit.turned(Vector3(0.72, 0.98, -1.05), Y, [Vector2(0, 0), Vector2(0, 0.11), Vector2(0.2, 0.13), Vector2(0.27, 0.05), Vector2(0.28, 0)], "iron_plate", 14)
 			"ruined_machine":
 				for y: float in [0.06, 0.86]:
 					for z: float in [-0.36, 0.36]:

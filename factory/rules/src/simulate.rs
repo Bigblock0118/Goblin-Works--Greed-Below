@@ -30,6 +30,7 @@ impl World {
         self.respin();
         self.step_hydraulics_and_boilers(delta);
         self.step_riders(delta);
+        self.step_hands(delta);
         for at in 0..self.save.machines.len() {
             if self.part_at(at).kind.drives() {
                 self.drive(at, delta);
@@ -247,9 +248,10 @@ impl World {
         let by_hand = matches!(engine_part.kind, Kind::Winch | Kind::Rail);
         let cranked = by_hand && !turning && hand > 0.0;
         let silk = engine_part.silk;
+        let hands = if cranked { self.hands_on(at) } else { 1 };
         let capacity = match engine_part.kind {
-            Kind::Winch => Some(self.capacity_at(engine)),
-            Kind::Rail => Some(PUSH_LIMIT),
+            Kind::Winch => Some(self.capacity_at(engine) * hands),
+            Kind::Rail => Some(PUSH_LIMIT * hands),
             _ => None,
         };
         // Metres a second, or degrees a second for a hinge.
@@ -264,7 +266,7 @@ impl World {
             _ if cranked => 0.75,
             _ if silk => 2.5,
             _ => 1.5,
-        } * pace;
+        } * if cranked { self.many_hands(at) } else { pace };
         let mut moved = None;
         let mut stay = 0.0;
         let status = if let Some(why) = self.out_of_range(engine) {
@@ -429,7 +431,7 @@ impl World {
                     } else if output >= recipe.max_output {
                         Status::Says("output full")
                     } else {
-                        if self.job_done(at, delta, recipe.seconds - 0.001) {
+                        if self.job_done(at, delta * self.many_hands(at), recipe.seconds - 0.001) {
                             let state = self.state_mut(at);
                             state.input -= recipe.input_count;
                             state.output += recipe.output_count;

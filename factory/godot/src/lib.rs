@@ -583,6 +583,27 @@ impl GoblinFactory {
         Vector2::new(far as f32, climb as f32)
     }
 
+    /// The weight of the heavy finds that lie on each part, by the part's id.
+    #[func]
+    fn set_burdens(&mut self, burdens: VarDictionary) {
+        let read = |(id, weight): (Variant, Variant)| Some((id.try_to().ok()?, weight.try_to().ok()?));
+        self.world.set_burdens(burdens.iter_shared().filter_map(read));
+    }
+
+    /// Pays for a heavy find that reached the rim. False if nobody wants that kind.
+    #[func]
+    fn pay_for_find(&mut self, kind: GString) -> bool {
+        self.take_back();
+        self.world.pay_for_find(&kind.to_string())
+    }
+
+    /// What a kind of heavy find pays, by what it is paid in.
+    #[func]
+    fn pay_of(&self, find: GString) -> VarDictionary {
+        let pay = factory_rules::together::pay_of(&find.to_string()).unwrap_or_default();
+        pay.iter().map(|&(what, count)| (what.to_variant(), count.to_variant())).collect()
+    }
+
     /// How fast a mine cart rolls with goblins on it, in metres a second along its own X axis.
     #[func]
     fn cart_speed(&self, id: i64) -> f64 {

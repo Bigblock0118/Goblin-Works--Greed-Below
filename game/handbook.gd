@@ -19,7 +19,8 @@ Sell from the camp's stores by hand, or switch a rim cart on. It empties the che
 Coin buys supplies and room for more goblins. It never buys a machine."""
 const LOGIC := "A lever, trip plate, governor, linkage or timer pulls rods. Press L on it and on a clutch, winch, ram or hinge to join them. T pulls a lever by hand. A governor pulls while its driveshaft turns fast enough, and a timer passes a pull on after a few seconds."
 
-const CARTS := "A mine cart goes on the first rail of a track. Hold T beside it to push it, lead a winch's rope to it, or press E to ride it: up to four goblins fit.\n\nW pumps it along the way you look, S drags a foot, A and D lean, Space jumps off. Pumping together gets a cart up slopes that one goblin can't manage, and more feet stop it sooner. Lean into fast corners, and slow down before the end of the track, or you come off. Your pockets and the cart's load are safe either way."
+const CARTS := "A mine cart goes on the first rail of a track. Hold T beside it to push it, lead a winch's rope to it, or press E to ride it: up to four goblins fit, and one to a barrel.\n\nW pumps it along the way you look, S drags a foot, A and D lean, Space jumps off. Pumping together gets a cart up slopes that one goblin can't manage, and more feet stop it sooner. Lean into fast corners, and slow down before the end of the track, or you come off. Your pockets and the cart's load are safe either way."
+const TOGETHER := "Everything can be done alone. Some of it goes better with a friend.\n\nHold T together: two goblins crank a winch, turn a crusher or push a cart nearly twice as fast as one, and a winch lifts twice as much.\n\nOld dwarf gearwheels lie about the valley, too heavy for a pocket. E takes hold and E lets go. Two carry one at a walk and can lift it onto a cart, deck or hauler. Alone you drag it, slowly, and need a ramp to get it up on anything. Put it down on the scales by the order board on the quarry rim, and the buyer pays coin. A find stays where you leave it."
 
 
 ## The pages, each {title, text}.
@@ -35,6 +36,7 @@ static func pages() -> Array[Dictionary]:
 		{"title": "What machines make", "text": _machines(catalog.recipes)},
 		{"title": "What machines need", "text": _needs()},
 		{"title": "Mine carts", "text": CARTS},
+		{"title": "Working together", "text": TOGETHER},
 		{"title": "Gears", "text": GEARS},
 		{"title": "Levers and logic", "text": LOGIC},
 		{"title": "Unlocking and selling", "text": TRADE},

@@ -286,6 +286,7 @@ func _place_props(site_name: String) -> void:
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
 			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0, false],
 			["order_board", Vector3(-10.4, 12.0, -12.4), 160.0],
+			["find_scales", Vector3(-7.9, 12.0, -13.6), 0.0],  # heavy.gd
 			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0, true],
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
