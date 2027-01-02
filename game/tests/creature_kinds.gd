@@ -4,6 +4,7 @@ extends RefCounted
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Den := preload("res://creatures/den.gd")
+const Library := preload("res://audio/library.gd")
 const Gates := preload("res://tests/creature_gates.gd")
 
 const TICK := 1.0 / 60.0
@@ -20,6 +21,7 @@ static func run_all(suite: SceneTree) -> void:
 	_stalker(suite, game)
 	_delver(suite, game)
 	await _looks(suite, game)
+	_sounds(suite, game)
 	suite.check(game.world.iron_total() == iron, "after all that the iron still adds up")
 	suite.root.remove_child(game)
 	game.queue_free()
@@ -218,3 +220,32 @@ static func _looks(suite: SceneTree, game: Node3D) -> void:
 		game.creatures._show_beasts(TICK)
 		suite.check(game.creatures._views.is_empty(), "and it is gone when it goes")
 	await suite.frames(2)
+
+
+## Everything that happens in a fight is heard, and each creature has a voice of its own.
+static func _sounds(suite: SceneTree, game: Node3D) -> void:
+	var missing := Array(Library.DEEP).filter(func(sound: String) -> bool:
+		var clip := Library.stream(sound)
+		return clip == null or clip.get_length() < 0.2)
+	suite.check(missing.is_empty(), "every sound of the deep loads %s" % [missing])
+	var at := _room(game)
+	game.player.position = at
+	var silent := []
+	var voices := {}
+	for kind: String in Den.KINDS:
+		for what: String in ["emerge", "windup", "hit", "gnaw", "won"]:
+			var before: int = game.sounds.play_counts.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+			game.creatures._show({"e": what, "at": at, "who": 1, "kind": kind})
+			if game.sounds.play_counts.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0) == before:
+				silent.append("%s %s" % [kind, what])
+			if what == "windup":
+				voices[game.sounds.last_played] = kind
+	for event: Dictionary in [{"e": "tink"}, {"e": "panic"}, {"e": "thud"}, {"e": "rush"}, {"e": "batter"}, {"e": "loose"}, {"e": "crash"}, {"e": "clank"}, {"e": "throw"}, {"e": "miss"}, {"e": "dust"},
+			{"e": "clang", "hit": true}, {"e": "gong"}, {"e": "boot", "way": Vector3.FORWARD, "far": 2.0}, {"e": "steam", "way": Vector3.FORWARD}, {"e": "splat"}, {"e": "blast"}, {"e": "crushed"}, {"e": "pounded"}, {"e": "leave"}, {"e": "jam"}, {"e": "freed"}]:
+		event.merge({"at": at, "who": 2})
+		game.sounds.last_played = ""
+		game.creatures._show(event)
+		if game.sounds.last_played == "":
+			silent.append(event.e)
+	suite.check(silent.is_empty(), "nothing in a fight is silent %s" % [silent])
+	suite.check(voices.size() == Den.KINDS.size(), "each creature warns in its own voice")

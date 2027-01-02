@@ -495,13 +495,14 @@ func _play_once(sound_name: String, gap: float, from := 0.0, hold := 0.0) -> boo
 	return false
 
 
-func _play_at(sound_name: String, at: Vector3) -> bool:
+func _play_at(sound_name: String, at: Vector3, pitch := 1.0) -> bool:
 	var stream := stream_for(sound_name)
 	if stream == null or not is_inside_tree():
 		return false
 	var voice := AudioStreamPlayer3D.new()
 	voice.stream = stream
 	voice.max_distance = 42.0
+	voice.pitch_scale = pitch
 	voice.volume_db = _db(master_volume * effects_volume)
 	add_child(voice)
 	if voice.is_inside_tree():
