@@ -26,7 +26,7 @@ static func goblin(kind := GoblinBody.PLAIN) -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -96,6 +96,12 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"blast_furnace": _blast_furnace(kit, size)
 		"runic_relay": _runic_relay(kit, size)
 		"rail": _rail(kit)
+		"hauler":
+			_hauler_bed(kit)
+			for x: float in [-1.0, 1.0]:
+				_hauler_axle(kit, Vector3(x, -0.07, 0))
+				for z: float in [-0.6, 0.6]:
+					_hauler_wheel(kit, Vector3(x, -0.07, z))
 		"dock":
 			_dock_post(kit)
 			_dock_jaws(kit)
@@ -160,6 +166,12 @@ static func _ram(kit: Shapes) -> void:
 static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 	if kind in ["gear", "bevel", "shaft", "joint", "governor", "wheel"]:
 		return [null, part(kind, size)]
+	if kind == "hauler":
+		if not _made.has("hauler_bed"):
+			var frame := Shapes.new(hash(kind))
+			_hauler_bed(frame)
+			_made.hauler_bed = frame.build()
+		return [_made.hauler_bed, null]  # Its wheels are in hauler_view.gd.
 	if kind == "cart":
 		if not _made.has("cart_bed"):
 			var bed := Shapes.new(hash(kind))
@@ -1051,6 +1063,63 @@ static func _dock_jaws(kit: Shapes) -> void:
 	kit.turned(Vector3(0, 0.1, 0.17), Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.04, 0.05), Vector2(0.04, 0)], "brass", 14)
 
 
+## A plank bed on two long beams, with a driver's bench let into the front (+x).
+static func _hauler_bed(kit: Shapes) -> void:
+	for z: float in [-0.36, 0.36]:
+		kit.bar(Vector3(-1.38, 0.2, z), Vector3(1.38, 0.2, z), 0.12, 0.14, Y, "oak_beam", 0.008, "oak_end")
+		for x: float in [-1.0, 1.0]:
+			# Leaf springs under the beams.
+			for i in 3:
+				kit.bar(Vector3(x - 0.26 + i * 0.07, 0.115 - i * 0.022, z), Vector3(x + 0.26 - i * 0.07, 0.115 - i * 0.022, z), 0.07, 0.018, Y, "iron_plate", 0.0)
+	# The cargo bed, up to where the driver sits.
+	for i in 9:
+		var x := -1.28 + i * 0.2
+		kit.bar(Vector3(x, 0.31, -0.74), Vector3(x, 0.31, 0.74), 0.19, 0.07, Y, "oak_board", 0.006, "oak_end")
+		if i % 2 == 0:
+			for z: float in [-0.36, 0.36]:
+				kit.rivet(Vector3(x, 0.347, z), Y, "iron_bar", 0.016)
+	for z: float in [-0.72, 0.72]:
+		kit.bar(Vector3(-1.38, 0.25, z), Vector3(0.42, 0.25, z), 0.05, 0.05, Y, "iron_plate", 0.002)
+	# The bench, and the footboard in front of it.
+	kit.bar(Vector3(0.58, 0.315, -0.44), Vector3(0.58, 0.315, 0.44), 0.26, 0.06, Y, "oak_beam", 0.012, "oak_end")
+	kit.bar(Vector3(0.58, 0.345, -0.28), Vector3(0.58, 0.345, 0.28), 0.22, 0.02, Y, "leather", 0.004)
+	for x: float in [0.95, 1.12, 1.29]:
+		kit.bar(Vector3(x, 0.285, -0.44), Vector3(x, 0.285, 0.44), 0.15, 0.04, Y, "oak_board", 0.006, "oak_end")
+	kit.bar(Vector3(1.39, 0.27, -0.46), Vector3(1.39, 0.27, 0.46), 0.03, 0.12, Y, "iron_plate", 0.002)
+	# The crank that the driver pedals, and the strap that takes it to the back axle.
+	kit.pipe(Vector3(0.82, 0.24, -0.34), Vector3(0.82, 0.24, 0.34), 0.022, "iron_bar")
+	kit.turned(Vector3(0.82, 0.24, -0.05), Z, [Vector2(0, 0), Vector2(0, 0.1), Vector2(0.03, 0.1), Vector2(0.03, 0)], "brass", 18)
+
+
+static func _hauler_axle(kit: Shapes, at: Vector3) -> void:
+	kit.bar(at - Z * 0.5, at + Z * 0.5, 0.11, 0.1, Y, "oak_beam", 0.006, "oak_end")
+	kit.pipe(at - Z * 0.68, at + Z * 0.68, 0.026, "iron_bar")
+	for z: float in [-0.36, 0.36]:
+		kit.bar(at + Vector3(0, 0.03, z), at + Vector3(0, 0.15, z), 0.09, 0.09, X, "iron_plate", 0.002)
+
+
+## A spoked wooden wheel about z, with an iron tyre.
+static func _hauler_wheel(kit: Shapes, at: Vector3) -> void:
+	kit.hoop(at, Z, 0.28, 0.1, 0.02, "iron_plate", 28)
+	kit.hoop(at, Z, 0.262, 0.085, 0.055, "oak_board", 28)
+	kit.turned(at - Z * 0.07, Z, [Vector2(0, 0), Vector2(0, 0.06), Vector2(0.02, 0.075), Vector2(0.12, 0.075), Vector2(0.14, 0.06), Vector2(0.14, 0)], "oak_beam", 16, 0.003)
+	for side: float in [-1.0, 1.0]:
+		kit.hoop(at + Z * side * 0.055, Z, 0.08, 0.018, 0.012, "brass", 16)
+	for i in 8:
+		var out := Basis(Z, i * TAU / 8) * X
+		kit.bar(at + out * 0.06, at + out * 0.22, 0.04, 0.035, Z, "oak_beam", 0.003, "oak_end")
+
+
+## The column and bar that the driver steers with. It turns with the front axle.
+static func _hauler_handlebar(kit: Shapes) -> void:
+	kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.62, 0), 0.026, "iron_bar")
+	kit.pipe(Vector3(0, 0.6, 0), Vector3(-0.14, 0.8, 0), 0.024, "iron_bar")
+	kit.pipe(Vector3(-0.14, 0.8, -0.26), Vector3(-0.14, 0.8, 0.26), 0.02, "iron_bar")
+	for side: float in [-1.0, 1.0]:
+		kit.pipe(Vector3(-0.14, 0.8, side * 0.2), Vector3(-0.14, 0.8, side * 0.33), 0.03, "leather", 12)
+	kit.turned(Vector3(0, 0.58, 0), Y, [Vector2(0, 0.026), Vector2(0.01, 0.045), Vector2(0.05, 0.045), Vector2(0.06, 0.026)], "brass", 14)
+
+
 static func _bench(kit: Shapes, size: Vector3) -> void:
 	var half := size / 2
 	for i in 4:
@@ -1158,6 +1227,11 @@ static func fitting(kind: String) -> Mesh:
 			"rail_leg":
 				# One metre tall, hanging from the origin. Stretched to reach the ground.
 				kit.bar(Vector3(0, 0, 0), Vector3(0, -1, 0), 0.13, 0.13, X, "oak_beam", 0.006, "oak_end")
+			"hauler_wheel": _hauler_wheel(kit, Vector3.ZERO)
+			"hauler_axle": _hauler_axle(kit, Vector3.ZERO)
+			"hauler_steering":
+				_hauler_axle(kit, Vector3.ZERO)
+				_hauler_handlebar(kit)
 			"cart_truck": _cart_truck(kit, 0.0)
 			"cart_axle": _cart_axle(kit, Vector3.ZERO)
 			"hook":

@@ -624,6 +624,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "toggle" => Command::Toggle(id()?),
         "work" => Command::Work(id()?),
+        "steer" => Command::Steer { id: id()?, pedal: number(&c.get("pedal")?)?, turn: number(&c.get("turn")?)? },
         "lock" => Command::Lock(id()?),
         "power" => Command::Power,
         "silk" => Command::Silk(id()?),

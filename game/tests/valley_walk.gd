@@ -3,6 +3,7 @@ extends RefCounted
 ## Called from run_tests.gd. Nothing carries the player from one area to the next, so a gap in
 ## the ground, a wall across a road or a reset in a cave stops the walk and fails it.
 
+const Haulers := preload("res://tests/haulers.gd")
 const Geo := preload("res://geo.gd")
 const PATIENCE := 3.0  # Seconds without getting nearer before the walk counts as stuck.
 
@@ -114,6 +115,15 @@ static func _bridge(suite: SceneTree, game: Node3D) -> void:
 	suite.check("holds up" in world.execute({"c": "remove", "ids": [out]}), "what holds the bridge up cannot be taken out")
 	suite.check("Too far" in lay.call(428.5, 436.5, middle), "strapped oak does not cross the long gap")
 	suite.check(harden.call(out) == "" and harden.call(middle) == "" and lay.call(428.5, 436.5, middle) == "" and lay.call(436.5, 444.5, world.last_id) == "", "steel crosses the long gap")
+	# A hauler gets over it too.
+	var near := Vector3(388, world.land_top(388, -152) + 0.35, -152)
+	suite.check(world.execute({"c": "place", "k": "hauler", "p": near, "yaw": 0, "up": false, "on": 0}) == "", "a hauler stands before the bridge")
+	var hauler: int = world.last_id
+	var over: Array[Vector3] = [Vector3(420, 0, -152), Vector3(448, 0, -152)]
+	suite.check(Haulers._drive(world, hauler, over), "a hauler drives over the bridge (%s, %s)" % [world.pose(hauler).origin, world.state(hauler).status])
+	for i in 180:
+		world.step(1.0 / 60.0)  # It rolls to a stop.
+	suite.check(world.execute({"c": "safe_reset", "id": hauler}) == "" and world.execute({"c": "remove", "ids": [hauler]}) == "", "and is sent back out of the way")
 	# The marsh is wet, and its banks keep the water in.
 	var wet := ValleyWater.pond_cells(world, Geo.MARSH_WATER)
 	var banks := Rect2(90, 170, 140, 126)

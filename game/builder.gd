@@ -391,6 +391,8 @@ func _joined(id: int) -> String:
 				return "Starts a new track."
 		return "Lay another within 10 m, and they join."
 	var driver := world.driver_of(id)
+	if spec.k == "hauler":
+		return "Build a bin on its bed, then aim at the hauler and press E to drive it."
 	if spec.k == "dock":
 		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
 	if spec.k == "cart" and driver != 0:
@@ -1261,6 +1263,8 @@ func aim_text() -> String:
 	if spec.to != 0 or spec.from != 0 or not spec.rods.is_empty() or spec.k == "joint" and _has_driveshaft(aimed_id):
 		var off := "take off the driveshaft" if spec.k == "joint" else "take off the belt"
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
+	if spec.k == "hauler":
+		keys.append("E   drive")
 	if spec.k == "chest":
 		keys.append("E   collect")
 	elif spec.k == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:

@@ -6,6 +6,7 @@ class_name Goblin extends Node3D
 const TURN_RATE := 8.0  # The fastest it swings round, in radians a second.
 const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
 const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
+const SEAT_TOP := 0.335  # The top of a hauler's bench, above where its driver's feet go.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 const BLEND := 0.28  # Seconds to ease from one thing it is doing into the next.
 
@@ -36,6 +37,7 @@ var _gag_time := 0.0
 var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
+var driving := false  # Sitting on a hauler, pedalling.
 var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
 var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
@@ -114,14 +116,16 @@ func _process(delta: float) -> void:
 	_step = fposmod(_step + ahead * covered * delta * TAU, TAU)
 	_time += delta
 	_land(delta, falls, moved.y)
-	var doing := job if not climbing and not falls and (job == "haul" or _walk < 0.15) else ""
-	var changed := "climb" if climbing else doing
+	var doing := job if not climbing and not driving and not falls and (job == "haul" or _walk < 0.15) else ""
+	var changed := "climb" if climbing else "drive" if driving else doing
 	if changed != _doing:
 		_doing = changed
 		_start_blend()
 	pose(_step, clampf(_speed / 3.0, 0.0, 1.0) * (1.0 - _air), _air, _time)
 	if climbing:
 		_climb(_step)
+	elif driving:
+		_sit(_step)
 	if doing != "":
 		GoblinJobs.apply(self, doing, _time)
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
@@ -348,6 +352,22 @@ func _climb(step: float) -> void:
 		_turn(side + "_leg", 0.15 + knee * 0.95, 0.0, out * 0.08)
 		_turn(side + "_shin", -0.2 - knee * 1.3, 0.0, 0.0)
 		_turn(side + "_foot", 0.05 + knee * 0.3, 0.0, 0.0)
+
+
+## On a hauler's bench (hauler_view.gd), hands on its handlebar and feet going round.
+func _sit(step: float) -> void:
+	skeleton.set_bone_pose_position(_bones.hips, Vector3(0, SEAT_TOP + 0.12, 0.14))
+	_turn("hips", 0.0, 0.0, 0.0)
+	_turn("spine", -0.16, 0.0, 0.0)
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		var phase := step if side == "left" else step + PI
+		_turn(side + "_leg", 1.35 + sin(phase) * 0.15, 0.0, out * 0.02)
+		_turn(side + "_shin", -1.35 + cos(phase) * 0.2, 0.0, 0.0)
+		_turn(side + "_foot", 0.0, 0.0, 0.0)
+		_turn(side + "_arm", 1.05, out * 0.35, out * -0.1)
+		_turn(side + "_forearm", 0.35, 0.0, 0.0)
+		_turn(side + "_hand", 0.0, 0.0, 0.0)
 
 
 ## Height of the lowest heel or toe above the goblin's origin.

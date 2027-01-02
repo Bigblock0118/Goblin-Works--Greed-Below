@@ -8,6 +8,7 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -1448,7 +1449,7 @@ func _sync_parts() -> void:
 	for id in world.ids():
 		var spec := world.part(id)
 		# A cart and its load leave the area they were built in.
-		var hauled: bool = spec.k == "rail" or world.part(world.driver_of(id)).get("k") == "rail"
+		var hauled: bool = spec.k in ["rail", "hauler"] or world.part(world.driver_of(id)).get("k") in ["rail", "hauler"]
 		if hauled or Geo.site_at(World.base_of(spec).origin) == site:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
@@ -1491,6 +1492,8 @@ func _sync_parts() -> void:
 				_fill_body(body, sz, vis_mesh)
 			if spec.k == "cart":
 				RailsView.add_wheels(body)
+			elif spec.k == "hauler":
+				HaulerView.add_wheels(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1809,6 +1812,8 @@ func _process(delta: float) -> void:
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
+		elif spec.k == "hauler":
+			HaulerView.roll(id, nodes[id], world, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():

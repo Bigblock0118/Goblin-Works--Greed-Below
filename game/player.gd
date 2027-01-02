@@ -27,6 +27,7 @@ var has_rag_chute := false
 var has_pot_helmet := false
 var on_zipline := false
 var on_ladder := false
+var riding := false  # Driving.gd keeps the player in a seat.
 var gliding := false
 var knockdown_timer := 0.0
 var look_delta := Vector2.ZERO
@@ -132,6 +133,13 @@ func _step_up(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		knockdown_timer = maxf(0.0, knockdown_timer - delta)
+	if riding:
+		camera.position = camera.position.lerp(Vector3(0, CROUCH_EYE + 0.2, 0), 1.0 - exp(-16.0 * delta))
+		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
+		look_delta = look_delta.lerp(Vector2.ZERO, 1.0 - exp(-14.0 * delta))
+		_last_vy = 0.0
+		_air_time = 0.0
+		return
 	if on_zipline:
 		_zip_grace = maxf(0.0, _zip_grace - delta)
 		_zip_speed = minf(10.5, _zip_speed + delta * 11.0)
