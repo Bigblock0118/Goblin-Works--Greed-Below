@@ -5,7 +5,7 @@ extends Node3D
 
 const Daylight := preload("res://art/daylight.gd")
 const CRACK := Vector3(22.3, 3.15, 20.98)
-const FLOOR := Vector3(21.5, 0.05, 24.3)
+const FLOOR := Vector3(23.7, 0.07, 24.8)
 const SEAL := [Vector3(21.8, 1.2, 19.6), Vector3(21.8, 2.0, 19.6), Vector3(21.1, 1.4, 19.6), Vector3(22.5, 1.4, 19.6)]
 const WARM := Color(1.0, 0.80, 0.52)
 const SIDES := 18

@@ -151,6 +151,7 @@ func _build_yard_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows), Water.look())
 	water.name = "CampMillStream"
 	_scenery.add_child(water)
+	WaterMap.put_stream("yard", rows)
 	Water.wet_banks(_scenery, rows)
 
 
@@ -169,6 +170,7 @@ func _build_quarry_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows, 10), Water.look())
 	water.name = "QuarryWater"
 	_scenery.add_child(water)
+	WaterMap.put_stream("quarry", rows)
 	Water.wet_banks(_scenery, rows)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
 	_add_brook_rocks(o)
@@ -250,10 +252,10 @@ func _place_props(site_name: String) -> void:
 			# Collapsed Chamber & Tutorial Canyon lights (well lit).
 			["lantern", Vector3(18.0, 0.0, 24.9), 120.0, true],
 			["lantern", Vector3(18.9, 0.0, 29.3), 20.0, true],
-			["lantern", Vector3(28.6, 0.0, 28.2), -75.0, true],
-			["lantern", Vector3(24.6, 0.0, 23.6), -30.0, true],
+			["lantern", Vector3(29.9, 0.0, 27.9), -75.0, true],
+			["lantern", Vector3(26.0, 0.0, 24.3), -30.0, true],
 			["lantern", Vector3(22.2, 0.0, 9.9), -120.0, true],
-			["lantern", Vector3(21.3, 0.0, 4.3), -60.0, true],
+			["lantern", Vector3(20.6, 0.0, 7.9), -60.0, true],
 			["lantern", Vector3(21.9, 0.0, -1.0), -90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
 			["lantern", Vector3(21.8, 0.0, -6.7), -120.0, true],
@@ -903,16 +905,7 @@ func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
 	var spots: Array = []
 	if site_name == "yard":
-		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
-		# once. The first three are enough for the pickaxe and the hatchet.
-		spots = [
-			[range(0, 4), 0, Vector3(18.6, 0.06, 27.4)], [range(4, 9), 1, Vector3(28.6, 0.06, 26.6)], [range(9, 12), 2, Vector3(25.2, 0.06, 25.0)],
-			# Past the oak, by Splinter: the spade, the mallet's rope and some over.
-			[range(12, 16), 0, Vector3(20.8, 0.02, 6.0)], [range(16, 21), 1, Vector3(21.7, 0.02, 5.9)], [range(21, 26), 2, Vector3(21.9, 0.02, 5.1)],
-			# The camp's stores, in a row. There is flint here for a kiln, a crusher and a smelter.
-			[range(29, 33), 0, Vector3(14.6, 0.02, -12.2)], [[33, 34, 35, 36, 37, 38, 200, 201, 202, 203], 1, Vector3(14.6, 0.02, -13.2)],
-			[range(39, 44), 2, Vector3(15.6, 0.02, -13.4)], [[26, 27, 28, 44, 45, 46], 3, Vector3(16.5, 0.02, -13.6)],
-		]
+		_place_sources(o)
 	elif site_name == "quarry":
 		spots = [
 			[47, 0, Vector3(-11.8, 0.02, 11.2)], [48, 0, Vector3(-14.2, 0.02, 12.8)],
@@ -968,6 +961,29 @@ func _place_scraps(site_name: String) -> void:
 			mesh.rotation_degrees.y = i * 65.0
 			body.add_child(mesh)
 		_scenery.add_child(body)
+
+
+## What a campaign's first tools and machines are made of, where it would really be found. The first three
+## are enough for the pickaxe and the hatchet.
+func _place_sources(o: Vector3) -> void:
+	var pool := Sources.pool(0.95, 2)  # Water drips through the crack too, and reeds grow in the light.
+	pool.position = o + Vector3(23.9, 0.09, 25.0)
+	_scenery.add_child(pool)
+	for source: Array in [
+		[Sources.STICKS, range(0, 4), Vector3(21.0, 1.3, 29.8), Vector3.FORWARD, Sources.Form.ROOTS],
+		[Sources.FLINT, range(4, 9), Vector3(31.8, 1.15, 26.4), Vector3.LEFT],
+		[Sources.REEDS, range(9, 12), Vector3(24.1, 0.06, 24.35), Vector3.BACK],
+		# Past the oak, by Splinter: the spade, the mallet's rope and some over.
+		[Sources.STICKS, range(12, 16), Vector3(16.6, 0.0, 5.5), Vector3.BACK, Sources.Form.BUSH],
+		[Sources.FLINT, range(16, 21), Vector3(22.9, 1.1, 4.5), Vector3.LEFT],
+		[Sources.REEDS, range(21, 26), Vector3(21.9, 0.0, 5.45), Vector3.LEFT],
+		# In the camp. There is flint here for a kiln, a crusher and a smelter.
+		[Sources.STICKS, range(29, 33), Vector3(24.2, 0.02, -12.6), Vector3(-1, 0, 0.3).normalized(), Sources.Form.BOUGH],
+		[Sources.FLINT, [33, 34, 35, 36, 37, 38, 200, 201, 202, 203], Vector3(12.8, 1.15, -19.0), Vector3.BACK],
+		[Sources.REEDS, range(39, 44), Vector3(18.9, 0.0, -16.6), Vector3.LEFT],
+		[Sources.PITCH, [26, 27, 28, 44, 45, 46], Vector3(21.2, 1.15, -14.2) + Vector3(-0.8, 0, 0.6) * 0.27, Vector3(-0.8, 0, 0.6)],
+	]:
+		Sources.add(_scenery, world, source[0], Array(source[1]), o + source[2], source[3], source[4] if source.size() > 4 else Sources.Form.BUSH)
 
 
 ## What makes up the site, in parts small enough for one frame each.
@@ -1212,11 +1228,11 @@ func _routine() -> void:
 		return
 	_last_hour = hour
 	var pot := Vector3.INF
-	if hour != "":
-		for id: int in nodes:
-			if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
-				pot = world.pose(id).origin
-				break
+	for id: int in nodes:
+		if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
+			pot = world.pose(id).origin
+			break
+	crew.pot = pot
 	var seat := 0
 	for npc: GoblinNpc in _npcs.values():
 		npc.routine = hour
@@ -1227,10 +1243,18 @@ func _routine() -> void:
 
 ## The crew keep out of the way while the tutorial needs them where they are.
 func _crew_thinks(delta: float) -> void:
-	if _npcs.is_empty() or builder == null or site == "yard" and builder.tutorial_step > 0:
+	if builder == null or builder.tutorial_step > 0 and site != "quarry":
+		return
+	var main := get_parent()
+	var net: Variant = main.get("net") if main != null else null
+	if net == null or not net.is_guest:  # The host says how they are.
+		# With nobody there to see, they fed themselves.
+		var fed: Array = crew.feelings.WHO if _npcs.is_empty() and _last_hour == "supper" else \
+				_npcs.keys().filter(func(who: String) -> bool: return _npcs[who].goblin.job == "sup")
+		crew.feelings.pass_time(delta, _last_hour, fed)
+	if _npcs.is_empty():
 		return
 	crew.voices = builder.voices
-	var main := get_parent()
 	var deep := Vector3.INF
 	if main != null and main.get("creatures") != null:
 		deep = main.creatures.stirring()
@@ -1381,6 +1405,8 @@ func _sync_parts() -> void:
 				HaulerView.add_wheels(body)
 			elif LaterModels.MOVING.has(spec.k):
 				MachineMotion.add(body, spec.k)
+				if spec.k == "miner":
+					MinerView.add(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1544,6 +1570,8 @@ func _physics_process(delta: float) -> void:
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
 			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
 				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
+			elif world.part(id).k == "miner":  # On a back corner of its frame, which is lower than its pipe.
+				arm.global_position = target * Vector3(0.35, -0.04, 0.35)
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1735,6 +1763,8 @@ func _process(delta: float) -> void:
 				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif LaterModels.MOVING.has(spec.k):
 			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
+			if spec.k == "miner":
+				MinerView.step(nodes[id], world, id, delta)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":

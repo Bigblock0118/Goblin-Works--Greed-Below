@@ -3,6 +3,7 @@ render_mode diffuse_burley;
 // A loose boulder in the same stone as the cliffs: the cliff scan for its breaks, the fine rock scan
 // for its grain, moss on top and damp soil around its foot. The scans are laid on in meters, so
 // boulders of every size show the same grain.
+#include "res://art/grow_in.gdshaderinc"
 
 uniform sampler2D crag_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D crag_normal : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -25,6 +26,7 @@ void vertex() {
 	facing = NORMAL;
 	world_up = normalize((vec4(0.0, 1.0, 0.0, 0.0) * MODEL_MATRIX).xyz);
 	place = MODEL_MATRIX[3].xyz * 0.37;
+	VERTEX *= grown(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
 }
 
 void fragment() {

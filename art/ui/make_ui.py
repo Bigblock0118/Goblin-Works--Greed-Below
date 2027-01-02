@@ -165,40 +165,7 @@ def save(name, rgba):
     print(name, rgba.shape[1], rgba.shape[0])
 
 
-def planks(p, sdf, wide, tint, top=2.0, scale=256, seed=5, level=0.0):
-    """Boards side by side, each from its own part of the tree."""
-    p.level(level).add(sdf, "oak_planks", tint, top, 3, scale, rough=0.8)
-    for y in np.arange(p.c, p.c + (p.h - 2 * p.c) + 1, wide):
-        for yy in (y - (p.h - 2 * p.c), y, y + (p.h - 2 * p.c)):
-            p.groove(p.y - yy + p.wobble(p.x, p.w - 2 * p.c, 0.8, seed), 2.2, 2.2)
-
-
 # ------------------------------------------------------------------ The pieces
-
-def board():
-    """The big one: dark planks in a frame of oak beams, held at the corners by riveted iron."""
-    w = h = 96 * 2 + 256
-    p = Piece(w, h, 96)
-    planks(p, p.rect(12, 12, w - 12, h - 12), 64, (0.27, 0.21, 0.165), seed=5)
-    p.bump *= 0.55
-    beam = 30
-    p.level(2)
-    for y0 in (8, h - 8 - beam):
-        p.add(p.rect(8, y0, w - 8, y0 + beam, 5, 1.3, 11 + int(y0 > 99)), "oak_beam", OAK, 11, 9, 256, shift=(40, 30 if y0 < 99 else 150))
-    for x0 in (4, w - 4 - beam):
-        p.add(p.rect(x0, 4, x0 + beam, h - 4, 5, 1.3, 21 + int(x0 > 99)), "oak_beam", OAK, 12, 9, 256, turn=True, shift=(60 if x0 < 99 else 170, 0))
-    for fx in (0, 1):
-        for fy in (0, 1):
-            sx = (lambda v: v) if not fx else (lambda v: w - v)
-            sy = (lambda v: v) if not fy else (lambda v: h - v)
-            def box(a, b, c, d):
-                return p.rect(min(sx(a), sx(c)), min(sy(b), sy(d)), max(sx(a), sx(c)), max(sy(b), sy(d)), 4, 0.7, 31)
-            p.level(11)
-            p.add(np.minimum(box(2, 3, 84, 37), box(2, 3, 36, 84)), "iron_plate", IRON, 4, 3, 256, shine=0.5, rough=1.3, shift=(fx * 90, fy * 70))
-            for a, b in ((19, 20), (66, 20), (19, 66)):
-                p.rivet(sx(a), sy(b), 6.5, z=14)
-    save("board", p.light(soft=5, shadow=(2, 5)))
-
 
 def button(name, oak, cap, cap_tint, power=1.0, push=0.0):
     """One plank with a metal cap on each end."""
@@ -427,7 +394,144 @@ def cog():
     save("cog", p.light(soft=2.5))
 
 
-ALL = {"board": board, "button": buttons, "tag": tag, "slot": slot, "row": row, "paper": paper, "controls": controls, "heart": hearts, "logo": logo, "links": links, "cog": cog}
+HIDE = (0.62, 0.66, 0.74)  # Takes the orange out of the leather, so it reads as old saddle hide.
+
+
+def stitch(p, box, period=32, long=19, wide=2.3, tint=(0.62, 0.56, 0.47)):
+    """Saddle stitches of waxed thread along a box, in step with the part that repeats."""
+    x0, y0, x1, y1 = box
+    for along, across, a0, a1, lines in ((p.x, p.y, x0, x1, (y0, y1)), (p.y, p.x, y0, y1, (x0, x1))):
+        t = (along - p.c) % period - period / 2
+        for line in lines:
+            sdf = np.hypot(np.maximum(np.abs(t) - long / 2 + wide, 0), across - line - t * 0.05) - wide
+            sdf = np.maximum(sdf, np.maximum(a0 + 4 - along, along - a1 + 4))
+            hole = np.hypot(np.abs(t) - period / 2, across - line) - 2.4
+            hole = np.maximum(hole, np.maximum(a0 - along, along - a1))
+            p.color *= (1 - 0.8 * np.clip(1 - hole, 0, 1))[..., None]
+            p.height -= 1.5 * np.clip(1 - hole, 0, 1)
+            z = getattr(p, "_level", 0.0)
+            p.level(z + 1.0).add(sdf, "canvas", tint, 2.2, 2, 64, dome=True, rough=0.3)
+            p.level(z)
+
+
+def satchel():
+    """The goblin's bag, opened out: the back of every big menu. Dark hide that leaves text easy to read."""
+    w = h = 96 * 2 + 256
+    p = Piece(w, h, 96, 2)
+    p.add(p.rect(8, 8, w - 8, h - 12, 26, 1.6, 101), "leather", tuple(v * 1.05 for v in HIDE), 12, 11, 256, rough=1.2, shine=0.25)
+    well = p.rect(40, 40, w - 40, h - 44, 14, 1.0, 102)
+    p.height -= 7 * np.clip(-well / 7, 0, 1)
+    inner = np.clip(0.5 - well, 0, 1)[..., None]
+    p.color *= 1 - inner * (1 - np.array([0.33, 0.35, 0.38]))
+    p.stain(0.10, 15)
+    p.level(11.5)
+    stitch(p, (27, 27, w - 27, h - 31))
+    for fx in (0, 1):
+        for fy in (0, 1):
+            cx, cy = (p.x if not fx else w - p.x), (p.y if not fy else h - 4 - p.y)
+            guard = np.maximum(np.maximum(5 - cx, 5 - cy), (cx + cy - 92) * 0.707)
+            guard = np.maximum(guard, np.where((cx < 30) & (cy < 30), np.hypot(30 - cx, 30 - cy) - 25, -99))
+            p.level(13).add(guard, "brass", tuple(v * 0.9 for v in BRASS), 4, 3.5, 256, shine=0.7, rough=1.1, shift=(fx * 70, fy * 90))
+            p.groove((cx + cy - 76) * 0.707, 1.6, 1.4)
+            for a, b in ((22, 22), (60, 17), (17, 60)):
+                p.rivet(a if not fx else w - a, b if not fy else h - 4 - b, 4.6, "brass", tuple(v * 1.15 for v in BRASS), z=16)
+    save("satchel", p.light(soft=6, shadow=(2, 6)))
+
+
+def pockets():
+    """Where one thing is kept. Pointed at, its rim lifts. Chosen, it gets a brass rim as well as light."""
+    for name, floor, rim, band in (("pocket", 0.20, 0.50, None), ("pocket_hover", 0.30, 0.95, None), ("pocket_on", 0.34, 0.8, BRASS), ("pocket_empty", 0.15, 0.27, None)):
+        w, h, c = 40 * 2 + 96, 40 * 2 + 96, 40
+        p = Piece(w, h, c, 6)
+        p.add(p.rect(4, 4, w - 4, h - 6, 15, 0.8, 111), "leather", tuple(v * rim for v in HIDE), 7, 7, 96, rough=1.0, shine=0.2)
+        edge = 17
+        well = p.rect(edge, edge, w - edge, h - edge - 2, 9, 0.6, 112)
+        p.height = np.where(well < 0, p.height - 8 * np.clip(-well / 6, 0, 1), p.height)
+        inner = np.clip(0.5 - well, 0, 1)[..., None]
+        p.color *= 1 - inner * (1 - np.array([1.0, 1.02, 1.06]) * floor / rim * 1.15)
+        if band:
+            ring = np.maximum(p.rect(3, 3, w - 3, h - 5, 15, 0.5, 113), -p.rect(14, 14, w - 14, h - 16, 9, 0.5, 114))
+            p.level(6).add(ring, "brass", tuple(v * 1.1 for v in band), 5, 4, 96, shine=0.8)
+        else:
+            p.level(6)
+            stitch(p, (11, 11, w - 11, h - 13), 16, 9, 1.35, tuple(v * (0.16 + rim * 0.5) for v in (0.62, 0.56, 0.47)))
+        save(name, p.light(soft=2, opacity=np.where(well > 0, 1.0, 0.94)))
+
+
+def tabs():
+    """Leather tongues along the top of the bag. The open page's is lit, stands taller and is held by brass."""
+    for name, tint, power in (("tab", 0.36, 0.9), ("tab_hover", 0.62, 1.05), ("tab_on", 0.92, 1.1)):
+        w, h, c = 48 * 2 + 96, 96, 48
+        p = Piece(w, h, c, 7)
+        top = 4 if name == "tab_on" else 12
+        p.add(p.rect(5, top, w - 5, h + 40, 20, 0.8, 121), "leather", tuple(v * tint for v in HIDE), 9, 8, 96, rough=1.1, shine=0.25)
+        p.level(8)
+        stitch(p, (17, top + 12, w - 17, h + 60), 16, 9, 1.5)
+        if name == "tab_on":
+            for x in (34, w - 34):
+                p.rivet(x, top + 27, 6.5, "brass", tuple(v * 1.2 for v in BRASS), z=9)
+        save(name, p.light(power=power, soft=3))
+
+
+def sheet():
+    """The page that says more about the thing chosen: waxed canvas sewn onto the hide."""
+    w = h = 56 * 2 + 256
+    p = Piece(w, h, 56, 9)
+    edge = p.rect(8, 8, w - 8, h - 10, 8, 1.8, 131)
+    p.add(edge, "canvas", (0.150, 0.128, 0.108), 5, 4, 256, rough=0.55)
+    p.stain(0.07, 12)
+    p.color *= (1 - 0.45 * np.clip(1 + edge / 40, 0, 1) ** 2)[..., None]
+    p.level(4)
+    stitch(p, (22, 22, w - 22, h - 24), 32, 18, 1.9, (0.42, 0.33, 0.24))
+    save("sheet", p.light(soft=4, shadow=(2, 4), power=0.92))
+
+
+def chip():
+    """One ingredient. Short of it, the chip is torn red cloth, and its text says so too."""
+    for name, tint in (("chip", (0.115, 0.095, 0.078)), ("chip_short", (0.20, 0.055, 0.042))):
+        w = h = 20 * 2 + 64
+        p = Piece(w, h, 20, 10)
+        p.add(p.rect(3, 3, w - 3, h - 5, 9, 0.9, 141), "canvas", tint, 3, 3, 64, rough=0.45)
+        save(name, p.light(soft=2))
+
+
+def glow():
+    """Lamplight on the bottom of a pocket, so dark goods stand clear of it."""
+    y, x = np.mgrid[0:128, 0:128].astype(np.float32) + 0.5
+    r = np.hypot(x - 64, (y - 66) * 1.08) / 62
+    a = np.clip(1 - r, 0, 1) ** 1.6 * 0.42
+    save("glow", np.dstack([np.full_like(a, 0.93), np.full_like(a, 0.70), np.full_like(a, 0.42), a]))
+
+
+def lock():
+    """On parts whose kit is not unlocked yet."""
+    p = Piece(44, 52, 0)
+    p.add(np.abs(p.rect(12, 5, 32, 40, 10)) - 2.6, "iron_plate", tuple(v * 1.3 for v in IRON), 5, 3, 64, shine=0.7)
+    p.level(5).add(p.rect(6, 22, 38, 47, 5), "brass", BRASS, 6, 4, 96, shine=0.8)
+    hole = np.minimum(p.disc(22, 32, 3.6), p.rect(20.6, 32, 23.4, 41, 1))
+    p.groove(np.maximum(hole, 0), 1.5, 3)
+    save("lock", p.light(soft=2))
+
+
+def tab_pictures():
+    """For the two tabs that have no model of their own in the game to show."""
+    p = Piece(64, 64, 0)
+    p.add(p.rect(13, 9, 55, 55, 3), "canvas", (0.62, 0.55, 0.44), 5, 3, 64)
+    for y in (48, 51):
+        p.groove(np.maximum(np.abs(p.y - y) - 0.2, 14 - p.x), 1.0, 1.0)
+    p.level(5).add(p.rect(9, 7, 53, 46, 4), "leather", (0.95, 0.42, 0.34), 6, 4, 96, rough=1.1, shine=0.3)
+    p.level(10).add(p.rect(9, 7, 18, 56, 4), "leather", (0.70, 0.32, 0.26), 4, 4, 96)
+    p.level(12).add(np.maximum(np.abs(p.disc(35, 27, 8)) - 2.2, -99), "brass", BRASS, 3, 2, 96, shine=0.8)
+    save("book", p.light(soft=2))
+    p = Piece(64, 64, 0)
+    for x, y in ((32, 17), (16, 42), (32, 42), (48, 42)):
+        p.level(0).add(p.rect(x - 8, y - 10, x + 8, y + 9, 4), "iron_plate", (0.55, 0.52, 0.5), 8, 4, 96, shine=0.4)
+        p.level(7).add(p.rect(x - 5.5, y - 8, x + 5.5, y + 4, 3), "canvas", (0.66, 0.56, 0.42), 2, 2, 64, rough=0.3)
+    save("keys", p.light(soft=2))
+
+
+ALL = {"satchel": satchel, "pocket": pockets, "tab": tabs, "sheet": sheet, "chip": chip, "glow": glow, "lock": lock, "book": tab_pictures,
+       "button": buttons, "tag": tag, "slot": slot, "row": row, "paper": paper, "controls": controls, "heart": hearts, "logo": logo, "links": links, "cog": cog}
 if __name__ == "__main__":
     for title, make in ALL.items():
         if len(sys.argv) < 2 or title.startswith(sys.argv[1]):
