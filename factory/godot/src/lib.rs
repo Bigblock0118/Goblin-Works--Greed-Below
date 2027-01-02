@@ -805,10 +805,15 @@ impl GoblinFactory {
         varray![count as i64, stop.err().unwrap_or_default().as_str()]
     }
 
-    /// Why a new part cannot go here, or "".
+    /// Why a player cannot put a new part here, or "". A miner off the ore breaks no rule, and copies and
+    /// old saves may hold one, but it would never dig.
     #[func]
     fn place_problem(&self, command: VarDictionary) -> String {
         match read_place(&command) {
+            Some(place) if place.kind == Kind::Miner && self.world.place_problem(&place).is_ok() => {
+                let dry = !self.world.layout().has_ore(place.at);
+                if dry { "No ore here.".into() } else { String::new() }
+            }
             Some(place) => self.world.place_problem(&place).err().unwrap_or_default(),
             None => "Unknown part.".into(),
         }
