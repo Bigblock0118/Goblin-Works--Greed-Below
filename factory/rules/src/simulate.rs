@@ -398,13 +398,15 @@ impl World {
                     why
                 } else if !self.ore_left(spot) {
                     Status::Says("seam empty")
-                } else if output >= 4 {
+                } else if output >= 4 || self.holds_other_ore(at, spot) {
                     Status::Says("output full")
                 } else {
                     let pace = self.layout.seam_at(spot).map_or(1.0, |seam| seam.pace);
                     if self.job_done(at, delta * self.runs_at(at).abs() * pace, 5.0) {
-                        self.take_ore(spot);
-                        self.state_mut(at).output += 1;
+                        let cargo = self.take_ore(spot);
+                        let state = self.state_mut(at);
+                        state.cargo = cargo;
+                        state.output += 1;
                     }
                     Status::Says("mining")
                 }
@@ -684,6 +686,12 @@ impl World {
         {
             self.feed(at, to, delta);
         }
+    }
+
+    /// True if a miner still has ore from another seam. It carries one kind at a time.
+    fn holds_other_ore(&self, at: usize, spot: Vec3) -> bool {
+        let state = self.state_at(at);
+        (state.output > 0 || !state.belt.is_empty()) && state.cargo != self.ore_at(spot)
     }
 
     /// True if bellows that turn blow into this furnace.

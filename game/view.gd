@@ -493,18 +493,18 @@ func _place_props(site_name: String) -> void:
 ## Loose ore that shows where a seam reaches the surface.
 func _mark_seams(site_name: String) -> void:
 	for seam in Geo.SEAMS:
-		if seam.site != site_name or seam.kind != "iron":
+		if seam.site != site_name:
 			continue
 		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
+				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0, Geo.ORES[seam.kind].model)
 
 
-func _add_ore_rock(at: Vector3, turn: float) -> void:
+func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
 	var ore := MeshInstance3D.new()
-	ore.mesh = Models.cargo("iron_ore")
+	ore.mesh = Models.cargo(model)
 	ore.position = at
 	ore.scale = Vector3.ONE * 1.6
 	ore.rotation_degrees.y = turn

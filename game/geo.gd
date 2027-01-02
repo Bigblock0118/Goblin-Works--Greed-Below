@@ -26,14 +26,28 @@ const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
 ## Ore outside the scored pit, which never runs out. This list is all there is to change to move or add a
 ## seam: the rules, the ground's colour and the loose rocks on top all follow it. `from` and `to` are
 ## corners measured from the site's origin. `pace` is how fast a miner works there next to the pit, where
-## it digs 12 a minute. Only kind "iron" counts until miners can dig the rest.
+## it digs 12 a minute. `kind` is one of ORES.
 ## The lean seam lies past the scored area, in reach of a wheel in the creek. The deep ones start where
 ## the quarry stops being safe from what lives below.
+## Copper and silver need no crushing. Coal and limestone go straight to a furnace.
 const SEAMS: Array[Dictionary] = [
 	{"name": "Lean Iron Seam", "kind": "iron", "site": "quarry", "from": Vector3(-14, -18, 27.5), "to": Vector3(2, 1.5, 35.5), "pace": 0.5},
 	{"name": "Deep Iron Roots", "kind": "iron", "site": "quarry", "from": Vector3(-36, -60, -36), "to": Vector3(36, -18, 36), "pace": 1.5},
 	{"name": "Iron Motherlode", "kind": "iron", "site": "quarry", "from": Vector3(-36, -88, -36), "to": Vector3(36, -60, 36), "pace": 2.0},
+	{"name": "Marsh Copper Seam", "kind": "copper", "site": "marsh", "from": Vector3(8, -20, -24), "to": Vector3(60, 24, 24), "pace": 1.0},
+	{"name": "Mountain Coal Seam", "kind": "coal", "site": "mountain", "from": Vector3(-40, -40, 26), "to": Vector3(-6, -10.5, 44), "pace": 1.0},
+	{"name": "Mountain Limestone", "kind": "limestone", "site": "mountain", "from": Vector3(6, -30, 4), "to": Vector3(40, 1.5, 26), "pace": 1.0},
+	{"name": "Cavern Silver Vein", "kind": "silver", "site": "cavern", "from": Vector3(-14, -24, -14), "to": Vector3(14, 3, 14), "pace": 0.75},
 ]
+## What can be in a seam: its cargo number, as in factory/rules/src/goods.rs, the model for a loose piece, and
+## what the ground's ore color is multiplied by.
+const ORES := {
+	"iron": {"cargo": 0, "model": "iron_ore", "tint": Vector3.ONE},
+	"copper": {"cargo": 3, "model": "copper_ore", "tint": Vector3(0.55, 1.5, 1.15)},
+	"silver": {"cargo": 6, "model": "silver_ore", "tint": Vector3(0.95, 1.75, 2.1)},
+	"coal": {"cargo": 9, "model": "coal_seam", "tint": Vector3(0.14, 0.22, 0.25)},
+	"limestone": {"cargo": 10, "model": "limestone", "tint": Vector3(1.25, 2.1, 2.1)},
+}
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }
 ## The camp benches that stand in the map, by site. They work like a field workbench.
@@ -53,9 +67,8 @@ static func origin(site: String) -> Vector3:
 static func seams() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for seam in SEAMS:
-		if seam.kind == "iron":
-			var o := origin(seam.site)
-			out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace})
+		var o := origin(seam.site)
+		out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace, "cargo": ORES[seam.kind].cargo})
 	return out
 
 
