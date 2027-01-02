@@ -27,6 +27,9 @@ var _size_slider := HSlider.new()
 var _size_val := Label.new()
 var _quality_button := UiKit.button("", 15, 34)
 var _comfort_button := UiKit.button("", 15, 34)
+var creatures: Node  # creatures.gd, for how they treat goblins in this game.
+var _creatures_button := UiKit.button("", 15, 34)
+var _creatures_note := UiKit.label("", 14)
 var _dev_button := UiKit.button("", 15, 34)
 
 
@@ -127,6 +130,15 @@ func _build_ui() -> void:
 	_comfort_button.pressed.connect(_on_comfort_pressed)
 	col.add_child(_comfort_button)
 
+	# Unlike the rest this belongs to the game being played, and is saved with it.
+	_creatures_button.pressed.connect(func() -> void:
+		creatures.next_manner()
+		_sync_creatures())
+	col.add_child(_creatures_button)
+	_creatures_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_creatures_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_creatures_note)
+
 	_dev_button.pressed.connect(_on_dev_pressed)
 	_dev_button.visible = OS.is_debug_build()  # The released game has nothing to switch.
 	col.add_child(_dev_button)
@@ -158,7 +170,19 @@ func _build_ui() -> void:
 	actions.add_child(quit_btn)
 
 
+func _sync_creatures() -> void:
+	_creatures_button.visible = creatures != null
+	_creatures_note.visible = creatures != null
+	if creatures == null:
+		return
+	var said: Array = creatures.manner_words()
+	_creatures_button.text = "Creatures: " + said[0]
+	_creatures_button.disabled = not creatures.may_change_manner()
+	_creatures_note.text = said[1] if not _creatures_button.disabled else said[1] + " The host chooses."
+
+
 func _sync_ui() -> void:
+	_sync_creatures()
 	if settings_manager == null:
 		return
 	var s: Dictionary = settings_manager.settings
