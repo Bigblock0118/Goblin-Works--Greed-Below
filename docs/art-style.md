@@ -23,10 +23,11 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Sun:** low all day, 20 to 34 degrees up, warm, with energy 2.5. Shade leans blue and light leans gold.
 - **Brightness:** keep it subdued. Sky, snow, foam and pale stone stay grey, not white, and `FILL` keeps shadows from going black.
 - **Haze:** [`mist.gdshader`](../game/art/mist.gdshader) lays thin blue air over far things and pale mist over low ground, from one setting for the whole valley. Clear materials such as water add it themselves with `haze.gdshaderinc`, so Godot's own fog stays off.
+- **Cliffs:** `land.gdshader` lays one scan of broken rock (`crags`) over every cliff, grey, with the finer `quarry_rock` scan as its grain. Up close its cracks have depth, except on Low.
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
-- **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds light that bounces off the land and reflections.
+- **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.
 
 ## What each material is for
 
