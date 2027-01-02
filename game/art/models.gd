@@ -1269,7 +1269,7 @@ static func cargo(kind: String) -> Mesh:
 		elif kind == "steel_ingot":
 			kit.bar(Vector3(-0.16, 0.055, 0), Vector3(0.16, 0.055, 0), 0.13, 0.085, Y, "iron_plate", 0.004)
 			kit.bar(Vector3(-0.17, 0.02, 0), Vector3(0.17, 0.02, 0), 0.16, 0.04, Y, "iron_plate", 0.004)
-		else:
+		elif not preload("res://art/goods_models.gd").build(kit, kind):
 			kit.stone(Vector3(0, 0.1, 0), Vector3(0.16, 0.12, 0.14), kind, 0.3, 0.16)
 			kit.stone(Vector3(0.14, 0.06, 0.08), Vector3(0.07, 0.06, 0.06), kind, 0.3, 0.16)
 		_made[kind] = kit.build()
