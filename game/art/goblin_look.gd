@@ -178,6 +178,7 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 				arm_indices.append(t + 1)
 				arm_indices.append(t + 2)
 	arrays[Mesh.ARRAY_INDEX] = arm_indices
+	GoblinSkin.mark(arrays, skin)
 	var model_points := points.duplicate()  # Blend shapes are worked out from where the model has them.
 	for side: String in ["left", "right"]:
 		_shape_hand(goblin, side, arrays)
@@ -196,7 +197,7 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 		shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
 		shape[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
 		shapes.append(shape)
-	_arms_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+	_arms_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, {}, GoblinSkin.FORMAT)
 	_arms_mesh.surface_set_material(0, source.surface_get_material(0))
 	return _arms_mesh
 

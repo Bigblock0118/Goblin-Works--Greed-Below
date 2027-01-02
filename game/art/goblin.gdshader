@@ -30,9 +30,23 @@ uniform vec2 eye_a = vec2(0.0);
 uniform vec2 eye_b = vec2(0.0);
 uniform vec2 eye_size = vec2(0.0);
 varying vec3 rest;
+varying float hand;  // 0 off the hands, rising to 1 at the fingertips.
 
 void vertex() {
 	rest = CUSTOM0.xyz;
+	hand = CUSTOM0.w;
+}
+
+float speck(vec3 at) {
+	vec3 cell = floor(at);
+	vec3 f = fract(at);
+	f = f * f * (3.0 - 2.0 * f);
+	float n[8];
+	for (int i = 0; i < 8; i++) {
+		vec3 corner = cell + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+		n[i] = fract(sin(dot(corner, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	}
+	return mix(mix(mix(n[0], n[1], f.x), mix(n[2], n[3], f.x), f.y), mix(mix(n[4], n[5], f.x), mix(n[6], n[7], f.x), f.y), f.z);
 }
 
 float brightness(vec3 color) {
@@ -60,6 +74,16 @@ void fragment() {
 	color = recolor(color, paint(leather_paint), leather, a.b);
 	color = recolor(color, paint(shirt_paint), shirt, b.r);
 	color = recolor(color, paint(trousers_paint), trousers, b.g);
+	// Grime in patches, thickest on the hands, which also have creased knuckles and dark, dirty nails.
+	float grain = speck(rest * 75.0) * 0.55 + speck(rest * 260.0) * 0.45;
+	float on_hand = step(0.01, hand);
+	float grime = smoothstep(0.46, 0.68, grain) * mix(0.14, 0.52, on_hand) * a.r;
+	color *= vec3(1.0) - grime * vec3(0.75, 1.0, 1.15);
+	float knuckles = max(exp(-pow((hand - 0.42) / 0.07, 2.0)), exp(-pow((hand - 0.66) / 0.055, 2.0))) * on_hand * a.r;
+	color *= vec3(1.0) - knuckles * vec3(0.28, 0.5, 0.5);
+	float nail = smoothstep(0.77, 0.82, hand) * a.r;
+	color *= 1.0 - 0.16 * on_hand * a.r;  // Working hands are darker than faces.
+	color = mix(color, vec3(0.075, 0.055, 0.03) * (0.7 + 0.6 * grain), nail * 0.85);
 	// A rounded opening, narrowing to the corners, with a little of each lip left showing.
 	float down = UV2.x - 1.0;
 	float round_off = sqrt(max(0.0, 1.0 - UV2.y * UV2.y));
@@ -79,7 +103,10 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, skin_here * (0.92 - 0.12 * dot(at, at)) * (1.0 - 0.65 * lash), lid);
 	}
 	vec3 orm = texture(orm_map, UV).rgb;
-	ROUGHNESS = mix(orm.g, 0.7, lid);
-	METALLIC = orm.b;
+	// Skin is dull and uneven, not waxy.
+	float dull = clamp(max(orm.g, 0.72) + (grain - 0.5) * 0.35, 0.0, 1.0);
+	ROUGHNESS = mix(mix(mix(orm.g, dull, a.r), 0.4, nail), 0.7, lid);
+	METALLIC = orm.b * (1.0 - a.r);
+	SPECULAR = mix(0.5, 0.25, a.r);
 	NORMAL_MAP = mix(texture(normal_map, UV).rgb, vec3(0.5, 0.5, 1.0), lid);
 }
