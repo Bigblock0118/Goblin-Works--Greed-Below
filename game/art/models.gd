@@ -1256,9 +1256,6 @@ static func fitting(kind: String) -> Mesh:
 			"gauge_needle":
 				kit.bar(Vector3(0, -0.015, 0.026), Vector3(0, 0.095, 0.026), 0.016, 0.008, Z, "iron_bar", 0.0)
 				kit.rivet(Vector3(0, 0, 0.028), Z, "copper_plate", 0.016)
-			"meter_post":
-				kit.bar(Vector3(0, 0, 0), Vector3(0, 0.44, 0), 0.05, 0.05, Z, "oak_beam", 0.003, "oak_end")
-				kit.hoop(Vector3(0, 0.05, 0), Y, 0.036, 0.03, 0.01, "iron_bar", 8)
 		_made[kind] = kit.build()
 	return _made[kind]
 
