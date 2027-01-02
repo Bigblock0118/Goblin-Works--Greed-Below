@@ -4,6 +4,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Hud := preload("res://hud.gd")
+const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
 const FAR_LOOK := 40.0  # How far off a machine can be read through goggles.
@@ -34,6 +35,7 @@ const GRIP_APART := 0.16  # The left hand is this far nearer the end.
 const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
+const ARMS_VIEW := 75.0  # The field of view that the hands and tools are posed for.
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
@@ -1178,6 +1180,7 @@ func aim_text() -> String:
 			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
+	lines.append_array(Meters.lines(world.report(aimed_id)))
 	if spec.k == "miner":
 		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
@@ -1438,6 +1441,9 @@ func _update_hand_tool(delta: float) -> void:
 			_hand_kind = mesh_key
 			_hand_tool.mesh = ArmsModels.mesh(mesh_key) if ArmsModels.has(mesh_key) else Models.tool(mesh_key)
 	_arms.visible = not hud.is_open() and not player.frozen
+	# The hands are posed for ARMS_VIEW. This keeps them the same size in the picture at any other.
+	var shrink := tan(deg_to_rad(player.camera.fov) / 2.0) / tan(deg_to_rad(ARMS_VIEW) / 2.0)
+	_arms.scale = Vector3(shrink, shrink, 1.0)
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
 		_pending_fired = true

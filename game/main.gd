@@ -22,6 +22,7 @@ const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
 const Critters := preload("res://wildlife/critters.gd")
 const Benchmark := preload("res://benchmark.gd")
+const LightCosts := preload("res://light_costs.gd")
 const WarmUp := preload("res://warm_up.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
@@ -219,6 +220,10 @@ func _ready() -> void:
 			var benchmark := Benchmark.new()
 			benchmark.game = self
 			add_child(benchmark)
+		elif "--costs" in OS.get_cmdline_user_args():
+			var costs := LightCosts.new()
+			costs.game = self
+			add_child(costs)
 		elif has_net_arg:
 			_started_game = true
 			player.position = Vector3(16.3, 0.1, 17.5)
@@ -526,7 +531,7 @@ func _apply_settings() -> void:
 	player.lift_comfort = bool(s.input.get("lift_comfort", true))
 	builder.dev_shortcuts = bool(s.input.get("dev_shortcuts", true))
 	if player.camera != null:
-		player.camera.fov = float(s.input.fov)
+		player.camera.fov = float(s.input.view)
 	_daylight.set_quality(str(s.video.quality))
 	var vp := get_viewport()
 	if vp != null:
@@ -637,6 +642,7 @@ func run(command: Dictionary, actor := 1) -> String:
 func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
+	world.watch(delta)
 	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
 	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25

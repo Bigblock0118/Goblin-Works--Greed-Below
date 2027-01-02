@@ -740,6 +740,8 @@ pub struct State {
     pub progress: f64,
     pub goal: i64,
     pub cycles: i64,
+    /// Everything it has ever made, or been brought by a belt if it only carries things.
+    pub made: i64,
     /// Seconds for which someone is still cranking or pushing it.
     pub hand: f64,
     /// A hinge is locked until it is set free. Then how fast it swings, in radians a second.
