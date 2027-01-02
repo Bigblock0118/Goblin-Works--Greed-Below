@@ -375,6 +375,7 @@ func _bind_world_session(w: World) -> void:
 		meta["yaw"] = player.rotation.y
 		meta["pitch"] = player.camera.rotation.x if player.camera != null else 0.0
 		meta["time_of_day"] = time_of_day
+		meta["weather"] = Weather.clock
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
 		meta["crew"] = view.crew.feelings.save()
@@ -398,6 +399,7 @@ func _bind_world_session(w: World) -> void:
 		if meta.has("time_of_day"):
 			time_of_day = clampf(float(meta.time_of_day), 0.0, 1.0)
 			_last_tod = time_of_day
+		Weather.clock = maxf(0.0, float(meta.get("weather", 0.0)))
 		if meta.has("days_without_incident"):
 			days_without_incident = maxi(0, int(meta.days_without_incident))
 			view.set_incident_days(days_without_incident)
@@ -524,6 +526,8 @@ func start_new_game() -> void:
 	view.set_incident_days(0)
 	time_of_day = 0.24
 	_last_tod = 0.24
+	Weather.clock = 0.0
+	Weather.held = false
 	player.position = TutorialLand.START
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
@@ -785,6 +789,8 @@ func _physics_process(delta: float) -> void:
 		# Keep daylight steady while player completes the tutorial.
 		if builder.tutorial_step > 0:
 			time_of_day = minf(time_of_day, 0.55)
+		elif not _menu_active:
+			Weather.go_on(delta)
 		if _last_tod < 0.25 and time_of_day >= 0.25:
 			days_without_incident += 1
 			view.set_incident_days(days_without_incident)

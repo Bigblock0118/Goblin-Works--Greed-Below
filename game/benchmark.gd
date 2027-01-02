@@ -287,6 +287,7 @@ func _physics_process(_delta: float) -> void:
 	if not _done and _place >= 0:
 		var light: float = views()[_place].get("time_of_day", NOON) if _place < views().size() else NOON
 		game.time_of_day = light  # The same light every time.
+		Weather.clock = 0.0
 		game._last_tod = light
 
 

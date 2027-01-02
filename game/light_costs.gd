@@ -65,6 +65,7 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	game.time_of_day = NOON
+	Weather.clock = 0.0
 	game._last_tod = NOON
 
 

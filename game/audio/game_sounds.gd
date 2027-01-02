@@ -641,6 +641,8 @@ func _update_ambient(delta: float) -> void:
 	var tod: float = clock.time_of_day if clock != null else 0.5
 	var where := _place_for_player()
 	var ears: Vector3 = player.position if where != "" else Vector3.ZERO
+	places.rain = 0.0 if Rain.cold else Weather.much(Weather.Kind.RAIN)
+	places.roofed = Rain.roofed
 	places.update(delta, where, tod < 0.19 or tod > 0.82, ears, master_volume * effects_volume)
 	music.update(delta, where, tod < 0.19 or tod > 0.82, master_volume * music_volume)
 

@@ -58,6 +58,7 @@ func _ready() -> void:
 	_steps.append(func() -> void: _shape(Models.tool("torch_item")))  # Flame and lantern glass.
 	_steps.append(func() -> void: BeltView.add_slats(self, Transform3D.IDENTITY, 1.0))
 	_steps.append(func() -> void: _shape(MarksView.cocoon(Vector3.ONE, 1)))
+	_steps.append(func() -> void: _shape(Rain.drops(), Rain.look()))
 	for sort: int in FarGrowth.Sort.values():
 		_steps.append(func() -> void: _shape(FarGrowth.mesh(sort)))
 	for sound in Library.DEEP:

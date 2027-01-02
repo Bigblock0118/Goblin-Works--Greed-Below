@@ -109,5 +109,15 @@ static func _critters(suite: SceneTree) -> void:
 	await suite.frames(60 * 3)
 	suite.check(small.frogs.is_empty() and small.lizards.is_empty() and small.rats.is_empty(), "no critters in the quarry")
 	suite.check(game.world.ids().size() == parts, "critters change nothing in the world")
+	Weather.clock = 700.0
+	var notes: Dictionary = game.world.write_session.call()
+	Weather.clock = 5.0
+	game.world.apply_session.call(notes)
+	suite.check(is_equal_approx(Weather.clock, 700.0), "a save keeps the weather")
+	game.net.is_guest = true
+	game.net._time(0.5, 900.0)
+	suite.check(Weather.clock == 900.0, "a guest gets the host's weather")
+	game.net.is_guest = false
+	Weather.clock = 0.0
 	suite.root.remove_child(game)
 	game.queue_free()

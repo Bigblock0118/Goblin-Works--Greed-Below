@@ -55,6 +55,7 @@ uniform int road_count = 0;
 uniform float close_up = 1.0;
 // How wet the ground is, from 0 to 1.
 uniform float wet = 0.6;
+global uniform float rained;  // How soaked the open land is from rain, from 0 to 1.
 // The cracked cliff face: color, normal, and openness, roughness and height in one. Its size in metres.
 uniform sampler2D crag_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D crag_normal : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -334,7 +335,7 @@ void fragment() {
 			rut_lean *= mud;
 			// Rain stands in the lowest stretches.
 			vec4 way = texture(road_looks, (spot.xz - biome_sheet.xy) / biome_sheet.zw);
-			float soaked = way.a * wet / 0.6;
+			float soaked = way.a * mix(wet, 1.0, rained) / 0.6;
 			float low = smoothstep(0.875, 0.80, texture(patches, vec2(road.y / 29.0, road.x / 41.0 + 0.6)).g);
 			pool = smoothstep(0.66, 0.80, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * soaked * 1.6 * close_up;
 			pool = clamp(pool, 0.0, 1.0);
@@ -533,10 +534,15 @@ void fragment() {
 	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.15), 1.0, pool);
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
-	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet + marks.y * 0.95 + marks.x * 0.4, 0.0, 1.0);
+	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * mix(wet, 1.0, rained) + marks.y * 0.95 + marks.x * 0.4, 0.0, 1.0);
 	ROUGHNESS = mix(mix(mix(1.0 - (1.0 - orm.g) * 0.55, 0.55, shine), 0.50, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
 	shine = max(shine, soaked_in);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.38, drip), 0.07, film);
 	SPECULAR = mix(mix(SPECULAR, 0.45, drip), 0.5, film);
+	// Rain darkens all of it, and leaves a dull shine. Bare ground and rock take it more than turf.
+	float rain = rained * (1.0 - cave) * smoothstep(-0.2, 0.5, up.y) * (1.0 - pool);
+	ALBEDO *= mix(1.0, mix(0.58, 0.78, k.r), rain);
+	ROUGHNESS = mix(ROUGHNESS, mix(0.42, 0.66, k.r), rain * 0.8);
+	SPECULAR = mix(SPECULAR, 0.34, rain * 0.8);
 }

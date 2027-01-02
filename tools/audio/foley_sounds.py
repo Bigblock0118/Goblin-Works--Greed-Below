@@ -48,6 +48,15 @@ SOUNDS = {
     "cry": (2.0, False, -6, None, "A mountain hawk screeching far off over a rocky gorge, one harsh raspy cry"),
 }
 
+# Weather, for places/: name: (asked seconds, loop, peak dB, loudness dB RMS or None, prompt)
+WEATHER = {
+    "rain": (20, True, -3, -24, "Steady heavy rain on mud, grass and puddles in an open valley, low wind, no thunder, even and unbroken"),
+    "rain_roof": (15, True, -3, -24, "Steady rain drumming on an old wooden shingle roof, heard from under it, drips from the eaves, even and unbroken"),
+    "thunder_0": (8, False, -5, None, "One far off roll of thunder behind mountains, deep and long, dying away"),
+    "thunder_1": (8, False, -5, None, "Distant thunder rumbling slowly from one side of a valley to the other, very low"),
+    "thunder_2": (8, False, -4, None, "A dull crack of thunder a few miles away, then a long rolling echo off cliffs"),
+}
+
 
 def fetch(name, take, text, seconds, looping):
     CACHE.mkdir(exist_ok=True)
@@ -128,6 +137,17 @@ def build(names):
             write_ogg(OUT / "cry.ogg", x)
         else:
             write_wav(AUDIO / (name + ".wav"), x)
+    for name, (seconds, looping, peak, loud, text) in WEATHER.items():
+        if not want(name):
+            continue
+        x = load(fetch(name, 0, text, seconds, looping))
+        if looping:
+            # The same rain from another moment in the other ear gives it width.
+            x = band(np.hstack([x, np.roll(x, len(x) * 47 // 100, axis=0)]), 40, 4200)
+            x = ceiling(x * (db(loud) / np.sqrt((x ** 2).mean())), db(peak))
+        else:
+            x = fit(band(x, 25, 4000), peak, fade=1.5)
+        write_ogg(OUT / (name + ".ogg"), x)
     if want("goblin_grunts"):
         write_wav(AUDIO / "goblin_grunts.wav", grunt())
     field = CACHE / "field"
