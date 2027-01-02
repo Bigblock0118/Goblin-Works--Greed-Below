@@ -7,6 +7,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
+const RailsView := preload("res://rails_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -21,7 +22,7 @@ var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
-var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
+var _ground: Ground  # The whole valley, made around the player as they go.
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
@@ -32,6 +33,7 @@ var _was_powered: Dictionary = {}  # part id -> whether it was running last fram
 var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
+var _rails := RailsView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -57,6 +59,7 @@ var _pings: Array[Dictionary] = []  # {node, life}
 func _ready() -> void:
 	add_child(_scenery)
 	add_child(_moving)
+	add_child(_rails)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -332,9 +335,9 @@ func _place_props(site_name: String) -> void:
 		]
 	elif site_name == "cavern":
 		items = [
-			["lantern", Vector3(-3.0, 6.0, 2.0), 40.0, true],
-			["brazier_pot", Vector3(2.0, 6.0, -2.0), 0.0],
-			["ruined_gear", Vector3(6.0, 6.0, 4.0), -18.0],
+			["lantern", Vector3(-3.0, -4.0, 2.0), 40.0, true],
+			["brazier_pot", Vector3(2.0, -4.0, -2.0), 0.0],
+			["ruined_gear", Vector3(6.0, -4.0, 4.0), -18.0],
 		]
 	elif site_name == "workshop":
 		items = [
@@ -830,6 +833,68 @@ func _place_conifers(o: Vector3) -> void:
 		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
+## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
+func _place_waysigns(holder: Node3D) -> void:
+	for entry: Array in [
+		[Vector3(46, 0, -10.5), 90.0, "QUARRY, south road\nMOUNTAIN, north road"],
+		[Vector3(200.5, 0, 45.5), 0.0, "QUARRY, behind you\nMARSH, downhill"],
+		[Vector3(209.5, 0, 54), -90.0, "GROVE and WORKSHOP, east\nCAMP, west"],
+		[Vector3(241, 0, 42.5), -45.0, "WORKSHOP, high road north\nGROVE, straight on"],
+		[Vector3(288, 0, 40.5), -90.0, "ROARING SINK\nMind the hole"],
+		[Vector3(182, -14.5, 189), -60.0, "SUNKEN DRAIN\nDown to the cavern"],
+		[Vector3(165, 36, -207), 180.0, "MOUNTAIN SEAM, up\nWORKSHOP, east road"],
+		[Vector3(378, 16, -105.5), -90.0, "RUINED WORKSHOP\nKeep to the causeway"],
+	]:
+		var at: Vector3 = entry[0]
+		var post := Node3D.new()
+		post.position = Vector3(at.x, world.land_top(at.x, at.z) - 0.05, at.z)
+		post.rotation_degrees.y = entry[1]
+		var board := MeshInstance3D.new()
+		board.mesh = Models.prop("sign")
+		board.visibility_range_end = 120.0
+		post.add_child(board)
+		for side: float in [0.0, 180.0]:
+			var text := Label3D.new()
+			text.text = entry[2]
+			text.font = Art.ui_font()
+			text.position = Vector3(0, 1.05, 0.10 if side == 0.0 else -0.10)
+			text.rotation_degrees.y = side
+			text.pixel_size = 0.0034
+			text.modulate = Color(0.93, 0.86, 0.70)
+			text.outline_modulate = Color(0.14, 0.09, 0.04)
+			text.outline_size = 8
+			text.width = 330.0
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.visibility_range_end = 30.0
+			post.add_child(text)
+		holder.add_child(post)
+
+
+## Pines along the roads between the sites, the same ones for every player.
+func _plant_valley(holder: Node3D) -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 4107
+	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
+	for road in roads:
+		var run: Vector3 = road.to - road.from
+		var side := Vector3(run.z, 0, -run.x).normalized()
+		for i in int(run.length() / 5.0):
+			var at: Vector3 = road.from + run * luck.randf() + side * luck.randf_range(7.0, 34.0) * (1.0 if luck.randf() < 0.5 else -1.0)
+			var size := luck.randf_range(0.85, 1.35)
+			var yaw := luck.randf() * 360.0
+			var clear := true
+			for other in roads:
+				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
+				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
+			for site_land in Geo.footprints():
+				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
+			at.y = world.land_top(at.x, at.z)
+			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
+				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % 3, yaw, size)
+				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
+				holder.add_child(pine)
+
+
 func set_incident_days(days: int) -> void:
 	for lbl: Label3D in _incident_labels:
 		if is_instance_valid(lbl):
@@ -1070,6 +1135,8 @@ func refresh() -> void:
 	if _built_revision != world.revision:
 		_built_revision = world.revision
 		_sync_parts()
+		_rails.world = world
+		_rails.refresh()
 	for child in _scenery.get_children():
 		var tag: String = child.get_meta("tag", "")
 		if tag.begins_with("web:"):
@@ -1312,19 +1379,29 @@ func _sync_workers() -> void:
 			_worker_nodes.erase(wkey)
 
 
+## The valley's ground belongs to one world. Call this when that changes.
+func forget_ground() -> void:
+	if _ground != null:
+		_ground.queue_free()
+		_ground = null
+
+
 func _show_ground() -> void:
-	for other: String in _grounds:
-		_grounds[other].visible = other == site
-	if not _grounds.has(site):
-		_grounds[site] = Ground.new(world, site)
-		add_child(_grounds[site])
+	if _ground == null:
+		_ground = Ground.new(world)
+		add_child(_ground)
+		_place_waysigns(_ground)
+		_plant_valley(_ground)
+	_ground.enter(site, player.position)
 
 
 func _sync_parts() -> void:
 	var wanted: Dictionary = {}
 	for id in world.ids():
 		var spec := world.part(id)
-		if Geo.site_at(World.base_of(spec).origin) == site:
+		# A cart and its load leave the area they were built in.
+		var hauled: bool = spec.k == "rail" or world.part(world.driver_of(id)).get("k") == "rail"
+		if hauled or Geo.site_at(World.base_of(spec).origin) == site:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
 		if wanted.get(id) != _signatures.get(id):
@@ -1364,14 +1441,16 @@ func _sync_parts() -> void:
 					body.add_child(smesh)
 			else:
 				_fill_body(body, sz, vis_mesh)
-			if not halves.is_empty():
+			if spec.k == "cart":
+				RailsView.add_wheels(body)
+			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
-			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]:
+			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "rail"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				label.font = Art.ui_font()
@@ -1468,8 +1547,8 @@ func _physics_process(delta: float) -> void:
 	refresh()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
-	for ground: Ground in _grounds.values():
-		ground.remake(remade, player.position)
+	_ground.follow(player.position)
+	_ground.remake(remade, player.position)
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)
@@ -1533,9 +1612,7 @@ func _physics_process(delta: float) -> void:
 						ratio = float(pw.needs) / float(pw.gives)
 				elif k_str == "winch":
 					var cap := maxi(1, world.capacity_of(id))
-					var load_w := 0
-					for mid: int in world.moves(id):
-						load_w += maxi(1, World.cost_of(world.part(mid))) + int(world.state(mid).get("in", 0))
+					var load_w: int = world.strain_of(id)
 					ratio = float(load_w) / float(cap)
 				var jitter_deg := sin(Time.get_ticks_msec() * 0.05) * 6.0 if ratio > 1.0 else 0.0
 				needle.rotation_degrees.z = -lerpf(-110.0, 110.0, clampf(ratio, 0.0, 1.15)) + jitter_deg
@@ -1678,6 +1755,8 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
+		elif spec.k == "cart":
+			RailsView.roll(id, nodes[id], world)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():
@@ -1789,6 +1868,11 @@ func _rope(id: int, spec: Dictionary) -> void:
 		if line.size() > 1:
 			# Off the side of the drum, not out of its middle.
 			start += world.pose(id).basis.z.cross(line[1] - line[0]).normalized() * DRUM
+	if world.part(spec.to).get("k") == "rail":
+		# To a cart, it lies between the rails.
+		for i in range(1, line.size()):
+			_run(kind, start if i == 1 else line[i - 1], line[i])
+		return
 	for i in range(1, line.size()):
 		if i == line.size() - 1:
 			_run(kind, start, line[i])

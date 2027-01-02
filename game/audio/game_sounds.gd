@@ -520,11 +520,11 @@ func _mark(sound_name: String) -> void:
 
 
 func _ambient_for_player() -> String:
-	if player == null:
+	if player == null or world == null:
 		return ""
 	var p := player.position
 	var site := Geo.site_at(p)
-	if p.y < -2.0 or (site == "yard" and p.x >= 9.5 and p.x <= 22.5 and p.z >= 8.5 and p.z <= 22.0 and p.y < 3.5):
+	if p.y < world.land_top(p.x, p.z) - 2.0 or (site == "yard" and p.x >= 9.5 and p.x <= 22.5 and p.z >= 8.5 and p.z <= 22.0 and p.y < 3.5):
 		return "ambient_cave"
 	match site:
 		"quarry": return "ambient_quarry"

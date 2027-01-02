@@ -22,6 +22,8 @@ fn ground() -> World {
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
         carves: Vec::new(),
+        trails: Vec::new(),
+        footprints: Vec::new(),
         valley: false,
         webs: 12,
     })
@@ -103,4 +105,42 @@ fn a_wedged_machine_stops_keeps_its_cargo_and_carries_on() {
     world.wedge(miner);
     world.execute(Command::Remove(vec![miner])).unwrap();
     assert!(!world.is_jammed(miner));
+}
+
+#[test]
+fn walks_over_a_trip_plate_and_presses_it() {
+    let mut world = ground();
+    tunnel(&mut world);
+    let plate = place(&mut world, Kind::Trip, vec3(0.0, -9.0, 0.0));
+    assert!(gap(&world) < 1.2, "a plate is no wall");
+    world.step(0.05);
+    assert_eq!(goal(&world, plate), 0);
+    world.set_creatures(vec![vec3(0.3, -8.75, 0.2)]);
+    world.step(0.05);
+    assert_eq!(goal(&world, plate), 1, "a creature presses it");
+    world.set_creatures(Vec::new());
+    world.step(0.5);
+    assert_eq!(goal(&world, plate), 1, "it stays down for a moment");
+    world.step(1.5);
+    world.step(0.05);
+    assert_eq!(goal(&world, plate), 0, "then springs back");
+    assert_eq!(world.parts_around(vec3(0.0, -9.0, 0.0), 0.3), [plate]);
+}
+
+#[test]
+fn an_empty_drop_hammer_still_pounds_and_is_loud() {
+    let mut world = ground();
+    let wheel = place(&mut world, Kind::Wheel, vec3(0.0, 0.75, 0.0));
+    let hammer = place(&mut world, Kind::CamHammer, vec3(3.0, 0.75, 0.0));
+    world.step(0.05);
+    assert_eq!(world.beats(wheel), 0.0, "only hammers pound");
+    assert!(world.beats(hammer) > 0.1, "{}", world.beats(hammer));
+    assert!(world.machine_noise(hammer) > world.machine_noise(wheel));
+    assert!(world.wedge(hammer));
+    world.step(0.05);
+    assert_eq!((world.beats(hammer), world.machine_noise(hammer)), (0.0, 0.0), "wedged, it is still");
+}
+
+fn goal(world: &World, id: Id) -> i64 {
+    world.save().machines.iter().find(|machine| machine.id == id).unwrap().state.goal
 }

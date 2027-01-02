@@ -4,6 +4,7 @@ use crate::{
     layout::Solid,
     maths::{Basis, Bounds, Pose, Vec3, overlap, segment_hits, vec3},
     parts::*,
+    rails::{Track, solid_of},
     spin::Gearing,
     world::{Machine, World},
 };
@@ -45,6 +46,8 @@ pub(crate) struct Drive {
     pub pivot: Pose,
     /// How far a winch or ram moves its load, or the axis and full turn of a hinge.
     slide: Option<Vec3>,
+    /// The way a rail's cart runs.
+    pub track: Option<Track>,
     pub axis: Vec3,
     pub turn: f64,
     /// The ram or winch that moves a hinge. Without one it is only a pivot.
@@ -60,6 +63,9 @@ pub(crate) struct Drive {
 impl Drive {
     /// Movement of the load at this progress, leaving out whatever moves the driver.
     pub fn motion(&self, progress: f64) -> Pose {
+        if let Some(track) = &self.track {
+            return track.motion(progress);
+        }
         if let Some(slide) = self.slide {
             return Pose::at(slide * progress as f32);
         }
@@ -67,13 +73,19 @@ impl Drive {
         Pose { basis: turn, origin: self.pivot.origin - turn * self.pivot.origin }
     }
 
-    /// Winch or ram: metres. Hinge: degrees.
+    /// Winch, ram or rail: metres. Hinge: degrees.
     pub fn travel(&self) -> f64 {
+        if let Some(track) = &self.track {
+            return track.length().into();
+        }
         self.slide.map_or(self.turn.abs() * (180.0 / PI), |slide| slide.length().into())
     }
 
     /// A ball that holds `radius` around `centre` at any point of the movement.
     fn sweep(&self, (centre, radius): (Vec3, f32)) -> (Vec3, f32) {
+        if let Some(track) = &self.track {
+            return track.sweep((centre, radius));
+        }
         match self.slide {
             Some(slide) => (centre + slide * 0.5, radius + slide.length() * 0.5),
             None => (self.pivot.origin, radius + centre.distance_to(self.pivot.origin)),
@@ -95,6 +107,8 @@ pub(crate) struct Wiring {
     pub solids: Vec<Vec<Solid>>,
     groups: HashMap<Id, Vec<usize>>,
     on_top: HashMap<Id, Vec<usize>>,
+    /// The one or two rails that each rail is joined to.
+    pub joined_rails: HashMap<usize, Vec<usize>>,
     pub gearing: Gearing,
     /// What could press each trip plate.
     pub near_trips: Vec<(usize, Vec<usize>)>,
@@ -196,6 +210,7 @@ impl World {
             let end = if winds { wiring.rope(machines, at).1 } else { wiring.nodes[at].to };
             wiring.nodes[at].load = end;
         }
+        wiring.join_rails(machines);
         self.wire_drives(&mut wiring);
         self.wiring = wiring;
         self.repose_all();
@@ -206,14 +221,14 @@ impl World {
 
     fn wire_drives(&self, wiring: &mut Wiring) {
         let machines = &self.save.machines;
-        let is_hinge = |at: usize| machines[at].part.kind == Kind::Hinge;
-        // The ram or winch on each hinge, and how far it opens it.
+        let takes_motor = |at: usize| machines[at].part.kind.takes_motor();
+        // The ram or winch on each hinge or cart's rail, and how far it opens a hinge.
         let mut motors: HashMap<usize, (usize, f64)> = HashMap::new();
         // What each driver was linked to, with everything attached to that.
         let mut loads: HashMap<usize, Vec<usize>> = HashMap::new();
         for (at, Machine { part, .. }) in machines.iter().enumerate() {
             let Some(to) = wiring.nodes[at].load.filter(|_| part.kind.drives()) else { continue };
-            if part.kind.is_motor() && is_hinge(to) {
+            if part.kind.is_motor() && takes_motor(to) {
                 let turn = if part.kind == Kind::Ram { ram_swing(part.set) } else { BY_HAND };
                 motors.entry(to).or_insert((at, turn));
                 continue;
@@ -255,6 +270,7 @@ impl World {
                     Kind::Ram => Some(along * (away * part.set as f32)),
                     _ => None,
                 },
+                track: (part.kind == Kind::Rail).then(|| wiring.track_from(at)),
                 axis,
                 turn: sense * motor.map_or(BY_HAND, |&(_, turn)| turn),
                 motor: motor.map(|&(motor, _)| motor),
@@ -353,7 +369,11 @@ impl World {
             return Ok(Path { chute: true, length });
         }
         let drop_limit = if to_kind == Kind::Tipper || from_kind == Kind::Tipper { 3.6 } else { 3.0 };
-        if from_kind != Kind::SlatBelt && length <= drop_limit && f64::from(b.y) <= f64::from(a.y) + 0.35 {
+        // A bin on a cart stands higher, and a machine beside the track can still fill it.
+        let on_cart = to_kind == Kind::Bin
+            && self.find(self.part_at(to).on).is_some_and(|under| self.part_at(under).kind == Kind::Cart);
+        let rise = if on_cart { 0.8 } else { 0.35 };
+        if from_kind != Kind::SlatBelt && length <= drop_limit && f64::from(b.y) <= f64::from(a.y) + rise {
             return Ok(Path { chute: true, length });
         }
         if from_kind == Kind::Bin || to_kind == Kind::Bin {
@@ -402,7 +422,8 @@ impl World {
                         && in_the_way(&reach[other])
                         && !drive.moves.contains(&other)
                         && !is_motor(other)
-                        && self.part_at(other).kind != Kind::Trip // It gives way.
+                        // A trip plate gives way, and wheels run over rails.
+                        && !matches!(self.part_at(other).kind, Kind::Trip | Kind::Rail)
                 })
                 .collect();
             self.wiring.nodes[at].drive = Some(drive);
@@ -423,7 +444,7 @@ impl World {
         let node = &self.wiring.nodes[member];
         let hinge = &self.wiring.nodes[driver];
         if self.part_at(driver).kind != Kind::Hinge || hinge.load != Some(member) {
-            return (node.base, node.half);
+            return solid_of(self.part_at(member).kind, node.base, node.half);
         }
         let pivot = node.base.inverse() * hinge.base.origin;
         let (mut middle, mut half) = (Vec3::default(), node.half);

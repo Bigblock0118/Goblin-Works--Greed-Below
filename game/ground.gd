@@ -1,31 +1,116 @@
 class_name Ground
 extends Node3D
-## The land of one site: one body for each chunk, remade as it is dug, with hills, grass and
-## loose stones around it. Nodes are in world metres.
+## The valley's land: one body for each chunk near the player, remade as it is dug, with grass and
+## loose stones at the sites. Farther off it is one coarse surface. Nodes are in world metres.
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const SIDE := 8.0  # Metres across a chunk.
 const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
+const REACH := 5  # Chunks made on every side of the player.
+const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
+const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
+const FAR_DROP := 0.4  # How far the coarse surface lies under the real one.
+
+static var _far_mesh: ArrayMesh  # The untouched valley never changes, so every game shares it.
 
 var world: World
 var _chunks: Dictionary = {}  # Vector3i -> StaticBody3D, or null where there is no surface
 var _waiting: Dictionary = {}  # Vector3i -> true
 var _litter: Array[Dictionary] = []
+var _littered: Dictionary = {}  # site -> true
+var _here := Vector3i.MAX  # The chunk the player is in.
+var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
+var _site := ""
+var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
+var _far: ShaderMaterial
 
 
-func _init(of_world: World, site: String) -> void:
+func _init(of_world: World) -> void:
 	world = of_world
+	if _far_mesh == null:
+		_far_mesh = ArrayMesh.new()
+		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, world.valley_far(FAR_STEP))
+	_far = Land.far_material()
+	var distance := MeshInstance3D.new()
+	distance.mesh = _far_mesh
+	distance.material_override = _far
+	distance.position.y = -FAR_DROP
+	distance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(distance)
+
+
+## Makes the land of a site that the player has come to, and keeps it while they are there.
+func enter(site: String, at: Vector3) -> void:
+	if site == _site:
+		return
+	_site = site
+	_site_chunks.clear()
 	for chunk: Vector3i in world.land_chunks(site):
+		_site_chunks[chunk] = true
+	if not _littered.has(site) and site in ["yard", "quarry", "grove"]:
+		_littered[site] = true
+		for entry in Land.litter(site):
+			_strew(entry[0], entry[1], Geo.origin(site) + entry[2], entry[3])
+	var inside := Vector3(at - Geo.origin(site)).abs()
+	if maxf(inside.x, inside.z) < 36.0:
+		# They were put down in the middle of it, so it has to be there now.
+		for chunk: Vector3i in _site_chunks:
+			_have(chunk)
+	_here = Vector3i.MAX
+	follow(at)
+
+
+## Makes the land around the player and lets go of what is far behind.
+func follow(at: Vector3) -> void:
+	var here := Vector3i((at / SIDE).floor())
+	if here != _here:
+		if Vector3(here - _here).length() > 2.0:
+			_far.set_shader_parameter("near_player", Vector4.ZERO)
+			_far.set_shader_parameter("near_site", Vector4.ZERO)
+		_here = here
+		_wanted.clear()
+		var keep: Dictionary = {}
+		for chunk: Vector3i in world.valley_chunks_around(at, REACH):
+			keep[chunk] = true
+			if _chunks.has(chunk):
+				continue
+			var off := (chunk - here).abs()
+			if maxi(off.x, off.z) < AT_ONCE and off.y <= 2:
+				_have(chunk)
+			else:
+				_wanted.append(chunk)
+		for chunk: Vector3i in _site_chunks:
+			if not keep.has(chunk) and not _chunks.has(chunk):
+				_wanted.append(chunk)
+		for chunk: Vector3i in _chunks.keys():
+			var off := (chunk - here).abs()
+			if maxi(off.x, off.z) > REACH + 1 and not keep.has(chunk) and not _site_chunks.has(chunk):
+				if _chunks[chunk] != null:
+					_chunks[chunk].queue_free()
+				_chunks.erase(chunk)
+				_waiting.erase(chunk)
+	if _wanted.is_empty():
+		_open_far()
+		return
+	for chunk: Vector3i in _wanted.slice(0, PER_TICK):
+		_have(chunk)
+	_wanted = _wanted.slice(PER_TICK)
+
+
+## Leaves the coarse surface out exactly where the land has been made in full.
+func _open_far() -> void:
+	var middle := (Vector3(_here) + Vector3.ONE * 0.5) * SIDE
+	var half := (REACH + 0.5) * SIDE
+	var site := Geo.origin(_site)
+	_far.set_shader_parameter("near_player", Vector4(middle.x, middle.z, half, half))
+	_far.set_shader_parameter("near_site", Vector4(site.x, site.z, 32.0, 32.0))
+
+
+func _have(chunk: Vector3i) -> void:
+	if not _chunks.has(chunk):
 		_chunks[chunk] = null
 		_make(chunk)
-	var origin := Geo.origin(site)
-	var hills := MeshInstance3D.new()
-	hills.mesh = Land.hills(site)
-	hills.position = origin
-	add_child(hills)
-	for entry in Land.litter(site):
-		_strew(entry[0], entry[1], origin + entry[2], entry[3])
 
 
 func _make(chunk: Vector3i) -> void:
@@ -110,18 +195,3 @@ func remake(changed: Array[Vector3i], near: Vector3) -> void:
 			for litter in _litter:
 				if litter.bounds.intersects(space):
 					_thin(litter)
-
-
-## Streams extra 8 m valley chunks around all connected player positions (up to 4 players).
-func stream_around(centers: PackedVector3Array, max_per_tick := 4) -> void:
-	if not world.has_method("valley_chunks_near") or centers.is_empty():
-		return
-	var built := 0
-	for chunk: Vector3i in world.valley_chunks_near(centers, 3, 1):
-		if _chunks.has(chunk):
-			continue
-		_chunks[chunk] = null
-		_make(chunk)
-		built += 1
-		if built >= max_per_tick:
-			break

@@ -3,7 +3,6 @@ class_name Land
 ## Rust, in ../factory/land, and ground.gd draws it.
 
 const Geo := preload("res://geo.gd")
-const REACH := 95.0
 
 static var _made: Dictionary = {}
 static var _material: ShaderMaterial
@@ -32,11 +31,11 @@ static func material() -> ShaderMaterial:
 	return _material
 
 
-## The site's distant hills.
-static func hills(name: String) -> Mesh:
-	if not _made.has(name):
-		_made[name] = _hills(name)
-	return _made[name]
+## The same ground for the valley seen from far off. It leaves room for the near ground.
+static func far_material() -> ShaderMaterial:
+	var far: ShaderMaterial = material().duplicate()
+	far.set_shader_parameter("ore_zone", Vector4.ZERO)
+	return far
 
 
 ## Grass and loose stones around the site's origin, as [mesh, places, middle, how far it shows].
@@ -113,40 +112,4 @@ static func _tuft() -> Mesh:
 	look.shader = load("res://art/grass.gdshader")
 	mesh.surface_set_material(0, look)
 	_made["tuft"] = mesh
-	return mesh
-
-
-## Rising ground beyond the edge of the site. It is out of reach.
-static func _hills(name: String) -> ArrayMesh:
-	var noise := FastNoiseLite.new()
-	noise.seed = hash(name) % 1000
-	noise.frequency = 0.022
-	noise.fractal_octaves = 4
-	var step := 2.5
-	var across := int(REACH * 2.0 / step)
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in across + 1:
-		for x in across + 1:
-			var at := Vector3(x * step - REACH, 0, z * step - REACH)
-			var far := maxf(absf(at.x), absf(at.z))
-			var crag: float = noise.get_noise_2d(at.x, at.z)
-			at.y = -0.7 + smoothstep(27.0, 33.0, far) * (8.5 + maxf(0.0, crag) * 6.0) + smoothstep(33.0, 82.0, far) * (15.5 + crag * 24.0)
-			if name == "quarry":  # The land behind the cliff is as high as its rim.
-				var behind := smoothstep(-25.0, -29.0, at.z) * smoothstep(50.0, 15.0, absf(at.x))
-				at.y = maxf(at.y, lerpf(-0.7, 11.7 + maxf(0.0, far - 40.0) * 0.14, behind))
-			var rock := clampf(noise.get_noise_2d(at.x * 2.0 + 500.0, at.z * 2.0) * 2.0 + 0.35, 0.0, 1.0) * smoothstep(29.0, 46.0, far)
-			tool.set_color(Color(1.0 - rock, rock, 0, 0))
-			tool.add_vertex(at)
-	for z in across:
-		for x in across:
-			# Leave out what would show inside deep holes.
-			if maxf(absf((x + 0.5) * step - REACH), absf((z + 0.5) * step - REACH)) < 27.0:
-				continue
-			var i := z * (across + 1) + x
-			for j: int in [i, i + 1, i + across + 1, i + 1, i + across + 2, i + across + 1]:
-				tool.add_index(j)
-	tool.generate_normals()
-	var mesh := tool.commit()
-	mesh.surface_set_material(0, material())
 	return mesh
