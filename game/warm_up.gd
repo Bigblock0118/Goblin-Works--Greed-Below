@@ -39,8 +39,8 @@ func _ready() -> void:
 		_steps.append(func() -> void: _puff(Art.material(look), Models.smoke_puff()))
 	_steps.append(func() -> void: _puff(ArmsView.fog(), Models.smoke_puff()))
 	_steps.append(func() -> void: _puff(game.view.spark_look(), Models.smoke_puff()))
-	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, false, 1)))
-	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, true, 1)))
+	_steps.append(func() -> void: _tiny(game.view._make_puff_particles(Vector3.ZERO, false, 1)))
+	_steps.append(func() -> void: _tiny(game.view._make_puff_particles(Vector3.ZERO, true, 1)))
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))
@@ -102,11 +102,17 @@ func _creature(body: Node3D, title: String) -> void:
 		part.visible = true
 
 
+func _tiny(puff: CPUParticles3D) -> void:
+	puff.local_coords = true
+	add_child(puff)
+
+
 func _puff(look: Material, mesh: Mesh, shadow := false) -> void:
 	var puff := CPUParticles3D.new()
 	puff.mesh = mesh
 	puff.material_override = look
 	puff.amount = 1
+	puff.local_coords = true  # Loose in the world they would show at full size.
 	if not shadow:
 		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(puff)
