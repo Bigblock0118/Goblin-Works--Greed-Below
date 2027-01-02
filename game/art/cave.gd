@@ -7,8 +7,9 @@ const Geo := preload("res://geo.gd")
 enum Kind { SPIKE, HANG, RUBBLE, FUNGUS }
 const SEEN := [40.0, 64.0, 34.0, 52.0]
 const ROOF := 3.0  # Land this far above a place keeps the daylight and the rain off it.
-const DARK := Color(0.030, 0.037, 0.048)  # What the cavern fades to.
-const DARK_THICK := 0.013  # How much of that there is in a metre.
+const DARK := Color(0.085, 0.100, 0.120)  # What the cavern fades to.
+const DARK_THICK := 0.020  # How much of that there is in a metre.
+const BOUNCE := 0.28  # Daylight from the shaft that reaches the rest of the cavern.
 const MIDDLE := Vector3(360, -42, 88)  # Of the cavern.
 const STEP := 2.0  # Cover is looked up on a grid this wide.
 
@@ -68,8 +69,11 @@ func show_light(eye: Vector3, under: bool, time: float, sky: Daylight, delta: fl
 	_dark.visible = inside
 	_deep = move_toward(_deep, float(inside), delta * 0.8)
 	if _deep > 0.0:
-		# The dark closes in with distance, as haze does outside.
-		var air := DARK.srgb_to_linear()
+		# The dark closes in with distance, as haze does outside. The open shaft lifts it by day.
+		var day := lerpf(0.3, 1.0, Daylight.parts(time).z)
+		var air := DARK.srgb_to_linear() * day
+		_dark.material_override.albedo_color = air.linear_to_srgb()
+		sky.env.ambient_light_energy += BOUNCE * day * _deep
 		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r, air.g, air.b, DARK_THICK * _deep))
 		RenderingServer.global_shader_parameter_set("haze_mist", Vector4.ZERO)
 		RenderingServer.global_shader_parameter_set("haze_sun", Vector4.ZERO)
