@@ -55,7 +55,7 @@ const PARTS := {
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
 	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
-	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your Quota Rank rises."],
+	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your charter rank rises."],
 	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
 	"windmill": ["Canvas Windmill", "60-130 power outdoors (scales with height). Gives 0 power underground."],
 	"pump": ["Water Pump", "Needs a flowing stream (Campaign) and power. Pushes 100 PSI into water pipes."],

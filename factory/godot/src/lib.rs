@@ -868,6 +868,7 @@ impl GoblinFactory {
                 | Command::StrikeTree { .. }
                 | Command::StrikeLog { .. }
                 | Command::StartCampaign
+                | Command::SkipTutorial
                 | Command::UnlockKit { .. }
                 | Command::UnlockAllKits
                 | Command::Undo

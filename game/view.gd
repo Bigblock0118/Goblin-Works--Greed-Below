@@ -22,6 +22,7 @@ var world: World
 var player: Node3D
 var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
+var main_time: Callable  # What time of day it is, from 0 to 1.
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
@@ -1060,6 +1061,10 @@ func refresh() -> void:
 			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
 			fittings.position = Geo.origin("yard")
 			_scenery.add_child(fittings)
+			var chamber := Chamber.new(func() -> float: return main_time.call() if main_time.is_valid() else 0.34,
+				func(spot: Vector3) -> bool: return world.land_distance(spot) > 0.0, load("res://art/textures/patches.jpg"))
+			chamber.position = Geo.origin("yard")
+			_scenery.add_child(chamber)
 		elif site == "quarry":
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
