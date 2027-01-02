@@ -79,12 +79,12 @@ pub(crate) struct Gearing {
     fed: Vec<bool>,
 }
 
-/// Everything that one or more waterwheels turn together right now.
+/// Everything that one or more prime movers turn together right now.
 #[derive(Clone, Copy, Debug, Default)]
-struct Net {
-    /// The power that everything on it needs at the speed it is geared to, and what the waterwheels give.
-    needs: f64,
-    gives: f64,
+pub(crate) struct Net {
+    /// The power that everything on it needs at the speed it is geared to, and what the prime movers give.
+    pub(crate) needs: f64,
+    pub(crate) gives: f64,
     stuck: bool,
     /// The share of its geared speed that everything turns at: less than 1 if overloaded.
     pace: f64,
@@ -127,9 +127,9 @@ fn agreed(axis: Vec3) -> Vec3 {
     if axis.x + axis.z * 0.6 + axis.y * 0.3 >= 0.0 { axis } else { -axis }
 }
 
-/// These look for what they touch and turn with it. A waterwheel does that only with another.
+/// These look for what they touch and turn with it. A prime mover does that only with another.
 fn couples(kind: Kind) -> bool {
-    kind.is_gearing() || kind == Kind::Wheel
+    kind.is_gearing() || kind.is_prime_mover()
 }
 
 fn is_gear(kind: Kind) -> bool {
@@ -297,7 +297,7 @@ impl World {
         }
         gearing.joins = joins;
         gearing.gather(count);
-        gearing.find_fed(|at| machines[at].part.kind == Kind::Wheel);
+        gearing.find_fed(|at| machines[at].part.kind.is_prime_mover());
         self.wiring.gearing = gearing;
     }
 
@@ -358,25 +358,57 @@ impl World {
         }
     }
 
+    /// True if there is solid rock/terrain overhead (used by Windmill & underground fear checks).
+    pub(crate) fn is_underground(&self, pos: Vec3) -> bool {
+        self.land.distance([pos.x, pos.y + 3.5, pos.z]) < 0.25
+            || self.land.distance([pos.x, pos.y + 7.5, pos.z]) < 0.25
+    }
+
+    /// Returns `(speed_in_wheel_units, power_given)` if `at` is an active prime mover.
+    pub(crate) fn power_source_at(&self, at: usize) -> Option<(f64, f64)> {
+        match self.part_at(at).kind {
+            Kind::Wheel => Some((1.0, WHEEL_POWER)),
+            Kind::Windmill => {
+                let pos = self.wiring.nodes[at].pose.origin;
+                if self.is_underground(pos) {
+                    return None;
+                }
+                let sidx = self.layout.site_at(pos);
+                let base_y = self.layout.sites.get(sidx).map_or(0.0, |s| s.origin.y);
+                let elev = f64::from((pos.y - base_y).max(0.0));
+                Some((1.0, (60.0 + elev * 2.0).clamp(60.0, 130.0)))
+            }
+            Kind::SteamEngine => {
+                let st = self.state_at(at);
+                if st.job > 0.0 && st.cargo >= 20 {
+                    Some((1.5, 300.0))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
     /// Works out every speed. Call after anything that could start, stop or part something.
     pub(crate) fn respin(&mut self) {
         let gearing = &self.wiring.gearing;
         let mut sets: Vec<(f64, Option<usize>)> = vec![(0.0, None); gearing.ways.len()];
         let mut nets: Vec<Net> = Vec::new();
         let differ = |a: f64, b: f64| (a - b).abs() > 0.001 * a.abs().max(b.abs());
-        for (at, machine) in self.save.machines.iter().enumerate() {
-            if machine.part.kind != Kind::Wheel {
+        for at in 0..self.save.machines.len() {
+            let Some((src_speed, src_gives)) = self.power_source_at(at) else {
                 continue;
-            }
+            };
             let set = gearing.set[at * 2];
-            let speed = 1.0 / gearing.rate[at * 2];
+            let speed = src_speed / gearing.rate[at * 2];
             if let (known, Some(net)) = sets[set] {
-                nets[net].gives += WHEEL_POWER;
+                nets[net].gives += src_gives;
                 nets[net].stuck |= differ(known, speed);
                 continue;
             }
             let net = nets.len();
-            let mut found = Net { gives: WHEEL_POWER, ..Net::default() };
+            let mut found = Net { gives: src_gives, ..Net::default() };
             sets[set] = (speed, Some(net));
             let mut next = vec![set];
             while let Some(set) = next.pop() {
@@ -479,7 +511,7 @@ impl World {
         Some(Power { rpm: self.spin_at(at) * WHEEL_RPM, geared, takes, needs, gives })
     }
 
-    fn net_at(&self, at: usize) -> Option<Net> {
+    pub(crate) fn net_at(&self, at: usize) -> Option<Net> {
         let set = *self.wiring.gearing.set.get(at * 2)?;
         self.spins.sets.get(set)?.1.map(|net| self.spins.nets[net])
     }
@@ -487,7 +519,7 @@ impl World {
     /// Why something that could turn does not, or how it turns.
     pub(crate) fn turning_status(&self, at: usize) -> Status {
         self.stopped(at).unwrap_or_else(|| match (self.part_at(at).kind, self.net_at(at)) {
-            (Kind::Wheel, Some(Net { needs, gives, .. })) => {
+            (kind, Some(Net { needs, gives, .. })) if kind.is_prime_mover() => {
                 Status::Driving { rpm: self.spin_at(at) * WHEEL_RPM, needs, gives }
             }
             _ => Status::Turning(self.spin_at(at)),
@@ -501,7 +533,7 @@ impl World {
         }
         Some(Status::Says(if self.stuck(at) {
             STUCK
-        } else if self.wired(at) || self.part_at(at).kind == Kind::Wheel {
+        } else if self.wired(at) || self.part_at(at).kind.is_prime_mover() {
             "no power"
         } else if self.part_at(at).kind.is_gearing() {
             "not connected"
@@ -649,7 +681,7 @@ impl World {
         let (along, rest) = old.split(hit);
         let facing = normal.dot(old.own);
         let on_end = facing.abs() > 0.5;
-        let wheels = old.kind == Kind::Wheel && new.kind == Kind::Wheel && on_end;
+        let wheels = old.kind.is_prime_mover() && new.kind.is_prime_mover() && on_end;
         if !old.kind.is_gearing() && !new.kind.is_gearing() && !wheels {
             return Vec::new();
         }

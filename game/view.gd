@@ -152,6 +152,18 @@ func _make_banner_cloth() -> MeshInstance3D:
 	return node
 
 
+func _build_yard_water(o: Vector3) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(9.5, 11.5)
+	var water := MeshInstance3D.new()
+	water.name = "CampMillStream"
+	water.mesh = plane
+	water.material_override = _get_water_mat()
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.position = o + Vector3(18.75, -0.18, -20.75)
+	_scenery.add_child(water)
+
+
 func _build_quarry_water(o: Vector3) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -975,6 +987,7 @@ func refresh() -> void:
 		if site == "yard":
 			_place_pickups()
 			_place_npcs("yard")
+			_build_yard_water(Geo.origin("yard"))
 		elif site == "quarry":
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
@@ -1176,6 +1189,8 @@ func _sync_parts() -> void:
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
+				if spec.k == "windmill":
+					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
 			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]:
 				var label := Label3D.new()
@@ -1210,11 +1225,15 @@ func _sync_parts() -> void:
 				l.set_meta("base_energy", l.light_energy)
 				body.add_child(l)
 				_lantern_lights.append(l)
-			if spec.k in ["wheel", "winch"]:
+			if spec.k in ["wheel", "winch", "windmill", "steam_engine"]:
 				var dial := MeshInstance3D.new()
 				dial.name = "GaugeDial"
 				dial.mesh = Models.fitting("gauge_dial")
-				dial.position = Vector3(0.0, 0.36, 0.28) if spec.k == "wheel" else Vector3(0.0, 0.26, 0.46)
+				match spec.k:
+					"wheel": dial.position = Vector3(0.0, 0.36, 0.28)
+					"windmill": dial.position = Vector3(0.0, -0.50, 0.52)
+					"steam_engine": dial.position = Vector3(-0.14, 0.52, 0.42)
+					_: dial.position = Vector3(0.0, 0.26, 0.46)
 				var needle := MeshInstance3D.new()
 				needle.name = "GaugeNeedle"
 				needle.mesh = Models.fitting("gauge_needle")
@@ -1222,12 +1241,24 @@ func _sync_parts() -> void:
 				body.add_child(dial)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest", "hopper", "tipper"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
-			if spec.k == "smelter":
-				var smoke := _make_puff_particles(Vector3(0.0, 0.56, 0.0), false, 12)
+			if spec.k in ["smelter", "blast_furnace"]:
+				var smoke := _make_puff_particles(Vector3(0.0, 0.56 if spec.k == "smelter" else 0.92, 0.0), false, 12)
 				smoke.emitting = false
 				smoke.name = "Smoke"
 				body.add_child(smoke)
 				_smelter_smoke[id] = smoke
+			elif spec.k == "steam_engine":
+				var steam := _make_puff_particles(Vector3(-0.50, 0.72, 0.0), true, 16)
+				steam.emitting = false
+				steam.name = "Steam"
+				body.add_child(steam)
+				_smelter_smoke[id] = steam
+			elif spec.k == "water_pipe":
+				var spray := _make_puff_particles(Vector3(0.0, 0.14, 0.0), true, 12)
+				spray.emitting = false
+				spray.name = "LeakSpray"
+				body.add_child(spray)
+				_smelter_smoke[id] = spray
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
@@ -1292,7 +1323,7 @@ func _physics_process(_delta: float) -> void:
 			if needle != null:
 				var ratio := 0.0
 				var k_str: String = world.part(id).k
-				if k_str == "wheel":
+				if k_str in ["wheel", "windmill", "steam_engine"]:
 					var pw := world.power(id)
 					if not pw.is_empty() and float(pw.gives) > 0.0:
 						ratio = float(pw.needs) / float(pw.gives)
@@ -1307,7 +1338,14 @@ func _physics_process(_delta: float) -> void:
 		if _smelter_smoke.has(id):
 			var smoke: CPUParticles3D = _smelter_smoke[id]
 			if is_instance_valid(smoke):
-				smoke.emitting = str(world.state(id).get("status", "")) == "smelting"
+				var pst: Dictionary = world.state(id)
+				var pk: String = world.part(id).k
+				if pk == "water_pipe":
+					smoke.emitting = int(pst.get("goal", 0)) == 1
+				elif pk == "steam_engine":
+					smoke.emitting = float(pst.get("t", 0.0)) > 0.0 and int(pst.get("cargo", 0)) >= 20
+				else:
+					smoke.emitting = str(pst.get("status", "")).contains("smelting")
 
 
 func _spawn_jam_sparks(at: Vector3) -> void:
@@ -1425,8 +1463,8 @@ func _process(delta: float) -> void:
 				_belt(spec.from, id)
 		for source: int in spec.rods:
 			_rod(source, id)
-		if spec.k in ["wheel", "gear", "bevel", "shaft", "joint", "governor"]:
-			var axle := Vector3.BACK if spec.k in ["wheel", "gear", "bevel"] else Vector3.RIGHT
+		if spec.k in ["wheel", "windmill", "gear", "bevel", "shaft", "joint", "governor"]:
+			var axle := Vector3.BACK if spec.k in ["wheel", "windmill", "gear", "bevel"] else Vector3.RIGHT
 			nodes[id].get_child(1).basis = Basis(axle, _angle(id))
 		elif spec.k in ["lever", "trip", "linkage", "timer"]:
 			_logic(id, spec, delta)
@@ -1521,7 +1559,7 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_kind := "iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k == "crusher" or int(st.get("cargo", 0)) == 1) else "iron_ore")
+	var cargo_kind := "steel_ingot" if int(st.get("cargo", 0)) == 5 else ("iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k in ["crusher", "cam_hammer", "crushing_rollers"] or int(st.get("cargo", 0)) == 1) else "iron_ore"))
 	for travelled: float in st.belt:
 		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
 

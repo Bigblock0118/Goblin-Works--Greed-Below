@@ -76,4 +76,24 @@ impl Layout {
         }
         false
     }
+
+    /// True if `at` is inside an authored moving water channel (stream or waterfall).
+    pub fn has_water(&self, at: Vec3) -> bool {
+        let sidx = self.site_at(at);
+        let Some(site) = self.sites.get(sidx) else { return false };
+        let local = at - site.origin;
+        match site.name.as_str() {
+            "quarry" => {
+                (-25.5..=-15.5).contains(&local.x)
+                    && (-36.0..=36.0).contains(&local.z)
+                    && (-3.0..=13.5).contains(&local.y)
+            }
+            "yard" => {
+                (14.0..=23.5).contains(&local.x)
+                    && (-26.5..=-15.0).contains(&local.z)
+                    && (-2.5..=3.0).contains(&local.y)
+            }
+            _ => false,
+        }
+    }
 }

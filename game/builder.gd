@@ -26,8 +26,8 @@ const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
-const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder"]
-const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch"]
+const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
+const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime"]
 
 var world: World
 var player: CharacterBody3D
@@ -1172,6 +1172,17 @@ func aim_text() -> String:
 	elif spec.k == "trip_hammer":
 		keys.append("E   load 1 ingot (%d/4)" % int(world.state(aimed_id).get("in", 0)))
 		keys.append("T   mode (%s)" % ("Mechanisms" if int(world.state(aimed_id).get("goal", 0)) != 0 else "Fittings x3"))
+	elif spec.k == "water_pipe":
+		keys.append("E   caulk leaky joint (Marsh Slime)" if int(spec.get("tier", 0)) == 0 else "Sealed pipe (%d PSI)" % int(world.state(aimed_id).get("out", 0)))
+	elif spec.k == "steam_engine":
+		keys.append("E   load charcoal/coal (%d/6)" % int(world.state(aimed_id).get("in", 0)))
+	elif spec.k == "blast_furnace":
+		var is_steel: bool = int(world.state(aimed_id).get("goal", 0)) == 1
+		if int(world.state(aimed_id).get("out", 0)) > 0:
+			keys.append("E   collect %d %s" % [int(world.state(aimed_id).get("out", 0)), "steel" if is_steel else "iron"])
+		elif is_steel:
+			keys.append("E   load 1 iron ingot (%d/8)" % int(world.state(aimed_id).get("in", 0)))
+		keys.append("T   mode (%s)" % ("Steel" if is_steel else "Iron 2x"))
 	elif spec.k == "workbench":
 		keys.append("E   open Workbench crafting")
 	elif spec.k == "anvil":
@@ -1779,7 +1790,16 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "feed", "id": aimed_id}, "Loaded 1 timber.")
 			elif world.part(aimed_id).get("k", "") == "trip_hammer":
 				_do({"c": "feed", "id": aimed_id}, "Loaded 1 iron ingot.")
-			elif world.part(aimed_id).get("k", "") in ["bin", "crusher", "hopper"]:
+			elif world.part(aimed_id).get("k", "") == "water_pipe":
+				_do({"c": "feed", "id": aimed_id}, "Caulked leaky pipe joint with Marsh Slime!")
+			elif world.part(aimed_id).get("k", "") == "steam_engine":
+				_do({"c": "feed", "id": aimed_id}, "Stoked boiler firebox.")
+			elif world.part(aimed_id).get("k", "") == "blast_furnace":
+				if int(world.state(aimed_id).get("out", 0)) > 0:
+					_do({"c": "collect", "id": aimed_id}, "Collected ingots from blast furnace.")
+				else:
+					_do({"c": "feed", "id": aimed_id}, "Loaded 1 iron ingot for steel smelting.")
+			elif world.part(aimed_id).get("k", "") in ["bin", "crusher", "hopper", "cam_hammer", "crushing_rollers"]:
 				_do({"c": "feed", "id": aimed_id}, "Fed 1 iron ore.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
@@ -1875,7 +1895,7 @@ func _handle_worker_assign_target(target_id: int) -> void:
 	if tk in ["crusher", "winch"]:
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 1, "src": 0, "dst": target_id}, "Assigned Cranker!")
 		assign_worker_id = 0
-	elif tk in ["kiln", "soup_cauldron"]:
+	elif tk in ["kiln", "soup_cauldron", "steam_engine"]:
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 3, "src": 0, "dst": target_id}, "Assigned Stoker!")
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")

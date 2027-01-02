@@ -32,6 +32,37 @@ impl World {
         if a.kind == Kind::Joint && b.kind == Kind::Joint {
             return self.plan_driveshaft(from, to);
         }
+        // Hydraulic pipe links: Pump -> WaterPipe, WaterPipe -> WaterPipe, WaterPipe -> SteamEngine.
+        let pipe_pair = |x: Kind, y: Kind| {
+            matches!(
+                (x, y),
+                (Kind::Pump, Kind::WaterPipe)
+                    | (Kind::WaterPipe, Kind::WaterPipe)
+                    | (Kind::WaterPipe, Kind::SteamEngine)
+            )
+        };
+        if pipe_pair(a.kind, b.kind) || pipe_pair(b.kind, a.kind) {
+            let (src, dst) = if pipe_pair(a.kind, b.kind) { (from, to) } else { (to, from) };
+            let (Some(sa), Some(da)) = (self.find(src), self.find(dst)) else { return Err(two.into()) };
+            ensure(
+                f64::from(self.place_of(sa).distance_to(self.place_of(da))) <= 8.0,
+                "Water pipes link within 8 m.",
+            )?;
+            return Ok(vec![self.change(src, |part| part.to = dst)]);
+        }
+        // Forced-draft bellows link: Bellows -> BlastFurnace or Smelter.
+        let draft_pair = |x: Kind, y: Kind| {
+            x == Kind::Bellows && matches!(y, Kind::BlastFurnace | Kind::Smelter)
+        };
+        if draft_pair(a.kind, b.kind) || draft_pair(b.kind, a.kind) {
+            let (src, dst) = if draft_pair(a.kind, b.kind) { (from, to) } else { (to, from) };
+            let (Some(sa), Some(da)) = (self.find(src), self.find(dst)) else { return Err(two.into()) };
+            ensure(
+                f64::from(self.place_of(sa).distance_to(self.place_of(da))) <= 4.0,
+                "Place bellows within 4 m of the furnace.",
+            )?;
+            return Ok(vec![self.change(src, |part| part.to = dst)]);
+        }
         if let Some((source, user)) = self.belt_between(from, to) {
             return self.plan_belt(source, user);
         }
@@ -75,8 +106,8 @@ impl World {
                 && self.part(user).is_some_and(|part| part.kind.takes_power())
         };
         let from = |id: Id| self.part(id).map_or(0, |part| part.from);
-        let is_wheel = |id: Id| self.part(id).is_some_and(|part| part.kind == Kind::Wheel);
-        // Another waterwheel adds its strength to what already turns, and takes nothing over.
+        let is_wheel = |id: Id| self.part(id).is_some_and(|part| part.kind.is_prime_mover());
+        // Another prime mover adds its strength to what already turns, and takes nothing over.
         let adds = |wheel: Id, other: Id| is_wheel(wheel) && from(wheel) == 0 && from(other) != 0;
         match (turns(a, b), turns(b, a)) {
             (true, true) if from(a) == b => Some((b, a)),
@@ -568,7 +599,8 @@ impl World {
             }
             let target = self.nearest(source, |world, to| {
                 let kind = world.part_at(to).kind;
-                let auto_ok = !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::Chest));
+                let auto_ok =
+                    !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
                 let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok;
                 takes && concerns(to) && world.will_reach(from, to)
             });

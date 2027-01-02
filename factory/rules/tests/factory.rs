@@ -571,3 +571,129 @@ fn phase2_workforce_camp_bell_soup_cauldron_and_chest_auto_pull() {
     }
     assert_eq!(world.save().machines[world.find(far_chest).unwrap()].state.input, 1);
 }
+
+#[test]
+fn phase3_power_expansion_leaky_pipes_and_modular_processors() {
+    // 1. Campaign mode enforces moving-water channel for Waterwheel & Pump.
+    let mut cw = quarry();
+    cw.execute(Command::StartCampaign).unwrap();
+    let mut st = cw.save().stock.clone();
+    st.wood = 40;
+    st.iron = 5;
+    st.fittings = 20;
+    st.mechanisms = 10;
+    st.flint = 20;
+    st.rope = 20;
+    cw.set_stock(st);
+    cw.execute(Command::UnlockKit { kit: 1 }).unwrap();
+    cw.execute(Command::UnlockKit { kit: 2 }).unwrap();
+    // Dry ground refused in campaign.
+    assert!(cw.execute(Command::Place(Place {
+        kind: Kind::Wheel,
+        at: vec3(0.0, 1.5, 0.0),
+        yaw: 0,
+        up: false,
+        len: None,
+        wid: None,
+        on: 0,
+    })).is_err());
+    // Quarry western river channel accepted in campaign.
+    cw.execute(Command::Place(Place {
+        kind: Kind::Wheel,
+        at: vec3(-20.0, 1.5, 0.0),
+        yaw: 0,
+        up: false,
+        len: None,
+        wid: None,
+        on: 0,
+    })).unwrap();
+
+    // 2. Windmill elevation scaling (60 + elev * 2, clamped 60..=130).
+    let mut w = quarry();
+    let low_wm = place(&mut w, Kind::Windmill, 0.0, 1.4, 0.0, 0);
+    let high_wm = place(&mut w, Kind::Windmill, 5.0, 20.0, 0.0, 0);
+    run(&mut w, 1);
+    let low_pw = w.power(low_wm).unwrap().gives;
+    let high_pw = w.power(high_wm).unwrap().gives;
+    assert!((low_pw - 62.8).abs() < 1.0, "low windmill power={low_pw}");
+    assert!((high_pw - 100.0).abs() < 1.0, "high windmill power={high_pw}");
+
+    // 3. Pump -> 5x WaterPipe -> SteamEngine: uncaulked leaks drop PSI below 20 (100 - 5*18 = 10).
+    let wheel = place(&mut w, Kind::Wheel, -20.0, 1.5, 0.0, 0);
+    let pump = place(&mut w, Kind::Pump, -17.0, 0.55, 0.0, 0);
+    link(&mut w, wheel, pump);
+    let mut pipes = Vec::new();
+    let mut prev = pump;
+    for i in 0..5 {
+        let px = -14.5 + i as f32 * 2.2;
+        let pid = place(&mut w, Kind::WaterPipe, px, 0.3, 0.0, 0);
+        link(&mut w, prev, pid);
+        pipes.push(pid);
+        prev = pid;
+    }
+    let boiler = place(&mut w, Kind::SteamEngine, -3.5, 0.75, 0.0, 0);
+    link(&mut w, prev, boiler);
+    run(&mut w, 2);
+    assert_eq!(status(&w, boiler), "low water pressure");
+    // Caulk 3 pipes with slime (tier 1: loss 6 instead of 18) -> PSI at boiler = 100 - 2*18 - 3*6 = 46 >= 20!
+    for &pid in &pipes[..3] {
+        w.execute(Command::Feed(pid)).unwrap();
+    }
+    run(&mut w, 2);
+    let bpw = w.power(boiler).unwrap();
+    assert!((bpw.gives - 300.0).abs() < 0.1, "boiler gives 300 power, got {}", bpw.gives);
+    assert!((bpw.rpm - 30.0).abs() < 0.1, "boiler runs at 30 rpm, got {}", bpw.rpm);
+
+    // 4. CamHammer (low-RPM burst) & CrushingRollers (high-speed) + Bellows/BlastFurnace (2x iron & Act 3 Steel).
+    let mut mw = quarry();
+    let mwheel = place(&mut mw, Kind::Wheel, -20.0, 1.5, 0.0, 0);
+    let cam = place(&mut mw, Kind::CamHammer, -15.0, 0.75, 0.0, 0);
+    link(&mut mw, mwheel, cam);
+    let rollers = place(&mut mw, Kind::CrushingRollers, -15.0, 0.55, 3.0, 0);
+    link(&mut mw, mwheel, rollers);
+    let bellows = place(&mut mw, Kind::Bellows, -10.0, 0.48, 0.0, 0);
+    link(&mut mw, mwheel, bellows);
+    let furnace = place(&mut mw, Kind::BlastFurnace, -8.0, 0.95, 0.0, 0);
+    link(&mut mw, bellows, furnace);
+
+    // Mine 4 ore: feed 2 to CamHammer, 2 to CrushingRollers.
+    for _ in 0..4 {
+        mw.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    }
+    mw.execute(Command::Feed(cam)).unwrap();
+    mw.execute(Command::Feed(cam)).unwrap();
+    mw.execute(Command::Feed(rollers)).unwrap();
+    mw.execute(Command::Feed(rollers)).unwrap();
+    run(&mut mw, 7);
+    let cam_st = &mw.save().machines[mw.find(cam).unwrap()].state;
+    let rol_st = &mw.save().machines[mw.find(rollers).unwrap()].state;
+    let f_st = &mw.save().machines[mw.find(furnace).unwrap()].state;
+    let crushed_produced = cam_st.output
+        + cam_st.belt.len() as i64
+        + rol_st.output
+        + rol_st.belt.len() as i64
+        + f_st.input;
+    assert_eq!(crushed_produced, 4, "cam={cam_st:?} rol={rol_st:?} f={f_st:?}");
+    assert_eq!(mw.iron_total(), ORE);
+
+    // Clear furnace inputs via a fresh BlastFurnace for Steel Mode test (2 Iron + 1 Coal + 1 Limestone -> 2 Steel + 1 Slag).
+    let steel_bellows = place(&mut mw, Kind::Bellows, -10.0, 0.48, 8.0, 0);
+    link(&mut mw, mwheel, steel_bellows);
+    let steel_furnace = place(&mut mw, Kind::BlastFurnace, -8.0, 0.95, 8.0, 0);
+    link(&mut mw, steel_bellows, steel_furnace);
+    let mut st2 = mw.save().stock.clone();
+    st2.ore -= 4;
+    st2.iron = 2;
+    st2.coal = 2;
+    st2.limestone = 2;
+    mw.set_stock(st2);
+    assert_eq!(mw.iron_total(), ORE);
+    mw.execute(Command::Toggle(steel_furnace)).unwrap();
+    mw.execute(Command::Feed(steel_furnace)).unwrap();
+    mw.execute(Command::Feed(steel_furnace)).unwrap();
+    run(&mut mw, 7);
+    mw.execute(Command::Collect(steel_furnace)).unwrap();
+    assert_eq!(mw.save().stock.steel, 2);
+    assert_eq!(mw.save().stock.slag, 1);
+    assert_eq!(mw.iron_total(), ORE);
+}

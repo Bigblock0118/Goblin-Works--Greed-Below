@@ -24,6 +24,7 @@ impl World {
     pub fn step(&mut self, delta: f64) {
         self.pull_rods(delta);
         self.respin();
+        self.step_hydraulics_and_boilers(delta);
         for at in 0..self.save.machines.len() {
             if self.part_at(at).kind.drives() {
                 self.drive(at, delta);
@@ -33,6 +34,142 @@ impl World {
             self.work(at, delta);
         }
         self.step_workers(delta);
+    }
+
+    fn step_hydraulics_and_boilers(&mut self, delta: f64) {
+        let count = self.save.machines.len();
+        if count == 0 {
+            return;
+        }
+        let has_hydraulic = self
+            .save
+            .machines
+            .iter()
+            .any(|m| matches!(m.part.kind, Kind::Pump | Kind::WaterPipe | Kind::SteamEngine));
+        if !has_hydraulic {
+            return;
+        }
+        let mut psi = vec![0i64; count];
+        for at in 0..count {
+            if self.part_at(at).kind == Kind::Pump
+                && !self.ungrounded(at)
+                && self.runs_at(at).abs() > 0.0
+            {
+                psi[at] = 100;
+            }
+        }
+        // Snapshot pipe/pump geometry to avoid borrow conflicts while mutating state.
+        let adj: Vec<Vec<usize>> = (0..count)
+            .map(|a| {
+                let (aid, ato) = (self.save.machines[a].id, self.part_at(a).to);
+                let na = &self.wiring.nodes[a];
+                (0..count)
+                    .filter(|&b| {
+                        if a == b {
+                            return false;
+                        }
+                        let (bid, bto) = (self.save.machines[b].id, self.part_at(b).to);
+                        if ato == bid || bto == aid {
+                            return true;
+                        }
+                        let nb = &self.wiring.nodes[b];
+                        na.pose.origin.distance_to(nb.pose.origin)
+                            <= na.half.length() + nb.half.length() + 0.35
+                    })
+                    .collect()
+            })
+            .collect();
+        // Propagate pressure through WaterPipes from Pumps.
+        for _ in 0..count.min(24) {
+            let mut changed = false;
+            for at in 0..count {
+                if self.part_at(at).kind != Kind::WaterPipe || self.ungrounded(at) {
+                    continue;
+                }
+                let mut best_in = 0i64;
+                for &src in &adj[at] {
+                    if psi[src] > 0 && matches!(self.part_at(src).kind, Kind::Pump | Kind::WaterPipe) {
+                        best_in = best_in.max(psi[src]);
+                    }
+                }
+                let loss = match self.part_at(at).tier {
+                    0 => 18,
+                    1 => 6,
+                    _ => 0,
+                };
+                let out_psi = (best_in - loss).max(0);
+                if out_psi > psi[at] {
+                    psi[at] = out_psi;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut boiler_changed = false;
+        for at in 0..count {
+            match self.part_at(at).kind {
+                Kind::WaterPipe => {
+                    let out_p = psi[at];
+                    let tier = self.part_at(at).tier;
+                    let st = self.state_mut(at);
+                    st.output = out_p;
+                    st.goal = i64::from(out_p > 0 && tier == 0);
+                }
+                Kind::SteamEngine => {
+                    let mut in_p = 0i64;
+                    for &src in &adj[at] {
+                        if psi[src] > 0
+                            && matches!(self.part_at(src).kind, Kind::WaterPipe | Kind::Pump)
+                        {
+                            in_p = in_p.max(psi[src]);
+                        }
+                    }
+                    let (old_job, old_cargo, old_input) = {
+                        let st = self.state_at(at);
+                        (st.job, st.cargo, st.input)
+                    };
+                    let was_active = old_job > 0.0 && old_cargo >= 20;
+                    let mut new_job = old_job;
+                    let mut new_input = old_input;
+                    if in_p >= 20 {
+                        if new_job <= 0.0 {
+                            if new_input > 0 {
+                                new_input -= 1;
+                                new_job = 30.0;
+                            } else if self.save.stock.charcoal > 0 {
+                                self.save.stock.charcoal -= 1;
+                                new_job = 30.0;
+                            }
+                        }
+                        if new_job > 0.0 {
+                            new_job = (new_job - delta).max(0.0);
+                        }
+                    }
+                    let st = self.state_mut(at);
+                    st.cargo = in_p;
+                    st.job = new_job;
+                    st.input = new_input;
+                    let now_active = new_job > 0.0 && in_p >= 20;
+                    if was_active != now_active {
+                        boiler_changed = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if boiler_changed {
+            self.respin();
+        }
+        for at in 0..count {
+            if self.part_at(at).kind == Kind::SteamEngine {
+                let whistle = self
+                    .net_at(at)
+                    .is_some_and(|n| n.gives > 0.0 && n.needs >= n.gives * 0.85);
+                self.state_mut(at).goal = i64::from(whistle);
+            }
+        }
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
@@ -197,6 +334,7 @@ impl World {
         }
         match kind {
             Kind::Miner => 0,
+            Kind::BlastFurnace => if self.state_at(at).goal == 1 { 5 } else { 2 },
             _ => self.state_at(at).cargo,
         }
     }
@@ -209,7 +347,14 @@ impl World {
             return cargo == recipe.input_cargo && held < recipe.max_input;
         }
         match part.kind {
-            Kind::Chest => cargo == 2 && held < part.set as i64,
+            Kind::Chest => (cargo == 2 || cargo == 5) && same_or_empty && held < part.set as i64,
+            Kind::BlastFurnace => {
+                if state.goal == 1 {
+                    cargo == 2 && held < 8
+                } else {
+                    cargo == 1 && held < 8
+                }
+            }
             Kind::TripHammer => cargo == 2 && held < 4,
             Kind::Bin => {
                 let driver = self.wiring.nodes[at].driver;
@@ -398,6 +543,115 @@ impl World {
                     } else {
                         Status::Says("carrying")
                     }
+                }
+            }
+            Kind::CamHammer | Kind::CrushingRollers => {
+                let recipe = recipes::machine_recipe(kind).unwrap();
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else if input < recipe.input_count {
+                    Status::Says("waiting for ore")
+                } else if output + recipe.output_count > recipe.max_output {
+                    Status::Says("output full")
+                } else {
+                    if self.job_done(at, delta * self.runs_at(at).abs(), recipe.seconds - 0.001) {
+                        let state = self.state_mut(at);
+                        state.input -= recipe.input_count;
+                        state.output += recipe.output_count;
+                    }
+                    Status::Says(if kind == Kind::CamHammer { "hammer-crushing" } else { "roller-crushing" })
+                }
+            }
+            Kind::Bellows => {
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else {
+                    Status::Says("blowing forced draft")
+                }
+            }
+            Kind::BlastFurnace => {
+                let my_id = self.save.machines[at].id;
+                let my_pos = self.wiring.nodes[at].pose.origin;
+                let has_bellows = (0..self.save.machines.len()).any(|b| {
+                    self.part_at(b).kind == Kind::Bellows
+                        && !self.ungrounded(b)
+                        && self.runs_at(b).abs() > 0.0
+                        && (self.part_at(b).to == my_id
+                            || self.wiring.nodes[b].pose.origin.distance_to(my_pos) <= 2.5)
+                });
+                if self.state_at(at).goal == 1 {
+                    if !has_bellows {
+                        Status::Says("needs powered bellows")
+                    } else if self.save.stock.coal < 1 || self.save.stock.limestone < 1 {
+                        Status::Says("out of coal or limestone")
+                    } else if input < 2 {
+                        Status::Says("waiting for iron")
+                    } else if output + 2 > 4 {
+                        Status::Says("output full")
+                    } else {
+                        if self.job_done(at, delta, 6.0 - 0.001) {
+                            let state = self.state_mut(at);
+                            state.input -= 2;
+                            state.output += 2;
+                            self.save.stock.coal -= 1;
+                            self.save.stock.limestone -= 1;
+                            self.save.stock.slag += 1;
+                        }
+                        Status::Says("smelting steel")
+                    }
+                } else if self.save.stock.coal < 1 && self.save.stock.charcoal < 1 {
+                    Status::Says("out of charcoal")
+                } else if input < 2 {
+                    Status::Says("waiting for ore")
+                } else if output >= 4 {
+                    Status::Says("output full")
+                } else {
+                    let secs = if has_bellows { 5.0 } else { 10.0 };
+                    if self.job_done(at, delta, secs - 0.001) {
+                        let state = self.state_mut(at);
+                        state.input -= 2;
+                        state.output += 1;
+                        if self.save.stock.coal >= 1 {
+                            self.save.stock.coal -= 1;
+                        } else {
+                            self.save.stock.charcoal -= 1;
+                        }
+                    }
+                    Status::Says(if has_bellows { "blast-smelting iron (2x)" } else { "smelting" })
+                }
+            }
+            Kind::Windmill => {
+                if self.is_underground(self.wiring.nodes[at].pose.origin) {
+                    Status::Says("no wind underground")
+                } else {
+                    self.turning_status(at)
+                }
+            }
+            Kind::Pump => {
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else {
+                    Status::Says("pumping water")
+                }
+            }
+            Kind::WaterPipe => {
+                if self.state_at(at).output <= 0 {
+                    Status::Says("dry — connect to water pump")
+                } else if self.part_at(at).tier == 0 {
+                    Status::Says("leaking joint — E with slime to caulk")
+                } else if self.part_at(at).tier == 1 {
+                    Status::Says("pressurized (slime-caulked)")
+                } else {
+                    Status::Says("pressurized (leak-free)")
+                }
+            }
+            Kind::SteamEngine => {
+                if self.state_at(at).cargo < 20 {
+                    Status::Says("low water pressure")
+                } else if self.state_at(at).job <= 0.0 {
+                    Status::Says("out of charcoal")
+                } else {
+                    self.turning_status(at)
                 }
             }
             Kind::Clutch if self.state_at(at).goal != 0 => Status::Says("let out"),
@@ -615,6 +869,13 @@ impl World {
                         self.save.stock.timber_spent += 1;
                         self.state_mut(target_at).input += 1;
                         w.status = "stoking kiln".into();
+                    } else if kind == Kind::SteamEngine
+                        && self.state_at(target_at).input < 4
+                        && self.save.stock.charcoal >= 1
+                    {
+                        self.save.stock.charcoal -= 1;
+                        self.state_mut(target_at).input += 1;
+                        w.status = "stoking steam boiler".into();
                     } else {
                         w.status = "watching fire".into();
                     }

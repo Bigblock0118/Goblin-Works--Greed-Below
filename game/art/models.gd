@@ -26,7 +26,7 @@ static func goblin() -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -84,6 +84,16 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"slime_pad": _slime_pad(kit, size)
 		"camp_bell": _camp_bell(kit, size)
 		"soup_cauldron": _soup_cauldron(kit, size)
+		"windmill":
+			_windmill_tower(kit, size)
+			_windmill_sails(kit, Vector3(0.0, 0.52, 0.48))
+		"pump": _pump(kit, size)
+		"water_pipe": _water_pipe(kit, size)
+		"steam_engine": _steam_engine(kit, size)
+		"cam_hammer": _cam_hammer(kit, size)
+		"crushing_rollers": _crushing_rollers(kit, size)
+		"bellows": _bellows(kit, size)
+		"blast_furnace": _blast_furnace(kit, size)
 		_:
 			push_error("No model for '%s'. Add one in res://art/models.gd." % kind)
 			kit.stone(Vector3.ZERO, size / 2, "missing")
@@ -140,9 +150,9 @@ static func _ram(kit: Shapes) -> void:
 static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 	if kind in ["gear", "bevel", "shaft", "joint", "governor", "wheel"]:
 		return [null, part(kind, size)]
-	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer"] or ResourceLoader.exists(FILE % kind):
+	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill"] or ResourceLoader.exists(FILE % kind):
 		return []
-	var key := ["halves", kind, silk]
+	var key := ["halves", kind, silk, size]
 	if not _made.has(key):
 		var still := Shapes.new(hash(kind))
 		var moving := Shapes.new(hash(kind) + 1)
@@ -152,6 +162,9 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 		elif kind == "clutch":
 			_clutch_frame(still)
 			_clutch_lever(moving)
+		elif kind == "windmill":
+			_windmill_tower(still, size)
+			_windmill_sails(moving, Vector3.ZERO)
 		else:
 			_logic_frame(still, kind)
 			_logic_arm(moving, kind)
@@ -831,6 +844,113 @@ static func _soup_cauldron(kit: Shapes, size: Vector3) -> void:
 	kit.bar(Vector3(0.0, -hy + 0.56, 0.0), Vector3(0.28, hy - 0.12, 0.14), 0.04, 0.04, Y, "oak_board", 0.004, "oak_end")
 
 
+static func _windmill_tower(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.62, -hy + 0.12, 0.0), Vector3(0.62, -hy + 0.12, 0.0), 1.24, 0.24, Y, "cut_stone", 0.015)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			kit.bar(Vector3(sx * 0.52, -hy + 0.22, sz * 0.52), Vector3(sx * 0.22, 0.62, sz * 0.22), 0.12, 0.12, Y, "oak_beam", 0.01, "oak_end")
+	kit.bar(Vector3(-0.30, 0.60, 0.0), Vector3(0.30, 0.60, 0.0), 0.60, 0.28, Y, "oak_board", 0.006, "oak_end")
+	kit.pipe(Vector3(0.0, 0.52, -0.20), Vector3(0.0, 0.52, 0.52), 0.075, "iron_bar", 12)
+
+
+static func _windmill_sails(kit: Shapes, hub: Vector3) -> void:
+	kit.turned(hub - Z * 0.05, Z, [Vector2(0.0, 0.12), Vector2(0.14, 0.10)], "brass", 12)
+	for i in 4:
+		var ang: float = i * TAU / 4.0
+		var dir := Vector3(cos(ang), sin(ang), 0.0)
+		var side := Vector3(-sin(ang), cos(ang), 0.0)
+		kit.bar(hub + dir * 0.08, hub + dir * 0.72, 0.045, 0.045, Z, "oak_beam", 0.004, "oak_end")
+		kit.bar(hub + dir * 0.22 + side * 0.11, hub + dir * 0.70 + side * 0.11, 0.20, 0.022, Z, "canvas", 0.005)
+
+
+static func _pump(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.44, -hy + 0.06, 0.0), Vector3(0.44, -hy + 0.06, 0.0), 0.88, 0.12, Y, "iron_plate", 0.004)
+	kit.turned(Vector3(-0.14, -hy + 0.12, 0.0), Y, [Vector2(0.0, 0.22), Vector2(0.10, 0.24), Vector2(0.62, 0.22), Vector2(0.68, 0.16)], "copper_plate", 16)
+	kit.hoop(Vector3(-0.14, -hy + 0.34, 0.0), Y, 0.23, 0.05, 0.015, "brass", 16)
+	kit.turned(Vector3(-0.14, -hy + 0.78, 0.0), Y, [Vector2(0.0, 0.14), Vector2(0.16, 0.12), Vector2(0.22, 0.04)], "brass", 14)
+	kit.bar(Vector3(-0.34, hy - 0.16, 0.0), Vector3(0.36, hy - 0.24, 0.0), 0.10, 0.08, Z, "oak_beam", 0.006, "oak_end")
+	kit.pipe(Vector3(0.05, -0.05, -0.22), Vector3(0.46, -0.05, -0.22), 0.045, "iron_bar", 10)
+	kit.pipe(Vector3(0.08, -0.10, 0.0), Vector3(0.46, -0.10, 0.0), 0.10, "copper_plate", 12)
+
+
+static func _water_pipe(kit: Shapes, size: Vector3) -> void:
+	var hx: float = size.x * 0.5
+	kit.pipe(Vector3(-hx + 0.03, 0.0, 0.0), Vector3(hx - 0.03, 0.0, 0.0), 0.11, "copper_plate", 16)
+	for sx: float in [-1.0, 1.0]:
+		kit.hoop(Vector3(sx * (hx - 0.06), 0.0, 0.0), X, 0.135, 0.07, 0.035, "brass", 16)
+	kit.hoop(Vector3(0.0, 0.0, 0.0), X, 0.128, 0.06, 0.024, "iron_bar", 14)
+	for sx: float in [-0.45, 0.45]:
+		kit.bar(Vector3(sx * size.x * 0.5, -0.14, -0.13), Vector3(sx * size.x * 0.5, -0.14, 0.13), 0.08, 0.07, Y, "oak_beam", 0.004, "oak_end")
+
+
+static func _steam_engine(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	# Brick firebox base with glowing grate.
+	kit.bar(Vector3(-0.66, -hy + 0.24, 0.0), Vector3(0.24, -hy + 0.24, 0.0), 0.96, 0.48, Y, "furnace_brick", 0.006)
+	kit.bar(Vector3(-0.52, -hy + 0.20, 0.46), Vector3(-0.10, -hy + 0.20, 0.46), 0.08, 0.22, Y, "embers", 0.003)
+	# Riveted horizontal copper boiler drum.
+	kit.turned(Vector3(-0.64, 0.10, 0.0), X, [Vector2(0.0, 0.08), Vector2(0.08, 0.38), Vector2(0.84, 0.38), Vector2(0.92, 0.08)], "copper_plate", 20)
+	for bx: float in [-0.44, -0.18, 0.08]:
+		kit.hoop(Vector3(bx, 0.10, 0.0), X, 0.39, 0.04, 0.015, "brass", 20)
+	# Steam dome, whistle, and iron smokestack.
+	kit.turned(Vector3(-0.14, 0.44, 0.0), Y, [Vector2(0.0, 0.14), Vector2(0.18, 0.12), Vector2(0.24, 0.05)], "brass", 14)
+	kit.pipe(Vector3(-0.50, 0.38, 0.0), Vector3(-0.50, hy - 0.04, 0.0), 0.095, "iron_bar", 14)
+	kit.hoop(Vector3(-0.50, hy - 0.08, 0.0), Y, 0.12, 0.05, 0.025, "iron_plate", 14)
+	# Side flywheel housing on +X (fits within +/- 0.80 m).
+	kit.bar(Vector3(0.24, -hy + 0.08, 0.0), Vector3(0.68, -hy + 0.08, 0.0), 0.78, 0.16, Y, "iron_plate", 0.004)
+	kit.hoop(Vector3(0.44, -0.02, 0.0), Z, 0.35, 0.10, 0.06, "iron_plate", 20)
+	kit.pipe(Vector3(0.44, -0.02, -0.30), Vector3(0.44, -0.02, 0.30), 0.055, "iron_bar", 12)
+
+
+static func _cam_hammer(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.62, -hy + 0.16, 0.0), Vector3(0.62, -hy + 0.16, 0.0), 1.04, 0.32, Y, "cut_stone", 0.012)
+	for sx: float in [-0.46, 0.46]:
+		kit.bar(Vector3(sx, -hy + 0.30, -0.22), Vector3(sx, hy - 0.10, -0.22), 0.14, 0.14, Z, "oak_beam", 0.01, "oak_end")
+	kit.bar(Vector3(-0.56, hy - 0.12, -0.22), Vector3(0.56, hy - 0.12, -0.22), 0.18, 0.14, Y, "oak_beam", 0.008, "oak_end")
+	kit.bar(Vector3(-0.24, -hy + 0.44, 0.08), Vector3(0.24, -hy + 0.44, 0.08), 0.56, 0.24, Y, "iron_plate", 0.004)
+	kit.bar(Vector3(-0.20, 0.12, 0.08), Vector3(0.20, 0.12, 0.08), 0.44, 0.40, Y, "iron_plate", 0.004)
+	kit.pipe(Vector3(-0.62, 0.36, -0.22), Vector3(0.62, 0.36, -0.22), 0.06, "iron_bar", 12)
+	kit.bar(Vector3(-0.08, 0.36, -0.22), Vector3(-0.08, 0.12, 0.10), 0.09, 0.07, Y, "oak_beam", 0.005, "oak_end")
+
+
+static func _crushing_rollers(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	for sx: float in [-0.52, 0.52]:
+		kit.bar(Vector3(sx, -hy + 0.08, -0.44), Vector3(sx, -hy + 0.08, 0.44), 0.14, 0.14, Y, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(sx, -hy + 0.12, 0.0), Vector3(sx, hy - 0.18, 0.0), 0.88, 0.14, X, "oak_board", 0.008, "oak_end")
+	for rz: float in [-0.20, 0.20]:
+		kit.pipe(Vector3(-0.46, -0.02, rz), Vector3(0.46, -0.02, rz), 0.18, "iron_plate", 18)
+		kit.hoop(Vector3(-0.22, -0.02, rz), X, 0.195, 0.05, 0.02, "iron_bar", 16)
+		kit.hoop(Vector3(0.22, -0.02, rz), X, 0.195, 0.05, 0.02, "iron_bar", 16)
+	kit.bar(Vector3(-0.48, hy - 0.14, 0.0), Vector3(0.48, hy - 0.14, 0.0), 0.84, 0.18, Y, "oak_board", 0.006, "oak_end")
+
+
+static func _bellows(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.44, -hy + 0.08, 0.0), Vector3(0.40, -hy + 0.08, 0.0), 0.72, 0.10, Y, "oak_beam", 0.006, "oak_end")
+	kit.bar(Vector3(-0.36, -0.10, 0.0), Vector3(0.26, -0.16, 0.0), 0.62, 0.08, Y, "oak_board", 0.005, "oak_end")
+	kit.bar(Vector3(-0.36, 0.22, 0.0), Vector3(0.26, 0.06, 0.0), 0.62, 0.08, Y, "oak_board", 0.005, "oak_end")
+	for i in 3:
+		var ly: float = -0.04 + float(i) * 0.085
+		kit.bar(Vector3(-0.30, ly, 0.0), Vector3(0.22, ly - 0.04, 0.0), 0.54, 0.065, Y, "leather", 0.004)
+	kit.pipe(Vector3(0.24, -0.08, 0.0), Vector3(0.50, -0.08, 0.0), 0.085, "copper_plate", 12)
+	kit.hoop(Vector3(0.46, -0.08, 0.0), X, 0.095, 0.05, 0.02, "brass", 12)
+
+
+static func _blast_furnace(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.68, -hy + 0.12, 0.0), Vector3(0.68, -hy + 0.12, 0.0), 1.36, 0.24, Y, "cut_stone", 0.01)
+	kit.turned(Vector3(0.0, -hy + 0.24, 0.0), Y, [Vector2(0.0, 0.62), Vector2(0.55, 0.58), Vector2(1.25, 0.42), Vector2(1.62, 0.36), Vector2(1.62, 0.24)], "furnace_brick", 16, 0.008)
+	for by: float in [-hy + 0.45, -hy + 0.90, -hy + 1.35]:
+		var r: float = lerpf(0.60, 0.40, (by + hy - 0.24) / 1.4)
+		kit.hoop(Vector3(0.0, by, 0.0), Y, r, 0.06, 0.022, "iron_bar", 16)
+	kit.bar(Vector3(-0.18, -hy + 0.40, 0.56), Vector3(0.18, -hy + 0.40, 0.56), 0.10, 0.26, Y, "embers", 0.004)
+	kit.pipe(Vector3(0.0, -hy + 0.32, 0.54), Vector3(0.0, -hy + 0.24, 0.72), 0.07, "iron_plate", 10)
+
+
 static func _bench(kit: Shapes, size: Vector3) -> void:
 	var half := size / 2
 	for i in 4:
@@ -876,6 +996,9 @@ static func cargo(kind: String) -> Mesh:
 		if kind == "iron_ingot":
 			kit.bar(Vector3(-0.15, 0.05, 0), Vector3(0.15, 0.05, 0), 0.12, 0.08, Y, kind, 0.006)
 			kit.bar(Vector3(-0.16, 0.02, 0), Vector3(0.16, 0.02, 0), 0.15, 0.04, Y, kind, 0.006)
+		elif kind == "steel_ingot":
+			kit.bar(Vector3(-0.16, 0.055, 0), Vector3(0.16, 0.055, 0), 0.13, 0.085, Y, "iron_plate", 0.004)
+			kit.bar(Vector3(-0.17, 0.02, 0), Vector3(0.17, 0.02, 0), 0.16, 0.04, Y, "iron_plate", 0.004)
 		else:
 			kit.stone(Vector3(0, 0.1, 0), Vector3(0.16, 0.12, 0.14), kind, 0.3, 0.16)
 			kit.stone(Vector3(0.14, 0.06, 0.08), Vector3(0.07, 0.06, 0.06), kind, 0.3, 0.16)

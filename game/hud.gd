@@ -50,15 +50,23 @@ const PARTS := {
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
 	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your Quota Rank rises."],
 	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
+	"windmill": ["Canvas Windmill", "60-130 power outdoors (scales with height). Gives 0 power underground."],
+	"pump": ["Water Pump", "Needs a flowing stream (Campaign) and power. Pushes 100 PSI into water pipes."],
+	"water_pipe": ["Copper Water Pipe", "Carries pressurized water to boilers. Leaky until caulked with Marsh Slime (E) or upgraded."],
+	"steam_engine": ["Copper Steam Boiler", "300 power @ 30 rpm anywhere when fed charcoal/coal and >= 20 PSI piped water."],
+	"cam_hammer": ["Cam-Driven Drop Hammer", "Low-RPM (5-25 rpm) 2-ore burst crusher. Heavy tremor noise; doubles as a trap."],
+	"crushing_rollers": ["Twin Crushing Rollers", "Fast (20-60 rpm) smooth, quiet continuous ore crusher for deep shafts."],
+	"bellows": ["Mechanical Bellows", "Connect (L) to a furnace for 2x iron smelt speed and Act 3 Steel smelting."],
+	"blast_furnace": ["Blast Furnace", "2x faster iron with Bellows. Press T when empty to toggle Act 3 Steel mode."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
 	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
-	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
+	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
-	["Quarry & Logistics", ["miner", "crusher", "smelter", "hopper", "chute", "slat_belt"]],
+	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],
 ]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [

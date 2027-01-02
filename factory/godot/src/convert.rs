@@ -14,14 +14,14 @@ const VERSION: i64 = 2;
 
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
-    part: [Variant; 13],
+    part: [Variant; 14],
     state: [Variant; 13],
 }
 
 impl Default for Keys {
     fn default() -> Keys {
         Keys {
-            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from", "rods"]
+            part: ["k", "p", "yaw", "up", "len", "wid", "group", "on", "to", "set", "silk", "from", "rods", "tier"]
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
@@ -66,6 +66,7 @@ pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
         part.silk.to_variant(),
         part.from.to_variant(),
         part.rods.iter().map(|id| id.to_variant()).collect::<VarArray>().to_variant(),
+        part.tier.to_variant(),
     ];
     let mut dict = VarDictionary::new();
     for (key, value) in keys.part.iter().zip(&values) {
@@ -125,6 +126,10 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("torches", stock.torches);
     dict.set("canvas", stock.canvas);
     dict.set("slime", stock.slime);
+    dict.set("coal", stock.coal);
+    dict.set("limestone", stock.limestone);
+    dict.set("steel", stock.steel);
+    dict.set("slag", stock.slag);
     dict.set("pick_tier", stock.pick_tier);
     dict.set("axe_tier", stock.axe_tier);
     dict.set("shovel_tier", stock.shovel_tier);
@@ -254,7 +259,7 @@ fn text(value: &Variant) -> Option<String> {
 }
 
 pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
-    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from, rods] = &keys.part;
+    let [k, p, yaw, up, len, wid, group, on, to, set, silk, from, rods, tier] = &keys.part;
     let at: VarArray = dict.get(p)?.try_to().ok()?;
     if at.len() != 3 {
         return None;
@@ -280,6 +285,7 @@ pub fn read_part(dict: &VarDictionary, keys: &Keys) -> Option<Part> {
             }
             None => Vec::new(),
         },
+        tier: dict.get(tier).and_then(|t| whole(&t)).unwrap_or(0),
     })
 }
 
@@ -360,6 +366,10 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         torches: get_whole(dict, "torches").unwrap_or(0),
         canvas: get_whole(dict, "canvas").unwrap_or(0),
         slime: get_whole(dict, "slime").unwrap_or(0),
+        coal: get_whole(dict, "coal").unwrap_or(0),
+        limestone: get_whole(dict, "limestone").unwrap_or(0),
+        steel: get_whole(dict, "steel").unwrap_or(0),
+        slag: get_whole(dict, "slag").unwrap_or(0),
         pick_tier: get_whole(dict, "pick_tier").unwrap_or(0),
         axe_tier: get_whole(dict, "axe_tier").unwrap_or(0),
         shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),

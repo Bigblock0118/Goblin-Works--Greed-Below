@@ -115,6 +115,14 @@ pub enum Kind {
     SlimePad,
     CampBell,
     SoupCauldron,
+    Windmill,
+    Pump,
+    WaterPipe,
+    SteamEngine,
+    CamHammer,
+    CrushingRollers,
+    Bellows,
+    BlastFurnace,
 }
 use Kind::*;
 
@@ -135,11 +143,12 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 41] = [
+    pub const ALL: [Kind; 49] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
+        Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
     ];
 
     pub fn name(self) -> &'static str {
@@ -185,6 +194,14 @@ impl Kind {
             SlimePad => "slime_pad",
             CampBell => "camp_bell",
             SoupCauldron => "soup_cauldron",
+            Windmill => "windmill",
+            Pump => "pump",
+            WaterPipe => "water_pipe",
+            SteamEngine => "steam_engine",
+            CamHammer => "cam_hammer",
+            CrushingRollers => "crushing_rollers",
+            Bellows => "bellows",
+            BlastFurnace => "blast_furnace",
         }
     }
 
@@ -214,6 +231,14 @@ impl Kind {
             SlimePad => "marsh-slime bounce pad",
             CampBell => "foreman's camp bell",
             SoupCauldron => "camp soup cauldron",
+            Windmill => "canvas windmill",
+            Pump => "water pump",
+            WaterPipe => "copper water pipe",
+            SteamEngine => "copper steam boiler",
+            CamHammer => "cam-driven drop hammer",
+            CrushingRollers => "twin crushing rollers",
+            Bellows => "mechanical bellows",
+            BlastFurnace => "blast furnace",
             _ => self.name(),
         }
     }
@@ -262,6 +287,14 @@ impl Kind {
             SlimePad => vec3(1.6, 0.30, 1.6),
             CampBell => vec3(0.9, 1.8, 0.9),
             SoupCauldron => vec3(1.1, 1.1, 1.1),
+            Windmill => vec3(1.6, 2.8, 1.6),
+            Pump => vec3(1.0, 1.1, 1.0),
+            WaterPipe => vec3(2.0, 0.36, 0.36),
+            SteamEngine => vec3(1.6, 1.5, 1.2),
+            CamHammer => vec3(1.4, 1.5, 1.2),
+            CrushingRollers => vec3(1.3, 1.1, 1.2),
+            Bellows => vec3(1.1, 0.95, 0.9),
+            BlastFurnace => vec3(1.5, 1.9, 1.5),
         }
     }
 
@@ -269,7 +302,7 @@ impl Kind {
     pub fn cut(self, len: f64, wid: f64) -> Vec3 {
         let size = self.size();
         match self {
-            Beam | Shaft | Chute | SlatBelt | Guardrail => vec3(len as f32, size.y, size.z),
+            Beam | Shaft | Chute | SlatBelt | Guardrail | WaterPipe => vec3(len as f32, size.y, size.z),
             Ladder => vec3(size.x, len as f32, size.z),
             Gear | Bevel => vec3(len as f32, len as f32, size.z),
             Deck => vec3(len as f32, size.y, wid as f32),
@@ -282,7 +315,7 @@ impl Kind {
         match self {
             Beam | Deck | Shaft => Some((0.5, 8.0)),
             Ladder => Some((1.0, 8.0)),
-            Guardrail => Some((0.5, 6.0)),
+            Guardrail | WaterPipe => Some((0.5, 6.0)),
             Chute => Some((0.5, 6.0)),
             SlatBelt => Some((1.0, 8.0)),
             Gear | Bevel => Some((0.5, 2.0)),
@@ -297,7 +330,10 @@ impl Kind {
             Ladder => (len / 2.5).ceil() as i64,
             Stairs => 2,
             SlimePad => 1,
-            CampBell | SoupCauldron => 2,
+            CampBell | SoupCauldron | Pump | Bellows => 2,
+            WaterPipe => (len / 2.0).ceil() as i64,
+            CrushingRollers => 3,
+            Windmill | SteamEngine | CamHammer | BlastFurnace => 4,
             Chute | SlatBelt => (len / 2.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
@@ -347,6 +383,26 @@ impl Kind {
             SlimePad => PartCost { timber: 1, rope: 1, ..PartCost::default() },
             CampBell => PartCost { timber: 2, fittings: 1, ..PartCost::default() },
             SoupCauldron => PartCost { timber: 2, flint: 3, fittings: 1, ..PartCost::default() },
+            Windmill => PartCost { timber: 4, rope: 2, fittings: 1, ..PartCost::default() },
+            Pump => PartCost { timber: 2, fittings: 2, mechanisms: 1, ..PartCost::default() },
+            WaterPipe => PartCost {
+                timber: 1,
+                fittings: (len / 2.0).ceil() as i64,
+                ..PartCost::default()
+            },
+            SteamEngine => {
+                PartCost { timber: 2, flint: 4, fittings: 3, mechanisms: 2, ..PartCost::default() }
+            }
+            CamHammer => {
+                PartCost { timber: 3, flint: 4, fittings: 3, mechanisms: 2, ..PartCost::default() }
+            }
+            CrushingRollers => {
+                PartCost { timber: 2, fittings: 3, mechanisms: 2, ..PartCost::default() }
+            }
+            Bellows => PartCost { timber: 2, rope: 1, fittings: 1, mechanisms: 1, ..PartCost::default() },
+            BlastFurnace => {
+                PartCost { timber: 2, flint: 8, fittings: 3, mechanisms: 1, ..PartCost::default() }
+            }
         }
     }
 
@@ -356,9 +412,10 @@ impl Kind {
             Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron => 0,
-            Wheel | Pulley | Clutch | SlatBelt | Sawmill => 1,
-            Winch | Sheave | Ram | Tipper => 2,
-            Gear | Bevel | Shaft | Joint | TripHammer => 3,
+            Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
+            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine => 2,
+            Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
+            | BlastFurnace => 3,
             Miner => 4,
             Lever | Trip | Governor | Linkage | Timer => 5,
         }
@@ -382,15 +439,46 @@ impl Kind {
     /// Which machines this one may pass material to.
     pub fn feeds(self) -> &'static [Kind] {
         match self {
-            Miner => &[Crusher, Bin, Hopper, Chute, SlatBelt],
-            Bin => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, Tipper, TripHammer],
-            Crusher => &[Smelter, Bin, Hopper, Chute, SlatBelt],
-            Smelter => &[Chest, Bin, Hopper, Chute, SlatBelt, TripHammer],
-            Hopper | Chute | SlatBelt | Tipper => {
-                &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, TripHammer]
+            Miner => &[Crusher, CamHammer, CrushingRollers, Bin, Hopper, Chute, SlatBelt],
+            Bin => &[
+                Crusher,
+                CamHammer,
+                CrushingRollers,
+                Smelter,
+                BlastFurnace,
+                Chest,
+                Bin,
+                Hopper,
+                Chute,
+                SlatBelt,
+                Tipper,
+                TripHammer,
+            ],
+            Crusher | CamHammer | CrushingRollers => {
+                &[Smelter, BlastFurnace, Bin, Hopper, Chute, SlatBelt]
             }
+            Smelter | BlastFurnace => {
+                &[Chest, Bin, Hopper, Chute, SlatBelt, TripHammer, BlastFurnace]
+            }
+            Hopper | Chute | SlatBelt | Tipper => &[
+                Crusher,
+                CamHammer,
+                CrushingRollers,
+                Smelter,
+                BlastFurnace,
+                Chest,
+                Bin,
+                Hopper,
+                Chute,
+                SlatBelt,
+                TripHammer,
+            ],
             _ => &[],
         }
+    }
+
+    pub fn is_prime_mover(self) -> bool {
+        matches!(self, Wheel | Windmill | SteamEngine)
     }
 
     /// These move other parts.
@@ -400,34 +488,82 @@ impl Kind {
 
     /// These pass turning on, over belts.
     pub fn gives_power(self) -> bool {
-        matches!(self, Wheel | Pulley | Clutch | Shaft)
+        matches!(self, Wheel | Windmill | SteamEngine | Pulley | Clutch | Shaft)
     }
 
-    /// These can be turned by a belt. Two waterwheels joined by one share their strength.
+    /// These can be turned by a belt. Two prime movers joined by one share their strength.
     pub fn takes_power(self) -> bool {
         matches!(
             self,
-            Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft | SlatBelt | Sawmill | TripHammer
+            Wheel
+                | Windmill
+                | SteamEngine
+                | Winch
+                | Ram
+                | Hinge
+                | Miner
+                | Crusher
+                | Smelter
+                | Pulley
+                | Clutch
+                | Shaft
+                | SlatBelt
+                | Sawmill
+                | TripHammer
+                | Pump
+                | CamHammer
+                | CrushingRollers
+                | Bellows
+                | BlastFurnace
         )
     }
 
     /// These do nothing without one, so they get it as they are placed.
     pub fn wants_power(self) -> bool {
-        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch | SlatBelt | Sawmill | TripHammer)
+        matches!(
+            self,
+            Winch
+                | Ram
+                | Miner
+                | Crusher
+                | Pulley
+                | Clutch
+                | SlatBelt
+                | Sawmill
+                | TripHammer
+                | Pump
+                | CamHammer
+                | CrushingRollers
+                | Bellows
+        )
     }
 
     /// The line it turns about, before it is turned itself. Two of these in line turn together.
     pub fn axle(self) -> Option<Vec3> {
         match self {
             Shaft | Joint | Pulley | Clutch | Governor => Some(Vec3::RIGHT),
-            Gear | Bevel | Wheel | Winch | Hinge => Some(Vec3::BACK),
+            Gear | Bevel | Wheel | Windmill | SteamEngine | Winch | Hinge => Some(Vec3::BACK),
             _ => None,
         }
     }
 
     /// The end of a shaft drives these from any side.
     pub fn has_socket(self) -> bool {
-        matches!(self, Miner | Crusher | Smelter | Ram | SlatBelt | Sawmill | TripHammer)
+        matches!(
+            self,
+            Miner
+                | Crusher
+                | Smelter
+                | Ram
+                | SlatBelt
+                | Sawmill
+                | TripHammer
+                | Pump
+                | CamHammer
+                | CrushingRollers
+                | Bellows
+                | BlastFurnace
+        )
     }
 
     /// These do nothing but pass turning on, so nothing swings or lifts them unless asked to.
@@ -445,8 +581,12 @@ impl Kind {
         let (min, max, per_rpm) = match self {
             Miner | Crusher | Sawmill => (10.0, 40.0, 1.0),
             TripHammer => (10.0, 40.0, 1.5),
+            CamHammer => (5.0, 25.0, 1.8),
+            CrushingRollers => (20.0, 60.0, 1.0),
+            Pump => (8.0, 50.0, 0.5),
+            Bellows => (8.0, 50.0, 0.6),
             Winch => (5.0, 60.0, 1.0),
-            Ram | Hinge | Smelter => (10.0, 40.0, 0.5),
+            Ram | Hinge | Smelter | BlastFurnace => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };
@@ -498,6 +638,8 @@ pub struct Part {
     pub rods: Vec<Id>,
     pub set: f64,
     pub silk: bool,
+    /// In-place retrofit tier (e.g. 0 = base/leaky, 1 = caulked/iron-strapped, 2 = steel/runic).
+    pub tier: i64,
 }
 
 impl Part {
@@ -641,7 +783,17 @@ impl Status {
             Status::Says(s) if s.starts_with("stuck") => "Stalled",
             Status::Jammed(_) | Status::NoRoute(_) => "Blocked",
             Status::Says(
-                "output full" | "full" | "out of charcoal" | "ground dug away" | "seam empty" | "no ore here",
+                "output full"
+                | "full"
+                | "out of charcoal"
+                | "ground dug away"
+                | "seam empty"
+                | "no ore here"
+                | "no wind underground"
+                | "low water pressure"
+                | "dry — connect to water pump"
+                | "out of coal or limestone"
+                | "needs powered bellows",
             ) => "Blocked",
             Status::Saved(s)
                 if s.starts_with("overloaded")
@@ -682,6 +834,15 @@ impl Status {
                 | "forging fittings"
                 | "forging mechanism"
                 | "bubbling hot soup"
+                | "pumping water"
+                | "pressurized (slime-caulked)"
+                | "pressurized (leak-free)"
+                | "leaking joint — E with slime to caulk"
+                | "blowing forced draft"
+                | "hammer-crushing"
+                | "roller-crushing"
+                | "blast-smelting iron (2x)"
+                | "smelting steel"
                 | "turning"
                 | "carrying"
                 | "pulled",
@@ -719,6 +880,7 @@ impl fmt::Display for Status {
                 let what = match *cargo {
                     1 => "crushed ore",
                     2 => "ingots",
+                    5 => "steel ingots",
                     _ => "ore",
                 };
                 write!(f, "{ore}/{room} {what}")

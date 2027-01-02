@@ -96,6 +96,32 @@ pub const RECIPES: &[RecipeSpec] = &[
         max_output: 2,
         rpm_scaled: false,
     },
+    RecipeSpec {
+        id: "cam_crush_iron_ore",
+        machine: Kind::CamHammer,
+        input_cargo: 0,
+        input_count: 2,
+        fuel_charcoal: 0,
+        output_cargo: 1,
+        output_count: 2,
+        seconds: 6.0,
+        max_input: 8,
+        max_output: 4,
+        rpm_scaled: true,
+    },
+    RecipeSpec {
+        id: "roller_crush_iron_ore",
+        machine: Kind::CrushingRollers,
+        input_cargo: 0,
+        input_count: 1,
+        fuel_charcoal: 0,
+        output_cargo: 1,
+        output_count: 1,
+        seconds: 3.2,
+        max_input: 10,
+        max_output: 4,
+        rpm_scaled: true,
+    },
 ];
 
 /// Iron-ore equivalent mass for one unit of `cargo_code`.

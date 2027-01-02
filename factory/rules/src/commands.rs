@@ -136,6 +136,7 @@ impl Place {
             rods: Vec::new(),
             set: self.kind.setting().map_or(0.0, |setting| setting.default),
             silk: false,
+            tier: 0,
         }
     }
 }
@@ -475,10 +476,15 @@ impl World {
             Command::Collect(id) => {
                 let Some(at) = self.find(id) else { return refuse("That is not a chest.") };
                 let kind = self.part_at(at).kind;
-                if kind == Kind::Smelter {
+                if matches!(kind, Kind::Smelter | Kind::BlastFurnace) {
+                    let is_steel = kind == Kind::BlastFurnace && self.state_at(at).goal == 1;
                     let taken = std::mem::take(&mut self.state_mut(at).output);
-                    ensure(taken > 0, "No finished ingots in the smelter yet.")?;
-                    self.save.stock.iron += taken;
+                    ensure(taken > 0, "No finished ingots in the furnace yet.")?;
+                    if is_steel {
+                        self.save.stock.steel += taken;
+                    } else {
+                        self.save.stock.iron += taken;
+                    }
                     return Ok(());
                 }
                 ensure(kind == Kind::Chest, "That is not a chest.")?;
@@ -489,10 +495,15 @@ impl World {
                     .sites
                     .get(sidx)
                     .is_some_and(|s| s.name == "quarry" && (pose.origin.y - s.origin.y) >= 6.0);
+                let is_steel = self.state_at(at).cargo == 5;
                 let taken = std::mem::take(&mut self.state_mut(at).input);
-                self.save.stock.iron += taken;
-                if is_quarry_rim {
-                    self.save.stock.quarry_iron += taken;
+                if is_steel {
+                    self.save.stock.steel += taken;
+                } else {
+                    self.save.stock.iron += taken;
+                    if is_quarry_rim {
+                        self.save.stock.quarry_iron += taken;
+                    }
                 }
                 Ok(())
             }
@@ -532,8 +543,44 @@ impl World {
                     self.state_mut(at).job = (job + 180.0).min(360.0);
                     return Ok(());
                 }
+                if kind == Kind::WaterPipe {
+                    ensure(self.part_at(at).tier == 0, "That pipe joint is already sealed.")?;
+                    if self.save.stock.gated {
+                        ensure(
+                            self.save.stock.slime >= 1,
+                            "Need 1 marsh slime to caulk this leaky pipe joint.",
+                        )?;
+                        self.save.stock.slime -= 1;
+                    }
+                    return self.edit(id, |part| part.tier = 1);
+                }
+                if kind == Kind::SteamEngine {
+                    ensure(self.state_at(at).input < 6, "That boiler firebox is full.")?;
+                    if self.save.stock.coal >= 1 {
+                        self.save.stock.coal -= 1;
+                        self.state_mut(at).input += 2;
+                    } else if self.save.stock.charcoal >= 1 {
+                        self.save.stock.charcoal -= 1;
+                        self.state_mut(at).input += 1;
+                    } else {
+                        return refuse("Need 1 charcoal or coal to stoke the steam boiler.");
+                    }
+                    return Ok(());
+                }
+                if kind == Kind::BlastFurnace && self.state_at(at).goal == 1 {
+                    ensure(self.state_at(at).input < 8, "That blast furnace is full.")?;
+                    ensure(self.save.stock.iron >= 1, "Need 1 iron ingot to load for steel smelting.")?;
+                    self.save.stock.iron -= 1;
+                    let st = self.state_mut(at);
+                    st.cargo = 2;
+                    st.input += 1;
+                    return Ok(());
+                }
                 ensure(
-                    matches!(kind, Kind::Bin | Kind::Hopper | Kind::Crusher),
+                    matches!(
+                        kind,
+                        Kind::Bin | Kind::Hopper | Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers
+                    ),
                     "Only a bin, hopper or crusher takes raw ore.",
                 )?;
                 let state = self.state_at(at);
@@ -566,6 +613,12 @@ impl World {
     pub fn place_problem(&self, place: &Place) -> Outcome {
         let part = place.part();
         ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
+        if self.save.stock.gated && matches!(place.kind, Kind::Wheel | Kind::Pump) {
+            ensure(
+                self.layout.has_water(part.origin()),
+                "Place waterwheels and water pumps in a flowing stream or waterfall channel.",
+            )?;
+        }
         if self.save.stock.gated {
             self.need_part_cost(part.campaign_cost())?;
         } else {
@@ -760,7 +813,13 @@ impl World {
                 (Some(at), Some(part)) => {
                     let machine = &mut self.save.machines[at];
                     if part.to != machine.part.to {
-                        let each = if machine.part.kind == Kind::Smelter || machine.state.cargo == 2 { 2 } else { 1 };
+                        let each = if matches!(machine.part.kind, Kind::Smelter | Kind::BlastFurnace)
+                            || matches!(machine.state.cargo, 2 | 5)
+                        {
+                            2
+                        } else {
+                            1
+                        };
                         self.save.stock.salvage += machine.state.belt.len() as i64 * each;
                         machine.state.belt.clear();
                         let State { progress, goal, speed, .. } = &mut machine.state;
@@ -984,6 +1043,18 @@ impl World {
             state.goal = 1 - state.goal;
             return Ok(());
         }
+        if part.kind == Kind::BlastFurnace {
+            let at = self.find(id).unwrap_or(0);
+            let st = self.state_at(at);
+            ensure(
+                st.input == 0 && st.output == 0 && st.belt.is_empty(),
+                "Empty the blast furnace before switching between iron and steel.",
+            )?;
+            let state = self.state_mut(at);
+            state.goal = 1 - state.goal;
+            state.cargo = if state.goal == 1 { 2 } else { 1 };
+            return Ok(());
+        }
         if part.kind == Kind::Crusher && !self.turning(id) {
             let at = self.find(id).unwrap_or(0);
             self.state_mut(at).hand = HAND_TIME;
@@ -1103,6 +1174,7 @@ impl World {
             on: position(part.on),
             group: i64::from(part.group != 0),
             silk: false,
+            tier: 0,
             ..(*part).clone()
         };
         let parts: Vec<Part> = members.iter().map(copy).collect();

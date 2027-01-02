@@ -63,6 +63,10 @@ pub struct Stock {
     pub torches: i64,
     pub canvas: i64,
     pub slime: i64,
+    pub coal: i64,
+    pub limestone: i64,
+    pub steel: i64,
+    pub slag: i64,
     pub pick_tier: i64,
     pub axe_tier: i64,
     pub shovel_tier: i64,
@@ -127,6 +131,10 @@ impl Default for Save {
                 torches: 0,
                 canvas: 0,
                 slime: 0,
+                coal: 0,
+                limestone: 0,
+                steel: 0,
+                slag: 0,
                 pick_tier: 0,
                 axe_tier: 0,
                 shovel_tier: 0,
@@ -560,13 +568,20 @@ impl World {
                 delivered += s.input;
             }
             match k {
-                Kind::Crusher => {
+                Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
                     crushed += s.output + belt;
                     in_flight += s.input + s.output + belt;
                 }
                 Kind::Smelter => {
                     crushed += s.input;
                     in_flight += s.input + 2 * (s.output + belt);
+                }
+                Kind::BlastFurnace => {
+                    let in_eq = if s.cargo == 2 { 2 } else { 1 };
+                    if s.cargo != 2 {
+                        crushed += s.input;
+                    }
+                    in_flight += in_eq * s.input + 2 * (s.output + belt);
                 }
                 Kind::Miner => {
                     in_flight += s.input + s.output + belt;
@@ -689,7 +704,7 @@ impl World {
         (from_self, pulled)
     }
 
-    /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.
+    /// Iron in the whole world, counted in ore units (an ingot or steel ingot is two). Should stay at ORE.
     pub fn iron_total(&self) -> i64 {
         let stock = &self.save.stock;
         let held: i64 = self.save.machines.iter().map(|m| iron_in(m.part.kind, &m.state)).sum();
@@ -699,7 +714,28 @@ impl World {
             .iter()
             .map(|w| w.carried * recipes::cargo_iron_equiv(w.cargo))
             .sum();
-        stock.ore + stock.raw_ore + stock.salvage + 2 * (stock.iron + stock.spent) + held + worker_held
+        stock.ore
+            + stock.raw_ore
+            + stock.salvage
+            + 2 * (stock.iron + stock.steel + stock.spent)
+            + held
+            + worker_held
+    }
+
+    /// Relative underground tremor noise emitted by a running machine (used by Phase 7 M5b).
+    pub fn machine_noise(&self, id: Id) -> f64 {
+        let Some(at) = self.find(id) else { return 0.0 };
+        if self.state_at(at).status.canonical() != "Powered" {
+            return 0.0;
+        }
+        match self.part_at(at).kind {
+            Kind::CamHammer => 18.0,
+            Kind::Miner => 10.0,
+            Kind::Crusher | Kind::TripHammer => 8.0,
+            Kind::BlastFurnace | Kind::SteamEngine => 5.0,
+            Kind::CrushingRollers => 2.0,
+            _ => 1.0,
+        }
     }
 
     /// Whatever a box would collide with, or nothing if the space is free.
@@ -725,12 +761,18 @@ impl World {
 pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
     let belt = state.belt.len() as i64;
     match kind {
-        Kind::Miner | Kind::Crusher => state.input + state.output + belt,
+        Kind::Miner | Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
+            state.input + state.output + belt
+        }
         Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
             let each = recipes::cargo_iron_equiv(state.cargo);
             (state.input + state.output + belt) * each
         }
         Kind::Smelter => state.input + 2 * (state.output + belt),
+        Kind::BlastFurnace => {
+            let in_eq = if state.cargo == 2 { 2 } else { 1 };
+            in_eq * state.input + 2 * (state.output + belt)
+        }
         Kind::Chest | Kind::TripHammer => 2 * state.input,
         _ => 0,
     }

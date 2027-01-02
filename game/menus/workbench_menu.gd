@@ -12,9 +12,9 @@ const BAD := Color(1.0, 0.52, 0.45)
 const BACK := Color(0.08, 0.06, 0.045, 0.94)
 
 const KITS := [
-	{"id": 1, "title": "Water Power & Belt Kit", "parts": "Waterwheel, Pulley, Clutch, Powered Slat Belt, Water Sawmill", "timber": 6, "iron": 1},
-	{"id": 2, "title": "Winch & Lift Kit", "parts": "Winch, Rope Pulley, Ram, Tipper Coupler", "timber": 8, "iron": 2},
-	{"id": 3, "title": "Gears & Driveshafts Kit", "parts": "Gear, Bevel Gear, Driveshaft, Universal Joint, Trip-Hammer Forge", "timber": 8, "iron": 2},
+	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill", "timber": 6, "iron": 1},
+	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
+	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
 	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
 	{"id": 5, "title": "Mechanical Controls Kit", "parts": "Lever, Trip Plate, Governor, Linkage, Timer", "timber": 6, "iron": 2},
 ]
@@ -110,12 +110,17 @@ func refresh() -> void:
 	var fittings: int = int(comp.get("fittings", 0))
 	var mechs: int = int(comp.get("mechanisms", 0))
 	var iron: int = int(st.get("iron", 0))
+	var chest_iron: int = 0
+	if builder != null and builder.player != null and world.has_method("nearby_chest_iron"):
+		chest_iron = int(world.nearby_chest_iron(builder.player.global_position))
+	var avail_iron: int = iron + chest_iron
 	var sticks: int = int(st.get("sticks", 0))
 	var fiber: int = int(st.get("fiber", 0))
 	var pitch: int = int(st.get("pitch", 0))
 	var torches: int = int(st.get("torches", 0))
+	var iron_str: String = "%d (+%d chests)" % [iron, chest_iron] if chest_iron > 0 else "%d" % iron
 	_title_lbl.text = "BLACKSMITH ANVIL" if _mode == "anvil" else ("FIELD WORKBENCH" if _mode == "workbench" else "POCKET CRAFTING & WORKSHOP")
-	_stock_lbl.text = "Sticks:%d  Flint:%d  Fiber:%d  Pitch:%d  |  Timber:%d  Rope:%d  Iron:%d  Fit:%d  Mech:%d  Torches:%d" % [sticks, flint, fiber, pitch, timber, rope, iron, fittings, mechs, torches]
+	_stock_lbl.text = "Sticks:%d  Flint:%d  Fiber:%d  Pitch:%d  |  Timber:%d  Rope:%d  Iron:%s  Fit:%d  Mech:%d  Torches:%d" % [sticks, flint, fiber, pitch, timber, rope, iron_str, fittings, mechs, torches]
 
 	for r: Dictionary in _craft_rows:
 		var rec: Dictionary = r.rec
@@ -139,7 +144,7 @@ func refresh() -> void:
 			and pitch >= int(rec.get("pitch", 0))
 			and timber >= int(rec.get("timber", 0))
 			and rope >= int(rec.get("rope", 0))
-			and iron >= int(rec.get("iron", 0))
+			and avail_iron >= int(rec.get("iron", 0))
 		)
 		var cost_text: String = _recipe_cost_text(rec)
 		if not station_ok:

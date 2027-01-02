@@ -486,6 +486,11 @@ impl GoblinFactory {
     }
 
     #[func]
+    fn machine_noise(&self, id: i64) -> f64 {
+        self.world.machine_noise(id)
+    }
+
+    #[func]
     fn iron_total(&mut self) -> i64 {
         self.take_back();
         self.world.iron_total()

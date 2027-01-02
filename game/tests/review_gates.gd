@@ -24,6 +24,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _zero_to_factory_crafting_zoop_and_hotbar(suite)
 	await _phase1_traversal_zipline_bounce_and_knockdown(suite)
 	await _phase2_workforce_stockpile_pull_and_soup_buff(suite)
+	await _phase3_power_pipes_and_modular_processors(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -523,6 +524,35 @@ static func _phase2_workforce_stockpile_pull_and_soup_buff(suite: SceneTree) -> 
 	# 30 m chest auto-pull check.
 	suite.check(int(w.nearby_chest_iron(Vector3(5.0, 0.0, 0.0))) == 0 and w.execute({"c": "assign_worker", "worker": wid, "role": 0, "src": 0, "dst": 0}) == "", "P2-Crew: nearby_chest_iron & unassign")
 	suite.check(cid > 0, "P2-Crew: chest id valid")
+
+
+static func _phase3_power_pipes_and_modular_processors(suite: SceneTree) -> void:
+	var w := World.new()
+	var z_line: float = 4.8
+	suite.check(w.execute({"c": "place", "k": "wheel", "p": Geo.origin("quarry") + Vector3(-20.0, 1.5, z_line)}) == "", "P3: place waterwheel in quarry river")
+	var wheel_id: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "pump", "p": Geo.origin("quarry") + Vector3(-16.5, 0.65, z_line)}) == "", "P3: place water pump")
+	var pump_id: int = w.last_id
+	suite.check(w.execute({"c": "link", "from": wheel_id, "to": pump_id}) == "", "P3: belt wheel -> pump")
+	var pipe_ids: Array[int] = []
+	var prev_id: int = pump_id
+	for i in 5:
+		suite.check(w.execute({"c": "place", "k": "water_pipe", "p": Geo.origin("quarry") + Vector3(-14.0 + float(i) * 2.2, 0.35, z_line)}) == "", "P3: place water pipe %d" % i)
+		var pid: int = w.last_id
+		suite.check(w.execute({"c": "link", "from": prev_id, "to": pid}) == "", "P3: link pipe %d" % i)
+		pipe_ids.append(pid)
+		prev_id = pid
+	suite.check(w.execute({"c": "place", "k": "steam_engine", "p": Geo.origin("quarry") + Vector3(-3.0, 0.75, z_line)}) == "", "P3: place copper steam boiler")
+	var boiler_id: int = w.last_id
+	suite.check(w.execute({"c": "link", "from": prev_id, "to": boiler_id}) == "", "P3: link pipe -> steam boiler")
+	_sim(w, 1.5)
+	suite.check(str(w.state(boiler_id).get("status", "")) == "low water pressure", "P3: uncaulked leaky pipes drop pressure below 20 PSI")
+	for i in 3:
+		suite.check(w.execute({"c": "feed", "id": pipe_ids[i]}) == "", "P3: caulk leaky pipe %d" % i)
+	_sim(w, 1.5)
+	var bpw: Dictionary = w.power(boiler_id)
+	suite.check(is_equal_approx(float(bpw.get("gives", 0.0)), 300.0) and is_equal_approx(float(bpw.get("rpm", 0.0)), 30.0), "P3: caulked steam boiler yields 300 power @ 30 rpm")
+	suite.check(w.iron_total() == World.ORE, "P3: iron conserved == 60")
 
 
 static func _audio_bank_sanity(suite: SceneTree) -> void:
