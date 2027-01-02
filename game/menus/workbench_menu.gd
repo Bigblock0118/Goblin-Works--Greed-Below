@@ -45,6 +45,7 @@ var on_unlock: Callable
 var on_craft: Callable
 var on_pick_station: Callable
 
+var wanted := ""  # What the tutorial asks for: a recipe, a station or "kit:1". It is shown first.
 var _mode := "pocket"
 var _has_bench := false
 var _has_anvil := false
@@ -85,9 +86,24 @@ func open_mode(mode: String, has_bench: bool, has_anvil: bool, initial_tab := -1
 	else:
 		_tab = 0 if mode == "pocket" else (1 if mode == "workbench" else 0)
 	_msg_lbl.text = ""
+	_bring_up_wanted()
 	_select_tab(_tab)
 	refresh()
 	_panel.show()
+
+
+## Opens on the row the tutorial asks for, moved to the top of its page and framed in brass.
+func _bring_up_wanted() -> void:
+	for entry: Dictionary in _craft_rows + _station_rows + _kit_rows:
+		var key := str(entry.rec.id) if entry.has("rec") else str(entry.k) if entry.has("k") else "kit:%d" % int(entry.kit.id)
+		var row: Control = entry.btn.get_parent().get_parent()
+		var page: Control = row.get_parent()
+		var chosen := key == wanted
+		row.add_theme_stylebox_override("panel", UiKit.box("tag_brass" if chosen else "row"))
+		if chosen:
+			page.move_child(row, 0)
+			(page.get_parent() as ScrollContainer).scroll_vertical = 0
+			_tab = _pages.find(page.get_parent())
 
 
 func close() -> void:
@@ -211,7 +227,7 @@ func refresh() -> void:
 			btn.text = "Unlock"
 	var q_deliv: int = int(world.quarry_report().get("delivered", 0))
 	var rank: int = 1 if q_deliv >= 20 else 0
-	_quota_lbl.text = "Foreman's Quota Ledger: %d / 20 Quarry Rim Ingots   •   Charter Rank %d (%s)" % [q_deliv, rank, "QUARRY MASTER — Act 2 Marsh Charter Ready!" if rank >= 1 else "In Progress"]
+	_quota_lbl.text = "First order: %d / 20 ingots at the quarry rim   •   Charter Rank %d (%s)" % [q_deliv, rank, "QUARRY MASTER — Act 2 Marsh Charter Ready!" if rank >= 1 else "In Progress"]
 	_quota_lbl.add_theme_color_override("font_color", GOOD if rank >= 1 else GOLD)
 	if builder != null and "found_logs" in builder and not (builder.found_logs as Array).is_empty():
 		var log_lines: Array[String] = []
@@ -370,7 +386,7 @@ func _build_ui() -> void:
 		row.add_child(btn)
 		p2.add_child(row_box)
 		_kit_rows.append({"kit": kit, "btn": btn, "status": status_lbl})
-	p2.add_child(UiKit.heading("Foreman's Quota & Charter", 20))
+	p2.add_child(UiKit.heading("Orders and charter", 20))
 	_quota_lbl = _label("", 14, GOLD)
 	_quota_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p2.add_child(_quota_lbl)

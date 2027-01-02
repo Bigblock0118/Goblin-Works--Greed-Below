@@ -26,6 +26,10 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Haze:** [`mist.gdshader`](../game/art/mist.gdshader) lays thin blue air over far things and pale mist over low ground, from one setting for the whole valley. Clear materials such as water add it themselves with `haze.gdshaderinc`, so Godot's own fog stays off.
 - **Cliffs:** `land.gdshader` lays one scan of broken rock (`crags`) over every cliff, grey, with the finer `quarry_rock` scan as its grain. Up close its cracks have depth, except on Low.
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
+- **Grass:** it grows in drifts, tall and lush in the middle, short and thin at the edges, with ferns, docks and seed heads between. Blades share the two patterns that tint the turf, so keep `grass.gdshader` and `land.gdshader` in step.
+- **Loose rock:** [`Rocks`](../game/art/rocks.gd) has six boulders to bump into and four small stones to strew, all in the stone of the cliffs. Rubble gathers by itself at the top and foot of every cliff.
+- **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
+- **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.

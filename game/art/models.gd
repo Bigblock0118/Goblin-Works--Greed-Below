@@ -11,6 +11,8 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
+const FlapGate := preload("res://art/flap_gate.gd")
+
 static var _made: Dictionary = {}
 
 
@@ -44,7 +46,7 @@ static func goblin(kind := GoblinBody.PLAIN) -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler", "flap_gate"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -90,6 +92,7 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"hopper": _hopper(kit)
 		"chute": _chute(kit, size)
 		"slat_belt": _slat_belt(kit, size)
+		"flap_gate": FlapGate.frame(kit)
 		"tipper": _tipper(kit)
 		"workbench": _workbench(kit, size)
 		"kiln": _kiln(kit, size)
@@ -188,7 +191,7 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 		return [piece("slat_belt_still", size), null]
 	if kind in ["hauler", "cart"]:  # Their wheels are in hauler_view.gd and rails_view.gd.
 		return [piece(kind + "_bed"), null]
-	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock", "crusher"] or ResourceLoader.exists(FILE % kind):
+	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock", "crusher", "flap_gate"] or ResourceLoader.exists(FILE % kind):
 		return []
 	if kind == "windmill":
 		return [piece("windmill_still", size), piece("windmill_moving")]
@@ -198,7 +201,7 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 ## Every piece of a part that moves on its own, or that stands still while the rest moves.
 const PIECES := ["hauler_bed", "cart_bed", "winch_still", "winch_moving", "winch_moving_silk", "clutch_still", "clutch_moving", "lever_still", "lever_moving",
 	"trip_still", "trip_moving", "linkage_still", "linkage_moving", "timer_still", "timer_moving", "windmill_moving", "dock_still", "dock_moving",
-	"crusher_still", "crusher_moving", "crusher_moving_back"]
+	"crusher_still", "crusher_moving", "crusher_moving_back", "flap_gate_still", "flap_gate_moving"]
 
 
 static func piece(title: String, size := Vector3.ONE) -> Mesh:
@@ -225,6 +228,8 @@ static func _piece(title: String, size := Vector3.ONE) -> Mesh:
 		"windmill_moving": _windmill_sails(kit, Vector3.ZERO)
 		"slat_belt_still": _slat_belt(kit, size, true)
 		"crusher_still": _crusher_frame(kit)
+		"flap_gate_still": FlapGate.frame(kit)
+		"flap_gate_moving": FlapGate.flap(kit)
 		"crusher_moving": _crusher_roller(kit, Vector3.ZERO, false)
 		"crusher_moving_back": _crusher_roller(kit, Vector3.ZERO, true)
 		_:
@@ -1290,6 +1295,7 @@ static func run(kind: String, long := 1) -> Mesh:
 
 static func _metre(kit: Worn, kind: String) -> void:
 	match kind:
+		"trough": FlapGate.trough(kit)
 		"pull_rod": kit.pipe(Vector3.ZERO, Z, 0.014, "iron_bar", 8)
 		"driveshaft":
 			kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.04), Vector2(1, 0.04)], "oak_beam", 8)
