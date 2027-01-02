@@ -223,3 +223,29 @@ fn the_valley_has_walls_and_its_top_is_known() {
         assert!(land.map().top(-190.0, z) > land.map().top(-140.0, z) + 40.0);
     }
 }
+
+#[test]
+fn land_made_ahead_is_the_same_land() {
+    let (ahead, now) = (valley(), valley());
+    let chunks: Vec<Cell> = (0..6).map(|i| [i, 0, 1]).collect();
+    ahead.make_ahead(&chunks);
+    let start = std::time::Instant::now();
+    while !chunks.iter().all(|&chunk| ahead.is_ready(chunk)) {
+        assert!(start.elapsed().as_secs() < 30, "the land never came");
+        std::thread::yield_now();
+    }
+    for chunk in chunks {
+        assert_eq!(ahead.surface(chunk).points, now.surface(chunk).points);
+    }
+}
+
+#[test]
+fn a_gauge_measures_what_the_land_does() {
+    let mut land = valley();
+    carve(&mut land, 3, 0, 3, 3);
+    let gauge = land.gauge();
+    for i in 0..4000 {
+        let at = [(i % 20) as f32 * 1.3 - 9.0, (i / 20 % 10) as f32 * 0.7 - 4.0, (i / 200) as f32 * 1.1 - 9.0];
+        assert_eq!(gauge.distance(at), land.distance(at));
+    }
+}

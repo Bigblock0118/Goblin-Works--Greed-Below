@@ -4,6 +4,7 @@ extends RefCounted
 const Geo := preload("res://geo.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
+const Critters := preload("res://wildlife/critters.gd")
 const SAVE := "user://test_wildlife.json"
 const LOOK := "user://test_wildlife_look.json"
 
@@ -12,6 +13,7 @@ static func run_all(suite: SceneTree) -> void:
 	print("-- Wildlife")
 	await _birds(suite)
 	await _insects(suite)
+	await _critters(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
 		DirAccess.remove_absolute(path)
 
@@ -78,5 +80,31 @@ static func _insects(suite: SceneTree) -> void:
 	suite.check(not bugs.moths.is_empty() and bugs.moths.size() <= Insects.MAX_MOTHS, "moths round the lanterns (%d)" % bugs.moths.size())
 	suite.check(bugs.butterflies.is_empty(), "butterflies have gone to bed")
 	suite.check(game.world.ids().size() == parts, "insects change nothing in the world")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+static func _critters(suite: SceneTree) -> void:
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = LOOK
+	suite.root.add_child(game)
+	await suite.frames(3)
+	game.start_sandbox_game()
+	game.world.save_path = SAVE
+	game.time_of_day = 0.5
+	var small: Node = game.critters
+	game.player.position = Geo.SPAWNS[Geo.SITES.find("marsh")]
+	await suite.frames(60 * 6)
+	var parts: int = game.world.ids().size()
+	suite.check(not small.frogs.is_empty() and small.frogs.size() <= Critters.MAX_FROGS, "frogs sit on the marsh banks (%d)" % small.frogs.size())
+	suite.check(small.frogs.all(func(f: Dictionary) -> bool: return f.node.position.y > Geo.MARSH_WATER.y - 0.2), "and not at the bottom of the water")
+	suite.check(not small.leaves.is_empty() and small.leaves.size() <= Critters.MAX_LEAVES, "leaves drift there (%d)" % small.leaves.size())
+	game.player.position = Geo.SPAWNS[Geo.SITES.find("mountain")]
+	await suite.frames(60 * 8)
+	suite.check(small.frogs.is_empty() and not small.lizards.is_empty() and small.lizards.size() <= Critters.MAX_LIZARDS, "lizards bask on the mountain (%d)" % small.lizards.size())
+	game.player.position = Geo.origin("quarry") + Vector3(0, 0.1, 12)
+	await suite.frames(60 * 3)
+	suite.check(small.frogs.is_empty() and small.lizards.is_empty(), "no critters in the quarry")
+	suite.check(game.world.ids().size() == parts, "critters change nothing in the world")
 	suite.root.remove_child(game)
 	game.queue_free()

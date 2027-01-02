@@ -6,6 +6,7 @@ extends Node
 const Geo := preload("res://geo.gd")
 const Library := preload("res://audio/library.gd")
 const Places := preload("res://audio/places.gd")
+const Music := preload("res://audio/music.gd")
 
 const STEP_SPEED := 0.6
 const STEP_GAP := 0.36
@@ -44,6 +45,7 @@ var _streams: Dictionary = {}
 var _oneshots: Array[AudioStreamPlayer] = []
 var _oneshot_until: Array[float] = []
 var places := Places.new()
+var music := Music.new()
 var _loops: Dictionary = {}  # part id -> AudioStreamPlayer3D
 var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
@@ -74,6 +76,8 @@ func _ready() -> void:
 		_oneshot_until.append(0.0)
 	places.name = "Places"
 	add_child(places)
+	music.name = "Music"
+	add_child(music)
 	_ensure_reverb_bus()
 	_apply_volumes()
 
@@ -95,6 +99,7 @@ func _ensure_reverb_bus() -> void:
 func _exit_tree() -> void:
 	_stop_all_loops()
 	places.stop()
+	music.stop()
 	for one in _oneshots:
 		one.stop()
 	for i in _oneshot_until.size():
@@ -579,6 +584,7 @@ func _update_ambient(delta: float) -> void:
 	var where := _place_for_player()
 	var ears: Vector3 = player.position if where != "" else Vector3.ZERO
 	places.update(delta, where, tod < 0.19 or tod > 0.82, ears, master_volume * effects_volume)
+	music.update(delta, where, tod < 0.19 or tod > 0.82, master_volume * music_volume)
 
 func _apply_volumes() -> void:
 	var effects_db := _db(master_volume * effects_volume)
