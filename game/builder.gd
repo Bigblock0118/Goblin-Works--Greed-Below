@@ -1184,7 +1184,7 @@ func aim_text() -> String:
 			var skind: int = int(aimed_tag.get_slice(":", 1))
 			var left: int = (aimed_node.get_meta("sids", [0]) as Array).filter(func(one: int) -> bool: return not world.scrap_gathered(one)).size() if is_instance_valid(aimed_node) else 1
 			lines.append(str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
-			var verb: String = ["snap off", "pry out", "cut", "scrape off"][skind] if skind < 4 and is_instance_valid(aimed_node) and aimed_node.has_meta("source") else "gather"
+			var verb: String = ["snap off", "pry out", "cut", "scrape off", "scoop up", "dig out", "break off", "skim off", "pick out", "lift off", "snap off", "pry out"][skind] if skind < 12 and is_instance_valid(aimed_node) and aimed_node.has_meta("source") else "gather"
 			lines.append("E   " + verb if left <= 1 else "E   %s all %d" % [verb, left])
 		elif aimed_tag.begins_with("worker:"):
 			var wid_t: int = int(aimed_tag.get_slice(":", 1))

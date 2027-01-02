@@ -172,6 +172,19 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 		for hit: Dictionary in game.get_world_3d().direct_space_state.intersect_shape(ball):
 			if hit.collider.name != "LeftoversBody":
 				suite.check(false, "the %s at %s stands in %s" % [scene[0], scene[1], hit.collider])
+	var aside: Array[Vector2] = []
+	for rocks in Roadside.ROCKS:
+		aside.append(rocks[0])
+	for snag in Roadside.SNAGS:
+		aside.append(snag[0])
+	for wall in Roadside.WALLS:
+		for i in wall.size() - 1:
+			for k in 8:
+				aside.append((wall[i] as Vector2).lerp(wall[i + 1], k / 7.0))
+	for spot in aside:
+		for road: Dictionary in roads:
+			if Geometry2D.get_closest_point_to_segment(spot, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(spot) < road.width / 2.0 + 0.5:
+				suite.check(false, "something by the roadside at %s stands in the road" % spot)
 	await _village(suite, game)
 	var blank := ""
 	for place in Signs.PLACES:

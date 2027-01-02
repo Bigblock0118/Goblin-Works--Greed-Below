@@ -939,28 +939,8 @@ func _place_scraps(site_name: String) -> void:
 		spots = []
 	for s: Array in spots:
 		var sids: Array = Array(s[0]) if s[0] is Array else [int(s[0])]
-		var sid: int = int(sids[0])
-		var skind: int = int(s[1])
-		var body := StaticBody3D.new()
-		body.collision_layer = 2  # Aimed at, but never walked into.
-		body.set_meta("sids", sids)
-		body.set_meta("tag", "scrap:%d:%d" % [skind, sid])
-		body.position = o + (s[2] as Vector3)
-		body.rotation_degrees.y = float(sid * 37)
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(1.1, 0.8, 1.1)
-		shape.shape = box
-		shape.position.y = 0.35
-		body.add_child(shape)
-		for i in clampi(ceili(sids.size() / 2.0), 1, 3):
-			var mesh := MeshInstance3D.new()
-			mesh.mesh = Items.mesh(Items.SCRAPS[skind])
-			mesh.scale = Vector3.ONE * 1.75
-			mesh.position = [Vector3.ZERO, Vector3(0.36, 0.0, 0.24), Vector3(-0.3, 0.0, 0.26)][i]
-			mesh.rotation_degrees.y = i * 65.0
-			body.add_child(mesh)
-		_scenery.add_child(body)
+		# Each faces its own way, so that two of a kind don't look alike.
+		RockSources.add(_scenery, world, int(s[1]), sids, o + (s[2] as Vector3), Vector3.BACK.rotated(Vector3.UP, sin(float(sids[0]) * 1.7) * 0.9))
 
 
 ## What a campaign's first tools and machines are made of, where it would really be found. The first three
@@ -1342,6 +1322,7 @@ func _show_ground() -> void:
 		Ruins.build(_ground, world.land_top)
 		Crossing.build(_ground, world.land_top)
 		LeftBehind.build(_ground, world.land_top)
+		Roadside.build(_ground, world.land_top)
 		OreOutcrops.build(_ground, world.land_top)
 		_ground.add_child(Finds.new(world))
 		_forest = Forest.new(world)
