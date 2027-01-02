@@ -151,6 +151,7 @@ func _build_yard_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows), Water.look())
 	water.name = "CampMillStream"
 	_scenery.add_child(water)
+	WaterMap.put_stream("yard", rows)
 	Water.wet_banks(_scenery, rows)
 
 
@@ -169,6 +170,7 @@ func _build_quarry_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows, 10), Water.look())
 	water.name = "QuarryWater"
 	_scenery.add_child(water)
+	WaterMap.put_stream("quarry", rows)
 	Water.wet_banks(_scenery, rows)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
 	_add_brook_rocks(o)
