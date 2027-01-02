@@ -18,6 +18,7 @@ const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
@@ -186,7 +187,11 @@ func _ready() -> void:
 			builder.message = "Could not start co-op (error %d)." % error
 
 	if get_tree().current_scene == self:
-		if has_net_arg:
+		if "--benchmark" in OS.get_cmdline_user_args():
+			var benchmark := Benchmark.new()
+			benchmark.game = self
+			add_child(benchmark)
+		elif has_net_arg:
 			_started_game = true
 			player.position = Vector3(16.3, 0.1, 17.5)
 			builder.start_tutorial()
