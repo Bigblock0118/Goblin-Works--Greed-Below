@@ -1002,7 +1002,7 @@ func refresh() -> void:
 			_place_pickups()
 			_place_npcs("yard")
 			_build_yard_water(Geo.origin("yard"))
-			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
+			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate))
 			fittings.position = Geo.origin("yard")
 			_scenery.add_child(fittings)
 		elif site == "quarry":
