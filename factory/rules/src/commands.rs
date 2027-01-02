@@ -810,6 +810,9 @@ impl World {
     }
 
     pub(crate) fn apply(&mut self, changes: &[Change], way: Way) {
+        let leaving = changes.iter().filter(|c| c.target(way).is_none());
+        let leaving: Vec<Id> = leaving.filter(|c| self.needs_ground(c.id)).map(|c| c.id).collect();
+        self.stood.extend(leaving);
         for change in changes {
             let id = change.id;
             let at = self.save.machines.iter().position(|machine| machine.id == id);
@@ -845,6 +848,12 @@ impl World {
             }
         }
         self.build_changed();
+        for change in changes.iter().filter(|c| c.target(way).is_some()) {
+            // Only a part that is back from undo or redo is in here.
+            if self.stood.remove(&change.id) && !self.on_ground(change.id) {
+                self.save.loose.insert(change.id);
+            }
+        }
     }
 
     fn build_changed(&mut self) {
