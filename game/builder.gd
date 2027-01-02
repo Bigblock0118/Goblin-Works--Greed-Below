@@ -208,6 +208,12 @@ func _ready() -> void:
 	add_child(hud)
 	hud.is_unlocked = func(k: String) -> bool:
 		return world == null or bool(world.kind_unlocked(k))
+	hud.cost_of_part = func(k: String) -> String:
+		if world == null:
+			return ""
+		var size: Vector3 = World.KINDS[k].size
+		var spec := {"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}
+		return Guide.cost_text(GoblinFactory.part_cost_of(spec, bool(world.stock().get("gated", false))), world.components_left())
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
 		player.camera.add_child(_arms)

@@ -6,6 +6,7 @@ signal part_picked(kind: String)
 signal copy_picked(title: String)
 
 const World := preload("res://world.gd")
+const Guide := preload("res://guide.gd")
 const Cargo := preload("res://cargo.gd")
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
@@ -117,6 +118,7 @@ const TILES_ACROSS := 8
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
 var is_unlocked: Callable
+var cost_of_part: Callable  # Kind -> what it would use up, with what you have of each.
 
 var _chosen := ""
 var _pictures: Dictionary = {}
@@ -821,10 +823,10 @@ func _make_items() -> HBoxContainer:
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
+	right.add_theme_constant_override("separation", 4)
 	columns.add_child(right)
 	var detail := HBoxContainer.new()
-	detail.custom_minimum_size.y = 190
+	detail.custom_minimum_size.y = 170
 	detail.add_theme_constant_override("separation", 14)
 	_part_picture.custom_minimum_size = Vector2(120, 120)
 	_part_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -833,6 +835,7 @@ func _make_items() -> HBoxContainer:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_part_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_part_facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for label: Label in [_part_title, _part_text, _part_facts]:
 		words.add_child(label)
 	detail.add_child(words)
@@ -914,11 +917,16 @@ func _describe(kind: String) -> void:
 	var key := _key_name(SLOT_KEYS[slots.find(kind)]) if kind in slots else "none yet"
 	var locked_note := ""
 	if is_unlocked.is_valid() and not bool(is_unlocked.call(kind)):
-		locked_note = "\n[Locked — Reverse-engineer at Camp Workbench]"
+		var kit := GoblinFactory.part_kit(kind)
+		locked_note = "\nLocked. Unlock the %s on the Camp Workbench." % Guide.KITS[kit]
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
 	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind)) + locked_note
-	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if bigger" % cost, key]
+	var needed := "Free" if cost == 0 else "%d timber" % cost
+	if cost_of_part.is_valid():
+		var full: String = cost_of_part.call(kind)
+		needed = "Free" if full == "" else "Needs " + full
+	_part_facts.text = "%s   •   Hotbar key: %s" % [needed, key]
 
 
 # ------------------------------------------------------------ Pieces

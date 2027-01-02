@@ -6,14 +6,15 @@ extends RefCounted
 const SOURCES := {
 	"timber": ["Timber", "chop a tree or a fallen log with the axe"],
 	"sticks": ["Sticks", "pick up stick piles with E"],
+	"torches": ["Torches", "press C and make them from sticks and reeds or pitch"],
 	"flint": ["Flint", "pick up flint piles with E, at camp or on the quarry floor"],
-	"fiber": ["Fiber", "pick up fiber tufts with E"],
+	"fiber": ["Reeds", "pick up reed tufts with E"],
 	"pitch": ["Pitch", "pick up pitch with E, among the camp stores or in the grove"],
-	"rope": ["Rope", "press C and twist it from 2 fiber"],
+	"rope": ["Rope", "press C and twist it from 2 reeds"],
 	"iron": ["Iron ingots", "smelt ore, then collect the ingots from a chest"],
 	"fittings": ["Iron fittings", "forge 3 from 1 ingot at a Field Workbench"],
 	"mechanisms": ["Iron mechanisms", "forge 1 from 1 ingot and 1 timber at a Blacksmith Anvil"],
-	"canvas": ["Canvas", "craft it from fiber in the crafting menu"],
+	"canvas": ["Canvas", "craft it from reeds in the crafting menu"],
 	"charcoal": ["Charcoal", "bake timber in a Charcoal Kiln"],
 	"coal": ["Coal", "pick it up in the mountain"],
 	"clay": ["Clay", "pick it up in the marsh"],
@@ -26,9 +27,34 @@ const SOURCES := {
 	"raw_crystal": ["Raw crystal", "pick it up in the old workshop"],
 	"silver_ore": ["Silver ore", "pick it up in the old workshop"],
 }
+## What a material goes into, for those that do not say so by their name.
+const FOR := {
+	"timber": "building, most recipes and charcoal",
+	"fittings": "lamps, pulleys, wheels, gears and other machine parts",
+	"mechanisms": "winches, rams, miners and the machines that think",
+	"torches": "lighting dark tunnels: G throws one",
+}
 ## What a part can cost, in the order it is listed.
 const COSTS := ["timber", "flint", "rope", "fittings", "mechanisms"]
 const KITS := ["", "Water & Wind Power Kit", "Winch, Lift & Steam Kit", "Gears & Heavy Forge Kit", "Auto-Miner", "Mechanical Controls Kit"]
+
+
+## A material's name, what it is used for and where it comes from, for a tooltip. `recipes` are the
+## catalog's crafting recipes.
+static func about(id: String, recipes: Array) -> String:
+	var uses: Array[String] = []
+	for recipe: Dictionary in recipes:
+		if int(recipe.get(id, 0)) > 0 or (recipe.get("extra_in", {}) as Dictionary).has(id):
+			uses.append(str(recipe.title))
+	var used: String = FOR.get(id, "")
+	if used == "" and not uses.is_empty():
+		used = ", ".join(uses.slice(0, 4)) + (" and more" if uses.size() > 4 else "")
+	var out: Array[String] = [SOURCES[id][0] if SOURCES.has(id) else id.capitalize()]
+	if used != "":
+		out.append("Used for: %s." % used)
+	if SOURCES.has(id):
+		out.append("To get more: %s." % SOURCES[id][1])
+	return "\n".join(out)
 
 
 ## "3 timber (have 5), 4 flint (have 1)" for a part's cost. "" if it is free.
