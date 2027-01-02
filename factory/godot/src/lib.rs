@@ -700,6 +700,7 @@ impl GoblinFactory {
                 | Command::Gather { .. }
                 | Command::Craft { .. }
                 | Command::UseTorch
+                | Command::UseWeapon(_)
                 | Command::Zoop { .. }
                 | Command::RingBell(_)
                 | Command::RescueWorker { .. }

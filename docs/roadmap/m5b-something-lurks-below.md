@@ -24,10 +24,11 @@ Choose **Creature Test Burrow** in the main menu. It is a small dug-out burrow u
 - **M5b.2:** Any hand tool hits it. Guests see their own hits at once and the host decides. Two people on separate computers still have to try this.
 - **M5b.3:** Digging and loud machines in deep ground build up noise. Dust, creaks and shaking lamps come first, then a 12 second warning.
 - **M5b.4, first traps:** Creatures press trip plates, so a plate can drop a gate. A part that falls or swings into the grub hurts it and lays it flat. A powered drop hammer pounds even with no ore: it is the loudest thing underground, so it lures the grub over and hits it. At 15 rpm or more it strikes before the grub can wedge it. The burrow has one of each to copy, and Backspace sets a fallen gate again. Goblins don't set plates off.
+- **M5b.5, weapons:** Keys 7 to 0 hold a skillet and pot lid (hold right click to block), a boot launcher that kicks back, a steam kettle, a slime jar and a blasting keg. Each is crafted in a campaign, and free in sandbox games and the burrow. What they do is in `game/creatures/arms.gd`. Any hand tool also knocks a wedged machine loose.
 - **M5b.5, in part:** Goblins have three hearts. A beaten goblin can be helped up for 15 seconds, or wakes at camp with everything they carried.
 - **M5b.6, in part:** The grub wedges machines. They stop, keep their cargo, and are freed in place with E.
 
-The same rules already apply wherever the map is deep enough. Still to do: floodlamps, the other weapons and creatures, and proper sounds.
+The same rules already apply wherever the map is deep enough. Still to do: floodlamps, the other creatures, and proper sounds.
 
 First numbers, to be tuned by playing: the grub takes 6 hits, rears up for 0.8 seconds before it bites, and moves slower than a walking goblin. The deep stays quiet for 90 seconds after it is beaten.
 

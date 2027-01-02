@@ -7,9 +7,15 @@ extends RefCounted
 
 const Depths := preload("res://creatures/depths.gd")
 const World := preload("res://world.gd")
+const Arms := preload("res://creatures/arms.gd")
+
+## How each kind of creature fights. Times are in seconds, lengths in metres.
+const KINDS := {
+	"grub": {"title": "Rock-Borer Grub", "hp": 6, "speed": 2.7, "windup": 0.8, "bite_from": 1.6, "reach": 2.0, "rest": 1.1, "heavy": 1.0},
+}
 
 const HEARTS := 3
-const GRUB_HEALTH := 6
+const GRUB_HEALTH: int = KINDS.grub.hp
 const WAKE_AT := 100.0
 const TELLS_AT := 50.0  # Dust and creaks start here.
 const WARNING := 12.0  # Seconds from the warning to the grub.
@@ -19,12 +25,8 @@ const DIG_LOUD := 3.0
 const MACHINE_LOUD := 0.25  # Each second, times what machine_noise() says.
 const SETTLE := 0.8  # Pressure lost each second. Quiet rollers never beat this.
 const GAIN := [0.0, 0.25, 1.0, 1.6]  # How much noise counts in each zone.
-const SPEED := 2.7  # A goblin walks at 4.
 const SMELLS := 7.0  # A goblin this near matters more than a machine.
 const FAR := 40.0
-const WIND_UP := 0.8
-const BITE_FROM := 1.6
-const BITE_REACH := 2.0  # Step back in time and it misses.
 const GNAW := 2.5
 const STUN := 0.5
 const STUN_AGAIN := 1.8  # It can't be held still by hitting it quickly.
@@ -48,20 +50,29 @@ var pressure := 0.0
 var focus := Vector3.ZERO  # Where the last noise was.
 var warning := -1.0  # Seconds left, or -1.
 var calm := 0.0
-## hp, at, face, mood, t (seconds in this mood), prey (player), part (machine), bored, stun, hold
-var grub: Dictionary = {}
+## Each has kind, hp, at, face, mood, t (seconds in this mood), prey (player), part (machine),
+## bored, stun, hold, slow (how much slime holds it), and its own way and trap timers.
+var beasts: Array[Dictionary] = []
+## The first of them, or {}.
+var grub: Dictionary:
+	get:
+		return beasts[0] if not beasts.is_empty() else {}
+	set(value):
+		beasts.clear()
+		if not value.is_empty():
+			beasts.append(value)
+var arms := Arms.new()
 var goblins: Dictionary = {}  # Player -> {hp, quiet (seconds since a bite), down (seconds left, or -1), swung}
 var events: Array[Dictionary] = []  # What just happened, until creatures.gd takes it.
 
+var _next_id := 1
 var _players: Dictionary = {}  # Player -> where their feet are
-var _poses: Dictionary = {}  # Parts near the grub -> where they were a moment ago.
-var _beat: Dictionary = {}  # Hammers over the grub -> how far up they are, 1 being a blow.
-var _safe := 0.0  # Seconds until a moving part can hurt it again.
-var _way := PackedVector3Array()
-var _next := 0
-var _think := 0.0
 var _listen := 0.0
 var _tell := 0.0
+
+
+func _init() -> void:
+	arms.den = self
 
 
 func reset() -> void:
@@ -69,11 +80,12 @@ func reset() -> void:
 	pressure = 0.0
 	warning = -1.0
 	calm = 0.0
-	grub = {}
+	beasts.clear()
 	goblins.clear()
 	events.clear()
-	_way.clear()
-	_clear_traps()
+	arms.reset()
+	if world != null:
+		world.set_creatures(PackedVector3Array())
 
 
 func zone(at: Vector3) -> int:
@@ -85,7 +97,7 @@ func hear(at: Vector3, loud: float) -> void:
 	if counts <= 0.0:
 		return
 	focus = at
-	if grub.is_empty() and calm <= 0.0 and warning < 0.0:
+	if beasts.is_empty() and calm <= 0.0 and warning < 0.0:
 		pressure = minf(pressure + counts, WAKE_AT)
 
 
@@ -106,9 +118,18 @@ func step(delta: float, players: Dictionary) -> void:
 			var noise: float = world.machine_noise(id)
 			if noise > 0.0:
 				hear(world.pose(id).origin, noise * MACHINE_LOUD)
-	if not grub.is_empty():
-		_live(delta)
-		_traps(delta)
+	arms.step(delta)
+	if not beasts.is_empty():
+		var treads := PackedVector3Array()
+		for beast: Dictionary in beasts.duplicate():
+			_live(beast, delta)
+			_traps(beast, delta)
+			if beast.mood not in ["emerge", "beaten", "leave", "gone"]:
+				treads.append(beast.at)
+		beasts.assign(beasts.filter(func(beast: Dictionary) -> bool: return beast.mood != "gone"))
+		if beasts.is_empty():
+			_quiet()
+		world.set_creatures(treads)
 	elif warning >= 0.0:
 		warning -= delta
 		if warning < 0.0:
@@ -124,8 +145,10 @@ func step(delta: float, players: Dictionary) -> void:
 		_say("dust", focus)
 
 
-func _say(what: String, at: Vector3, who := 0) -> void:
-	events.append({"e": what, "at": at, "who": who})
+func _say(what: String, at: Vector3, who := 0, more := {}) -> void:
+	var event := {"e": what, "at": at, "who": who}
+	event.merge(more)
+	events.append(event)
 
 
 # ---------------------------------------------------------------- Goblins
@@ -212,96 +235,110 @@ func swing(by: int, eye: Vector3, way: Vector3) -> String:
 	if not goblins.has(by) or is_down(by) or not eye.is_finite() or not way.is_finite():
 		return "You can't swing from down there."
 	var goblin: Dictionary = goblins[by]
-	if goblin.swung > 0.0 or grub.is_empty() or grub.mood in ["beaten", "leave"]:
-		return ""
 	# The swing starts where the host knows the goblin to be, whatever the guest says.
-	if eye.distance_to(_players[by]) > 3.0:
+	if goblin.swung > 0.0 or eye.distance_to(_players[by]) > 3.0:
 		return ""
-	if not lands(eye, way.normalized(), grub.at, SWING_REACH + (LAG if by != 1 else 0.0)):
+	var beast := in_front(eye, way.normalized(), SWING_REACH + lag(by))
+	if beast.is_empty():
 		return ""
 	goblin.swung = SWING_EVERY
-	_say("hit", grub.at, by)
-	_hurt(1, STUN if grub.stun <= 0.0 else 0.0, by)
+	_say("hit", beast.at, by)
+	hurt(beast, 1, STUN if beast.stun <= 0.0 else 0.0, by)
 	return ""
 
 
-## Takes strength off the grub, and holds it still for some seconds.
-func _hurt(much: int, hold: float, by := 0) -> void:
-	grub.hp = maxi(0, grub.hp - much)
-	grub.bored = 0.0
-	if grub.hp <= 0:
-		_mood("beaten")
-		_say("won", grub.at, by)
+## Guests see creatures a moment late, so their hits reach further.
+static func lag(by: int) -> float:
+	return LAG if by != 1 else 0.0
+
+
+func fights(beast: Dictionary) -> bool:
+	return beast.mood not in ["beaten", "leave", "gone"]
+
+
+## The nearest creature that a swing would land on, or {}.
+func in_front(eye: Vector3, way: Vector3, reach: float) -> Dictionary:
+	var best := {}
+	for beast: Dictionary in beasts:
+		if fights(beast) and lands(eye, way, beast.at, reach):
+			if best.is_empty() or eye.distance_to(beast.at) < eye.distance_to(best.at):
+				best = beast
+	return best
+
+
+## Takes strength off a creature, and holds it still for some seconds.
+func hurt(beast: Dictionary, much: int, hold: float, by := 0) -> void:
+	beast.hp = maxi(0, beast.hp - much)
+	beast.bored = 0.0
+	if beast.hp <= 0:
+		_mood(beast, "beaten")
+		_say("won", beast.at, by)
 	elif hold > 0.0:
-		grub.stun = STUN_AGAIN
-		grub.hold = hold
-		_mood("stunned")
+		beast.stun = STUN_AGAIN
+		beast.hold = hold
+		_mood(beast, "stunned")
+
+
+## Knocks a creature along the floor, as far as there is room.
+func shove(beast: Dictionary, way: Vector3, far: float, through_parts := false) -> void:
+	way.y = 0.0
+	if way.length() < 0.001:
+		return
+	for i in roundi(far / KINDS[beast.kind].heavy / 0.5):
+		var to: Vector3 = beast.at + way.normalized() * 0.5
+		if world.land_distance(to) < 0.3 or zone(to) == Depths.Zone.SAFE:
+			break
+		if not through_parts and not world.parts_around(to, 0.24).is_empty():
+			break
+		beast.at = to
+	beast.way.clear()
 
 
 # ---------------------------------------------------------------- Traps
 
-func _clear_traps() -> void:
-	_poses.clear()
-	_beat.clear()
-	_safe = 0.0
-	if world != null:
-		world.set_creatures(PackedVector3Array())
-
-
-## Knocks it along the floor, so that a gate that fell on it ends up between it and the goblins.
-func _shove(way: Vector3) -> void:
-	way.y = 0.0
-	if way.length() < 0.001:
+## Whatever players built from the normal parts: a creature is hurt by anything that falls or
+## swings into it, and by a drop hammer coming down. step() tells trip plates where they all are.
+func _traps(beast: Dictionary, delta: float) -> void:
+	if beast.mood == "emerge" or not fights(beast):
+		beast.poses = {}
+		beast.beat = {}
 		return
-	for i in 3:
-		var to: Vector3 = grub.at + way.normalized() * 0.5
-		if world.land_distance(to) < 0.3 or zone(to) == Depths.Zone.SAFE:
-			break
-		grub.at = to
-	_way.clear()
-
-
-## Whatever players built from the normal parts: a creature presses trip plates, and is hurt by
-## anything that falls or swings into it and by a drop hammer coming down.
-func _traps(delta: float) -> void:
-	if grub.is_empty() or grub.mood in ["emerge", "beaten", "leave"]:
-		_clear_traps()
-		return
-	world.set_creatures(PackedVector3Array([grub.at]))
-	_safe = maxf(0.0, _safe - delta)
-	var was := _poses
-	_poses = {}
-	for id: int in world.parts_around(grub.at, 2.5):
-		_poses[id] = world.pose(id)
-	for id: int in world.parts_around(grub.at, 0.45):
-		if _safe > 0.0 or not was.has(id) or was[id] == _poses[id]:
+	beast.safe = maxf(0.0, beast.safe - delta)
+	var was: Dictionary = beast.poses
+	var now := {}
+	for id: int in world.parts_around(beast.at, 2.5):
+		now[id] = world.pose(id)
+	beast.poses = now
+	for id: int in world.parts_around(beast.at, 0.45):
+		if beast.safe > 0.0 or not was.has(id) or was[id] == now[id]:
 			continue
 		# How fast the part is moving where it touches.
-		var here: Vector3 = _poses[id].affine_inverse() * grub.at
-		var moved: Vector3 = grub.at - was[id] * here
+		var here: Vector3 = now[id].affine_inverse() * beast.at
+		var moved: Vector3 = beast.at - was[id] * here
 		var fast := moved.length() / maxf(delta, 0.001)
 		if fast >= CRUSH_FROM:
-			_safe = CRUSH_AGAIN
-			_shove(moved)
-			_say("crushed", grub.at)
-			_hurt(3 if fast >= CRUSH_HARD else 2, CRUSH_HOLD)
+			beast.safe = CRUSH_AGAIN
+			# So that a gate that fell on it ends up between it and the goblins.
+			shove(beast, moved, 1.5, true)
+			_say("crushed", beast.at)
+			hurt(beast, 3 if fast >= CRUSH_HARD else 2, CRUSH_HOLD)
 			return
 	var over := {}
-	for id: int in world.parts_around(grub.at, POUND_REACH):
+	for id: int in world.parts_around(beast.at, POUND_REACH):
 		var beats: float = world.beats(id)
 		if beats <= 0.0:
 			continue
-		over[id] = float(_beat.get(id, 0.5)) + beats * delta
+		over[id] = float(beast.beat.get(id, 0.5)) + beats * delta
 		if over[id] >= 1.0:
 			over[id] -= 1.0
-			_say("pounded", grub.at)
-			_hurt(POUND, CRUSH_HOLD)
-			if grub.hp <= 0:
+			_say("pounded", beast.at)
+			hurt(beast, POUND, CRUSH_HOLD)
+			if beast.hp <= 0:
 				break
-	_beat = over
+	beast.beat = over
 
 
-# ---------------------------------------------------------------- The grub
+# ---------------------------------------------------------------- Creatures
 
 func _emerge() -> void:
 	warning = -1.0
@@ -323,67 +360,78 @@ func _emerge() -> void:
 		pressure = TELLS_AT  # Nowhere to come out. It keeps scratching.
 		return
 	pressure = 0.0
-	put_grub(best)
+	put_beast("grub", best)
 
 
 func put_grub(at: Vector3) -> void:
-	grub = {"hp": GRUB_HEALTH, "at": at, "face": Vector3.FORWARD, "mood": "emerge", "t": 0.0, "prey": 0, "part": 0, "bored": 0.0, "stun": 0.0, "hold": STUN}
-	_way.clear()
-	_think = 0.0
+	beasts.clear()
+	put_beast("grub", at)
+
+
+func put_beast(kind: String, at: Vector3) -> Dictionary:
+	var beast := {
+		"id": _next_id, "kind": kind, "hp": KINDS[kind].hp, "at": at, "face": Vector3.FORWARD, "mood": "emerge", "t": 0.0,
+		"prey": 0, "part": 0, "bored": 0.0, "stun": 0.0, "hold": STUN, "slow": 0.0, "scald": 0,
+		"way": PackedVector3Array(), "next": 0, "think": 0.0, "poses": {}, "beat": {}, "safe": 0.0,
+	}
+	_next_id += 1
+	beasts.append(beast)
 	_say("emerge", at)
+	return beast
 
 
-func _mood(mood: String) -> void:
-	grub.mood = mood
-	grub.t = 0.0
+func _mood(beast: Dictionary, mood: String) -> void:
+	beast.mood = mood
+	beast.t = 0.0
 
 
-func _gone() -> void:
-	grub = {}
-	_way.clear()
-	_clear_traps()
+func _quiet() -> void:
 	pressure = 0.0
 	calm = PRACTICE_CALM if practice.has_volume() else CALM
 
 
-func _live(delta: float) -> void:
-	grub.t += delta
-	grub.stun = maxf(0.0, grub.stun - delta)
-	match grub.mood:
+func _live(beast: Dictionary, delta: float) -> void:
+	var kind: Dictionary = KINDS[beast.kind]
+	beast.t += delta
+	beast.stun = maxf(0.0, beast.stun - delta)
+	match beast.mood:
 		"emerge":
-			if grub.t >= 1.2:
-				_mood("hunt")
+			if beast.t >= 1.2:
+				_mood(beast, "hunt")
 		"hunt":
-			_hunt(delta)
+			_hunt(beast, delta)
 		"windup":
-			if not _prey_ok(grub.prey):
-				_mood("hunt")
-			elif grub.t >= WIND_UP:
-				if _chest(grub.prey).distance_to(grub.at) <= BITE_REACH:
-					bite(grub.prey, grub.at)
+			if not _prey_ok(beast.prey):
+				_mood(beast, "hunt")
+			elif beast.t >= kind.windup:
+				_mood(beast, "recover")
+				if _chest(beast.prey).distance_to(beast.at) > kind.reach:
+					_say("miss", beast.at, beast.prey)
+				elif arms.blocks(beast.prey, beast.at):
+					_say("gong", _chest(beast.prey), beast.prey)
+					hurt(beast, 0, Arms.GONG_HOLD, beast.prey)
 				else:
-					_say("miss", grub.at, grub.prey)
-				_mood("recover")
+					bite(beast.prey, beast.at)
 			else:
-				_face(_chest(grub.prey))
+				_face(beast, _chest(beast.prey))
 		"recover":
-			if grub.t >= 1.1:
-				_mood("hunt")
+			if beast.t >= kind.rest:
+				_mood(beast, "hunt")
 		"stunned":
-			if grub.t >= grub.hold:
-				_mood("hunt")
+			if beast.t >= beast.hold:
+				_mood(beast, "hunt")
 		"gnaw":
-			if world.part(grub.part).is_empty() or world.is_jammed(grub.part):
-				grub.part = 0
-				_mood("hunt")
-			elif grub.t >= GNAW:
-				if world.jam(grub.part):
-					_say("jam", world.pose(grub.part).origin)
-				grub.part = 0
-				_mood("recover")
+			if world.part(beast.part).is_empty() or world.is_jammed(beast.part):
+				beast.part = 0
+				_mood(beast, "hunt")
+			elif beast.t >= GNAW:
+				if world.jam(beast.part):
+					_say("jam", world.pose(beast.part).origin)
+				beast.part = 0
+				_mood(beast, "recover")
 		"beaten", "leave":
-			if grub.t >= 1.6:
-				_gone()
+			if beast.t >= 1.6:
+				beast.mood = "gone"
 
 
 func _chest(who: int) -> Vector3:
@@ -394,20 +442,20 @@ func _prey_ok(who: int) -> bool:
 	return _players.has(who) and not is_down(who) and zone(_players[who]) != Depths.Zone.SAFE
 
 
-func _face(at: Vector3) -> void:
-	var way: Vector3 = at - grub.at
+func _face(beast: Dictionary, at: Vector3) -> void:
+	var way: Vector3 = at - beast.at
 	if way.length() > 0.05:
-		grub.face = way.normalized()
+		beast.face = way.normalized()
 
 
 ## Picks what to go for: a goblin close by, then a machine (the loudest first), then any goblin.
-func _choose() -> Vector3:
-	grub.prey = 0
-	grub.part = 0
+func _choose(beast: Dictionary) -> Vector3:
+	beast.prey = 0
+	beast.part = 0
 	var near := 0
 	var near_far := FAR
 	for who: int in _players:
-		var far: float = _players[who].distance_to(grub.at)
+		var far: float = _players[who].distance_to(beast.at)
 		if far < near_far and _prey_ok(who):
 			near = who
 			near_far = far
@@ -420,69 +468,71 @@ func _choose() -> Vector3:
 			if world.part(id).k in ["hinge", "winch", "ram"] and world.machine_noise(id) <= 0.0:
 				continue
 			var at: Vector3 = world.pose(id).origin
-			var far: float = at.distance_to(grub.at)
+			var far: float = at.distance_to(beast.at)
 			if far > FAR or zone(at) == Depths.Zone.SAFE:
 				continue
 			var worth: float = world.machine_noise(id) * 4.0 - far
 			if worth > best:
 				best = worth
-				grub.part = id
-		if grub.part != 0:
-			return world.pose(grub.part).origin
-	grub.prey = near
+				beast.part = id
+		if beast.part != 0:
+			return world.pose(beast.part).origin
+	beast.prey = near
 	return _chest(near) if near != 0 else Vector3.INF
 
 
-func _hunt(delta: float) -> void:
-	_think -= delta
-	if _think <= 0.0:
-		_think = 0.6
-		var goal := _choose()
-		_next = 0
-		_way = world.crawl_path(grub.at, goal) if goal != Vector3.INF else PackedVector3Array()
-		if not _way.is_empty() and _way[-1].distance_to(goal) > 1.6:
-			_think = 1.5  # Something is in the way, and looking everywhere takes longest.
-	grub.bored += delta
+func _hunt(beast: Dictionary, delta: float) -> void:
+	var kind: Dictionary = KINDS[beast.kind]
+	beast.think -= delta
+	if beast.think <= 0.0:
+		beast.think = 0.6
+		var goal := _choose(beast)
+		beast.next = 0
+		beast.way = world.crawl_path(beast.at, goal) if goal != Vector3.INF else PackedVector3Array()
+		if not beast.way.is_empty() and beast.way[-1].distance_to(goal) > 1.6:
+			beast.think = 1.5  # Something is in the way, and looking everywhere takes longest.
+	beast.bored += delta
+	var way: PackedVector3Array = beast.way
 	# Only what it can crawl to is in danger, so a shut gate protects what is behind it.
-	if not _way.is_empty():
-		var end: Vector3 = _way[-1]
+	if not way.is_empty():
+		var end: Vector3 = way[-1]
 		var left := 0.0
-		var from: Vector3 = grub.at
-		for i in range(_next, _way.size()):
-			left += from.distance_to(_way[i])
-			from = _way[i]
-		if grub.prey != 0 and _prey_ok(grub.prey):
-			var chest := _chest(grub.prey)
-			if chest.distance_to(grub.at) <= BITE_FROM and end.distance_to(chest) <= 1.2 and left <= 3.0:
-				grub.bored = 0.0
-				_mood("windup")
-				_say("windup", grub.at, grub.prey)
+		var from: Vector3 = beast.at
+		for i in range(beast.next, way.size()):
+			left += from.distance_to(way[i])
+			from = way[i]
+		if beast.prey != 0 and _prey_ok(beast.prey):
+			var chest := _chest(beast.prey)
+			if chest.distance_to(beast.at) <= kind.bite_from and end.distance_to(chest) <= 1.2 and left <= 3.0:
+				beast.bored = 0.0
+				_mood(beast, "windup")
+				_say("windup", beast.at, beast.prey)
 				return
-		elif grub.part != 0 and not world.part(grub.part).is_empty():
-			var reach: float = World.size_of(world.part(grub.part)).length() * 0.5 + 0.7
-			if world.pose(grub.part).origin.distance_to(grub.at) <= reach:
-				grub.bored = 0.0
-				_face(world.pose(grub.part).origin)
-				_mood("gnaw")
-				_say("gnaw", grub.at)
+		elif beast.part != 0 and not world.part(beast.part).is_empty():
+			var reach: float = World.size_of(world.part(beast.part)).length() * 0.5 + 0.7
+			if world.pose(beast.part).origin.distance_to(beast.at) <= reach:
+				beast.bored = 0.0
+				_face(beast, world.pose(beast.part).origin)
+				_mood(beast, "gnaw")
+				_say("gnaw", beast.at)
 				return
-	var go := SPEED * delta
-	while go > 0.0 and _next < _way.size():
-		var to: Vector3 = _way[_next]
+	var go: float = kind.speed * (1.0 - beast.slow) * delta
+	while go > 0.0 and beast.next < way.size():
+		var to: Vector3 = way[beast.next]
 		# It never comes up to where it is safe.
 		if zone(to) == Depths.Zone.SAFE:
 			break
-		var far: float = to.distance_to(grub.at)
+		var far: float = to.distance_to(beast.at)
 		if far > 0.05:
-			_face(to)
-		grub.at = grub.at.move_toward(to, go)
+			_face(beast, to)
+		beast.at = beast.at.move_toward(to, go)
 		go -= far
-		if far <= go + 0.001 or grub.at.is_equal_approx(to):
-			_next += 1
-		grub.bored = maxf(0.0, grub.bored - delta * 0.5)
-	if grub.bored >= PATIENCE:
-		_mood("leave")
-		_say("leave", grub.at)
+		if far <= go + 0.001 or beast.at.is_equal_approx(to):
+			beast.next += 1
+		beast.bored = maxf(0.0, beast.bored - delta * 0.5)
+	if beast.bored >= PATIENCE:
+		_mood(beast, "leave")
+		_say("leave", beast.at)
 
 
 # ---------------------------------------------------------------- Saves and guests
@@ -501,8 +551,8 @@ func save() -> Dictionary:
 	var out := {"pressure": pressure, "focus": _list(focus), "warning": warning, "calm": calm}
 	if practice.has_volume():
 		out.practice = [_list(practice.position), _list(practice.size)]
-	if not grub.is_empty() and grub.mood not in ["beaten", "leave"]:
-		out.grub = {"hp": grub.hp, "at": _list(grub.at)}
+	out.beasts = beasts.filter(fights).map(func(beast: Dictionary) -> Dictionary:
+		return {"kind": beast.kind, "hp": beast.hp, "at": _list(beast.at)})
 	if goblins.has(1):
 		out.hearts = goblins[1].hp
 	return out
@@ -522,12 +572,16 @@ func restore(saved: Variant) -> void:
 	if space is Array and space.size() == 2 and _vector(space[0]) != Vector3.INF and _vector(space[1]) != Vector3.INF:
 		practice = AABB(_vector(space[0]), _vector(space[1]))
 	goblins[1] = {"hp": clampi(int(saved.get("hearts", HEARTS)), 1, HEARTS), "quiet": 0.0, "down": -1.0, "swung": 0.0}
-	var kept: Variant = saved.get("grub")
-	if kept is Dictionary and _vector(kept.get("at")) != Vector3.INF:
-		put_grub(_vector(kept.at))
-		grub.hp = clampi(int(kept.get("hp", GRUB_HEALTH)), 1, GRUB_HEALTH)
-		_mood("hunt")
-		events.clear()
+	# A save from when there was only the grub has just that.
+	var kept: Variant = saved.get("beasts", [saved.get("grub")])
+	for one: Variant in kept if kept is Array else []:
+		if one is Dictionary and _vector(one.get("at")) != Vector3.INF and beasts.size() < 8:
+			var kind: String = str(one.get("kind", "grub"))
+			if KINDS.has(kind):
+				var beast := put_beast(kind, _vector(one.at))
+				beast.hp = clampi(int(one.get("hp", KINDS[kind].hp)), 1, KINDS[kind].hp)
+				_mood(beast, "hunt")
+	events.clear()
 
 
 ## All that a screen needs, ten times a second.
@@ -535,7 +589,10 @@ func picture() -> Dictionary:
 	var hearts := {}
 	for who: int in goblins:
 		hearts[who] = [goblins[who].hp, goblins[who].down]
-	var out := {"warning": warning, "pressure": pressure, "hearts": hearts, "grub": {}}
-	if not grub.is_empty():
-		out.grub = {"at": grub.at, "face": grub.face, "mood": grub.mood, "hp": grub.hp}
+	var out := {"warning": warning, "pressure": pressure, "hearts": hearts, "grub": {}, "beasts": []}
+	for beast: Dictionary in beasts:
+		out.beasts.append({"id": beast.id, "kind": beast.kind, "at": beast.at, "face": beast.face, "mood": beast.mood, "hp": beast.hp})
+	if not out.beasts.is_empty():
+		out.grub = out.beasts[0]
+	out.merge(arms.picture())
 	return out
