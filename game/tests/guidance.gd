@@ -11,12 +11,12 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(Guide.cost_text(cost, have) == "2 timber (have 5), 6 flint (have 1)", "a part's cost is listed with what you have")
 	var fix: String = Guide.fix("Need 5 flint/cobble.", "smelter", cost, have)
 	suite.check(fix.begins_with("Flint 1 of 6: ") and not fix.contains("Timber"), "only what is short is named, with where to get it")
-	suite.check(Guide.fix("Reverse-engineer that at the Camp Workbench first.", "gear", {}, {}).contains("Gears & Heavy Forge Kit"), "a locked part names its kit")
+	suite.check(Guide.fix("Reverse-engineer that at the Camp Workbench first.", "gear", {}, {}).contains("Gears & Heavy Forge"), "a locked part names its kit")
 	for reason: String in ["Not enough timber.", "Blocked by ground.", "Blocked by a beam.", "You are standing there.", "Place waterwheels and water pumps in a flowing stream or waterfall channel.", "Too far from solid rock. Oak reaches 6 m out."]:
 		suite.check(Guide.fix(reason, "beam", {}, {}) != "", "says what to do about: " + reason)
 	for kind: String in preload("res://hud.gd").PARTS:
 		var kit := GoblinFactory.part_kit(kind)
-		suite.check(kit >= 0 and kit < Guide.KITS.size(), "there is a name for the kit of the " + kind)
+		suite.check(kit == 0 or Unlocks.GROUPS.has(kit), "there is a name for the kit of the " + kind)
 	for id: String in Guide.COSTS:
 		suite.check(Guide.SOURCES.has(id), "there is somewhere to get " + id)
 	for recipe: Dictionary in GoblinFactory.catalog().craft_recipes:

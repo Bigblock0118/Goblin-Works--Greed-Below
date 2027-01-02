@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, meters::Doing, orders, parts::*, porters,
+use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, market, meters::Doing, orders, parts::*, porters,
     unlocks::{self, Deed, unlock}};
 use godot::prelude::*;
 use std::collections::HashMap;
@@ -343,6 +343,28 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// What can be sold and bought, or {} until buyers come: {coin, offers: [{offer, buyer, good, price, full,
+    /// have, always (or null if belts don't carry it)}], supplies: [{what, count, price}], hire (the
+    /// price of room for one more goblin, or 0 if nobody is left)}. See rules/src/market.rs.
+    #[func]
+    fn market(&self) -> VarDictionary {
+        let world = &self.world;
+        if !world.orders_open() {
+            return VarDictionary::new();
+        }
+        let offers = market::OFFERS.iter().enumerate().map(|(i, offer)| {
+            let always = if offer.cargo < 0 { Variant::nil() } else { world.sells_always(i).to_variant() };
+            vdict! { "offer" => i as i64, "buyer" => offer.buyer, "good" => offer.good, "price" => world.price(i),
+            "full" => offer.coin, "have" => world.good_left(offer.good), "always" => &always }
+        });
+        let supplies = market::SUPPLIES.iter().map(|&(what, count, price)| {
+            vdict! { "what" => what, "count" => count, "price" => price }
+        });
+        let hire = if world.save().stock.hired < market::HIRES { world.hire_price() } else { 0 };
+        vdict! { "coin" => world.save().stock.coin, "offers" => &offers.collect::<Array<VarDictionary>>(),
+        "supplies" => &supplies.collect::<Array<VarDictionary>>(), "hire" => hire }
     }
 
     /// What each group of machines asks for: {kit, open, goods: [[good, needed, had]], deed, done, needed}.

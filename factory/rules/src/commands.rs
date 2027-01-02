@@ -120,6 +120,12 @@ pub enum Command {
     DeliverMotherlode,
     /// Starts an order by its number, or puts it back with 0.
     TakeOrder(i64),
+    /// Sells this many from the shared stock, by the offer's number. See market.rs.
+    Sell { offer: i64, count: i64 },
+    /// Starts or stops selling all that comes up to the rim's chests.
+    SellAlways { offer: i64, on: bool },
+    /// Supplies by their name, or "crew" for room for one more goblin.
+    Buy(String),
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -460,6 +466,9 @@ impl World {
                 Ok(())
             }
             Command::TakeOrder(id) => self.take_order(id),
+            Command::Sell { offer, count } => self.sell(offer, count),
+            Command::SellAlways { offer, on } => self.sell_always(offer, on),
+            Command::Buy(what) => self.buy(&what),
             Command::DeliverMotherlode => {
                 ensure(
                     self.save.stock.motherlode_tier == 0,
@@ -1193,7 +1202,8 @@ impl World {
             }
         }
         let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12)
-            + self.crew_earned();
+            + self.crew_earned()
+            + self.save.stock.hired;
         if (self.save.workers.len() as i64) < max_recruits {
             let names = [
                 "Lugnut", "Sprocket", "Turnip", "Knuckle", "Gristle", "Bucket",

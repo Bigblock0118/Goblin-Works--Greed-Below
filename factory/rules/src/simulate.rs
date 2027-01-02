@@ -39,6 +39,7 @@ impl World {
         }
         self.step_workers(delta);
         self.step_orders(delta);
+        self.step_market(delta);
     }
 
     fn step_hydraulics_and_boilers(&mut self, delta: f64) {

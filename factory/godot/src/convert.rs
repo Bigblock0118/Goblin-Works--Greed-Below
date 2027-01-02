@@ -183,6 +183,10 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("kits_split", stock.kits_split);
     dict.set("picked_up", stock.picked_up);
     dict.set("crushed_alone", stock.crushed_alone);
+    dict.set("coin", stock.coin);
+    dict.set("hired", stock.hired);
+    dict.set("selling", stock.selling);
+    dict.set("glut", &stock.glut.iter().copied().collect::<Array<i64>>());
     dict.set("power", stock.power);
 }
 
@@ -466,6 +470,13 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         kits_split: get(dict, "kits_split").unwrap_or(false),
         picked_up: get_whole(dict, "picked_up").unwrap_or(0),
         crushed_alone: get_whole(dict, "crushed_alone").unwrap_or(0),
+        coin: get_whole(dict, "coin").unwrap_or(0),
+        hired: get_whole(dict, "hired").unwrap_or(0),
+        selling: get_whole(dict, "selling").unwrap_or(0),
+        glut: {
+            let old = get::<VarArray>(dict, "glut").unwrap_or_default();
+            std::array::from_fn(|i| old.get(i).and_then(|n| whole(&n)).unwrap_or(0))
+        },
         power: get(dict, "power")?,
     })
 }
@@ -759,6 +770,9 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "porter_load" => Command::PorterLoad { worker_id: get_whole(c, "worker")?, want: get_whole(c, "want")? },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "sell" => Command::Sell { offer: get_whole(c, "offer")?, count: get_whole(c, "n")? },
+        "sell_always" => Command::SellAlways { offer: get_whole(c, "offer")?, on: get(c, "on")? },
+        "buy" => Command::Buy(text(&c.get("what")?)?),
         "take_order" => Command::TakeOrder(get_whole(c, "order")?),
         "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),

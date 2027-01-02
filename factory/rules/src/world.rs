@@ -126,6 +126,14 @@ pub struct Stock {
     pub picked_up: i64,
     /// Ore that crushers worked with nobody cranking, ever.
     pub crushed_alone: i64,
+    /// What selling brought in. See market.rs.
+    pub coin: i64,
+    /// Goblins hired for coin.
+    pub hired: i64,
+    /// One bit for each offer that empties the chests on the rim by itself.
+    pub selling: i64,
+    /// How many of each offer were sold lately, which wears its price down.
+    pub glut: [i64; crate::market::ROOM],
     pub power: bool,
 }
 
@@ -226,6 +234,10 @@ impl Default for Save {
                 kits_split: true,
                 picked_up: 0,
                 crushed_alone: 0,
+                coin: 0,
+                hired: 0,
+                selling: 0,
+                glut: [0; crate::market::ROOM],
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -277,6 +289,8 @@ pub struct World {
     pub(crate) since_look: f64,
     /// Seconds since each ingot of the steady order came up. Not saved.
     pub(crate) load: std::collections::VecDeque<f64>,
+    /// Seconds since prices climbed, and since the buyers' carts loaded. Not saved.
+    pub(crate) market_wait: (f64, f64),
     /// What machines gave back to the stock as the last command took them away. Undo leaves it be.
     pub(crate) given_back: Vec<(&'static str, i64)>,
 }
