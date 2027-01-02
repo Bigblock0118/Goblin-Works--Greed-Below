@@ -100,12 +100,15 @@ static func _frame(stones: Array, at: Vector3, run: Vector3, wide: float, luck: 
 
 
 static func _stone(stones: Array, at: Vector3, size: float, luck: RandomNumberGenerator) -> void:
+	var on_way := size >= Solid.SMALL and Solid.on_a_way(at, size / 2.0)
 	var turn := Basis.from_euler(Vector3(luck.randf_range(-0.35, 0.35), luck.randf() * TAU, luck.randf_range(-0.35, 0.35)))
 	var kind := luck.randi() % Rocks.STONES
 	if size > 1.25:
 		kind = Rocks.STONES + (0 if size > 2.2 else (1 if size > 1.7 else 2))
 		size /= float(Rocks.WIDE[kind - 1])
-	stones[kind].append(Transform3D(turn.scaled_local(Vector3(size, size * luck.randf_range(0.8, 1.15), size)), at))
+	var place := Transform3D(turn.scaled_local(Vector3(size, size * luck.randf_range(0.8, 1.15), size)), at)
+	if not on_way:  # Left out only now, so that every other stone stays where it was.
+		stones[kind].append(place)
 
 
 static func _none() -> Array:
@@ -151,9 +154,15 @@ static func _lay(holder: Node3D, stones: Array, wakes: Array[Transform3D]) -> vo
 		# Washed clean: no earth on their feet.
 		_stone_look = Rocks.material().duplicate()
 		_stone_look.set_shader_parameter("soil", 0.2)
+	var hard: StaticBody3D = null
 	for kind in KINDS:
 		if not stones[kind].is_empty():
-			_many(holder, Rocks.stone(kind) if kind < Rocks.STONES else Rocks.mesh(kind - 1), stones[kind]).material_override = _stone_look
+			var drawn := Rocks.stone(kind) if kind < Rocks.STONES else Rocks.mesh(kind - 1)
+			_many(holder, drawn, stones[kind]).material_override = _stone_look
+			if hard == null:
+				hard = Solid.body(holder)
+			for place: Transform3D in stones[kind]:
+				Solid.stone(hard, drawn, place)
 	if not wakes.is_empty():
 		var card := PlaneMesh.new()
 		card.size = Vector2.ONE

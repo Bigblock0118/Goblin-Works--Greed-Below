@@ -88,6 +88,7 @@ static func build(parent: Node3D, height: Callable) -> void:
 			glow.distance_fade_begin = 40.0
 			glow.distance_fade_length = 12.0
 			body.add_child(glow)
+		Solid.mesh(body, made.mesh)
 		parent.add_child(body)
 
 

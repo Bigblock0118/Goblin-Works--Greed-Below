@@ -132,6 +132,7 @@ func checks() -> void:
 	await CoopSync.run_all(self)
 	await ReviewGates.run_all(self)
 	Seams.run_all(self)
+	await SolidAndTrees.run_all(self)
 	Meters.run_all(self)
 	await OrderTests.run_all(self)
 	CheapShadows.run_all(self)

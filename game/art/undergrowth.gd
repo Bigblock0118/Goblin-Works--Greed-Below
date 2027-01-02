@@ -1,7 +1,7 @@
 class_name Undergrowth
 ## What grows and lies on the open ground near the player: turf, tall grass, seed heads, ferns,
 ## docks, scrub and broken rock. It is strewn over each chunk of land as the chunk is made, so digging clears it away.
-## Only for looks, with nothing to bump into.
+## Only for looks, apart from the bigger stones, which can be bumped into.
 
 const Geo := preload("res://geo.gd")
 enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES, HEATHER, REEDS, THORN, TOADSTOOL, FAR_HEATHER }
@@ -112,6 +112,21 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := Packe
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in [Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK, Kind.SCRUB, Kind.FERN, Kind.SMALL_FERN] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(node)
+		if kind in [Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK]:
+			_harden(node, spots[kind], _mesh(kind))
+
+
+## The bigger stones of one kind are in the way. Their bodies go when the picture of them does.
+static func _harden(node: Node3D, t: PackedFloat32Array, drawn: Mesh) -> void:
+	var hard: StaticBody3D = null
+	for i in range(0, t.size(), 12):
+		var wide := Vector2(t[i], t[i + 2]).length()  # The mesh is a metre wide.
+		if wide < Solid.SMALL or Solid.on_a_way(node.position + Vector3(t[i + 3], t[i + 7], t[i + 11]), wide / 2.0):
+			continue
+		if hard == null:
+			hard = Solid.body(node)
+		var turn := Basis(Vector3(t[i], t[i + 4], t[i + 8]), Vector3(t[i + 1], t[i + 5], t[i + 9]), Vector3(t[i + 2], t[i + 6], t[i + 10]))
+		Solid.stone(hard, drawn, Transform3D(turn, Vector3(t[i + 3], t[i + 7], t[i + 11])))
 
 
 ## Whether a cliff rises or drops right beside this spot.

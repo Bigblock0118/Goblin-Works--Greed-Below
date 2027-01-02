@@ -80,6 +80,7 @@ func _flume() -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = kit.build()
 	add_child(mesh)
+	Solid.mesh(self, mesh.mesh)
 	# Down the cliff into the trough, along it, over the end, and away in a shallow pool.
 	# The rows are [middle, width, how white it is].
 	var rows: Array = [[far + Vector3(0, 2.6, -0.3), 0.84, 0.5]]

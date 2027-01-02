@@ -97,7 +97,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 	crate.visibility_range_end = 90.0
 	holder.add_child(crate)
 	var pile := StaticBody3D.new()
-	pile.collision_layer = 2  # Aimed at, but never walked into.
+	pile.collision_layer = 2 | Solid.LAYER
 	pile.set_meta("sids", sids)
 	pile.set_meta("tag", "scrap:%d:%d" % [kind, sids[0]])
 	var shape := CollisionShape3D.new()

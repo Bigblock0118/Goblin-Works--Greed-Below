@@ -61,6 +61,9 @@ var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
 var _forest: Forest  # The woods between the sites.
+# Numbers for the sites' pines, among those the rules give to trees of the woods and past the last one.
+const YARD_PINES := 65000
+const QUARRY_PINES := 65100
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
 var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
 var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
@@ -172,8 +175,8 @@ func _build_quarry_water(o: Vector3) -> void:
 	_add_brook_rocks(o)
 
 
-## Boulders along the banks and beside the falls, and gravel breaking the surface. They are
-## only for looks, and the middle of the brook is left clear for waterwheels.
+## Boulders along the banks and beside the falls, and gravel breaking the surface. The middle of
+## the brook is left clear for waterwheels.
 func _add_brook_rocks(o: Vector3) -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 41
@@ -195,6 +198,7 @@ func _add_brook_rocks(o: Vector3) -> void:
 		bnode.rotation_degrees.y = spot[1]
 		bnode.scale = Vector3.ONE * float(spot[2])
 		_scenery.add_child(bnode)
+		Solid.mesh(_scenery, bnode.mesh, bnode.transform)
 	var kit := Shapes.new(43)
 	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "loose_rock", 0.35, 0.2, Basis.IDENTITY, 5)
 	var stone := kit.build()
@@ -216,11 +220,13 @@ func _add_brook_rocks(o: Vector3) -> void:
 		var high := (i / 2) * 1.4 + luck.randf_range(-0.5, 0.5)
 		var size := luck.randf_range(0.8, 2.3)
 		turned.call(Vector3(-20.2 + side * luck.randf_range(1.25, 2.0) + side * size * 0.2, high, -11.35 + (1.0 - high / 10.5) * 0.9), Vector3(size, size * luck.randf_range(0.8, 1.6), size * 0.75))
+	var hard := Solid.body(_scenery)
 	for place: Transform3D in spots:
 		var node := MeshInstance3D.new()
 		node.mesh = stone
 		node.transform = place
 		_scenery.add_child(node)
+		Solid.stone(hard, stone, place)
 
 
 ## Stores stacked out of the way: [cluster, where from the site's middle, yaw].
@@ -381,6 +387,8 @@ func _place_props(site_name: String) -> void:
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = Models.prop(kind)
 			holder.add_child(mesh)
+			if kind in ["banner", "ruined_gear"]:  # They have no block of their own.
+				Solid.mesh(holder, mesh.mesh)
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
@@ -474,6 +482,7 @@ func _mark_seams(site_name: String) -> void:
 				seam_rock.position = spot - Vector3.UP * 0.03
 				seam_rock.rotation.y = spot.x * 0.4
 				_scenery.add_child(seam_rock)
+				Solid.stone(Solid.body(_scenery), seam_rock.mesh, seam_rock.transform)
 
 
 func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
@@ -483,6 +492,7 @@ func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
 	ore.scale = Vector3.ONE * 1.6
 	ore.rotation_degrees.y = turn
 	_scenery.add_child(ore)
+	Solid.stone(Solid.body(_scenery), ore.mesh, ore.transform)
 
 
 func _make_prop_body(kind: String) -> Node3D:
@@ -747,9 +757,10 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 			_log_nodes[idx * 8 + seg] = lbody
 
 
-func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> StaticBody3D:
+## A pine at a site. It is cut like a tree of the woods: four blows, and no logs left to split.
+func _make_pine_body(idx: int, at: Vector3, variant: int, yaw_deg: float, sc: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.set_meta("tag", "pine")
+	body.set_meta("tag", "tree:%d" % idx)
 	body.position = at
 	body.rotation_degrees.y = yaw_deg
 	var col := CollisionShape3D.new()
@@ -759,7 +770,22 @@ func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> St
 	col.shape = cyl
 	col.position.y = 2.25 * sc
 	body.add_child(col)
-	body.add_child(Trees.pine_node(variant, sc))
+	var canopy := Trees.pine_node(variant, sc)
+	canopy.name = "Canopy"
+	body.add_child(canopy)
+	var stump_col := CollisionShape3D.new()
+	var scyl := CylinderShape3D.new()
+	scyl.radius = 0.34 * sc
+	scyl.height = 0.5
+	stump_col.shape = scyl
+	stump_col.position.y = 0.25
+	body.add_child(stump_col)
+	var stump := MeshInstance3D.new()
+	stump.name = "Stump"
+	stump.mesh = Trees.stump(0)
+	stump.scale = Vector3.ONE * sc * 0.7
+	stump.visible = false
+	body.add_child(stump)
 	return body
 
 
@@ -773,7 +799,7 @@ func _place_yard_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 53), 0.9 + float(i % 3) * 0.14))
+		_scenery.add_child(_make_pine_body(YARD_PINES + i, gpos, i % Trees.PINES, float(i * 53), 0.9 + float(i % 3) * 0.14))
 
 
 func _place_conifers(o: Vector3) -> void:
@@ -793,7 +819,7 @@ func _place_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
+		_scenery.add_child(_make_pine_body(QUARRY_PINES + i, gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
 ## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
@@ -818,6 +844,7 @@ func _place_waysigns(holder: Node3D) -> void:
 		board.mesh = Models.prop("sign")
 		board.visibility_range_end = 120.0
 		post.add_child(board)
+		Solid.mesh(post, board.mesh)
 		for side: float in [0.0, 180.0]:
 			var text := Label3D.new()
 			text.text = entry[2]
@@ -837,7 +864,9 @@ func _place_waysigns(holder: Node3D) -> void:
 
 ## Pines along the roads between the sites, the same ones for every player.
 func shake_wild_tree(id: int) -> void:
-	if _forest != null:
+	if id >= YARD_PINES:
+		shudder_tree(id, Vector3.ZERO, false)
+	elif _forest != null:
 		_forest.shake(id)
 
 
@@ -943,7 +972,8 @@ func shudder_tree(idx: int, from_pos: Vector3, start_fall: bool) -> void:
 					away.y = 0.0
 					if away.length_squared() < 0.01:
 						away = Vector3.FORWARD
-					var fall_axis := Vector3.UP.cross(away.normalized()).normalized()
+					# In the tree's own terms, as a pine stands turned.
+					var fall_axis: Vector3 = child.global_basis.inverse() * Vector3.UP.cross(away.normalized()).normalized()
 					_falling_trees[idx] = {"node": canopy, "axis": fall_axis, "t": 0.0}
 				break
 
@@ -1115,6 +1145,9 @@ func refresh() -> void:
 			if canopy != null and not _falling_trees.has(idx):
 				canopy.visible = not felled
 			child.get_child(0).disabled = felled
+			var stump := child.get_node_or_null("Stump") as Node3D  # Only pines hide theirs.
+			if stump != null:
+				stump.visible = felled
 		elif tag.begins_with("log:"):
 			var tidx: int = int(child.get_meta("tree_idx", 0))
 			var seg: int = int(child.get_meta("log_seg", 1))

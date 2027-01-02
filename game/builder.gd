@@ -54,7 +54,7 @@ const WEAPON_HOLD := {
 	"jar": [Vector3(0, 0.19, 0), Vector3(0, 0, 0), 0.8],
 	"keg": [Vector3(0.11, 0.12, 0), Vector3(0, 30, 0), 0.8],  # Too fat to close on. It sits against the palm.
 }
-const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
+const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Trees)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
 const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
 
@@ -244,6 +244,7 @@ func aim(force_build := false) -> void:
 	var from := camera.global_position
 	var ray := PhysicsRayQueryParameters3D.create(from, from - camera.global_basis.z * REACH)
 	ray.exclude = [player.get_rid()]
+	ray.collision_mask = Solid.AIM
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
 		_check_pickup_assist(camera)
@@ -741,7 +742,8 @@ func _execute_tool_impact(action: String) -> void:
 					message = err
 				elif tree_idx >= Forest.FIRST:
 					view.shake_wild_tree(tree_idx)
-					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping... (%d/4)" % int(world.tree_hit_count(tree_idx))
+					var blows := 6 if bool(world.stock().get("gated", false)) and int(world.stock().get("axe_tier", 0)) == 1 else 4
+					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping... (%d/%d)" % [int(world.tree_hit_count(tree_idx)), blows]
 				elif bool(world.tree_felled(tree_idx)):
 					if view != null and view.has_method("shudder_tree"):
 						view.shudder_tree(tree_idx, player.global_position, not was_felled)
@@ -769,7 +771,7 @@ func _execute_tool_impact(action: String) -> void:
 				else:
 					message = "Splitting log... (%d/2)" % int(world.log_hit_count(tidx, seg))
 			else:
-				message = "Aim at an oak tree or fallen log with the Axe!"
+				message = "Aim at a tree or fallen log with the Axe!"
 		"level":
 			if not _on_land():
 				return
@@ -1339,6 +1341,7 @@ func _far_machine() -> Array[String]:
 	var camera: Camera3D = player.camera
 	var ray := PhysicsRayQueryParameters3D.create(camera.global_position, camera.global_position - camera.global_basis.z * FAR_LOOK)
 	ray.exclude = [player.get_rid()]
+	ray.collision_mask = Solid.AIM
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	var id: int = hit.collider.get_meta("part_id", 0) if not hit.is_empty() else 0
 	if id == 0 or not world.part(id).k in SignalArm.KINDS:

@@ -75,6 +75,7 @@ func start_zipline(high_pt: Vector3, low_pt: Vector3) -> void:
 func _ready() -> void:
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(55.0)
+	collision_mask |= Solid.LAYER  # Stones and scenery that nothing else touches.
 	_capsule.radius = 0.3
 	_capsule.height = STAND_HEIGHT
 	_shape.shape = _capsule
