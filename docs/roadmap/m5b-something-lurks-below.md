@@ -28,6 +28,10 @@ Choose **Creature Test Burrow** in the main menu. It is a small dug-out burrow u
 - **More creatures:** The burrow sends three kinds in turn. Under open rock the **Rock-Borer Grub** comes from 16 m of cover, the **Cave Silk-Stalker** from 30 m and the **Ironback Delver** from 60 m. What sets them apart is in `game/creatures/habits.gd`.
   - The stalker is blind and hears goblins move. It creeps along the roof until it is over one, hangs there for a second and drops. It spins silk over machines. Steam sends it running and takes the silk off, and it keeps out of the light of a work-lamp (6 m).
   - The delver scrapes the floor and then charges in a straight line. If it hits a wall it is dazed, and slime makes it skid further. Its plates turn a light hit from the front unless it is dazed. It knocks plain oak loose, which stays where it is until E sets it straight. Oak with iron straps (the normal retrofit, I) stops it.
+- **Tactics:** Each kind goes about it differently, and players can learn how.
+  - The grub is after machines. It walks past a goblin to get at one that runs, unless they come within 3.5 m or hit it.
+  - The stalker picks on whoever is alone. It follows along the roof behind them for 5 seconds, moving only when they move, before it goes for them. Walking right under it sets it off sooner.
+  - A grub or stalker with 2 strength left runs off once, and comes back with 2 more if nobody finds it within 6 seconds. With nowhere to run it fights on. A delver never runs.
 - **Sounds:** Each creature has a voice before it strikes, at a machine and when hurt, and each weapon has its own sound. `tools/audio/creature_sounds.py` makes them with ElevenLabs.
 - **M5b.5, in part:** Goblins have three hearts. A beaten goblin can be helped up for 15 seconds, or wakes at camp with everything they carried.
 - **M5b.6, in part:** The grub wedges machines. They stop, keep their cargo, and are freed in place with E.

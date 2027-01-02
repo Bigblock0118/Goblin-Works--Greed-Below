@@ -8,6 +8,7 @@ description: Use when adding or changing a menu, HUD element, prompt, notice, bu
 The rules and the table of which piece is for what are in `docs/art-style.md`, "Menus and the HUD". Read it.
 
 - Build from `UiKit` (`game/art/ui.gd`): `boxed`, `button`, `label`, `heading`, `slider_row`, `shade`, `theme`. No `StyleBoxFlat`, font or colour of your own. Text colours are the `UiKit` constants.
+- A menu with things to choose from uses the pieces in `game/menus/satchel.gd` (`Satchel`, `rail`, `Pocket`, `Sheet`, `need`).
 - Set `theme = UiKit.theme()` on the top control.
 - Keep it dark, with pale text. HUD stays at the edges and is only as big as its text.
 - `heading()` is not for numbers: its typeface has no clear zero.

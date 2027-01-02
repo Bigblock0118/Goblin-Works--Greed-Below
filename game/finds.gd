@@ -65,6 +65,7 @@ func _free_spot(place: Dictionary, which: int) -> Vector3:
 			at.y = world.land_top(at.x, at.z)
 			var level := absf(at.y - floor_y) < 0.9 and absf(world.land_top(at.x + 0.7, at.z) - at.y) < 0.25 and absf(world.land_top(at.x, at.z + 0.7) - at.y) < 0.25
 			var apart := _piles.is_empty() or _piles[-1].global_position.distance_to(at) > 4.0
+			apart = apart and LeftBehind.laid.all(func(scene: Array) -> bool: return scene[1].distance_to(at) > 2.6)
 			if level and apart and _open(Ruins.look(place.kind).solid, out):
 				return at
 	return Vector3.INF
@@ -85,7 +86,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 	holder.rotation_degrees.y = float(sids[0] * 37)
 	var crate := MeshInstance3D.new()
 	crate.mesh = Ruins.look("crate").mesh
-	crate.visibility_range_end = 90.0
+	Undergrowth.softly(crate, 90.0, 6.0)
 	holder.add_child(crate)
 	var pile := StaticBody3D.new()
 	pile.collision_layer = 2  # Aimed at, but never walked into.
@@ -101,7 +102,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 		bit.mesh = Models.prop(MODELS[kind])
 		bit.position = [Vector3(-0.22, 0.1, 0), Vector3(0.24, 0.1, 0.06), Vector3(0.02, 0.2, -0.02)][i]
 		bit.rotation_degrees.y = i * 65.0
-		bit.visibility_range_end = 60.0
+		Undergrowth.softly(bit, 60.0, 5.0)
 		pile.add_child(bit)
 	holder.add_child(pile)
 	add_child(holder)
