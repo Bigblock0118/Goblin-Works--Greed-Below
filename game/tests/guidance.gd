@@ -46,9 +46,33 @@ static func menu(suite: SceneTree) -> void:
 	craft._filter("")
 	suite.check(craft._entries.values().all(func(entry: Dictionary) -> bool: return entry.pocket.visible), "an empty search shows everything")
 	suite.check(craft.STATIONS.all(func(kind: String) -> bool: return not craft._state(craft._entries[kind], {}).cost.is_empty()), "every station says what it costs in a campaign")
+	_hurdles(suite, craft)
 	craft.pin("crude_pick")
 	craft.pin("crude_axe")
 	suite.check(craft.pinned == "crude_axe", "one recipe is pinned at a time")
 	craft.pin("crude_axe")
 	suite.check(craft.pinned == "", "pressing it again unpins it")
 	craft.queue_free()
+
+
+## The Craft page says what a group of machines wants, and how far along the crew is.
+static func _hurdles(suite: SceneTree, craft: CanvasLayer) -> void:
+	var world: RefCounted = preload("res://world.gd").new()
+	world.execute({"c": "start_campaign"})
+	suite.check(world.unlocks().size() == Unlocks.GROUPS.size() and world.unlocks().all(func(group: Dictionary) -> bool: return Unlocks.GROUPS.has(int(group.kit)) and (group.deed == "" or Unlocks.DEEDS.has(group.deed)) and group.goods.all(func(good: Array) -> bool: return Guide.SOURCES.has(good[0]))), "every group of machines has a name, words for its hurdle and somewhere to get its materials")
+	var all: Dictionary = world.data
+	all.crushed_alone = 7
+	all.wood = 50
+	all.iron = 20
+	all.drawn = 40
+	world.data = all
+	craft.world = world
+	craft.refresh()
+	var gears: Dictionary = craft._state(craft._entries["kit:3"], craft._have())
+	suite.check(gears.blocked == "Crush 12 ore with nobody cranking: 7 of 12" and craft._entries["kit:3"].pocket.lock.visible, "a locked group says what it wants done (%s)" % gears.blocked)
+	suite.check(world.execute({"c": "unlock_kit", "kit": 3}) != "", "materials alone don't unlock it")
+	all = world.data
+	all.crushed_alone = 12
+	world.data = all
+	suite.check(craft._state(craft._entries["kit:3"], craft._have()).blocked == "" and world.execute({"c": "unlock_kit", "kit": 3}) == "", "and once it is done, it unlocks")
+	craft.world = null

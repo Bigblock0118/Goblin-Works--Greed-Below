@@ -111,7 +111,7 @@ func _goods(what: String, title: String, more: String, price: int, coin: int) ->
 	button.disabled = coin < price
 	button.pressed.connect(_do.bind({"c": "buy", "what": what}))
 	row.add_child(button)
-	return UiKit.boxed(row, "tag")
+	return UiKit.boxed(row, "chip")
 
 
 func _do(command: Dictionary) -> void:
