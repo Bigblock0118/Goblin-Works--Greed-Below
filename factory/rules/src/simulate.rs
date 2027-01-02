@@ -988,7 +988,7 @@ impl World {
                             let s = self.state_mut(target_at);
                             if s.input > 0 {
                                 s.input -= 1;
-                                Some(if skind == Kind::Chest { 2 } else { s.cargo })
+                                Some(if skind == Kind::Chest && s.cargo != 5 { 2 } else { s.cargo })
                             } else {
                                 None
                             }

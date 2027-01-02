@@ -1,14 +1,18 @@
 //! The land as the rules see it: what digging costs, what it is refused for, and which
 //! machines lose the ground they stand on.
 use crate::{
-    commands::{Outcome, WorldDelta},
+    commands::{Outcome, ensure},
+    history::{LandEdit, WorldDelta},
     layout::Layout,
-    maths::{Bounds, Pose, Vec3, vec3},
+    maths::{Pose, Vec3, vec3},
     parts::Id,
     world::World,
 };
 use factory_land::{Cell, Land, Map, Tool, Valley, ValleyBounds};
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::BTreeSet,
+    sync::{Arc, Mutex},
+};
 
 const VALLEY_BOUNDS: ValleyBounds = ValleyBounds {
     min: [-312.0, -96.0, -512.0],
@@ -75,7 +79,7 @@ impl World {
             return Err("That is too much to dig at once.".into());
         }
         let before = self.land.clone();
-        let near = self.parts_near(tool);
+        let near = self.parts_near(tool.bounds());
         let hanging = if near.is_empty() { 0 } else { self.hanging() };
         let done = self.land.apply(tool);
         let tool_pos = match tool {
@@ -107,27 +111,16 @@ impl World {
             Some(boundary_msg.unwrap_or("Nothing to change there."))
         } else if self.save.stock.stone + done.spoil < 0 {
             Some("Not enough stone. Dig some first.")
-        } else if near.iter().any(|&at| {
-            let node = &self.wiring.nodes[at];
-            self.in_ground(&node.pose, node.half) && !reaches(&before, &node.pose, node.half, -SLACK)
-        }) {
-            Some("A part is in the way.")
         } else if done.spoil < 0 && self.over_gorge(tool_pos) {
             Some("Loose fill slides off into the gorge. It takes a bridge to cross.")
-        } else if !near.is_empty() && self.hanging() > hanging {
-            Some("A bridge rests on that.")
         } else {
             None
         };
-        if let Some(problem) = problem {
+        let fits = problem.map_or(Ok(()), |problem| Err(problem.into()));
+        if let Err(problem) = fits.and_then(|()| self.ground_problem(&before, &near, hanging)) {
             self.land = before;
-            return Err(problem.into());
+            return Err(problem);
         }
-        let loose_before = self.save.loose.clone();
-        let stone_before = self.save.stock.stone;
-        let ore_before = self.save.stock.ore;
-        let raw_before = self.save.stock.raw_ore;
-        let flint_before = self.save.stock.flint;
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 {
@@ -140,6 +133,34 @@ impl World {
                 }
             }
         }
+        let air = |&at: &usize| {
+            let node = &self.wiring.nodes[at];
+            !self.save.loose.contains(&self.save.machines[at].id)
+                && !reaches(&before, &node.pose, node.half, FOOTING)
+        };
+        let afloat = near.iter().copied().filter(air).map(|at| self.save.machines[at].id).collect();
+        self.settle_footing(&before, near, &BTreeSet::new());
+        let patch = self.land.changes_since(&before);
+        self.push_delta(WorldDelta { land: Some(LandEdit { patch, afloat }), ..WorldDelta::default() });
+        self.remake.extend(done.chunks);
+        self.digs.push(tool);
+        self.ground_changed();
+        Ok(())
+    }
+
+    /// Why the parts near a change of ground don't allow it, if they don't.
+    pub(crate) fn ground_problem(&self, before: &Land, near: &[usize], hanging: usize) -> Outcome {
+        let buried = near.iter().any(|&at| {
+            let node = &self.wiring.nodes[at];
+            self.in_ground(&node.pose, node.half) && !reaches(before, &node.pose, node.half, -SLACK)
+        });
+        ensure(!buried, "A part is in the way.")?;
+        ensure(near.is_empty() || self.hanging() <= hanging, "A bridge rests on that.")
+    }
+
+    /// Works out which of these parts lost the ground they stood on, or got it back. The ones in
+    /// `afloat` never needed any.
+    pub(crate) fn settle_footing(&mut self, before: &Land, near: Vec<usize>, afloat: &BTreeSet<Id>) {
         // A load that hangs from a winch or a hinge needs no ground, and a hauler finds its own.
         let stands = |&at: &usize| self.wiring.nodes[at].driver.is_none() && !self.is_hauler(at);
         let near: Vec<usize> = near.into_iter().filter(stands).collect();
@@ -147,26 +168,10 @@ impl World {
             let (id, node) = (self.save.machines[at].id, &self.wiring.nodes[at]);
             if reaches(&self.land, &node.pose, node.half, FOOTING) {
                 self.save.loose.remove(&id);
-            } else if reaches(&before, &node.pose, node.half, FOOTING) {
+            } else if reaches(before, &node.pose, node.half, FOOTING) && !afloat.contains(&id) {
                 self.save.loose.insert(id);
             }
         }
-        self.push_delta(WorldDelta {
-            land_before: Some(before),
-            land_after: Some(self.land.clone()),
-            chunks: done.chunks.iter().copied().collect(),
-            loose_before: Some(loose_before),
-            loose_after: Some(self.save.loose.clone()),
-            d_ore: self.save.stock.ore - ore_before,
-            d_raw_ore: self.save.stock.raw_ore - raw_before,
-            d_stone: self.save.stock.stone - stone_before,
-            d_flint: self.save.stock.flint - flint_before,
-            ..WorldDelta::default()
-        });
-        self.remake.extend(done.chunks);
-        self.digs.push(tool);
-        self.ground_changed();
-        Ok(())
     }
 
     /// How many grounded parts stand right over a prospective dig sphere.
@@ -214,16 +219,6 @@ impl World {
     /// Digs accepted since this was last asked, for the other players.
     pub fn take_digs(&mut self) -> Vec<Tool> {
         std::mem::take(&mut self.digs)
-    }
-
-    fn parts_near(&self, tool: Tool) -> Vec<usize> {
-        let [low, high] = tool.bounds().map(|[x, y, z]| vec3(x, y, z));
-        let space = Bounds { low, high };
-        let nodes = self.wiring.nodes.iter().enumerate();
-        nodes
-            .filter(|(_, node)| Bounds::around(node.pose.origin, Vec3::ONE * node.half.length()).near(&space))
-            .map(|(at, _)| at)
-            .collect()
     }
 
     /// Whether a machine has to stop because the ground it or its support stood on is gone.
