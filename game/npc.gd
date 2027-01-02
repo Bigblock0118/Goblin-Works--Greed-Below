@@ -272,6 +272,12 @@ func _process(delta: float) -> void:
 				_speed = 0.0
 			goblin.go(_pos, _yaw)
 
+	# Whoever is talking turns to who it is talking to and uses its hands.
+	if goblin.talking() and goblin.acting() == "" and goblin.is_still():
+		job = "chat"
+		if dist < 12.0 and dist > 0.1:
+			_yaw = atan2(-to_player.x, -to_player.z)
+			goblin.face(_yaw)
 	goblin.job = job
 	_stand(delta)
 	_shape.position = goblin.position + Vector3(0, 0.72, 0)

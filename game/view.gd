@@ -10,7 +10,11 @@ const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const BeltView := preload("res://belt_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
+const NEAR_SITE := 36.0  # Metres from the middle of a site within which it has to be there at once.
+const FREED_A_TICK := 6
+const BUILD_USEC := 1500  # Time a tick for the machines of a site that the player is walking into.
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -39,16 +43,19 @@ var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
 var _rails := RailsView.new()
+var _belts := BeltView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
 var _built_revision := -1
+var _steps: Array[Callable] = []  # What is still to be built of a site that the player is walking into.
+var _arriving := false  # Its machines are still being built.
+var _gone: Array[Node] = []  # Scenery of the last site, freed a little at a time.
 var _turned: Dictionary = {}  # Key from spin_of() -> how far those parts have turned together, in radians.
 var _advanced: Dictionary = {}  # The same keys, for those already moved on this frame.
 var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
 var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
 var _banner_mat: ShaderMaterial
-var _water_mat: ShaderMaterial
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
@@ -64,6 +71,7 @@ func _ready() -> void:
 	add_child(_scenery)
 	add_child(_moving)
 	add_child(_rails)
+	add_child(_belts)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -94,14 +102,6 @@ func _get_banner_mat() -> ShaderMaterial:
 		var canvas_mat: BaseMaterial3D = Art.material("canvas")
 		_banner_mat.set_shader_parameter("cloth_albedo", canvas_mat.albedo_texture)
 	return _banner_mat
-
-
-func _get_water_mat() -> ShaderMaterial:
-	if _water_mat == null:
-		_water_mat = ShaderMaterial.new()
-		_water_mat.shader = load("res://art/water.gdshader")
-		_water_mat.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
-	return _water_mat
 
 
 func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
@@ -142,83 +142,31 @@ func _make_banner_cloth() -> MeshInstance3D:
 
 
 func _build_yard_water(o: Vector3) -> void:
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(9.5, 11.5)
-	var water := MeshInstance3D.new()
+	var rows: Array = []
+	for i in 5:
+		rows.append([o + Vector3(18.75, -0.18, -26.5 + i * 2.875), 9.5, 0.16])
+	var water := Water.node(Water.strip(rows), Water.look())
 	water.name = "CampMillStream"
-	water.mesh = plane
-	water.material_override = _get_water_mat()
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.position = o + Vector3(18.75, -0.18, -20.75)
 	_scenery.add_child(water)
+	Water.wet_banks(_scenery, rows)
 
 
 func _build_quarry_water(o: Vector3) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var slices: Array = [
-		[-34.0, 11.45, 2.0, 0.22],
-		[-26.0, 11.45, 2.0, 0.20],
-		[-18.0, 11.42, 2.0, 0.28],
-		[-13.0, 11.35, 1.6, 0.58],
-		[-11.8, 10.95, 1.10, 0.88],
-		[-11.2, 9.50, 0.95, 0.96],
-		[-10.8, 7.20, 1.05, 0.98],
-		[-10.5, 4.60, 1.20, 0.98],
-		[-10.2, 2.00, 1.40, 0.96],
-		[-9.9, 0.20, 1.90, 0.95],
-		[-9.2, -0.26, 2.60, 0.82],
-		[-7.2, -0.30, 3.10, 0.52],
-		[-3.5, -0.30, 2.75, 0.28],
-		[4.0, -0.30, 2.70, 0.18],
-		[14.0, -0.30, 2.75, 0.20],
-		[24.0, -0.30, 2.80, 0.22],
-		[35.0, -0.30, 2.85, 0.24],
-	]
-	var cols: int = 4
-	var v_acc: float = 0.0
-	for si in slices.size() - 1:
-		var a: Array = slices[si]
-		var b: Array = slices[si + 1]
-		var seg_len: float = Vector2(float(b[0]) - float(a[0]), float(b[1]) - float(a[1])).length()
-		var v0: float = v_acc * 0.22
-		var v1: float = (v_acc + seg_len) * 0.22
-		v_acc += seg_len
-		var pa := Vector3(-20.2, float(a[1]), float(a[0]))
-		var pb := Vector3(-20.2, float(b[1]), float(b[0]))
-		var along := (pb - pa).normalized()
-		var nrm := Vector3.RIGHT.cross(along).normalized()
-		if nrm.y < 0.0 and nrm.z < 0.0:
-			nrm = -nrm
-		for ci in cols:
-			var u0: float = float(ci) / float(cols)
-			var u1: float = float(ci + 1) / float(cols)
-			var x0a: float = lerpf(-float(a[2]), float(a[2]), u0)
-			var x1a: float = lerpf(-float(a[2]), float(a[2]), u1)
-			var x0b: float = lerpf(-float(b[2]), float(b[2]), u0)
-			var x1b: float = lerpf(-float(b[2]), float(b[2]), u1)
-			var q00 := Vector3(-20.2 + x0a, float(a[1]), float(a[0]))
-			var q10 := Vector3(-20.2 + x1a, float(a[1]), float(a[0]))
-			var q11 := Vector3(-20.2 + x1b, float(b[1]), float(b[0]))
-			var q01 := Vector3(-20.2 + x0b, float(b[1]), float(b[0]))
-			var ca := Color(float(a[3]), 0.0, 0.0, 1.0)
-			var cb := Color(float(b[3]), 0.0, 0.0, 1.0)
-			var verts: Array[Vector3] = [q00, q10, q11, q00, q11, q01]
-			var uvs: Array[Vector2] = [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1)]
-			var cols_v: Array[Color] = [ca, ca, cb, ca, cb, cb]
-			for i in 6:
-				st.set_normal(nrm)
-				st.set_color(cols_v[i])
-				st.set_uv(uvs[i])
-				st.add_vertex(verts[i])
-	var mesh: ArrayMesh = st.commit()
-	var water := MeshInstance3D.new()
+	# The brook along z, as [z, height, width, white water]. It falls over the rim between -13 and -9.
+	var rows: Array = []
+	for row: Array in [
+		[-34.0, 11.45, 4.0, 0.22], [-26.0, 11.45, 4.0, 0.20], [-18.0, 11.42, 4.0, 0.28], [-14.2, 11.40, 3.6, 0.42],
+		[-13.0, 11.35, 3.2, 0.58], [-12.3, 11.22, 2.7, 0.70], [-11.8, 10.90, 2.3, 0.84], [-11.45, 10.30, 2.1, 0.94],
+		[-11.2, 9.50, 2.0, 0.97], [-11.0, 8.40, 2.05, 0.98], [-10.8, 7.20, 2.1, 0.98], [-10.65, 5.90, 2.2, 0.98],
+		[-10.5, 4.60, 2.4, 0.98], [-10.35, 3.30, 2.6, 0.98], [-10.2, 2.00, 2.8, 0.97], [-10.05, 1.00, 3.1, 0.96],
+		[-9.9, 0.10, 3.5, 0.92], [-9.6, -0.24, 4.4, 0.66], [-9.0, -0.28, 5.2, 0.62], [-7.2, -0.30, 6.0, 0.46],
+		[-3.5, -0.30, 5.6, 0.30], [4.0, -0.30, 5.4, 0.18], [14.0, -0.30, 5.5, 0.20], [24.0, -0.30, 5.6, 0.22], [35.0, -0.30, 5.7, 0.24],
+	]:
+		rows.append([o + Vector3(-20.2, row[1], row[0]), row[2], row[3]])
+	var water := Water.node(Water.strip(rows, 10), Water.look())
 	water.name = "QuarryWater"
-	water.mesh = mesh
-	water.material_override = _get_water_mat()
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.position = o
 	_scenery.add_child(water)
+	Water.wet_banks(_scenery, rows)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
 	_add_brook_rocks(o)
 
@@ -369,6 +317,12 @@ func _place_props(site_name: String) -> void:
 	elif site_name == "cavern":
 		items = [
 			["lantern", Vector3(-3.0, -4.0, 2.0), 40.0, true],
+			# Posts that mark the way between the two tunnels.
+			["lantern", Vector3(-22.0, -4.0, 25.0), 130.0, true],
+			["lantern", Vector3(-13.0, -4.0, 17.5), -50.0, true],
+			["lantern", Vector3(8.5, -4.0, -7.0), 130.0, true],
+			["lantern", Vector3(17.0, -4.0, -18.0), -50.0, true],
+			["lantern", Vector3(25.0, -4.0, -21.5), 130.0, true],
 			["brazier_pot", Vector3(2.0, -4.0, -2.0), 0.0],
 			["ruined_gear", Vector3(6.0, -4.0, 4.0), -18.0],
 		]
@@ -411,6 +365,8 @@ func _place_props(site_name: String) -> void:
 			_lantern_lights.append(fire)
 			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
 			body.add_child(SiteFx.flame(Vector3(0.0, 0.30, 0.0)))
+			Grime.trodden(_scenery, body.position, 4.6, world.land_top)
+			_scenery.add_child(Grime.mark(Grime.Kind.SOOT, body.position, 3.2, 2.8, body.rotation.y))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
@@ -940,8 +896,19 @@ func _place_npcs(site_name: String) -> void:
 
 func _clear(parent: Node) -> void:
 	for child in parent.get_children():
-		parent.remove_child(child)
-		child.queue_free()
+		_let_go(parent, child)
+
+
+## Takes a node away now and frees it later, because freeing a whole site at once holds up a frame.
+func _let_go(parent: Node, child: Node) -> void:
+	parent.remove_child(child)
+	_gone.append(child)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for node in _gone:
+			node.free()
 
 
 func tree_hits(idx: int) -> int:
@@ -1040,6 +1007,48 @@ func _place_scraps(site_name: String) -> void:
 		_scenery.add_child(body)
 
 
+## What makes up the site, in parts small enough for one frame each.
+func _site_steps() -> Array[Callable]:
+	var out: Array[Callable] = []
+	for box in Geo.static_boxes(site):
+		out.append(_static.bind(_scenery, box))
+	out.append(_place_props.bind(site))
+	out.append(_place_scraps.bind(site))
+	match site:
+		"yard":
+			out.append(_place_pickups)
+			out.append(_place_npcs.bind("yard"))
+			out.append(_build_yard_water.bind(Geo.origin("yard")))
+			out.append(_place_tutorial_fittings)
+			out.append(_place_chamber)
+		"quarry":
+			out.append(_place_npcs.bind("quarry"))
+			out.append(_add_rescue_goblin.bind(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"}))
+		"grove":
+			out.append(_add_rescue_goblin.bind(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "miner_cap"}))
+		"marsh":
+			out.append(_add_rescue_goblin.bind(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"}))
+		"mountain":
+			out.append(_add_rescue_goblin.bind(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "miner_cap"}))
+		"workshop":
+			out.append(_add_motherlode_hoist.bind(Geo.origin("workshop")))
+	out.append(_show_ground)
+	return out
+
+
+func _place_tutorial_fittings() -> void:
+	var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate))
+	fittings.position = Geo.origin("yard")
+	_scenery.add_child(fittings)
+
+
+func _place_chamber() -> void:
+	var chamber := Chamber.new(func() -> float: return main_time.call() if main_time.is_valid() else 0.34,
+		func(spot: Vector3) -> bool: return world.land_distance(spot) > 0.0, load("res://art/textures/patches.jpg"))
+	chamber.position = Geo.origin("yard")
+	_scenery.add_child(chamber)
+
+
 ## The place being looked at.
 func eye() -> Vector3:
 	return player.position if look_from == Vector3.INF else look_from
@@ -1048,41 +1057,26 @@ func eye() -> Vector3:
 func refresh() -> void:
 	var here := Geo.site_at(eye())
 	if here != site:
+		# Whoever walks here is still far off, so the site can take a few frames to appear. Whoever
+		# was put down in it needs it at once.
+		var off := (eye() - Geo.origin(here)).abs()
+		_arriving = site != "" and maxf(off.x, off.z) > NEAR_SITE
 		site = here
+		_steps.clear()
+		_yard_grizzle = null
 		_lantern_lights.clear()
 		_incident_labels.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
 		_npcs.clear()
 		_clear(_scenery)
-		for box in Geo.static_boxes(site):
-			_static(_scenery, box)
-		_place_props(site)
-		_place_scraps(site)
-		if site == "yard":
-			_place_pickups()
-			_place_npcs("yard")
-			_build_yard_water(Geo.origin("yard"))
-			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
-			fittings.position = Geo.origin("yard")
-			_scenery.add_child(fittings)
-			var chamber := Chamber.new(func() -> float: return main_time.call() if main_time.is_valid() else 0.34,
-				func(spot: Vector3) -> bool: return world.land_distance(spot) > 0.0, load("res://art/textures/patches.jpg"))
-			chamber.position = Geo.origin("yard")
-			_scenery.add_child(chamber)
-		elif site == "quarry":
-			_place_npcs("quarry")
-			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
-		elif site == "grove":
-			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "miner_cap"})
-		elif site == "marsh":
-			_add_rescue_goblin(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"})
-		elif site == "mountain":
-			_add_rescue_goblin(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "miner_cap"})
-		elif site == "workshop":
-			_add_motherlode_hoist(Geo.origin("workshop") + Vector3(0.0, 0.0, 0.0))
-		_show_ground()
+		_steps = _site_steps()
 		_built_revision = -1
+		if not _arriving:
+			while not _steps.is_empty():
+				_steps.pop_front().call()
+	elif not _steps.is_empty():
+		_steps.pop_front().call()
 	if _built_revision != world.revision:
 		_built_revision = world.revision
 		_sync_parts()
@@ -1306,12 +1300,9 @@ func _show_ground() -> void:
 		add_child(_ground)
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
-		ValleyWater.build(_ground, world, _get_water_mat())
-		HotPools.build(_ground, _get_water_mat())
-		for foot in Wilds.plunges():
-			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
-			spray.visibility_range_end = 160.0
-			_ground.add_child(spray)
+		ValleyWater.build(_ground, world)
+		HotPools.build(_ground)
+		Ruins.build(_ground, world.land_top)
 		_forest = Forest.new(world)
 		_ground.add_child(_forest)
 	_ground.enter(site, eye())
@@ -1327,14 +1318,16 @@ func _sync_parts() -> void:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
 		if wanted.get(id) != _signatures.get(id):
-			var old: Node = nodes[id]
-			remove_child(old)
-			old.queue_free()
+			_let_go(self, nodes[id])
 			nodes.erase(id)
 			_signatures.erase(id)
 			_smelter_smoke.erase(id)
+	var from := Time.get_ticks_usec()
 	for id: int in wanted:
 		if not nodes.has(id):
+			if _arriving and Time.get_ticks_usec() - from > BUILD_USEC:
+				_built_revision = -1  # Go on in the next tick.
+				return
 			var spec := world.part(id)
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
@@ -1363,7 +1356,10 @@ func _sync_parts() -> void:
 					body.add_child(smesh)
 			else:
 				_fill_body(body, sz, vis_mesh)
-			if spec.k == "cart":
+			if spec.k == "slat_belt":
+				var run := Models.belt_run(sz.x)
+				BeltView.add_slats(body, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-run / 2, Models.BELT_TOP, 0)), run)
+			elif spec.k == "cart":
 				RailsView.add_wheels(body)
 			elif spec.k == "hauler":
 				HaulerView.add_wheels(body)
@@ -1371,6 +1367,13 @@ func _sync_parts() -> void:
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
+				if spec.k == "crusher":
+					moving.position = Models.CRUSHER_ROLLER
+					var back := MeshInstance3D.new()
+					back.name = "Back"
+					back.mesh = Models.piece("crusher_moving_back")
+					back.position = Models.CRUSHER_ROLLER * Vector3(1, 1, -1)
+					body.add_child(back)
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
@@ -1412,11 +1415,26 @@ func _sync_parts() -> void:
 				body.add_child(dial)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest", "hopper", "tipper"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
+			if Grime.UNDER.has(spec.k) and body.basis.y.y > 0.95 and absf(world.land_distance(body.position - Vector3(0, sz.y * 0.5, 0))) < 0.4:
+				Grime.under(body, spec.k, sz.y)
 			if spec.k in ["smelter", "blast_furnace"]:
 				var smoke := _make_puff_particles(Vector3(0.0, 0.56 if spec.k == "smelter" else 0.92, 0.0), false, 12)
 				smoke.emitting = false
 				smoke.name = "Smoke"
 				body.add_child(smoke)
+				# The fire inside lights the ground before it while it burns.
+				var blaze := OmniLight3D.new()
+				blaze.name = "Blaze"
+				blaze.position = Vector3(0.0, -sz.y * 0.15, sz.z * 0.5 + 0.45)
+				blaze.light_color = Color(1.0, 0.50, 0.18)
+				blaze.light_energy = 4.5
+				blaze.omni_range = 7.0
+				blaze.distance_fade_enabled = true
+				blaze.distance_fade_begin = 40.0
+				blaze.visible = false
+				blaze.set_meta("base_energy", blaze.light_energy)
+				body.add_child(blaze)
+				_lantern_lights.append(blaze)
 				_smelter_smoke[id] = smoke
 			elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"]:
 				var dust := SiteFx.dust(Vector3(0.0, 0.45, 0.0))
@@ -1439,6 +1457,7 @@ func _sync_parts() -> void:
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
+	_arriving = false
 
 
 func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
@@ -1464,6 +1483,8 @@ func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	refresh()
+	for i in mini(_gone.size(), maxi(FREED_A_TICK, _gone.size() / 30)):
+		_gone.pop_back().free()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())
@@ -1499,6 +1520,8 @@ func _physics_process(delta: float) -> void:
 			var aside := 0.25 if world.part(id).k == "kiln" else 0.7  # A kiln is narrow at the top.
 			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y).scaled(Vector3.ONE * SignalArm.SIZE),
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
+			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
+				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1529,6 +1552,9 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = str(pst.get("status", "")).contains("crushing")
 				else:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
+				var blaze := nodes[id].get_node_or_null("Blaze") as OmniLight3D
+				if blaze != null:
+					blaze.visible = smoke.emitting
 
 
 func spark_look() -> StandardMaterial3D:
@@ -1679,6 +1705,12 @@ func _process(delta: float) -> void:
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
+		elif spec.k == "slat_belt":
+			BeltView.roll(nodes[id], world.spin_of(id), delta)
+		elif spec.k == "crusher":
+			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
+				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
+				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
@@ -1689,6 +1721,7 @@ func _process(delta: float) -> void:
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
+	_belts.tidy()
 
 
 ## How far a part has turned about its own axle.
@@ -1757,16 +1790,16 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if "bin" in [spec.k, world.part(spec.to).k] and a.distance_to(b) > 3.6:
 		return  # A bin tips its cargo out once it is near enough.
 	var st := world.state(id)
-	if spec.k != "chute":
-		_run("belt", a, b)
+	_belts.world = world
+	var belt := _belts.lay(id, spec, _delta)
 	var length := maxf(a.distance_to(b), 0.01)
 	if st.belt.is_empty():
 		return
 	var cargo := world.out_cargo(id)
 	var loads := world.loads(id)  # Belts can carry a mixture.
 	for i in st.belt.size():
-		var model := Cargo.model(loads[i] if i < loads.size() else cargo)
-		_lay(Models.cargo(model), Transform3D(_facing(b - a), a.lerp(b, st.belt[i] / length)))
+		if belt.shows(st.belt[i] / length):
+			_lay(Models.cargo(Cargo.model(loads[i] if i < loads.size() else cargo)), belt.place(st.belt[i] / length))
 
 
 ## Leans a flap gate's flap away from where the last thing went, and lays its two troughs.
@@ -1911,8 +1944,7 @@ func _run(kind: String, a: Vector3, b: Vector3) -> void:
 	var count := maxi(1, roundi(length))
 	var basis_along := _facing(b - a)
 	basis_along.z *= length / count
-	for i in count:
-		_lay(Models.run(kind), Transform3D(basis_along, a.lerp(b, float(i) / count)))
+	_lay(Models.run(kind, count), Transform3D(basis_along, a))
 
 
 func _lay(mesh: Mesh, at: Transform3D) -> void:

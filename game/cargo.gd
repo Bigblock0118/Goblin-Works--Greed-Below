@@ -70,6 +70,8 @@ static func gate_lines(world: Object, id: int, name_of: Callable) -> Array[Strin
 
 
 static func _have(world: Object, cargo: int) -> int:
+	if cargo == 0:
+		return world.my_ore()
 	return world.timber_left() if cargo == 11 else int(world.stock().get(STOCK.get(cargo, ""), 0))
 
 

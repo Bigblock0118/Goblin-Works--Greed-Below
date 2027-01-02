@@ -28,9 +28,13 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
 - **Grass:** it grows in drifts, tall and lush in the middle, short and thin at the edges, with ferns, docks and seed heads between. Blades share the two patterns that tint the turf, so keep `grass.gdshader` and `land.gdshader` in step.
 - **Loose rock:** [`Rocks`](../game/art/rocks.gd) has six boulders to bump into and four small stones to strew, all in the stone of the cliffs. Rubble gathers by itself at the top and foot of every cliff.
+- **Worked rock:** only the quarry walls (`worked_zone` in `land.gdshader`) show what digging bares: warm and cold beds, broken ledges, crooked iron veins, rows of half drill holes, and damp by the falls. Iron stays dark rust, never orange, so that it can't be taken for a machine's warning colour.
 - **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
 - **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
+- **Water:** [`water.gd`](../game/art/water.gd) makes every stream, fall and pool, and [`water.gdshader`](../game/art/water.gdshader) colors it by how deep it is. Foam gathers by itself wherever water meets rock. Give a stream its points and width, and call `wet_banks()` to darken what stands at its edge. In the valley, [`valley_water.gd`](../game/valley_water.gd) runs slopes down in uneven steps and falls down the real cliff, and [`river.gd`](../game/art/river.gd) adds boulders, white wakes and mist. Each river has its own color and murk in `Water.KINDS`: name a new one there.
+- **Underground:** [`cave.gd`](../game/art/cave.gd) finds the ground that has land over it. That ground loses its grass and turns wet and grey, and the natural caves get dripstone, rubble and dim fungus. Keep caves dark enough that lamps matter, and light enough to see the floor.
+- **Dirt:** [`grime.gd`](../game/art/grime.gd) lays mud, soot, oil and rock dust on the ground. Add a new machine to `Grime.UNDER`, and call `Grime.trodden()` where many feet go.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.
 
@@ -63,6 +67,16 @@ Every good is one model in [`items.gd`](../game/art/items.gd). The same mesh lie
 
 Add a function to [`game/art/models.gd`](../game/art/models.gd) and build the part from the pieces in [`shapes.gd`](../game/art/shapes.gd): `bar` for timber and metal, `turned` for anything round, `pipe`, `hoop`, `rivet` and `stone`. They set the scale, the grain and worn edges for you. Copy a part that is close to yours.
 
+Parts are made with [`worn.gd`](../game/art/worn.gd), which adds more pieces to those: `strap`, `band`, `nut`, `cog` and `coil`. Set `grease` or `soot` before a piece that would have some. It draws all of a part's wood, metal and stone with one material, [`worn.gdshader`](../game/art/worn.gdshaderinc), which rubs edges bright and puts dirt in corners and mud on feet. So a part costs one draw call however much is in it. `embers` and `rune_stone` keep their own and cost one more.
+
+After changing a part, bake it. This works out the shade in its corners, makes simpler shapes for far away, and saves it in `game/art/models/baked/`. Commit those files too. The game's test fails if they are out of date.
+
+```
+godot --headless --path game --script res://art/bake_models.gd -- crusher tool_dig
+```
+
+Name what to bake after the `--`, or leave it out for everything. Parts that the player can stretch are also made in the game when they have a length that isn't baked, without the shade if they are big. A belt between two machines is put together in [`belt_view.gd`](../game/belt_view.gd) from [`belt_models.gd`](../game/art/belt_models.gd).
+
 To use a model from Meshy or Blender instead, save it as `game/art/models/<part>.glb`. The game then uses it in place of the built one.
 
 The game's test fails if a part has no model or if the model doesn't fit its collision box, which is listed in `factory/rules/src/parts.rs`. A misspelled material shows bright pink. That is what stops a backlog of missing art.
@@ -94,6 +108,17 @@ Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/
 
 Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds grass and loose stones. Add new land inside an area as blocks. The ground between areas comes from the lines in `trails()`, so a new road or hill there needs only its points. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
 
+## Keeping it fast
+
+The graphics card sets the frame rate, and about three in four of its draw calls are for the sun's shadows.
+
+- **Cut wide things into pieces.** A `MultiMesh` or a mesh is drawn whole or not at all, and again for each step of the shadows. [`Slices`](../game/art/slices.gd) cuts up scattered things and big surfaces without changing how they look.
+- **Share corners.** Call `index()` on a `SurfaceTool` after `generate_tangents()` and before `commit()`. Otherwise each triangle has three corners of its own.
+- **Give solid meshes a bare copy for shadows.** `Shapes.build()` does this by itself. For others, set `shadow_mesh = Shapes.shadow_of(mesh)` once every surface is in.
+- **Use few materials on one model.** Each is a draw call of its own, and up to four more in the shadows.
+- **No shadow for what is too small or too far to throw one you can see.**
+- **Measure it.** Start the game with `-- --benchmark` for frame rates, or `-- --costs` for what each effect costs, on a computer with a real graphics card.
+
 ## Adding a new material
 
 1. Check the table first. A new use of an old material is better than a new material.
@@ -111,7 +136,7 @@ These tools are best at things that are hard to build from pieces: goblins, crea
 - **Ask for the style by name.** Start prompts with: *"Realistic medieval goblin machinery, rough weathered oak, aged copper, dark wrought iron straps, hand-forged rivets, worn and repaired many times, muted natural colors, no base."*
 - **For goblins, start with:** *"Funny exaggerated medieval goblin, oversized head, huge pointed ears, very long crooked nose, big hands, lifelike bright green skin, worn leather and patched canvas, muted natural colors, not a cartoon, no base."*
 - **Use our materials where you can.** Put `oak_beam`, `iron_bar` and the rest on the shape. Use a generated texture for one-piece living things.
-- **Keep it light.** Aim for under 5,000 triangles for a machine, 1,500 for a prop and 15,000 for a character.
+- **Keep it light.** Aim for under 5,000 triangles for an imported machine, or 20,000 for one that is baked with simpler shapes, 1,500 for a prop and 15,000 for a character.
 - **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall. A character stands with its feet at the origin and faces -Z. [`goblin.glb`](../game/art/models/goblin.glb) is the example to match.
 - **Goblins can be dressed by code.** [`goblin_look.gd`](../game/art/goblin_look.gd) holds the colors and shapes that players can pick, and [`goblin_gear.gd`](../game/art/goblin_gear.gd) builds the hats, eyewear and beards. If `goblin.glb` gets new UVs or paint, run [`make_masks.py`](../art/goblin/make_masks.py) again and copy the averages it prints into `goblin_body.gd`.
 - **Goblins have more than one body.** [`goblin_body.gd`](../game/art/goblin_body.gd) lists them, and where hats, sliders and boots fit on each. [`make_body.py`](../art/goblin/make_body.py) gives a plain Meshy model its size, bones, skin color and recoloring masks. Ask Meshy for an A-pose with empty hands, no hat and the same kinds of clothes.

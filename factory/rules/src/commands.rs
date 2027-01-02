@@ -3,7 +3,7 @@ use crate::{
     flap,
     goods::{IRON, in_chest},
     history::{EntryKind, Way, WorldDelta},
-    maths::{Basis, Vec3},
+    maths::Vec3,
     parts::*,
     rails::solid_of,
     recipes,
@@ -42,6 +42,8 @@ pub enum Command {
     Retrofit(Id),
     Undo,
     Redo,
+    /// A copy saved in another game, its links as places in the list.
+    BringBlueprint { name: String, parts: Vec<Part> },
     Blueprint {
         name: String,
         ids: Vec<Id>,
@@ -204,7 +206,9 @@ impl World {
     /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
     pub fn execute_as(&mut self, command: Command, actor: i64) -> Outcome {
         self.current_actor = if actor <= 0 { 1 } else { actor };
+        let carried = self.save.stock.raw_ore;
         let outcome = self.obey_and_note(command);
+        self.note_carried(carried);
         self.respin();
         outcome
     }
@@ -267,6 +271,7 @@ impl World {
             Command::Retrofit(id) => self.retrofit(id),
             Command::Undo => self.step_history(Way::Back),
             Command::Redo => self.step_history(Way::Forward),
+            Command::BringBlueprint { name, parts } => self.bring_blueprint(name, parts),
             Command::Blueprint { name, ids } => self.save_blueprint(name, &ids),
             Command::Stamp { name, at, yaw, mirror } => self.stamp(&name, at, yaw, mirror),
             Command::Dig(tool) => self.dig(tool),
@@ -375,6 +380,7 @@ impl World {
             }
             Command::MineVein => {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
+                self.need_free_arms()?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
                 self.push_delta(WorldDelta::default());
@@ -383,6 +389,9 @@ impl World {
             Command::MineVeinAt { at } => {
                 ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
                 ensure(self.ore_left(at), "Seam empty.")?;
+                if self.ore_at(at) == 0 {
+                    self.need_free_arms()?;
+                }
                 let cargo = self.take_ore(at);
                 self.save.stock.store(cargo, 1);
                 self.push_delta(WorldDelta::default());
@@ -606,13 +615,7 @@ impl World {
     pub fn place_problem(&self, place: &Place) -> Outcome {
         let place = &self.settle(place)?;
         let part = self.as_strong(place);
-        ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
-        if self.save.stock.gated && matches!(place.kind, Kind::Wheel | Kind::Pump) {
-            ensure(
-                self.layout.has_water(part.origin()),
-                "Place waterwheels and water pumps in a flowing stream or waterfall channel.",
-            )?;
-        }
+        self.may_build(place.kind, part.origin())?;
         if self.save.stock.gated {
             self.need_part_cost(part.campaign_cost())?;
         } else {
@@ -623,7 +626,14 @@ impl World {
         self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
     }
 
-    fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
+    /// Has this kind been unlocked, and is there water for it if it needs any?
+    pub(crate) fn may_build(&self, kind: Kind, at: Vec3) -> Outcome {
+        ensure(self.kind_unlocked(kind), "Reverse-engineer that at the Camp Workbench first.")?;
+        let dry = self.save.stock.gated && matches!(kind, Kind::Wheel | Kind::Pump) && !self.layout.has_water(at);
+        ensure(!dry, "Place waterwheels and water pumps in a flowing stream or waterfall channel.")
+    }
+
+    pub(crate) fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
         let mut ignore = ignore.to_vec();
         ignore.extend(self.slots_into(part));
         let (pose, half) = solid_of(part.kind, part.base(), part.size() * 0.5);
@@ -1027,79 +1037,6 @@ impl World {
         Ok(())
     }
 
-    fn save_blueprint(&mut self, name: String, targets: &[Id]) -> Outcome {
-        let members: Vec<(Id, &Part)> = targets.iter().filter_map(|&id| Some((id, self.part(id)?))).collect();
-        let Some((_, first)) = members.first() else {
-            return refuse("Select or aim at something to copy.");
-        };
-        let anchor = first.origin();
-        // Links inside the blueprint become positions in its list; outside links are dropped.
-        let position =
-            |id: Id| members.iter().position(|(member, _)| *member == id).map_or(0, |at| at as Id + 1);
-        let copy = |(_, part): &(Id, &Part)| Part {
-            at: [
-                part.at[0] - f64::from(anchor.x),
-                part.at[1] - f64::from(anchor.y),
-                part.at[2] - f64::from(anchor.z),
-            ],
-            to: position(part.to),
-            alt: position(part.alt),
-            from: position(part.from),
-            rods: part.rods.iter().map(|&id| position(id)).filter(|&at| at != 0).collect(),
-            on: position(part.on),
-            group: i64::from(part.group != 0),
-            silk: false,
-            tier: 0,
-            ..(*part).clone()
-        };
-        let parts: Vec<Part> = members.iter().map(copy).collect();
-        match self.save.blueprints.iter_mut().find(|(title, _)| *title == name) {
-            Some((_, old)) => *old = parts,
-            None => self.save.blueprints.push((name, parts)),
-        }
-        Ok(())
-    }
-
-    fn stamp(&mut self, name: &str, at: Vec3, yaw: i64, mirror: bool) -> Outcome {
-        let Some((_, parts)) = self.save.blueprints.iter().find(|(title, _)| title == name) else {
-            return refuse("No blueprint saved yet (K).");
-        };
-        let turn = Basis::turn(Vec3::UP, (yaw as f64 * (std::f64::consts::PI / 180.0)) as f32);
-        let first = self.save.stock.next;
-        let count = parts.len() as Id;
-        let mut changes = Vec::new();
-        for (i, part) in parts.iter().enumerate() {
-            let local = part.origin();
-            let flipped = if mirror { crate::maths::vec3(-local.x, local.y, local.z) } else { local };
-            let origin = at + turn * flipped;
-            let id_of = |position: Id| if position == 0 { 0 } else { first + position - 1 };
-            let new_yaw = if mirror { (yaw - part.yaw).rem_euclid(360) } else { (part.yaw + yaw).rem_euclid(360) };
-            let copy = Part {
-                at: [origin.x.into(), origin.y.into(), origin.z.into()],
-                yaw: new_yaw,
-                to: id_of(part.to),
-                alt: id_of(part.alt),
-                from: id_of(part.from),
-                rods: part.rods.iter().map(|&at| id_of(at)).collect(),
-                on: id_of(part.on),
-                group: if part.group == 0 { 0 } else { first + count },
-                ..part.clone()
-            };
-            self.need_space(&copy, &[], "Blueprint blocked")?;
-            changes.push(Change { id: first + i as Id, before: None, after: Some(copy) });
-        }
-        if self.save.stock.gated {
-            let total = parts.iter().fold(PartCost::default(), |acc, p| acc.add(p.campaign_cost()));
-            self.need_part_cost(total)?;
-        } else {
-            let cost: i64 = parts.iter().map(Part::cost).sum();
-            ensure(cost <= self.timber_left(), NO_TIMBER)?;
-        }
-        self.save.stock.next += count + 1;
-        self.last_id = first;
-        self.commit(changes)
-    }
-
     fn gather(&mut self, scrap: i64, kind: i64, at: Vec3) -> Outcome {
         ensure((0..256).contains(&scrap), "Nothing to gather there.")?;
         ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
@@ -1404,6 +1341,7 @@ impl World {
         let stock = &mut self.save.stock;
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
         (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
+        self.packs.clear();
         self.repose_all();
         self.undo.clear();
         self.redo.clear();

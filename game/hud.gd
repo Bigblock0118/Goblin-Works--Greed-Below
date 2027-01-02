@@ -81,7 +81,7 @@ const CATEGORIES := [
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
 	["stone", "Stone", "Break rock with X. C moves and places it."],
-	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher."],
+	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher. Each goblin carries their own, 8 at most in a campaign."],
 	["silk", "Silk", "Gather it from webs in the grove with E."],
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
@@ -96,7 +96,7 @@ const CONTROLS := [
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
-	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
+	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy, for every game you play"], ["J", "Take the copy in hand, then put it down. It joins what is beside it"], ["M", "Mirror it"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
@@ -308,12 +308,17 @@ func refresh_slots() -> void:
 			_describe(target)
 
 
-func show_part(kind: String, shape: String) -> void:
+## `copy` is the name of the copy in hand, when it isn't a single part.
+func show_part(kind: String, shape: String, copy := "") -> void:
 	_tool_bar.hide()
 	_part_bar.visible = not is_open()
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
+	if copy != "":
+		_about_title.text = "Build mode: " + copy.capitalize()
+		_about.text = "Click to build it   •   M to mirror   •   Wheel or R to turn\nPick a part to put it away   •   B for Hand Tools"
+		return
 	_about_title.text = "Build mode: " + PARTS[kind][0]
 	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 
@@ -440,6 +445,7 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 		for label: Label in _amounts[id]:
 			match id:
 				"timber": label.text = str(timber)
+				"raw_ore": label.text = "%d/%d" % [int(left.get(id, stock[id])), World.ARMFUL] if gated else str(left.get(id, stock[id]))
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(left.get(id, stock[id]))
 	_power.get_parent().visible = not gated or not stock.power  # Early on, only news if they stand still.

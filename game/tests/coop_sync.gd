@@ -21,6 +21,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _crew_keeps_up(suite)
 	await _land_recovery_brings_everything(suite)
 	await _stations_are_checked_by_the_host(suite)
+	await _everyone_carries_their_own(suite)
 	await _changing_worlds(suite)
 	await _bad_connection(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK, LOOK.get_basename() + "_coop.json", LOOK.get_basename() + "_before_saves.json"]:
@@ -134,6 +135,35 @@ static func _stations_are_checked_by_the_host(suite: SceneTree) -> void:
 	guest.send(craft)
 	await suite.frames(30)
 	suite.check(int(host.world.stock().candle_cap_tier) == 1, "and lets one who is there make it")
+	_end(suite, pair)
+
+
+## Two goblins mine by the same vein in a campaign, and then one of them goes home.
+static func _everyone_carries_their_own(suite: SceneTree) -> void:
+	var pair := await _start(suite, false)
+	var host: Node3D = pair[0]
+	var guest: Node3D = pair[1]
+	var vein := Geo.origin("yard") + Vector3(19.6, 0.5, -9.5)
+	host.world.execute({"c": "start_campaign"})
+	guest.player.position = vein + Vector3(0, 0, 2)
+	await suite.frames(30)
+	var told: Array[String] = []
+	guest.net.refused.connect(func(reason: String) -> void: told.append(reason))
+	host.send({"c": "mine_vein", "p": vein})
+	for i in World.ARMFUL + 1:
+		guest.send({"c": "mine_vein", "p": vein})
+	await _until(suite, func() -> bool: return guest.world.my_ore() == World.ARMFUL and not told.is_empty())
+	await suite.frames(5)
+	suite.check(guest.world.my_ore() == World.ARMFUL and told.size() == 1 and told[0].contains("arms are full"), "a guest carries %d ore and is told why no more fits (%d, %s)" % [World.ARMFUL, guest.world.my_ore(), told])
+	suite.check(host.world.my_ore() == 1 and not host.player.encumbered and not guest.player.encumbered, "the host's arms are their own, and nobody is slowed by what a friend carries (%d)" % host.world.my_ore())
+	# Any other news from the host must not mix them up.
+	host.run({"c": "dig", "p": Geo.origin("quarry") + Vector3(-12, 1, 2.3), "size": 1.25})
+	guest.send({"c": "undo"})
+	await _until(suite, func() -> bool: return guest.world.my_ore() == World.ARMFUL - 1)
+	suite.check(guest.world.my_ore() == World.ARMFUL - 1 and host.world.my_ore() == 1, "and a guest's undo puts back only their own (%d, %d)" % [guest.world.my_ore(), host.world.my_ore()])
+	guest.net.leave()
+	await _until(suite, func() -> bool: return host.world.my_ore() == World.ARMFUL)
+	suite.check(host.world.my_ore() == World.ARMFUL and host.world.iron_total() == World.ORE, "a guest who leaves hands theirs to the host (%d)" % host.world.my_ore())
 	_end(suite, pair)
 
 

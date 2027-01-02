@@ -145,7 +145,7 @@ impl GoblinFactory {
             })
             .collect();
         vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles,
-        "lengths" => &lengths, "needs" => &needs }
+        "lengths" => &lengths, "needs" => &needs, "armful" => factory_rules::packs::ARMFUL }
     }
 
     /// Data-driven resource and recipe registry covering Tiers 1–5.
@@ -304,6 +304,29 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// The ore in this player's arms. 1 is the host.
+    #[func]
+    fn carried(&self, actor: i64) -> i64 {
+        self.world.carried_by(actor)
+    }
+
+    /// What each guest carries, by peer id.
+    #[func]
+    fn packs(&self) -> VarDictionary {
+        self.world.packs().map(|(actor, ore)| (actor.to_variant(), ore.to_variant())).collect()
+    }
+
+    #[func]
+    fn set_packs(&mut self, packs: VarDictionary) {
+        let read = |(actor, ore): (Variant, Variant)| Some((actor.try_to().ok()?, ore.try_to().ok()?));
+        self.world.set_packs(packs.iter_shared().filter_map(read));
+    }
+
+    #[func]
+    fn drop_pack(&mut self, actor: i64) {
+        self.world.drop_pack(actor);
     }
 
     #[func]
@@ -518,6 +541,12 @@ impl GoblinFactory {
         }
     }
 
+    /// The machine kit that unlocks a kind of part, or 0 if it needs none.
+    #[func]
+    fn part_kit(kind: GString) -> i64 {
+        Kind::named(&kind.to_string()).map_or(0, Kind::kit)
+    }
+
     #[func]
     fn part_cost_of(spec: VarDictionary, gated: bool) -> VarDictionary {
         let Some(place) = read_place(&spec) else { return VarDictionary::new() };
@@ -622,6 +651,17 @@ impl GoblinFactory {
         let ignore: Vec<Id> = ignore.iter_shared().filter_map(|id| id.try_to().ok()).collect();
         let blocker = self.world.blocker(&from_transform(xf), from_vector(half), &ignore);
         blocker.map_or(String::new(), |blocker| blocker.to_string())
+    }
+
+    /// What putting down a copy would do: {problem, parts: [part], joins: [[from, to, drives]]}.
+    /// Nothing is built.
+    #[func]
+    fn look_at_stamp(&mut self, name: GString, at: Vector3, yaw: i64, mirror: bool) -> VarDictionary {
+        let look = self.world.look_at_stamp(&name.to_string(), from_vector(at), yaw, mirror);
+        let parts: VarArray = look.parts.iter().map(|part| part_dict(part, &self.keys).to_variant()).collect();
+        let joins: VarArray =
+            look.joins.iter().map(|&(a, b, drives)| varray![vector(a), vector(b), drives].to_variant()).collect();
+        vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
     }
 
     /// Why a new part cannot go here, or "".
@@ -859,6 +899,7 @@ impl GoblinFactory {
                 | Command::AssignWorker { .. }
                 | Command::PorterLoad { .. }
                 | Command::Blueprint { .. }
+                | Command::BringBlueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
                 | Command::StrikeTree { .. }
