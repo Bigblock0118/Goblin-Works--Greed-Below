@@ -635,6 +635,7 @@ func run(command: Dictionary, actor := 1) -> String:
 func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
+	world.watch(delta)
 	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
 	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25
