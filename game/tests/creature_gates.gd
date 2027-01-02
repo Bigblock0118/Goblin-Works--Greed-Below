@@ -82,7 +82,7 @@ static func _attack(suite: SceneTree) -> void:
 	var crusher := _part(world, "crusher")
 	var iron: int = world.iron_total()
 	suite.check(crusher != 0 and _part(world, "wheel") != 0 and world.driver_of(crusher) == 0, "the test burrow is dug and has its machines")
-	suite.check(world.land_distance(room + Vector3.UP) > 0.5 and not world.crawl_path(surface, room).is_empty() and world.crawl_path(surface, room)[-1].distance_to(room) < 1.5, "it can be walked into from the surface")
+	suite.check(world.land_distance(room + Vector3.UP) > 0.5 and not world.crawl_path(room, surface).is_empty() and world.crawl_path(room, surface)[-1].distance_to(surface) < 1.5, "an open way joins it to the surface")
 
 	# Noise: shallow digging never counts, deep digging does.
 	den.pressure = 0.0
