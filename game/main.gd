@@ -239,7 +239,7 @@ func _ready() -> void:
 			add_child(costs)
 		elif has_net_arg:
 			_started_game = true
-			player.position = Vector3(16.3, 0.1, 17.5)
+			player.position = TutorialLand.START
 			builder.start_tutorial()
 			if not net.is_guest:  # A guest is asked once the host's game has arrived.
 				open_creator()
@@ -380,6 +380,8 @@ func _bind_world_session(w: World) -> void:
 			days_without_incident = maxi(0, int(meta.days_without_incident))
 			view.set_incident_days(days_without_incident)
 		builder.restore_session(meta, bool(w.stock().get("gated", false)))
+		if TutorialLand.is_old(meta) and builder.tutorial.leave_gorge():
+			player.position = TutorialLand.CAMP
 
 
 func _on_welcome_completed(host_meta: Dictionary) -> void:
@@ -392,7 +394,7 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 	# Only the first welcome names the game. A later resync of the land doesn't.
 	if host_meta.has("game_id"):
 		if builder.tutorial.active() and builder.tutorial_step < Tutorial.CAMP:
-			player.position = Vector3(16.3, 0.1, 17.5)  # In the canyon with the host, not on the far side of its gates.
+			player.position = TutorialLand.START  # In the canyon with the host, not on the far side of its gates.
 			player.velocity = Vector3.ZERO
 		game_id = str(host_meta.game_id)
 		var mine := GoblinSaves.coop_look(game_id, look_path)
@@ -498,7 +500,7 @@ func start_new_game() -> void:
 	view.set_incident_days(0)
 	time_of_day = 0.24
 	_last_tod = 0.24
-	player.position = Vector3(16.3, 0.1, 17.5)
+	player.position = TutorialLand.START
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.start_tutorial()
@@ -510,6 +512,8 @@ func start_past_tutorial() -> void:
 	start_new_game()
 	builder.tutorial.skip()
 	player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
+	var left := world.components_left()
+	builder.message = "You start with what the camp could spare: %d timber and %d flint. Every machine uses some up." % [left.timber, left.flint]
 
 
 ## Grizzle's first words wait until the creator is closed.
@@ -530,7 +534,7 @@ func start_sandbox_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.unlock_sandbox_tools()
-	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+	builder.message = "Free-Build Sandbox: building is free and every machine is unlocked. In Build Mode (B), a sheet shows what it would cost in a campaign."
 
 
 ## A small burrow to try creatures in, apart from the campaign and the scored quarry.
@@ -737,7 +741,7 @@ func _physics_process(delta: float) -> void:
 	# Caves go deep, so only somebody under the bedrock has fallen out of the world.
 	if player.position.y < Geo.BEDROCK - 2.0:
 		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 1:
-			player.position = Vector3(16.3, 0.1, 17.5)
+			player.position = TutorialLand.START
 		else:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
@@ -764,7 +768,7 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var eye := view.eye()
-	var in_cave := Geo.site_at(eye) == "yard" and eye.x >= 12.5 and eye.x <= 20.5 and eye.z >= 10.6 and eye.z <= 20.5 and eye.y < 3.0
+	var in_cave := Geo.site_at(eye) == "yard" and TutorialLand.CAVE.has_point(eye)
 	in_cave = in_cave or eye.y < world.land_top(eye.x, eye.z) - 4.0 or Cave.in_cavern(eye)
 	var in_tunnel: bool = in_cave or world.land_distance(eye + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):

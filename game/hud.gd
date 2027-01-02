@@ -56,7 +56,7 @@ const PARTS := {
 	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode). Can fill a chest."],
 	"ladder": ["Wooden Ladder", "Climbable vertical ladder. Snaps to cliffs, walls & deck edges; [ and ] adjust height."],
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
-	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
+	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Hold and drag to build a row."],
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
 	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your charter rank rises."],
 	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
@@ -93,9 +93,9 @@ const CARRIED := [
 const GATHERED := [["sticks", "Sticks", ""], ["flint", "Flint", ""], ["fiber", "Reeds", ""], ["rope", "Rope", ""], ["fittings", "Fittings", ""]]
 const CONTROLS := [
 	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
-		["Left click", "Place"], ["Right click", "Remove"], ["Wheel or R", "Turn (hold Shift for 5°)"],
-		["Z", "Zoop: drag-place up to 8 connected segments"], ["Hold Q", "Builder's radial wheel"],
-		["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or setting (Shift for fine)"],
+		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Hold to take away. Cancels a row or link"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
+		["Hold Q", "Builder's radial wheel"],
+		["V", "Stand up or lay flat"], ["[  ]", "Size or setting (Shift for fine, Ctrl for a built one)"],
 		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
@@ -105,7 +105,7 @@ const CONTROLS := [
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove (free-build)"], ["F4", "Restart the quarry test (free-build)"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["F10", "Show or hide what a build would cost in a campaign (free-build)"], ["Esc", "Pause menu and settings"]]],
 ]
 
 const TEXT := UiKit.TEXT
@@ -137,6 +137,7 @@ var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear z
 var _quarry_stats := _label("", 14, TEXT)
 var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
+var _dial := Dial.new()
 var _aim_title := UiKit.heading("", 21)
 var _aim_rest := _label("", 17)
 var _hint := _label("", 17)
@@ -162,6 +163,9 @@ var _sheet_needle := Needle.new()
 var _sheet_far := _label("", 13, SOFT)
 var _sheet_jobs := VBoxContainer.new()  # The job just done, the one in hand and the one after it.
 var _dialogue_box: PanelContainer
+var _bill_box: PanelContainer
+var _bill_title := UiKit.heading("", 17, GOLD)
+var _bill_text := _label("", 14, TEXT)
 var _pin_box: PanelContainer
 var _pin_title := UiKit.heading("", 17, GOLD)
 var _pin_text := _label("", 14, TEXT)
@@ -176,6 +180,15 @@ var _part_picture := TextureRect.new()
 var _part_text := _label("", 16)
 var _part_facts := _label("", 16, SOFT)
 var _copies := HFlowContainer.new()
+
+
+## Fills round the crosshair while right click is held.
+class Dial extends Control:
+	var full := 0.0
+
+	func _draw() -> void:
+		draw_arc(size / 2.0, 15.0, 0.0, TAU, 40, Color(UiKit.FAINT, 0.5), 2.0, true)
+		draw_arc(size / 2.0, 15.0, -PI / 2.0, -PI / 2.0 + TAU * full, 40, UiKit.BAD, 3.5, true)
 
 
 ## A brass needle that points the way to the next job.
@@ -359,7 +372,7 @@ func show_part(kind: String, shape: String, copy := "") -> void:
 		_about.text = "Click to build it   •   M to mirror   •   Wheel or R to turn\nPick a part to put it away   •   B for Hand Tools"
 		return
 	_about_title.text = "Build mode: " + PARTS[kind][0]
-	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
+	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape].filter(func(line: String) -> bool: return line != ""))
 
 
 func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String, stock: Dictionary = {}) -> void:
@@ -437,6 +450,16 @@ func show_pin(title_text: String, text: String) -> void:
 	_pin_text.text = text
 	_pin_box.visible = title_text != "" and not is_open()
 	_pin_box.position.y = _under_stock() + 4.0
+
+
+## Free-Build's sheet of what a build would cost in a campaign, or nothing.
+func show_bill(title_text: String, text: String) -> void:
+	_bill_title.text = title_text
+	_bill_text.text = text
+	_bill_box.visible = text != "" and not is_open()
+	if _bill_box.visible:
+		_bill_box.reset_size()
+		_bill_box.position.y = _pin_box.position.y + _pin_box.size.y + 6.0 if _pin_box.visible else _under_stock() + 4.0
 
 
 ## Where this job stands among the others of its part: {text, done, now} for each.
@@ -525,6 +548,14 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 
 
 ## What is under the crosshair, what a click would do, and the result of the last action.
+## How far something held down has got, from 0 to 1.
+func show_hold(full: float) -> void:
+	_dial.visible = full > 0.0
+	if _dial.visible and _dial.full != full:
+		_dial.full = full
+		_dial.queue_redraw()
+
+
 func show_prompts(aim: String, hint: String, message: String) -> void:
 	var cut := aim.find("\n")
 	_say(_aim_title, aim if cut < 0 else aim.left(cut))
@@ -630,6 +661,16 @@ func _make_centre() -> void:
 	_pin_box.position = Vector2(8, 66)
 	_pin_box.hide()
 	_centre.add_child(_pin_box)
+	var bill_lines := VBoxContainer.new()
+	bill_lines.add_theme_constant_override("separation", -3)
+	_bill_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bill_text.custom_minimum_size.x = 250
+	bill_lines.add_child(_bill_title)
+	bill_lines.add_child(_bill_text)
+	_bill_box = UiKit.boxed(bill_lines)
+	_bill_box.position = Vector2(8, 66)
+	_bill_box.hide()
+	_centre.add_child(_bill_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -656,6 +697,10 @@ func _make_centre() -> void:
 		dot.offset_right = size / 2
 		dot.offset_bottom = size / 2
 		_centre.add_child(dot)
+	_dial.set_anchors_preset(Control.PRESET_CENTER)
+	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial.hide()
+	_centre.add_child(_dial)
 	var stack := VBoxContainer.new()
 	stack.set_anchors_preset(Control.PRESET_CENTER)
 	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH

@@ -423,6 +423,19 @@ fn crusher_bin_and_hopper_enforce_manual_feed_capacity_and_recipe_catalog() {
     assert!(factory_rules::recipes::machine_recipe(Kind::Smelter).is_some());
 }
 
+/// Building is never free in a campaign, however short the part is.
+#[test]
+fn every_part_costs_something_in_a_campaign() {
+    for kind in Kind::ALL {
+        let size = kind.size();
+        let shortest = kind.lengths().map_or(f64::from(size.x), |(shortest, _)| shortest);
+        for (len, wid) in [(f64::from(size.x), f64::from(size.z)), (shortest, 0.5)] {
+            let cost = kind.campaign_cost(len, wid);
+            assert_ne!(cost, factory_rules::parts::PartCost::default(), "{} of {len} m is free", kind.title());
+        }
+    }
+}
+
 #[test]
 fn zero_to_factory_crafting_kiln_triphammer_and_component_refunds() {
     let mut world = quarry();
@@ -813,4 +826,49 @@ fn the_tutorial_is_only_skipped_at_the_start_of_a_campaign() {
     world.execute(Command::SkipTutorial).unwrap();
     assert!(world.kind_unlocked(Kind::Wheel));
     assert!(world.execute(Command::SkipTutorial).is_err());
+}
+
+/// Free-Build is a sandbox: however much is built, taken down or brought back, no timber goes.
+#[test]
+fn building_uses_nothing_up_in_free_build() {
+    let mut world = quarry();
+    world.execute(Command::UnlockAllKits).unwrap();
+    let timber = world.timber_left();
+    for i in 0..45u8 {
+        let at = vec3(f32::from(i % 9) * 7.0 - 28.0, 0.075, f32::from(i / 9) * 7.0 - 2.0);
+        let deck = Place { kind: Kind::Deck, at, yaw: 0, up: false, len: Some(6.0), wid: Some(6.0), on: 0 };
+        world.execute(Command::Place(deck)).unwrap();
+    }
+    let worth: i64 = world.save().machines.iter().map(|m| m.part.campaign_cost().timber).sum();
+    assert!(worth > timber, "{worth} timber of decks should be more than the {timber} in stock");
+    world.execute(Command::Undo).unwrap();
+    world.execute(Command::Redo).unwrap();
+    assert_eq!((world.save().machines.len(), world.timber_left()), (45, timber));
+}
+
+/// A player who walks asks for nearly the same columns of land over and over, so the map remembers them.
+#[test]
+fn land_around_a_walker_is_the_same_as_when_asked_for_the_first_time() {
+    use factory_land::{Block, Map, ROCK, Valley, ValleyBounds};
+    let make = || {
+        let bounds = ValleyBounds {
+            min: [-312.0, -96.0, -512.0],
+            max: [712.0, 128.0, 512.0],
+            dig_min: [-248.0, -88.0, -448.0],
+            dig_max: [648.0, 120.0, 448.0],
+        };
+        let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0 }];
+        Map::new_valley(
+            solid,
+            &[[200.0, 0.0, 0.0]],
+            Valley { bounds, carves: Vec::new(), trails: Vec::new(), footprints: Vec::new() },
+        )
+    };
+    let walked = make();
+    for step in 0..12 {
+        let at = [300.0 + step as f32 * 8.0, 10.0, 60.0 + step as f32 * 5.0];
+        let chunks = walked.chunks_around(at, 5);
+        assert!(!chunks.is_empty());
+        assert_eq!(chunks, make().chunks_around(at, 5));
+    }
 }

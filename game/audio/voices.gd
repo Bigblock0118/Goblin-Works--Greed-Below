@@ -51,6 +51,11 @@ func _process(_delta: float) -> void:
 		subtitle_changed.emit("", "")
 
 
+## Whether somebody's recorded line is still going.
+func is_speaking() -> bool:
+	return _bark_player.playing or is_instance_valid(_speaker) and _speaker.playing
+
+
 func topic_count(speaker: String) -> int:
 	return _npc_lines.get(speaker, []).size()
 

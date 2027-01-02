@@ -1,0 +1,138 @@
+extends RefCounted
+## Building by hand: which way a part faces, how it lines up, rows, and taking things away.
+
+const World := preload("res://world.gd")
+
+
+static func run_all(suite: SceneTree) -> void:
+	print("-- Building by hand")
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.world.save_path = "user://test_building.json"
+	game.look_path = "user://test_building_look.json"
+	# Games left over from other checks share the physics space.
+	var apart := SubViewport.new()
+	apart.own_world_3d = true
+	suite.root.add_child(apart)
+	apart.add_child(game)
+	await suite.frames(30)
+	var b = game.builder
+	var w: World = game.world
+	var at := func(feet: Vector3, look: Vector3) -> void:
+		game.player.position = feet
+		game.player.velocity = Vector3.ZERO
+		await suite.frames(2)
+		var way: Vector3 = look - game.player.camera.global_position
+		game.player.rotation.y = atan2(-way.x, -way.z)
+		game.player.camera.rotation.x = atan2(way.y, Vector2(way.x, way.z).length())
+		await suite.frames(3)
+	var clear := func() -> void:
+		if not w.ids().is_empty():
+			w.execute({"c": "remove", "ids": Array(w.ids())})
+		await suite.frames(3)
+
+	# A beam runs away from the player, a machine shows its front.
+	b.hold("beam")
+	await at.call(Vector3(0, 0.05, 6), Vector3(0, 0, 3))
+	suite.check(posmod(b.yaw, 180) == 90, "a beam runs away from the player (%d)" % b.yaw)
+	await at.call(Vector3(-4, 0.05, 4), Vector3(-1, 0, 4))
+	suite.check(posmod(b.yaw, 180) == 0, "and turns with them (%d)" % b.yaw)
+	b.hold("smelter")
+	await at.call(Vector3(-4, 0.05, 4), Vector3(-1, 0, 4))
+	suite.check((Basis(Vector3.UP, deg_to_rad(b.yaw)) * Vector3.BACK).dot(Vector3.LEFT) > 0.99, "a smelter's mouth faces the player")
+	b._turn(15)
+	var turned: int = b.yaw
+	await at.call(Vector3(0, 0.05, 7), Vector3(0, 0, 4))
+	suite.check(b.yaw == turned, "a part that was turned by hand stays as it is")
+
+	# Against a deck that stands askew.
+	w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, 3), "yaw": 30})
+	var deck: int = w.last_id
+	var frame: Transform3D = w.pose(deck)
+	b.hold("deck")
+	await at.call(Vector3(0, 0.05, 6.5), frame * Vector3(0.1, 0.07, 0.8))
+	b.try_place()
+	suite.check(w.ids().size() == 2 and w.pose(w.last_id).origin.distance_to(frame * Vector3(0, 0, 2)) < 0.01 and posmod(int(w.part(w.last_id).yaw) - 30, 90) == 0, "a deck carries on from the edge of one that stands askew (%s)" % b.message)
+	b.hold("beam")
+	b.upright = true
+	await at.call(Vector3(0, 0.25, 6.5), frame * Vector3(-0.85, 0.07, 0.1))
+	b.try_place()
+	var post: int = w.last_id
+	var foot: Vector3 = frame.affine_inverse() * w.pose(post).origin
+	suite.check(w.part(post).k == "beam" and absf(foot.x + 0.9) < 0.01 and absf(foot.z) < 0.01, "a post slides flush with the deck's edge and centres itself (%s %s)" % [foot, b.message])
+	await at.call(Vector3(0, 0.25, 6.5), w.pose(post).origin + Vector3(0, 1.3, 0.1))
+	b.try_place()
+	suite.check(w.pose(w.last_id).origin.distance_to(w.pose(post).origin + Vector3.UP * 3.0) < 0.01, "another post goes on top of it (%s)" % b.message)
+	await clear.call()
+
+	# End to end, seen from the side.
+	w.execute({"c": "place", "k": "slat_belt", "p": Vector3(0, 0.4, 3), "yaw": 0})
+	b.hold("slat_belt")
+	await at.call(Vector3(1.3, 0.05, 6), Vector3(1.4, 0.45, 3.3))
+	b.try_place()
+	suite.check(w.part(w.last_id).yaw == 0 and w.pose(w.last_id).origin.distance_to(Vector3(3, 0.4, 3)) < 0.01, "a belt carries on from the end of another (%s, %s)" % [b.candidate, b.message])
+	await clear.call()
+
+	# A row, by holding left click and looking along it.
+	b.hold("deck")
+	await at.call(Vector3(0, 0.05, 7.5), Vector3(0, 0, 5))
+	b._start_row()
+	await suite.frames(2)
+	b._let_go_of_row()
+	suite.check(w.ids().size() == 1, "a click builds one deck (%s)" % b.message)
+	await clear.call()
+	await at.call(Vector3(0, 0.05, 7.5), Vector3(-3, 0, 5))
+	b._start_row()
+	await at.call(Vector3(0, 0.05, 7.5), Vector3(3, 0, 5))
+	suite.check(b._zoop_places.size() == 4, "dragging shows a row (%d, %s)" % [b._zoop_places.size(), b._zoop_stop])
+	b._let_go_of_row()
+	suite.check(w.ids().size() == 4, "and letting go builds it (%s)" % b.message)
+	b.press(KEY_Z, true)
+	suite.check(w.ids().is_empty(), "one undo takes back the row")
+	await at.call(Vector3(0, 0.05, 7.5), Vector3(-3, 0, 5))
+	b._start_row()
+	await at.call(Vector3(0, 0.05, 7.5), Vector3(3, 0, 5))
+	b._start_taking()
+	b._stop_taking()
+	b._let_go_of_row()
+	suite.check(w.ids().is_empty() and not b._zoop_active, "right click gives up on a row")
+
+	# Out past the edge of the deck underfoot, over nothing.
+	w.execute({"c": "place", "k": "deck", "p": Vector3(0, 4, 3), "yaw": 0})
+	await suite.frames(3)
+	b.hold("deck")
+	await at.call(Vector3(0, 4.1, 3.2), Vector3(0, 4, 1.2))
+	b.try_place()
+	suite.check(w.ids().size() == 2 and w.pose(w.last_id).origin.distance_to(Vector3(0, 4, 1)) < 0.01, "a deck goes on past the edge underfoot (%s, %s, standing at %s)" % [w.pose(w.last_id).origin, b.message, game.player.position])
+	await at.call(Vector3(0, 4.1, 3.2), Vector3(0, 4, -0.8))
+	b.try_place()
+	suite.check(w.ids().size() == 3 and w.pose(w.last_id).origin.distance_to(Vector3(0, 4, -1)) < 0.01, "and another past that one (%s)" % b.message)
+
+	# Taking away asks for a hold.
+	await at.call(Vector3(0, 4.1, 3.2), Vector3(0, 4.07, 1))
+	b._start_taking()
+	await suite.frames(5)
+	b._stop_taking()
+	suite.check(w.ids().size() == 3 and b.message.begins_with("Hold right click"), "a tap of right click takes nothing away")
+	b._start_taking()
+	await suite.frames(40)
+	b._stop_taking()
+	suite.check(w.ids().size() == 2, "holding it does")
+	await clear.call()
+
+	# The part in hand says what it will join, and can be copied from one that is there.
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(0, 0.5, 2), "yaw": 0})
+	b.hold("crusher")
+	b.message = ""
+	await at.call(Vector3(-2, 0.05, 6), Vector3(-2, 0, 3))
+	await suite.frames(12)
+	suite.check(b.hint_text().contains("feed the smelter"), "the screen says what a crusher would feed (%s)" % b.hint_text())
+	b.hold("beam")
+	var long: float = b.length
+	await at.call(Vector3(0, 0.05, 5), Vector3(0, 0.5, 2))
+	b.press(KEY_BRACKETRIGHT)
+	suite.check(b.length == long + 0.5, "the beam in hand grows while pointing at a machine")
+	w.execute({"c": "place", "k": "beam", "p": Vector3(4, 0.1, 3), "yaw": 45, "len": 2.0})
+	b._hold_one_like(w.last_id)
+	suite.check(b.kind == "beam" and b.length == 2.0 and b.yaw == 45, "middle click holds another just like it")
+	apart.queue_free()
+	await suite.frames(2)

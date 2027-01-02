@@ -121,9 +121,6 @@ static func shelter(world: RefCounted, arrays: Array, chunk: Vector3i) -> Packed
 
 ## Dripstone and fungus for the natural caves. Mines that players dig stay bare.
 static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered: PackedByteArray) -> void:
-	for old in body.get_children():
-		if old.has_meta("dripstone"):
-			old.queue_free()
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	if covered.is_empty() or not _natural(middle):
 		return
@@ -158,7 +155,6 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered: PackedB
 		many.instance_count = spots[kind].size() / 12
 		many.buffer = spots[kind]
 		var node := MultiMeshInstance3D.new()
-		node.set_meta("dripstone", true)
 		node.multimesh = many
 		node.position = middle
 		Undergrowth.softly(node, SEEN[kind], 7.0)
