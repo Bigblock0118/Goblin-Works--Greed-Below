@@ -17,6 +17,9 @@ const TOOL_FEEL := {
 	"axe": {"speed": 2.4, "lag": 1.2, "kick": -2.0, "shake": 0.018},
 	"level": {"speed": 2.8, "lag": 1.0, "kick": -1.0, "shake": 0.008},
 	"ramp": {"speed": 2.3, "lag": 1.25, "kick": -1.8, "shake": 0.016},
+	"skillet": {"speed": 2.4, "lag": 1.3, "kick": -2.0, "shake": 0.02},
+	"boot": {"speed": 1.6, "lag": 1.5, "kick": 0.0, "shake": 0.0},
+	"kettle": {"speed": 3.0, "lag": 1.3, "kick": 0.0, "shake": 0.0},
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
 }
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
@@ -25,6 +28,17 @@ const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
+const Arms := preload("res://creatures/arms.gd")
+const ArmsModels := preload("res://creatures/arms_models.gd")
+const WEAPONS := ["skillet", "boot", "kettle", "jar"]  # On 7 to 0. Press 0 again for the keg.
+## Where each weapon sits in the hand, and how big it is there.
+const WEAPON_HOLD := {
+	"skillet": [Vector3(-0.05, -0.02, 0.0), Vector3(-8, 24, 14), 0.72],
+	"boot": [Vector3(-0.08, -0.12, 0.04), Vector3(0, 6, 4), 0.72],
+	"kettle": [Vector3(-0.06, -0.12, 0.04), Vector3(0, 10, 4), 0.72],
+	"jar": [Vector3(-0.07, -0.12, 0.0), Vector3(-10, 0, 8), 0.72],
+	"keg": [Vector3(-0.08, -0.16, 0.0), Vector3(-10, 30, 8), 0.72],
+}
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
 const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
@@ -38,6 +52,8 @@ var send_ping: Callable
 var open_workbench: Callable
 var open_crafting: Callable
 var strike: Callable  # A swing at a creature. True if it took the swing.
+var fire: Callable  # Uses the weapon in hand. True if it did something.
+var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
 var interact: Callable  # E on something to do with creatures. True if it did it.
 var dev_shortcuts := true
 
@@ -360,7 +376,21 @@ func _joined(id: int) -> String:
 	if spec.get("k") != kind:
 		return ""  # A guest hears back from the host later.
 	var said: Array[String] = []
+	if spec.k == "rail":
+		var lone: String = world.rail_problem(id)
+		if lone != "":
+			return "Not joined to the track. " + lone
+		if spec.to != 0:
+			return "Joined to the track."
+		for other: int in world.ids():
+			if other != id and world.part(other).k == "rail":
+				return "Starts a new track."
+		return "Lay another within 10 m, and they join."
 	var driver := world.driver_of(id)
+	if spec.k == "dock":
+		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
+	if spec.k == "cart" and driver != 0:
+		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it."
 	if driver != 0 and world.load_of(driver) == id:
 		said.append("Connected to the %s." % _name(driver))
 		if world.part(driver).k == "hinge":
@@ -404,10 +434,34 @@ func _power_lines(id: int) -> Array[String]:
 
 ## How T works on what this moves.
 func _how_to_move(mover: int) -> String:
-	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" else mover
+	var on_rails: bool = world.part(mover).k == "rail"
+	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" or on_rails else mover
+	if on_rails and engine == 0:
+		return "hold T to push it the way you face"
 	if engine == 0:
 		return "press T to move it" if world.part(mover).from != 0 or world.speed(mover) != 0.0 else "hold T to push it"
 	return "hold T to crank it" if world.part(engine).k == "winch" and not world.turning(engine) else "press T to move it"
+
+
+## Pushes an aimed cart that no winch pulls, the way the player faces. True if that is what was aimed at.
+func _push_cart() -> bool:
+	var start := world.mover_of(aimed_id)
+	if start == 0 or world.part(start).k != "rail" or world.motor_of(start) != 0:
+		return false
+	var state := world.state(start)
+	var on: bool = -player.camera.global_basis.z.dot(world.pose(world.load_of(start)).basis.x) > 0.0
+	if state.prog == 0.0 or state.prog == 1.0:
+		on = state.prog == 0.0  # There is only one way to go.
+	if int(state.goal) != int(on):
+		return _do({"c": "toggle", "id": start}) or true
+	return _do({"c": "work", "id": start}) or true
+
+
+## A cart pushed by hand needs somebody beside it, or riding on it.
+func _keeps_up() -> bool:
+	if world.part(_pushing).get("k") != "rail" or world.motor_of(_pushing) != 0:
+		return true
+	return world.pose(world.load_of(_pushing)).origin.distance_to(player.global_position) < 4.0
 
 
 ## Is a message on screen? The next part's problems can wait until it has been read.
@@ -791,7 +845,24 @@ func _check_pickup_assist(camera: Camera3D) -> void:
 		problem = ""
 
 
+func _take_weapon(at: int) -> void:
+	if at < 0 or at >= WEAPONS.size():
+		return
+	var wanted: String = WEAPONS[at]
+	if wanted == "jar" and tool == "jar" or wanted == "jar" and Arms.count(world.stock(), "jar") == 0 and Arms.count(world.stock(), "keg") != 0:
+		wanted = "keg"
+	if Arms.count(world.stock(), wanted) == 0:
+		message = "No %s yet. Press C to make one." % Arms.TITLES[wanted]
+		return
+	tool = wanted
+	message = Arms.HINTS[wanted]
+
+
 func _use_tool() -> void:
+	if tool in Arms.ALL:
+		if fire.is_valid() and fire.call():
+			_swing = 1.0
+		return
 	if tool == "torch":
 		_toss_scouting_torch()
 		return
@@ -1128,9 +1199,15 @@ func aim_text() -> String:
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
-		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley or a hinge.")
+		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley, a hinge or a mine cart.")
 	elif spec.k == "sheave" and spec.to == 0:
 		lines.append("Place a deck right below it, or press L to choose what hangs from it.")
+	elif spec.k == "rail":
+		var alone: String = world.rail_problem(aimed_id)
+		if alone != "":
+			lines.append("Not joined to the track. " + alone)
+		elif mover == 0:
+			lines.append("Put a mine cart on the first or last rail.")
 	elif spec.k in World.FEEDS and spec.to == 0:
 		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
@@ -1139,9 +1216,12 @@ func aim_text() -> String:
 		var load := world.load_of(aimed_id)
 		if world.part(load).get("k") == "hinge":
 			load = world.load_of(load)  # What matters is what the hinge swings.
+		elif world.part(load).get("k") == "rail":
+			load = world.load_of(load)  # Or the cart on the rail.
 		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(load if load != 0 else spec.to)])
 	elif mover != 0:
-		lines.append("Moved by the %s" % _name(mover))
+		var hauler := world.motor_of(mover) if world.part(mover).k == "rail" else mover
+		lines.append("Moved by the %s" % _name(hauler) if hauler != 0 else "Runs on the track")
 	if spec.k == "joint":
 		lines.append("Press L on this and another universal joint to run a driveshaft between them." if not _has_driveshaft(aimed_id) else "Holds one end of a driveshaft")
 	elif spec.from != 0:
@@ -1219,8 +1299,8 @@ func aim_text() -> String:
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
 		keys.append("Backspace   Safe Reset")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
-		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
-				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
+		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "dock": "waits up to", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
+				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k in ["timer", "dock"] else str(int(spec.set))])
 	lines.append("      ".join(keys))
 	return "\n".join(lines)
 
@@ -1264,12 +1344,14 @@ func _physics_process(delta: float) -> void:
 			_dig()
 		elif not build_mode and tool in ["dig", "fill", "axe"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
 			_start_tool_swing(tool)
+		elif not build_mode and tool in ["skillet", "kettle"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_use_tool()
 	_message_left -= delta
 	_next_push -= delta
 	if _pushing != 0:
 		if not Input.is_physical_key_pressed(KEY_T) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_pushing = 0
-		elif _next_push <= 0.0:
+		elif _next_push <= 0.0 and _keeps_up():
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
 	var stock := world.stock()
@@ -1314,8 +1396,8 @@ func _physics_process(delta: float) -> void:
 	elif unlocked_tools.is_empty():
 		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
 	else:
-		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, ""),
-				"1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
+		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
+				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
@@ -1344,7 +1426,11 @@ func _update_hand_tool(delta: float) -> void:
 		_hand_tool.visible = true
 		if _hand_kind != mesh_key:
 			_hand_kind = mesh_key
-			_hand_tool.mesh = Models.tool(mesh_key)
+			_hand_tool.mesh = ArmsModels.mesh(mesh_key) if ArmsModels.has(mesh_key) else Models.tool(mesh_key)
+			var hold: Array = WEAPON_HOLD.get(mesh_key, [Vector3(0.0, 0.10, 0.0), Vector3.ZERO, 0.85])
+			_hand_tool.position = hold[0]
+			_hand_tool.rotation_degrees = hold[1]
+			_hand_tool.scale = Vector3.ONE * hold[2]
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
@@ -1400,8 +1486,8 @@ func _update_hand_tool(delta: float) -> void:
 		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + bob_s, -0.35 + _arm_lag.x * 1.5, -0.68))
 		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5, 0.22, 0.16))
 		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22, 0.05, slip * 0.38))
-		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s, 0.35 + _arm_lag.x * 1.4, 0.68))
-		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35, -0.22 - slip * 0.2, -0.16))
+		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s + lid_up * 0.30, 0.35 + _arm_lag.x * 1.4, 0.68 + lid_up * 0.40))
+		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35 + lid_up * 0.35, -0.22 - slip * 0.2, -0.16))
 		_pose_arm_bone(sk, "left_hand", Vector3(0.10, -0.08, 0.0))
 
 
@@ -1605,7 +1691,9 @@ func press(code: Key, ctrl := false) -> void:
 		elif build_mode:
 			_select_build_preset(slot)
 		else:
-			if slot < TOOLS.size():
+			if slot >= TOOLS.size():
+				_take_weapon(slot - TOOLS.size())
+			else:
 				var target_tool: String = TOOLS[slot]
 				var st_cur: Dictionary = world.stock() if world != null else {}
 				var has_torch: bool = target_tool == "torch" and (not bool(st_cur.get("gated", false)) or int(st_cur.get("torches", 0)) > 0)
@@ -1673,7 +1761,8 @@ func press(code: Key, ctrl := false) -> void:
 					link_from = 0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
-			_do({"c": "toggle", "id": aimed_id})
+			if not _push_cart():
+				_do({"c": "toggle", "id": aimed_id})
 			var tk: String = world.part(aimed_id).get("k", "")
 			if tk == "crusher":
 				_pushing = aimed_id

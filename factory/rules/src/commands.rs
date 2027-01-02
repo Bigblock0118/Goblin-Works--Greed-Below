@@ -2,6 +2,7 @@
 use crate::{
     maths::{Basis, Vec3},
     parts::*,
+    rails::solid_of,
     world::{Machine, World, iron_in},
 };
 use factory_land::{Cell, Land, Tool};
@@ -81,6 +82,8 @@ pub enum Command {
         at: Option<Vec3>,
     },
     UseTorch,
+    /// Uses a weapon up if it can only be used once. Refused if there is none.
+    UseWeapon(String),
     Zoop {
         places: Vec<Place>,
     },
@@ -261,6 +264,9 @@ impl World {
                 }
                 Ok(())
             }
+            Command::Unlink(id) if self.part(id).is_some_and(|part| part.kind == Kind::Rail) => {
+                self.unjoin_rail(id)
+            }
             // Either end of a driveshaft takes it off.
             Command::Unlink(id) => self.edit(self.far_joint(id), |part| {
                 // First what it moves or feeds, then its rods, then its belt.
@@ -439,6 +445,22 @@ impl World {
                 if self.save.stock.gated {
                     ensure(self.save.stock.torches > 0, "No scouting torches left. Craft some (press C).")?;
                     self.save.stock.torches -= 1;
+                }
+                Ok(())
+            }
+            Command::UseWeapon(weapon) => {
+                let stock = &mut self.save.stock;
+                let (have, used_up) = match weapon.as_str() {
+                    "skillet" => (&mut stock.skillet_tier, 0),
+                    "boot" => (&mut stock.boot_tier, 0),
+                    "kettle" => (&mut stock.kettle_tier, 0),
+                    "jar" => (&mut stock.slime_jars, 1),
+                    "keg" => (&mut stock.kegs, 1),
+                    _ => return refuse("Unknown weapon."),
+                };
+                if stock.gated {
+                    ensure(*have > 0, "You have none of those. Make one at a workbench (C).")?;
+                    *have -= used_up;
                 }
                 Ok(())
             }
@@ -636,6 +658,7 @@ impl World {
 
     /// Why a new part cannot go here, if it can't.
     pub fn place_problem(&self, place: &Place) -> Outcome {
+        let place = &self.settle(place)?;
         let part = place.part();
         ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
         if self.save.stock.gated && matches!(place.kind, Kind::Wheel | Kind::Pump) {
@@ -655,13 +678,15 @@ impl World {
     fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
         let mut ignore = ignore.to_vec();
         ignore.extend(self.slots_into(part));
-        match self.blocker(&part.base(), part.size() * 0.5, &ignore) {
+        let (pose, half) = solid_of(part.kind, part.base(), part.size() * 0.5);
+        match self.blocker(&pose, half, &ignore) {
             Some(blocker) => refuse(format!("{what} by {blocker}.")),
             None => Ok(()),
         }
     }
 
     fn place(&mut self, place: &Place) -> Outcome {
+        let place = &self.settle(place)?;
         self.place_problem(place)?;
         let mut part = place.part();
         if let Some(support) = self.part(place.on) {
@@ -690,6 +715,11 @@ impl World {
             }
         }
         ensure(!gone.is_empty(), "Nothing to remove.")?;
+        let under_cart = gone.iter().any(|&id| {
+            let on_rail = self.part(id).filter(|part| part.kind == Kind::Rail).map_or(0, |_| self.load_of(id));
+            on_rail != 0 && !gone.contains(&on_rail)
+        });
+        ensure(!under_cart, "A cart starts on that rail. Take the cart off first.")?;
         let mut changes: Vec<Change> =
             gone.iter().map(|&id| Change { id, before: self.part(id).cloned(), after: None }).collect();
         for Machine { id, part, .. } in &self.save.machines {
@@ -785,6 +815,14 @@ impl World {
             let rods = then.rods.clone();
             (Part { to: then.to, from: then.from, rods, ..now.clone() }) == *then
         };
+        // A longer or shorter track would put a cart that is under way somewhere else.
+        let rails = |change: &Change| {
+            let then = change.target(way).filter(|part| part.kind == Kind::Rail);
+            self.track_in_use(change.id, &gone) || then.is_some_and(|part| self.track_in_use(part.to, &gone))
+        };
+        if changes.iter().any(rails) {
+            return true;
+        }
         changes.iter().any(|change| match (self.part(change.id), change.target(way)) {
             (Some(now), Some(then)) if only_links(now, then) => now.to != then.to && holding(change.id),
             (Some(_), None) => holding(change.id),
@@ -805,7 +843,7 @@ impl World {
         self.redo.retain(|entry| entry.actor != actor);
     }
 
-    fn commit(&mut self, changes: Vec<Change>) -> Outcome {
+    pub(crate) fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
         self.apply(&changes, Way::Forward);
@@ -870,6 +908,7 @@ impl World {
     fn build_changed(&mut self) {
         self.revision += 1;
         self.rewire();
+        self.reset_empty_rails();
     }
 
     fn step_history(&mut self, way: Way) -> Outcome {
@@ -1049,12 +1088,13 @@ impl World {
         let part = self.part(id)?;
         let mover = match part.kind {
             Kind::Sheave => self.winch_over(id),
+            Kind::Rail => self.start_for(id).map_or(id, |at| self.save.machines[at].id),
             _ => id,
         };
         let load = self.load_of(mover);
         let drives = self.part(mover).is_some_and(|part| part.kind.drives());
         let mover = match self.part(load) {
-            Some(hinge) if drives && hinge.kind == Kind::Hinge => load,
+            Some(worked) if drives && worked.kind.takes_motor() => load,
             Some(_) if drives => mover,
             _ => self.driver_of(id),
         };
@@ -1096,7 +1136,12 @@ impl World {
         ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
         let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
+        let docked = self.docked(at);
         let state = self.state_mut(at);
+        if docked {
+            state.job = 0.0; // Send it on. Another press turns it around.
+            return Ok(());
+        }
         ensure(!hinge || state.free, "The hinge is locked. Press E on it to unlock it.")?;
         state.goal = match state.progress {
             // Up from where it hangs to where it was built, and only then further.
@@ -1395,6 +1440,9 @@ impl World {
         let s = &self.save.stock;
         match key {
             "clay" => s.clay,
+            "slime" => s.slime,
+            "slime_jars" => s.slime_jars,
+            "kegs" => s.kegs,
             "brick" => s.brick,
             "cut_stone" => s.cut_stone,
             "copper_ore" => s.copper_ore,
@@ -1420,6 +1468,9 @@ impl World {
         let s = &mut self.save.stock;
         match key {
             "clay" => s.clay += delta,
+            "slime" => s.slime += delta,
+            "slime_jars" => s.slime_jars += delta,
+            "kegs" => s.kegs += delta,
             "brick" => s.brick += delta,
             "cut_stone" => s.cut_stone += delta,
             "copper_ore" => s.copper_ore += delta,

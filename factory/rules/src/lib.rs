@@ -4,11 +4,13 @@
 //! it only through [`World::execute`]; time passes only through [`World::step`].
 mod commands;
 mod crawl;
+mod docks;
 mod ground;
 pub mod layout;
 mod links;
 pub mod maths;
 pub mod parts;
+mod rails;
 pub mod recipes;
 mod rods;
 mod simulate;

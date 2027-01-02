@@ -2,7 +2,8 @@
 //! and around whatever they have built. Nothing is stored, so a new tunnel or a shut gate
 //! counts from the next search.
 use crate::{
-    maths::{Basis, Pose, Vec3, vec3},
+    maths::{Basis, Bounds, Pose, Vec3, vec3},
+    parts::{Id, Kind, WHEEL_RPM},
     world::World,
 };
 use std::{
@@ -16,6 +17,8 @@ const PACE: f32 = 0.5;
 const BODY: f32 = 0.24;
 /// A surface this near is near enough to hold on to. The land measures up to one metre.
 const GRIP: f32 = 0.95;
+/// A walker needs ground this far under the middle of its place.
+const STAND: f32 = 0.55;
 /// Places looked at before a search gives up.
 const MOST: usize = 4000;
 
@@ -51,36 +54,83 @@ fn gap(a: Spot, b: Spot) -> u32 {
 /// Remembers which places are free during one search.
 struct Burrow<'a> {
     world: &'a World,
+    /// It keeps to floors, and goes at plain oak as if it were not there.
+    walks: bool,
+    /// Trip plates and whatever else does not hold it up.
+    open: Vec<Id>,
     free: HashMap<Spot, bool>,
 }
 
 impl Burrow<'_> {
+    fn new(world: &World, walks: bool) -> Burrow<'_> {
+        let open = world.save.machines.iter().filter(|m| {
+            m.part.kind == Kind::Trip || m.part.is_plain_oak() && (walks || world.is_jammed(m.id))
+        });
+        Burrow { world, walks, open: open.map(|m| m.id).collect(), free: HashMap::new() }
+    }
+
     fn free(&mut self, spot: Spot) -> bool {
-        let world = self.world;
+        let (world, walks, open) = (self.world, self.walks, &self.open);
         *self.free.entry(spot).or_insert_with(|| {
             let at = middle(spot);
             let away = world.land.distance([at.x, at.y, at.z]);
             let pose = Pose { basis: Basis::IDENTITY, origin: at };
-            away > 0.0 && away < GRIP && world.blocker(&pose, Vec3::ONE * BODY, &[]).is_none()
+            away > 0.0
+                && away < GRIP
+                && (!walks || world.land.distance([at.x, at.y - STAND, at.z]) <= 0.0)
+                && world.blocker(&pose, Vec3::ONE * BODY, open).is_none()
         })
     }
 
     /// The nearest free place to a point, which may be inside a player, a machine or a wall.
     fn near(&mut self, at: Vec3) -> Option<Spot> {
         let base = spot_at(at);
-        let mut all: Vec<Spot> = (0..343)
-            .map(|i| [base[0] + i % 7 - 3, base[1] + i / 7 % 7 - 3, base[2] + i / 49 - 3])
-            .collect();
+        let mut all: Vec<Spot> =
+            (0..343).map(|i| [base[0] + i % 7 - 3, base[1] + i / 7 % 7 - 3, base[2] + i / 49 - 3]).collect();
         all.sort_by_key(|&spot| gap(spot, base));
         all.into_iter().find(|&spot| self.free(spot))
     }
 }
 
 impl World {
+    /// Tells trip plates where creatures are. Goblins know to step over them.
+    pub fn set_creatures(&mut self, at: Vec<Vec3>) {
+        self.creatures = at;
+    }
+
+    /// The parts that a box of this half size touches.
+    pub fn parts_around(&self, at: Vec3, half: f32) -> Vec<Id> {
+        let (pose, half) = (Pose { basis: Basis::IDENTITY, origin: at }, Vec3::ONE * half);
+        let bounds = Bounds::around(at, Vec3::ONE * half.length());
+        let parts = (0..self.save.machines.len()).filter(|&i| self.wiring.touches(i, &pose, half, &bounds));
+        parts.map(|i| self.save.machines[i].id).collect()
+    }
+
+    /// How many times a second a hammer comes down, with or without work under it.
+    pub fn beats(&self, id: Id) -> f64 {
+        let Some(at) = self.find(id) else { return 0.0 };
+        let hammer = matches!(self.part_at(at).kind, Kind::CamHammer | Kind::TripHammer);
+        if !hammer || self.is_jammed(id) { 0.0 } else { self.runs_at(at).abs() * WHEEL_RPM / 60.0 }
+    }
+
     /// The way from one point to another, or as near to it as a creature can get.
     /// Empty if it has nowhere to go.
     pub fn crawl_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
-        let mut burrow = Burrow { world: self, free: HashMap::new() };
+        self.way_for(Burrow::new(self, false), from, to)
+    }
+
+    /// The same for a heavy creature that keeps to floors and batters its way through plain oak.
+    pub fn walk_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        self.way_for(Burrow::new(self, true), from, to)
+    }
+
+    /// A creature knocks a plain oak part loose, so that it no longer keeps anything out.
+    /// Nothing is lost: the part stays, and is set straight the way a wedged machine is freed.
+    pub fn batter(&mut self, id: Id) -> bool {
+        self.part(id).is_some_and(|part| part.is_plain_oak()) && self.save.jammed.insert(id)
+    }
+
+    fn way_for(&self, mut burrow: Burrow, from: Vec3, to: Vec3) -> Vec<Vec3> {
         let Some(start) = burrow.near(from) else { return Vec::new() };
         let goal = burrow.near(to).unwrap_or_else(|| spot_at(to));
         let mut came: HashMap<Spot, (Spot, u32)> = HashMap::from([(start, (start, 0))]);
@@ -117,7 +167,7 @@ impl World {
     /// Places a creature could come out at: joined to `from` by open tunnel, and between
     /// `least` and `most` metres away along it.
     pub fn crawl_spots(&self, from: Vec3, least: f32, most: f32) -> Vec<Vec3> {
-        let mut burrow = Burrow { world: self, free: HashMap::new() };
+        let mut burrow = Burrow::new(self, false);
         let Some(start) = burrow.near(from) else { return Vec::new() };
         let mut steps: HashMap<Spot, u32> = HashMap::from([(start, 0)]);
         let mut queue = VecDeque::from([start]);

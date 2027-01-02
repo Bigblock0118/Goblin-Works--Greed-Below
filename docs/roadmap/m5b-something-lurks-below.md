@@ -1,6 +1,6 @@
 # M5b · Something Lurks Below
 
-**Status:** Started. The main rules are decided (2027-01-01), and a first grub can be fought in the Creature Test Burrow (2027-01-02).
+**Status:** Started. The main rules are decided (2027-01-01), and three creatures can be fought in the Creature Test Burrow (2027-01-02).
 **Goal:** Digging deep wakes creatures, so going down for richer ore becomes a risk you build for and fight through.
 **Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed. Creatures need deep ground, and land that loads around each player.
 **Decisions:** [004 Dig Anywhere](../decisions/004-dig-anywhere.md) · [002 Building & Parts](../decisions/002-building-and-parts.md)
@@ -23,12 +23,18 @@ Choose **Creature Test Burrow** in the main menu. It is a small dug-out burrow u
 - **M5b.1:** One Rock-Borer Grub finds its way through dug tunnels and around parts. The host runs it, and guests see it.
 - **M5b.2:** Any hand tool hits it. Guests see their own hits at once and the host decides. Two people on separate computers still have to try this.
 - **M5b.3:** Digging and loud machines in deep ground build up noise. Dust, creaks and shaking lamps come first, then a 12 second warning.
+- **M5b.4, first traps:** Creatures press trip plates, so a plate can drop a gate. A part that falls or swings into the grub hurts it and lays it flat. A powered drop hammer pounds even with no ore: it is the loudest thing underground, so it lures the grub over and hits it. At 15 rpm or more it strikes before the grub can wedge it. The burrow has one of each to copy, and Backspace sets a fallen gate again. Goblins don't set plates off.
+- **M5b.5, weapons:** Keys 7 to 0 hold a skillet and pot lid (hold right click to block), a boot launcher that kicks back, a steam kettle, a slime jar and a blasting keg. Each is crafted in a campaign, and free in sandbox games and the burrow. What they do is in `game/creatures/arms.gd`. Any hand tool also knocks a wedged machine loose.
+- **More creatures:** The burrow sends three kinds in turn. Under open rock the **Rock-Borer Grub** comes from 16 m of cover, the **Cave Silk-Stalker** from 30 m and the **Ironback Delver** from 60 m. What sets them apart is in `game/creatures/habits.gd`.
+  - The stalker is blind and hears goblins move. It creeps along the roof until it is over one, hangs there for a second and drops. It spins silk over machines. Steam sends it running and takes the silk off, and it keeps out of the light of a work-lamp (6 m).
+  - The delver scrapes the floor and then charges in a straight line. If it hits a wall it is dazed, and slime makes it skid further. Its plates turn a light hit from the front unless it is dazed. It knocks plain oak loose, which stays where it is until E sets it straight. Oak with iron straps (the normal retrofit, I) stops it.
+- **Sounds:** Each creature has a voice before it strikes, at a machine and when hurt, and each weapon has its own sound. `game/audio/make_creature_sounds.py` makes them.
 - **M5b.5, in part:** Goblins have three hearts. A beaten goblin can be helped up for 15 seconds, or wakes at camp with everything they carried.
 - **M5b.6, in part:** The grub wedges machines. They stop, keep their cargo, and are freed in place with E.
 
-The same rules already apply wherever the map is deep enough. Still to do: traps and gates made for defense, the other weapons and creatures, and a proper model and sounds.
+The same rules already apply wherever the map is deep enough. Still to do: a playtest on two computers.
 
-First numbers, to be tuned by playing: the grub takes 6 hits, rears up for 0.8 seconds before it bites, and moves slower than a walking goblin. The deep stays quiet for 90 seconds after it is beaten.
+First numbers, to be tuned by playing: the grub takes 6 hits, rears up for 0.8 seconds before it bites, and moves slower than a walking goblin. The stalker takes 5 and the delver 12. The deep stays quiet for 90 seconds after it is beaten.
 
 ## What it costs
 

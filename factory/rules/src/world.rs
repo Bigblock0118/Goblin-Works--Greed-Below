@@ -89,6 +89,12 @@ pub struct Stock {
     pub goggles_tier: i64,
     pub pot_hat_tier: i64,
     pub rag_chute_tier: i64,
+    /// Weapons. The jars and kegs are used up.
+    pub skillet_tier: i64,
+    pub boot_tier: i64,
+    pub kettle_tier: i64,
+    pub slime_jars: i64,
+    pub kegs: i64,
     pub unlocked: bool,
     pub gated: bool,
     pub power: bool,
@@ -172,6 +178,11 @@ impl Default for Save {
                 goggles_tier: 0,
                 pot_hat_tier: 0,
                 rag_chute_tier: 0,
+                skillet_tier: 0,
+                boot_tier: 0,
+                kettle_tier: 0,
+                slime_jars: 0,
+                kegs: 0,
                 unlocked: false,
                 gated: false,
                 power: true,
@@ -212,6 +223,10 @@ pub struct World {
     pub(crate) spins: Spins,
     /// The way each worker is walking, by its id. Worked out again after a load.
     pub(crate) trips: HashMap<i64, crate::walk::Trip>,
+    /// Where creatures are. Only the host tells this, and it is not saved.
+    pub(crate) creatures: Vec<Vec3>,
+    /// Trip plates that creatures trod on, and the seconds until each springs back.
+    pub(crate) trodden: HashMap<Id, f64>,
 }
 
 impl World {
@@ -489,6 +504,9 @@ impl World {
             "goggles" => s.goggles_tier,
             "pot_hat" => s.pot_hat_tier,
             "rag_chute" => s.rag_chute_tier,
+            "skillet" => s.skillet_tier,
+            "boot" => s.boot_tier,
+            "kettle" => s.kettle_tier,
             _ => 0,
         }
     }
@@ -505,6 +523,9 @@ impl World {
             "goggles" => s.goggles_tier = tier,
             "pot_hat" => s.pot_hat_tier = tier,
             "rag_chute" => s.rag_chute_tier = tier,
+            "skillet" => s.skillet_tier = tier,
+            "boot" => s.boot_tier = tier,
+            "kettle" => s.kettle_tier = tier,
             _ => {}
         }
     }
@@ -646,7 +667,8 @@ impl World {
                 continue;
             }
             if self.save.jammed.contains(&m.id) {
-                pick_hint(&mut bottleneck, 94, &mut best_rank, &format!("{} jammed by a grub", k.title()));
+                let what = if m.part.is_plain_oak() { "knocked loose" } else { "jammed by a creature" };
+                pick_hint(&mut bottleneck, 94, &mut best_rank, &format!("{} {what}", k.title()));
                 continue;
             }
             match &s.status {
@@ -772,8 +794,12 @@ impl World {
     }
 
     /// Relative underground tremor noise emitted by a running machine (used by Phase 7 M5b).
+    /// A hammer that pounds with nothing under it is as loud as one at work, so it makes a lure.
     pub fn machine_noise(&self, id: Id) -> f64 {
         let Some(at) = self.find(id) else { return 0.0 };
+        if self.beats(id) > 0.0 {
+            return if self.part_at(at).kind == Kind::CamHammer { 18.0 } else { 8.0 };
+        }
         if self.state_at(at).status.canonical() != "Powered" {
             return 0.0;
         }

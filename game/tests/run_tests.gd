@@ -8,8 +8,10 @@ const Examples := preload("res://examples.gd")
 const ReviewGates := preload("res://tests/review_gates.gd")
 const ValleyWalk := preload("res://tests/valley_walk.gd")
 const CreatureGates := preload("res://tests/creature_gates.gd")
+const Rails := preload("res://tests/rails.gd")
 const Slapstick := preload("res://tests/slapstick.gd")
 const Walking := preload("res://tests/walking.gd")
+const Wildlife := preload("res://tests/wildlife.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
@@ -94,8 +96,10 @@ func _run() -> void:
 	await ReviewGates.run_all(self)
 	await ValleyWalk.run_all(self)
 	await CreatureGates.run_all(self)
+	await Rails.run_all(self)
 	await Slapstick.run_all(self)
 	await Walking.run_all(self)
+	await Wildlife.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")
 	DirAccess.remove_absolute(LOOK_PATH)

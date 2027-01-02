@@ -15,6 +15,9 @@ static func run_all(suite: SceneTree) -> void:
 	print("-- M5b creatures")
 	_zones(suite)
 	await _attack(suite)
+	await _traps(suite)
+	await _weapons(suite)
+	await load("res://tests/creature_kinds.gd").run_all(suite)
 	await _hands_on(suite)
 	await _coop(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
@@ -148,6 +151,131 @@ static func _attack(suite: SceneTree) -> void:
 	game.queue_free()
 
 
+## Traps from the normal parts: the burrow's drop gate, and its drop hammer as bait.
+static func _traps(suite: SceneTree) -> void:
+	var game := await _game(suite, suite.root)
+	game.start_creature_practice()
+	game.world.save_path = SAVE
+	game.set_physics_process(false)
+	game.creatures.set_physics_process(false)
+	var world: World = game.world
+	var den: Den = game.creatures.den
+	var grove := Geo.origin("grove")
+	var room: Vector3 = grove + game.creatures.PRACTICE_ROOM
+	var behind := grove + Vector3(-6.0, -9.0, 9.6)
+	var hinge := _part(world, "hinge")
+	var iron: int = world.iron_total()
+	den.pressure = 0.0
+	den.calm = 60.0
+	for i in 60:
+		world.step(TICK)
+	suite.check(hinge != 0 and world.state(hinge).prog == 0.0, "the gate hangs open")
+	suite.check(world.crawl_path(room + Vector3(0, 0.5, 2), behind)[-1].distance_to(behind) < 1.0, "and the way under it is clear")
+	den.put_grub(room + Vector3(0.5, 0.5, 2.5))
+	suite.check(_until(game, behind, 10.0, func() -> bool: return _happened(den, "crushed")), "the grub treads on the plate and the gate falls on it")
+	suite.check(den.grub.hp == Den.GRUB_HEALTH - 3 and den.grub.mood == "stunned", "which hurts it and lays it flat")
+	_until(game, behind, 15.0, func() -> bool: return false)
+	suite.check(not _happened(den, "bite") and den.grub.at.z < grove.z + game.creatures.GATE, "the shut gate keeps it from the goblin behind")
+	suite.check(world.save_game() and world.load_game() and absf(world.state(hinge).prog) > 0.9, "the gate is still shut after a reload")
+	den.reset()
+	world.step(2.0)
+	suite.check(world.execute({"c": "safe_reset", "id": hinge}) == "" and world.state(hinge).prog == 0.0, "and is set again with one key")
+	world.step(1.0)
+	suite.check(world.state(hinge).prog == 0.0, "then stays up")
+
+	den.practice = AABB(grove + game.creatures.PRACTICE_SPACE.position, game.creatures.PRACTICE_SPACE.size)
+	den.calm = 60.0
+	var hammer := _part(world, "cam_hammer")
+	suite.check(world.beats(hammer) == 0.0 and world.machine_noise(hammer) == 0.0, "the drop hammer starts still and quiet")
+	world.execute({"c": "toggle", "id": _part(world, "lever")})
+	world.step(TICK)
+	world.step(TICK)
+	suite.check(world.beats(hammer) > 0.0 and world.machine_noise(hammer) > world.machine_noise(_part(world, "crusher")), "its lever makes it the loudest thing there, even with no ore")
+	den.put_grub(room + Vector3(-1.5, 0.5, 1.5))
+	var far: Vector3 = grove + game.creatures.PRACTICE_START
+	suite.check(_until(game, far, 20.0, func() -> bool: return not den.grub.is_empty() and den.grub.mood == "beaten"), "the grub goes for it and is pounded flat")
+	suite.check(not world.is_jammed(hammer) and world.iron_total() == iron, "before it can wedge the hammer, and the iron still adds up")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+## Each weapon does its own job, and costs what it says.
+static func _weapons(suite: SceneTree) -> void:
+	var game := await _game(suite, suite.root)
+	game.start_creature_practice()
+	game.world.save_path = SAVE
+	game.set_physics_process(false)
+	game.creatures.set_physics_process(false)
+	var world: World = game.world
+	var den: Den = game.creatures.den
+	var room: Vector3 = Geo.origin("grove") + game.creatures.PRACTICE_ROOM
+	var feet := room + Vector3(0.5, 0.0, 3.5)
+	var eye := feet + Vector3.UP
+	den.calm = 60.0
+	den.step(TICK, {1: feet})
+	var ahead := func(far: float) -> Dictionary:
+		den.put_grub(feet + Vector3(0, 0.5, -far))
+		den.grub.mood = "emerge"
+		den.grub.t = -60.0
+		return den.grub
+	var use := func(weapon: String) -> String:
+		for i in 150:  # Until the last one is ready again.
+			den.arms.step(TICK)
+		den.events.clear()
+		return game.run({"c": "weapon", "k": weapon, "p": eye, "d": (den.grub.at - eye).normalized()})
+
+	var grub: Dictionary = ahead.call(1.6)
+	suite.check(use.call("skillet") == "" and grub.hp == 5 and grub.mood == "stunned" and grub.hold > Den.STUN, "the skillet rings a grub's head for longer than a pickaxe does")
+	grub = ahead.call(1.6)
+	grub.mood = "windup"
+	grub.t = 0.0
+	grub.prey = 1
+	den.arms.guard(1, true, Vector3.FORWARD)
+	for i in 60:
+		den.arms.guard(1, true, Vector3.FORWARD)
+		den.step(TICK, {1: feet})
+	suite.check(_happened(den, "gong") and den.goblins[1].hp == Den.HEARTS, "the lid stops a bite from the front and leaves the grub reeling")
+	den.arms.guard(1, true, Vector3.BACK)
+	suite.check(not den.arms.blocks(1, grub.at), "but not one from behind")
+	den.arms.guard(1, false, Vector3.BACK)
+
+	grub = ahead.call(3.0)
+	var at: Vector3 = grub.at
+	suite.check(use.call("boot") == "" and grub.hp == 4 and grub.at.distance_to(at) >= 1.0, "the boot hits from further off and sends it flying (%.1f m)" % grub.at.distance_to(at))
+	grub = ahead.call(3.0)
+	at = grub.at
+	for i in 3:
+		use.call("kettle")
+	suite.check(grub.hp == 5 and grub.at.distance_to(at) > 0.4, "steam drives it back and scalds it")
+	var puffs := 0
+	for i in 20:
+		for j in 26:
+			den.arms._busy[1] = maxf(0.0, den.arms._busy.get(1, 0.0) - TICK)
+		game.run({"c": "weapon", "k": "kettle", "p": eye, "d": Vector3.FORWARD})
+		puffs = den.arms.steam_of(1)
+	suite.check(puffs == 0, "a kettle runs out of steam")
+	for i in 60 * 12:
+		den.arms.step(TICK)
+	suite.check(den.arms.steam_of(1) == den.Arms.STEAM_MOST, "and boils up again")
+
+	grub = ahead.call(3.0)
+	use.call("jar")
+	suite.check(_until(game, feet, 2.0, func() -> bool: return not den.arms.slimes.is_empty()) and grub.slow > 0.5, "a jar breaks into slime that holds what is in it")
+	suite.check(grub.hp == Den.GRUB_HEALTH, "without hurting it")
+	den.arms.reset()
+	grub = ahead.call(3.0)
+	var iron: int = world.iron_total()
+	var open: float = world.land_distance(grub.at + Vector3.DOWN)
+	use.call("keg")
+	suite.check(not _until(game, feet + Vector3(0, 0, 6), 1.5, func() -> bool: return _happened(den, "blast")), "a keg gives time to run")
+	suite.check(_until(game, feet + Vector3(0, 0, 6), 2.0, func() -> bool: return _happened(den, "blast")) and grub.hp == Den.GRUB_HEALTH - Den.Arms.BLAST_HURT, "then goes off and hurts the grub")
+	suite.check(world.land_distance(grub.at + Vector3.DOWN) > open or den.events.any(func(event: Dictionary) -> bool: return event.e == "blast" and world.land_distance(event.at) > 0.6), "and digs a hole")
+	suite.check(world.iron_total() == iron and den.goblins[1].hp == Den.HEARTS, "the iron still adds up, and no goblin lost a heart")
+	suite.check(den.arms.use(1, "trebuchet", eye, Vector3.FORWARD) != "", "nothing else is a weapon")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
 ## The player's own hands: the swing, a bite, being beaten and waking at camp.
 static func _hands_on(suite: SceneTree) -> void:
 	var game := await _game(suite, suite.root)
@@ -233,6 +361,15 @@ static func _coop(suite: SceneTree) -> void:
 	guest.builder._execute_tool_impact("dig")
 	await suite.frames(20)
 	suite.check(den.grub.hp == Den.GRUB_HEALTH - 1 and guest.creatures.seen.grub.hp == den.grub.hp, "a guest's hit counts for both")
+	guest.builder.tool = "jar"
+	suite.check(guest.creatures.fire() and not guest.creatures.fire(), "a guest throws a jar, one at a time")
+	await suite.frames(60)
+	suite.check(den.arms.slimes.size() == 1 and guest.creatures.seen.slimes.size() == 1 and guest.creatures._effects._slimes[0].visible, "and both see its slime")
+	guest.builder.tool = "skillet"
+	guest.send({"c": "guard", "up": true, "d": -guest.player.camera.global_basis.z})
+	await suite.frames(8)
+	suite.check(den.arms.blocks(id, guest.player.position - guest.player.camera.global_basis.z), "the host knows the guest's lid is up")
+	guest.builder.tool = "dig"
 	den.grub = {}
 	den.calm = 60.0
 

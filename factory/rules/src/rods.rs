@@ -2,10 +2,17 @@
 //!
 //! Each part reads its rods as they were a moment ago, so a pull passes one part per step.
 //! That lets rods run in a circle: two linkages can remember something, and one can tick.
-use crate::{maths::Bounds, maths::Vec3, parts::*, world::World};
+use crate::{
+    maths::{Basis, Bounds, Pose, Vec3, vec3},
+    parts::*,
+    world::World,
+};
 
 /// How near something must come to press a trip plate, in metres.
 const TRIP_REACH: f32 = 0.1;
+/// Half the size of a creature, legs included, and how long a plate stays down after it.
+const TREAD: Vec3 = vec3(0.45, 0.8, 0.45);
+const TRIP_SPRING: f64 = 1.5;
 /// How far a rod gives before it lets go of something that moves.
 const ROD_GIVE: f32 = 0.25;
 
@@ -40,12 +47,34 @@ impl World {
         near.iter().any(|&other| self.wiring.touches(other, &node.pose, half, &bounds))
     }
 
+    /// Is a creature on this trip plate?
+    fn trodden_by(&self, trip: usize, creature: Vec3) -> bool {
+        let pose = Pose { basis: Basis::IDENTITY, origin: creature };
+        let bounds = Bounds::around(creature, TREAD);
+        self.wiring.touches(trip, &pose, TREAD, &bounds)
+    }
+
     /// Passes every pull on by one part.
     pub(crate) fn pull_rods(&mut self, delta: f64) {
         let mut changes: Vec<(usize, State)> = Vec::new();
         for (trip, near) in &self.wiring.near_trips {
             let goal = i64::from(self.pressed(*trip, near));
             changes.push((*trip, State { goal, ..self.state_at(*trip).clone() }));
+        }
+        // A creature's weight holds a plate down a little longer than it stands there.
+        for (at, _) in &self.wiring.near_trips {
+            if self.creatures.iter().any(|&creature| self.trodden_by(*at, creature)) {
+                self.trodden.insert(self.save.machines[*at].id, TRIP_SPRING);
+            }
+        }
+        self.trodden.retain(|_, left| {
+            *left -= delta;
+            *left > 0.0
+        });
+        for (at, state) in &mut changes {
+            if self.trodden.contains_key(&self.save.machines[*at].id) {
+                state.goal = 1;
+            }
         }
         let mut hinges: Vec<(usize, bool)> = Vec::new();
         // Wireless Act 5 RunicRelay channels: any pulled relay on channel C triggers all on C.
