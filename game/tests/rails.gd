@@ -41,10 +41,13 @@ static func _between_areas(suite: SceneTree) -> void:
 	if line.cart == 0:
 		return
 	var home: Vector3 = world.pose(line.cart).origin
-	suite.check(_until(world, 90.0, func() -> bool: return world.state(start).prog > 0.5), "the winch sets off by itself once the bin is full")
+	suite.check(_until(world, 90.0, func() -> bool: return world.state(start).t > 0.0), "the winch sets off by itself once both bins are full, and a clamp catches the cart")
+	suite.check(world.save_game() and world.load_game() and world.state(start).t > 0.0, "a game can be saved and loaded while the clamp holds it")
+	suite.check(_until(world, 30.0, func() -> bool: return world.state(start).t == 0.0) and world.state(line.second_bin)["in"] == 0 and world.state(line.bin)["in"] > 0, "one load tips out there, and the other stays on")
+	suite.check(_until(world, 90.0, func() -> bool: return world.state(start).prog > 0.5), "then it goes on by itself")
 	var at: Vector3 = world.pose(line.cart).origin
 	var held: int = world.state(line.bin)["in"]
-	suite.check(held > 0 and world.pose(line.bin).origin.distance_to(at + Vector3(0, 0.7, 0)) < 0.01, "the ore rides along (%d)" % held)
+	suite.check(held > 0 and world.pose(line.bin).origin.distance_to(world.pose(line.cart) * Vector3(-0.4, 0.7, 0)) < 0.02, "the ore rides along (%d)" % held)
 	suite.check(world.save_game(), "a game can be saved with a cart on its way")
 	_until(world, 10.0, func() -> bool: return false)
 	suite.check(world.load_game() and world.pose(line.cart).origin.distance_to(at) < 0.01 and world.state(line.bin)["in"] == held and world.iron_total() == World.ORE, "loading puts the cart and its ore back where they were")
@@ -52,7 +55,7 @@ static func _between_areas(suite: SceneTree) -> void:
 	var end: Vector3 = world.pose(line.cart).origin
 	suite.check(Geo.site_at(home) == "quarry" and Geo.site_at(end) == "marsh" and end.y < -12.0, "which is in the marsh, %d m away" % roundi(home.distance_to(end)))
 	suite.check(_until(world, 90.0, func() -> bool: return world.state(start).prog == 0.0), "then the cart comes back for more")
-	suite.check(_until(world, 200.0, func() -> bool: return world.state(line.chest)["in"] >= 3), "and ingots pile up in the marsh, with all %d iron accounted for" % World.ORE)
+	suite.check(_until(world, 250.0, func() -> bool: return world.state(line.chest)["in"] >= 3 and world.state(line.halfway_chest)["in"] >= 3), "and ingots pile up at both stops, with all %d iron accounted for" % World.ORE)
 
 
 static func _game(suite: SceneTree, parent: Node) -> Node3D:
@@ -149,16 +152,23 @@ static func _coop(suite: SceneTree) -> void:
 	for i in 10:
 		host.send({"c": "work", "id": line.cart})
 		await suite.frames(6)
+	# Let the clamp catch it, so that the guest comes back to a held cart.
+	var start: int = line.rails[0]
+	for i in 60 * 90:
+		if host.world.state(start).t > 0.0:
+			break
+		if i % 20 == 0:
+			host.world.execute({"c": "work", "id": line.cart})
+		host.world.step(TICK)
+	host.set_physics_process(false)
 	guest = await _seat(suite, "RailGuest")
 	suite.check(guest.net.join("127.0.0.1", PORT) == OK, "the guest comes back with the cart on its way")
 	await suite.frames(90)
 	# Hold both still, so that one moment is compared.
-	host.set_physics_process(false)
-	await suite.frames(30)
 	guest.set_physics_process(false)
 	host.net._sent = 0
 	await suite.frames(30)
-	suite.check(host.world.state(line.rails[0]).prog > 0.0 and suite.snapshot(host.world) == suite.snapshot(guest.world), "both have the same cart, track and cargo")
+	suite.check(host.world.state(start).t > 0.0 and suite.snapshot(host.world) == suite.snapshot(guest.world), "both have the same cart in the same clamp, with the same cargo")
 	suite.check(host.world.iron_total() == World.ORE, "and no iron was lost")
 	guest.net.leave()
 	host.net.leave()

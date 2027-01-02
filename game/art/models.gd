@@ -1032,23 +1032,23 @@ static func _cart_axle(kit: Shapes, at: Vector3) -> void:
 static func _dock_post(kit: Shapes) -> void:
 	kit.bar(Vector3(-0.25, -0.35, 0), Vector3(0.25, -0.35, 0), 0.4, 0.1, Y, "oak_beam", 0.01, "oak_end")
 	for x: float in [-0.17, 0.17]:
-		kit.bar(Vector3(x, -0.32, 0.04), Vector3(x, 0.3, 0.04), 0.12, 0.14, X, "oak_beam", 0.008, "oak_end")
-		kit.bar(Vector3(x, -0.3, 0.19), Vector3(x, -0.02, 0.1), 0.08, 0.07, X, "oak_beam", 0.005, "oak_end")
-		kit.hoop(Vector3(x, 0.24, 0.04), Y, 0.1, 0.04, 0.015, "iron_plate", 4)
-	kit.bar(Vector3(-0.25, 0.33, 0.04), Vector3(0.25, 0.33, 0.04), 0.17, 0.07, Y, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(x, -0.32, 0.04), Vector3(x, 0.22, 0.04), 0.12, 0.14, X, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(x, -0.3, 0.16), Vector3(x, -0.02, 0.1), 0.08, 0.07, X, "oak_beam", 0.005, "oak_end")
+		kit.hoop(Vector3(x, 0.17, 0.04), Y, 0.1, 0.04, 0.015, "iron_plate", 4)
+	kit.bar(Vector3(-0.25, 0.25, 0.04), Vector3(0.25, 0.25, 0.04), 0.17, 0.07, Y, "oak_beam", 0.008, "oak_end")
 	kit.bar(Vector3(0, 0.05, -0.1), Vector3(0, 0.05, 0.17), 0.2, 0.05, Y, "iron_plate", 0.002)
 	# A brass bell, as a cart's stop should have.
-	kit.turned(Vector3(0, 0.37, 0.04), Y, [Vector2(0, 0.075), Vector2(0.02, 0.06), Vector2(0.07, 0.045), Vector2(0.1, 0.015), Vector2(0.11, 0)], "brass", 16)
+	kit.turned(Vector3(0, 0.285, 0.04), Y, [Vector2(0, 0.075), Vector2(0.02, 0.06), Vector2(0.07, 0.045), Vector2(0.1, 0.015), Vector2(0.11, 0)], "brass", 16)
 
 
 ## The sliding iron bar with a claw at each end. View.gd pushes it at the cart's frame.
 static func _dock_jaws(kit: Shapes) -> void:
-	kit.bar(Vector3(0, 0.1, -0.16), Vector3(0, 0.1, 0.2), 0.09, 0.05, Y, "iron_bar", 0.002)
-	kit.bar(Vector3(-0.34, 0.1, -0.18), Vector3(0.34, 0.1, -0.18), 0.05, 0.08, Y, "iron_plate", 0.002)
-	for x: float in [-0.32, 0.32]:
-		kit.bar(Vector3(x, 0.1, -0.16), Vector3(x * 0.9, 0.1, -0.29), 0.05, 0.08, Y, "iron_plate", 0.002)
-		kit.rivet(Vector3(x, 0.145, -0.18), Y, "brass", 0.022)
-	kit.turned(Vector3(0, 0.1, 0.19), Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.04, 0.05), Vector2(0.04, 0)], "brass", 14)
+	kit.bar(Vector3(0, 0.1, -0.1), Vector3(0, 0.1, 0.18), 0.09, 0.05, Y, "iron_bar", 0.002)
+	kit.bar(Vector3(-0.26, 0.1, -0.11), Vector3(0.26, 0.1, -0.11), 0.05, 0.08, Y, "iron_plate", 0.002)
+	for x: float in [-0.24, 0.24]:
+		kit.bar(Vector3(x, 0.1, -0.1), Vector3(x * 0.9, 0.1, -0.21), 0.05, 0.08, Y, "iron_plate", 0.002)
+		kit.rivet(Vector3(x, 0.145, -0.11), Y, "brass", 0.022)
+	kit.turned(Vector3(0, 0.1, 0.17), Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.04, 0.05), Vector2(0.04, 0)], "brass", 14)
 
 
 static func _bench(kit: Shapes, size: Vector3) -> void:
