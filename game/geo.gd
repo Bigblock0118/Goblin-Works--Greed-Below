@@ -98,8 +98,8 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 	return out
 
 
-static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_by: float) -> Dictionary:
-	return {"at": (from + to) / 2.0, "half": (to - from) / 2.0, "kind": kind, "rough": rough, "round": round_by}
+static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_by: float, wander := 0.0) -> Dictionary:
+	return {"at": (from + to) / 2.0, "half": (to - from) / 2.0, "kind": kind, "rough": rough, "round": round_by, "wander": wander}
 
 
 ## The land before anyone digs, as solid blocks that Rust melts into one worn surface.
@@ -134,14 +134,21 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
 	elif site == "marsh":
 		# Flooded Marsh basin & eastern copper cliff.
-		out.append(_block(Vector3(-60, -24, -48), Vector3(60, -0.5, 48), Soil.EARTH, 0.8, 0.4))
+		out.append(_block(Vector3(-60, -24, -48), Vector3(60, -0.5, 48), Soil.EARTH, 0.8, 0.4, 0.0))
 		out.append(_block(Vector3(-22, -4, -12), Vector3(22, 0.6, 12), Soil.GRASS, 0.7, 0.6))
-		out.append(_block(Vector3(34, -20, -48), Vector3(68, 22, 48), Soil.ROCK, 0.95, 0.6))
+		out.append(_block(Vector3(34, -20, -48), Vector3(68, 22, 48), Soil.ROCK, 0.95, 0.6, 3.5))
+		out += Wilds.crags(Vector3(34, -4, -42), Vector3(34, -4, 42), Vector3(-1, 0, 0), 26.0, 7.0, 5)
+		# Spits and hummocks, so that the shore wanders.
+		out += Wilds.hummocks(Vector3(-56, 0.2, -44), Vector3(20, 0.2, -44), 11.0, 12)
+		out += Wilds.hummocks(Vector3(-56, 0.2, -30), Vector3(-56, 0.2, 6), 11.0, 17)
+		out += Wilds.hummocks(Vector3(-50, 0.2, 45), Vector3(-26, 0.2, 45), 11.0, 23)
 	elif site == "mountain":
 		# Mountain Seam stepped coal & limestone mining benches (Y = -12, 0, +16 local -> +36, +48, +64 world).
 		out.append(_block(Vector3(-56, -56, -44), Vector3(56, -12, 44), Soil.ROCK, 0.9, 0.5))
-		out.append(_block(Vector3(-46, -12, -44), Vector3(46, 0, 26), Soil.ROCK, 0.85, 0.4))
-		out.append(_block(Vector3(-38, 0, -44), Vector3(38, 16, 4), Soil.ROCK, 0.9, 0.4))
+		out.append(_block(Vector3(-46, -12, -44), Vector3(46, 0, 26), Soil.ROCK, 0.85, 0.4, 2.0))
+		out.append(_block(Vector3(-38, 0, -44), Vector3(38, 16, 4), Soil.ROCK, 0.9, 0.4, 2.0))
+		out += Wilds.crags(Vector3(-28, 0, 26), Vector3(30, 0, 26), Vector3(0, 0, 1), 0.0, 6.0, 31, -12.0)
+		out += Wilds.crags(Vector3(-24, 16, 4), Vector3(26, 16, 4), Vector3(0, 0, 1), 0.0, 6.0, 37, -16.0)
 	elif site == "cavern":
 		# Eastern plateau roof (+8 world = +50 local) over the deep Fungal Cavern.
 		out.append(_block(Vector3(-48, -54, -48), Vector3(48, 50, 48), Soil.ROCK, 0.9, 0.6))
@@ -175,14 +182,14 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(11.95, 2.9, 10.2), Vector3(25.0, 9.0, 24.5), Soil.ROCK, 0.9, 0.4))
 		out.append(_block(Vector3(11.95, -2.0, 10.4), Vector3(20.5, 4.4, 13.8), Soil.ROCK, 0.8, 0.25))
 		# Outer decorative hills framing the Yard hollow (clear of X in [-10.5, 11.5], Z in [-11.5, 14.5]).
-		out.append(_block(Vector3(24.0, -2.0, -28.0), Vector3(36.0, 8.5, 36.0), Soil.ROCK, 0.95, 1.4))
-		out.append(_block(Vector3(27.5, -2.0, -28.0), Vector3(36.0, 12.5, 36.0), Soil.ROCK, 1.0, 1.6))
-		out.append(_block(Vector3(-36.0, -2.0, 20.5), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5))
-		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-25.0, 9.5, 36.0), Soil.ROCK, 1.0, 1.8))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -18.5), Soil.EARTH, 0.85, 1.8))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0))
+		out.append(_block(Vector3(24.0, -2.0, -28.0), Vector3(36.0, 8.5, 36.0), Soil.ROCK, 0.95, 1.4, 2.5))
+		out.append(_block(Vector3(27.5, -2.0, -28.0), Vector3(36.0, 12.5, 36.0), Soil.ROCK, 1.0, 1.6, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, 20.5), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-25.0, 9.5, 36.0), Soil.ROCK, 1.0, 1.8, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -18.5), Soil.EARTH, 0.85, 1.8, 2.5))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0, 2.5))
 	elif site == "quarry":
 		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10.7), Soil.ROCK, 1.0, 0.25))
 		# Shoulders on either side of the face, split around the upper river notch (X = -22.2 .. -18.2).
@@ -231,6 +238,14 @@ static func carves() -> Array[Dictionary]:
 		_block(Vector3(226, -13.7, 178), Vector3(294, -7.7, 192), Soil.ROCK, 0.5, 0.8),
 		# 3. The Roaring Sink vertical daylight shaft.
 		_block(Vector3(346, -40, 74), Vector3(374, 14, 102), Soil.ROCK, 0.7, 1.4),
+		# Bites out of its sides, so that it is a hole in the ground and not a box.
+		_block(Vector3(340, -30, 80), Vector3(352, 14, 93), Soil.ROCK, 0.9, 3.0),
+		_block(Vector3(352, -26, 68), Vector3(366, 14, 80), Soil.ROCK, 0.9, 3.5),
+		_block(Vector3(364, -20, 71), Vector3(378, 14, 84), Soil.ROCK, 0.9, 3.0),
+		_block(Vector3(366, -30, 86), Vector3(380, 14, 105), Soil.ROCK, 0.9, 3.5),
+		_block(Vector3(349, -24, 96), Vector3(362, 14, 108), Soil.ROCK, 0.9, 3.0),
+		# The channel that brings the Roar to its edge.
+		_block(Vector3(370, 6.7, 95), Vector3(414, 11, 101), Soil.ROCK, 0.6, 0.8),
 		# 4. Fungal Cavern main vaulted chamber.
 		_block(Vector3(324, -46, 52), Vector3(396, -28, 124), Soil.ROCK, 0.65, 1.6),
 		# 5. Under-Crag Crystal & Silver Vault shaft & deep rift.
@@ -252,58 +267,111 @@ static func trails() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	# Out of the camp through a cleft in its east wall, then along the valley to the quarry.
 	out += _trail(Way.TUNNEL, 3.2, [Vector3(20.5, 0, -7), Vector3(40, 0, -7)], 4.5)
-	out += _trail(Way.PATH, 5.0, [Vector3(35, 0, -7), Vector3(50, 0, -7), Vector3(70, 0, 45), Vector3(205, 0, 50), Vector3(205, 0, 33)])
+	out += _road(5.0, [Vector3(35, 0, -7), Vector3(50, 0, -7), Vector3(70, 0, 45), Vector3(205, 0, 50), Vector3(205, 0, 33)])
 	# East to the grove, with a turning up to the lip of the Roaring Sink.
-	out += _trail(Way.PATH, 5.0, [Vector3(205, 0, 50), Vector3(245, 0, 46), Vector3(292, 0, 36), Vector3(367, 0, 24)])
-	out += _trail(Way.PATH, 4.0, [Vector3(292, 0, 36), Vector3(284, 3, 66), Vector3(298, 8, 88), Vector3(316, 8, 88)])
+	out += _road(5.0, [Vector3(205, 0, 50), Vector3(245, 0, 46), Vector3(292, 0, 36), Vector3(367, 0, 24)])
+	out += _road(4.0, [Vector3(292, 0, 36), Vector3(284, 3, 66), Vector3(298, 8, 88), Vector3(316, 8, 88)])
 	# South to the marsh, beside the creek that runs out of the quarry.
-	out += _trail(Way.PATH, 5.0, [Vector3(205, 0, 50), Vector3(198, -7, 120), Vector3(178, -13.7, 194)])
+	out += _road(5.0, [Vector3(205, 0, 50), Vector3(198, -7, 120), Vector3(178, -13.7, 194)])
 	# A dirt causeway keeps the way to the island dry.
-	out += _trail(Way.PATH, 4.0, [Vector3(178, -13.7, 194), Vector3(172, -13.7, 218), Vector3(168, -13.4, 230)])
+	out += _road(4.0, [Vector3(178, -13.7, 194), Vector3(172, -13.7, 218), Vector3(168, -13.4, 230)])
 	# The creek's bed. It is shallow where the road from the camp fords it.
-	out += _trail(Way.CUT, 5.0, [Vector3(179.8, -1.3, 35), Vector3(178.6, -0.75, 45), Vector3(177.4, -0.85, 55), Vector3(172, -9.4, 112), Vector3(162, -14.5, 184), Vector3(160, -14.6, 196)], 0.7)
+	out += _trail(Way.CUT, 5.0, creek(0.5), 0.7)
 	# Banks that keep its water in where the hills around it dip.
-	out += _trail(Way.GUIDE, 4.0, [Vector3(179.5, -7.4, 113), Vector3(169.5, -12.4, 185)])
-	out += _trail(Way.GUIDE, 4.0, [Vector3(164.5, -7.4, 111), Vector3(154.5, -12.4, 183)])
+	var run := creek(-1.4).slice(3)
+	for off: float in [-7.5, 7.5]:
+		var bank: Array[Vector3] = []
+		for at in run:
+			bank.append(at + Vector3(off, 0, 0))
+		out += _trail(Way.GUIDE, 4.0, bank)
 	# North to the mountain, up its east ledge to the middle bench, and from there to the top one.
-	out += _trail(Way.PATH, 5.0, [Vector3(50, 0, -7), Vector3(52, 8, -70), Vector3(100, 24, -150), Vector3(169, 36, -212)])
+	out += _road(5.0, [Vector3(50, 0, -7), Vector3(52, 8, -70), Vector3(100, 24, -150), Vector3(169, 36, -212)])
 	out += _trail(Way.PATH, 8.0, [Vector3(169, 36, -212), Vector3(169, 36, -224), Vector3(169, 48, -290)])
 	# A road's end is as wide as the road, so a level stretch starts that far past the top of a slope.
 	out += _trail(Way.PATH, 8.0, [Vector3(169, 48, -294), Vector3(160, 48, -294)])
 	out += _trail(Way.PATH, 5.0, [Vector3(78, 48, -254), Vector3(78, 64, -298)])
 	out += _trail(Way.PATH, 5.0, [Vector3(78, 64, -301), Vector3(86, 64, -301)])
 	# The high roads from the quarry and the mountain meet, and end at the broken bridge.
-	out += _trail(Way.PATH, 5.0, [Vector3(245, 0, 46), Vector3(270, 4, -20), Vector3(380, 16, -110), Vector3(383, 18, -138), Vector3(386, 18, -152), Vector3(394, 18, -152)])
-	out += _trail(Way.PATH, 5.0, [Vector3(169, 36, -212), Vector3(270, 30, -190), Vector3(380, 16, -110)])
-	out += _trail(Way.PATH, 5.0, [Vector3(447, 18, -152), Vector3(456, 18, -152), Vector3(472, 24, -150), Vector3(478, 24, -150)])
-	# The Split Gorge, from the north wall of the valley round to the east one.
-	out += _trail(Way.CUT, 30.0, [Vector3(420.5, -31, -428), Vector3(420.5, -32, -96), Vector3(442, -32, -77), Vector3(632, -34, -76)], 4.5)
+	out += _road(5.0, [Vector3(245, 0, 46), Vector3(270, 4, -20), Vector3(380, 16, -110), Vector3(383, 18, -138), Vector3(386, 18, -152), Vector3(394, 18, -152)])
+	out += _road(5.0, [Vector3(169, 36, -212), Vector3(270, 30, -190), Vector3(380, 16, -110)])
+	out += _road(5.0, [Vector3(447, 18, -152), Vector3(456, 18, -152), Vector3(472, 24, -150), Vector3(478, 24, -150)])
+	# The Split Gorge, from the north wall of the valley round to the east one. It is straight only
+	# where the broken bridge crosses it.
+	out += _bent(Way.CUT, 30.0, [Vector3(438, -30, -760), Vector3(412, -30.4, -600), Vector3(446, -30.8, -480), Vector3(408, -31.2, -360), Vector3(420.5, -31.7, -235)], 4.5)
+	out += _trail(Way.CUT, 30.0, [Vector3(420.5, -31.7, -235), Vector3(420.5, -32, -96), Vector3(442, -32, -77)], 4.5)
+	out += _bent(Way.CUT, 30.0, [Vector3(442, -32, -77), Vector3(540, -33, -70), Vector3(640, -34, -94), Vector3(740, -34.6, -56), Vector3(850, -35.2, -86), Vector3(1000, -36, -60)], 4.5)
 	# The bed of the river at the bottom of it.
-	out += _trail(Way.CUT, 6.0, [Vector3(422, -32.2, -440), Vector3(422, -33.2, -96), Vector3(443, -33.2, -76), Vector3(644, -35.0, -75)], 0.7)
+	out += _trail(Way.CUT, 6.0, gorge_river(0.65), 0.7)
 	# Whoever falls in can walk out again, through an old mine slope up to the mountain road.
 	out += _trail(Way.TUNNEL, 5.0, [Vector3(405.5, -32, -230), Vector3(312, 12, -230)], 4.5)
-	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(270, 30, -190)])
+	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(283.5, 21.8, -205.9), Vector3(270, 30, -190)])
 	# A level meadow at the west end of the valley, with room to build.
 	out += _trail(Way.GUIDE, 20.0, [Vector3(-206, -0.4, 14), Vector3(-180, -0.4, 14)])
 	# A hill behind the quarry for the castle to stand on.
 	out += _trail(Way.GUIDE, 24.0, [Vector3(236, 24.5, -76), Vector3(248, 24.5, -72)])
 	# The Sunken Drain: from the marsh under the plateau and down into the cavern.
-	out += _trail(Way.PATH, 5.0, [Vector3(178, -13.7, 194), Vector3(212, -13.7, 185), Vector3(232, -13.7, 185)])
+	out += _road(5.0, [Vector3(178, -13.7, 194), Vector3(212, -13.7, 185), Vector3(232, -13.7, 185)])
 	out += _trail(Way.GUIDE, 14.0, [Vector3(262, 4, 130), Vector3(254, 7, 160), Vector3(252, 6, 185), Vector3(252, 8, 215), Vector3(246, 4, 250)])
 	out += _trail(Way.GUIDE, 20.0, [Vector3(256, 7, 185), Vector3(300, 9, 180), Vector3(335, 9, 146)])
 	out += _trail(Way.TUNNEL, 6.0, [Vector3(286, -13.7, 185), Vector3(336, -45.9, 118)], 5.0)
 	# The Under-Gorge Tunnel: from the cavern to the vault below the workshop.
 	out += _trail(Way.TUNNEL, 5.0, [Vector3(388, -45.9, 62), Vector3(498, -61.9, -140)], 4.5)
+	# Open, nearly level ground to build on, beside the first roads. Farther out it has to be cleared.
+	out += _trail(Way.GUIDE, 34.0, [Vector3(96, 1, 12), Vector3(112, 1, 17)])
+	out += _trail(Way.GUIDE, 34.0, [Vector3(130, 0, 88), Vector3(148, 0, 82)])
+	out += _trail(Way.GUIDE, 38.0, [Vector3(238, 1.5, 90), Vector3(256, 1.5, 99)])
+	# An ore road straight from the quarry to the mountain, and roads out into the wilds.
+	out += _road(5.0, [Vector3(150, 0, 49), Vector3(140, 3, -10), Vector3(156, 12, -70), Vector3(138, 22, -130), Vector3(169, 36, -212)])
+	out += _road(4.0, [Vector3(70, 0, 45), Vector3(34, 1, 74), Vector3(-40, 3, 70), Vector3(-96, 2, 34), Vector3(-134, 1.3, 22), Vector3(-196, 2, 30), Vector3(-262, 8, -36), Vector3(-330, 12, -120)])
+	out += _road(4.0, [Vector3(34, 1, 74), Vector3(46, -4, 128), Vector3(4, -12.1, 196), Vector3(-10, -9, 262), Vector3(40, -4, 340), Vector3(112, -2, 420), Vector3(150, 2, 510)])
+	out += _road(4.0, [Vector3(240, 31.8, -196.5), Vector3(271, 26.2, -222), Vector3(294, 29, -262), Vector3(320, 30, -290), Vector3(296, 34, -390), Vector3(330, 38, -500)])
+	out += _road(4.0, [Vector3(546, 24, -152), Vector3(610, 26, -222), Vector3(668, 26.9, -236), Vector3(750, 30, -230), Vector3(820, 34, -170)])
+	for river: Dictionary in Wilds.RIVERS:
+		out += Wilds.river_lines(river)
+	return out
+
+
+## A road, with a bend in every long stretch.
+static func _road(width: float, points: Array[Vector3]) -> Array[Dictionary]:
+	return _bent(Way.PATH, width, points)
+
+
+static func _bent(way: Way, width: float, points: Array[Vector3], tall := 0.0) -> Array[Dictionary]:
+	var soft: Array[Vector3] = []
+	for at in Wilds.bend(points):
+		soft.append(Vector3(at.x, at.y, at.z))
+	return _trail(way, width, soft, tall)
+
+
+## The creek from the quarry to the marsh, so far under the surface of its water. It is shallow
+## where the road from the camp fords it, and wanders on its way down.
+static func creek(under := 0.0) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for at: Vector4 in [Vector4(179.8, -0.32, 34, 1.9), Vector4(178.6, -0.34, 45, 0.8), Vector4(177.4, -0.42, 55, 0.9), Vector4(171, -3.4, 74, 1.0),
+			Vector4(168, -6.2, 92, 1.0), Vector4(174, -8.95, 112, 1.0), Vector4(177, -10.6, 130, 1.0), Vector4(170, -12.2, 148, 1.0), Vector4(160, -13.4, 164, 1.0),
+			Vector4(159, -14.05, 184, 1.0), Vector4(160, -14.06, 196, 1.0)]:
+		out.append(Vector3(at.x, at.y - under * (at.w if under > 0.0 else 1.0), at.z))
+	return out
+
+
+## The river at the bottom of the gorge, so far under the surface of its water.
+static func gorge_river(under := 0.0) -> Array[Vector3]:
+	var soft := Wilds.bend([Vector3(438, -30.55, -760), Vector3(412, -30.95, -600), Vector3(446, -31.35, -480), Vector3(408, -31.75, -360), Vector3(421.5, -32.2, -235)])
+	soft += Wilds.bend([Vector3(422, -32.55, -96), Vector3(443, -32.55, -76), Vector3(540, -33.3, -69), Vector3(640, -34.2, -94), Vector3(740, -35.0, -56), Vector3(850, -35.7, -86), Vector3(1000, -36.5, -60)])
+	var out: Array[Vector3] = []
+	for at in soft:
+		out.append(Vector3(at.x, at.y - under, at.z))
 	return out
 
 
 ## Water that runs in the open, as points on its surface and how wide it is there. The beds are
 ## the cuts in trails().
 static func streams() -> Array[Dictionary]:
-	return [
-		{"width": 6.4, "points": [Vector3(179.8, -0.32, 34), Vector3(178.6, -0.34, 45), Vector3(177.4, -0.42, 55), Vector3(172, -8.95, 112), Vector3(162, -14.05, 184), Vector3(160, -14.06, 196)]},
-		{"width": 7.8, "points": [Vector3(422, -31.55, -440), Vector3(422, -32.55, -96), Vector3(443, -32.55, -76), Vector3(646, -34.35, -75)]},
+	var out: Array[Dictionary] = [
+		{"width": 6.4, "points": creek()},
+		{"width": 7.8, "points": gorge_river()},
 	]
+	return out + Wilds.river_surfaces()
 
 
 ## How high the still water of the marsh stands, and a place in it.

@@ -481,6 +481,9 @@ impl Kind {
                 SlatBelt,
                 Tipper,
                 TripHammer,
+                Kiln,
+                Sawmill,
+                SteamEngine,
             ],
             Crusher | CamHammer | CrushingRollers => {
                 &[Smelter, BlastFurnace, Bin, Hopper, Chute, SlatBelt]
@@ -500,7 +503,13 @@ impl Kind {
                 Chute,
                 SlatBelt,
                 TripHammer,
+                Kiln,
+                Sawmill,
+                SteamEngine,
             ],
+            Kiln => &[Smelter, BlastFurnace, SteamEngine, Chest, Bin, Hopper, Chute, SlatBelt],
+            Sawmill => &[Kiln, Chest, Bin, Hopper, Chute, SlatBelt],
+            TripHammer => &[Chest, Bin, Hopper, Chute, SlatBelt],
             _ => &[],
         }
     }
@@ -557,6 +566,7 @@ impl Kind {
                 | SlatBelt
                 | Sawmill
                 | TripHammer
+                | Kiln
                 | Pump
                 | CamHammer
                 | CrushingRollers
@@ -633,7 +643,7 @@ impl Kind {
             Pump => (8.0, 50.0, 0.5),
             Bellows => (8.0, 50.0, 0.6),
             Winch => (5.0, 60.0, 1.0),
-            Ram | Hinge | Smelter | BlastFurnace => (10.0, 40.0, 0.5),
+            Ram | Hinge | Smelter | BlastFurnace | Kiln => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };
@@ -727,8 +737,10 @@ impl Part {
 pub struct State {
     pub input: i64,
     pub output: i64,
-    /// Kind of item carried by a bin or logistics part: 0 raw ore, 1 crushed ore, 2 iron ingot.
+    /// Kind of item carried by a bin or logistics part, as `goods` lists them: 0 is raw ore.
     pub cargo: i64,
+    /// Charcoal, coal and limestone that a furnace keeps beside its ore.
+    pub hold: [i64; 3],
     /// Seconds into the current job.
     pub job: f64,
     pub wait: f64,
@@ -740,6 +752,8 @@ pub struct State {
     pub progress: f64,
     pub goal: i64,
     pub cycles: i64,
+    /// Everything it has ever made, or been brought by a belt if it only carries things.
+    pub made: i64,
     /// Seconds for which someone is still cranking or pushing it.
     pub hand: f64,
     /// A hinge is locked until it is set free. Then how fast it swings, in radians a second.
@@ -941,12 +955,7 @@ impl fmt::Display for Status {
             Status::Resting(what) => write!(f, "resting on {what}"),
             Status::Ingots(count) => write!(f, "{count} ingots"),
             Status::Holding { ore, room, cargo } => {
-                let what = match *cargo {
-                    1 => "crushed ore",
-                    2 => "ingots",
-                    5 => "steel ingots",
-                    _ => "ore",
-                };
+                let what = crate::goods::plural(*cargo);
                 write!(f, "{ore}/{room} {what}")
             }
             Status::NoRoute(why) => why.fmt(f),

@@ -3,7 +3,9 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const Cargo := preload("res://cargo.gd")
 const Hud := preload("res://hud.gd")
+const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
 const FAR_LOOK := 40.0  # How far off a machine can be read through goggles.
@@ -778,6 +780,9 @@ func _execute_tool_impact(action: String) -> void:
 				var err: String = send.call({"c": "strike_tree", "tree": tree_idx, "p": hit_point})
 				if err != "":
 					message = err
+				elif tree_idx >= Forest.FIRST:
+					view.shake_wild_tree(tree_idx)
+					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping pine... (%d/4)" % int(world.tree_hit_count(tree_idx))
 				elif bool(world.tree_felled(tree_idx)):
 					if view != null and view.has_method("shudder_tree"):
 						view.shudder_tree(tree_idx, player.global_position, not was_felled)
@@ -1246,6 +1251,8 @@ func aim_text() -> String:
 			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
+	lines.append_array(Meters.lines(world.report(aimed_id)))
+	lines.append_array(Cargo.lines(world, aimed_id))
 	if spec.k == "miner":
 		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
@@ -1260,7 +1267,7 @@ func aim_text() -> String:
 			lines.append("Not joined to the track. " + alone)
 		elif mover == 0:
 			lines.append("Put a mine cart on the first or last rail.")
-	elif spec.k in World.FEEDS and spec.to == 0:
+	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k):
 		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
 		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press L to lead a winch's rope here."])
@@ -1341,8 +1348,12 @@ func aim_text() -> String:
 		keys.append("E   ring Bell (wake crew / summon recruit)")
 	elif spec.k == "soup_cauldron":
 		keys.append("E   add rations (fiber/timber) for 125% hustle")
-	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
-		var cap: int = 8 if spec.k == "crusher" else int(spec.set)
+	elif spec.k in ["bin", "hopper"]:
+		var load_key := Cargo.load_key(world, aimed_id)
+		if load_key != "":
+			keys.append(load_key)
+	elif spec.k == "crusher" and world.stock().raw_ore > 0:
+		var cap := 8
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
 		if held_in >= cap:
 			keys.append("Input full (%d/%d)" % [held_in, cap])
@@ -2102,7 +2113,9 @@ func press(code: Key, ctrl := false) -> void:
 					_do({"c": "collect", "id": aimed_id}, "Collected ingots from blast furnace.")
 				else:
 					_do({"c": "feed", "id": aimed_id}, "Loaded 1 iron ingot for steel smelting.")
-			elif world.part(aimed_id).get("k", "") in ["bin", "crusher", "hopper", "cam_hammer", "crushing_rollers"]:
+			elif world.part(aimed_id).get("k", "") in ["bin", "hopper"]:
+				_do({"c": "feed", "id": aimed_id}, Cargo.loaded(world, aimed_id))
+			elif world.part(aimed_id).get("k", "") in ["crusher", "cam_hammer", "crushing_rollers"]:
 				_do({"c": "feed", "id": aimed_id}, "Fed 1 iron ore.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
@@ -2214,7 +2227,7 @@ func _handle_worker_assign_target(target_id: int) -> void:
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 3, "src": 0, "dst": target_id}, "Assigned Stoker!")
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
-	elif tk in ["miner", "smelter", "bin", "hopper", "chest", "chute", "slat_belt"]:
+	elif tk in ["miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
 		assign_src_id = target_id
 		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
 	else:
