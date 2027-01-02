@@ -650,6 +650,24 @@ impl GoblinFactory {
         self.world.is_jammed(id)
     }
 
+    /// Where creatures are, for trip plates. Only the host's creatures may call this.
+    #[func]
+    fn set_creatures(&mut self, at: PackedVector3Array) {
+        self.world.set_creatures(at.as_slice().iter().map(|&at| from_vector(at)).collect());
+    }
+
+    /// The parts within `half` metres of a point along each axis.
+    #[func]
+    fn parts_around(&self, at: Vector3, half: f32) -> PackedInt64Array {
+        self.world.parts_around(from_vector(at), half).into_iter().collect()
+    }
+
+    /// How many times a second a hammer comes down. 0 if it is still, wedged or no hammer.
+    #[func]
+    fn beats(&self, id: i64) -> f64 {
+        self.world.beats(id)
+    }
+
     /// A creature wedges a machine. Only the host's creatures may call this.
     #[func]
     fn jam(&mut self, id: i64) -> bool {

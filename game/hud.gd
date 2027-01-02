@@ -26,7 +26,7 @@ const PARTS := {
 	"shaft": ["Driveshaft", "Carries turning in a straight line. Put gears on it, or run its end into a machine, waterwheel or clutch."],
 	"joint": ["Universal joint", "Goes on the end of a driveshaft. Press L on two of them to run a driveshaft at an angle between them."],
 	"lever": ["Lever", "Press L on it and a clutch, winch, ram, hinge or linkage to join them with a rod. T pulls it."],
-	"trip": ["Trip plate", "Pulls its rods while something that moves touches it. Good for stopping or reversing a lift."],
+	"trip": ["Trip plate", "Pulls its rods while something that moves touches it. Good for stopping or reversing a lift, and for traps: creatures set it off, goblins don't."],
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
