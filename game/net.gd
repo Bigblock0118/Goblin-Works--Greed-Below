@@ -169,6 +169,12 @@ func send_time(tod: float) -> void:
 		_time.rpc(tod)
 
 
+## How the crew are feeling. Small, and seldom.
+func send_crew(feelings: Dictionary) -> void:
+	if not is_guest and connected():
+		_crew.rpc(feelings)
+
+
 func send_ping(at: Vector3, label_text: String) -> void:
 	if connected():
 		_ping.rpc(at, label_text)
@@ -730,6 +736,12 @@ func _look(worn: Dictionary) -> void:
 func _time(tod: float) -> void:
 	if is_guest and "time_of_day" in main:
 		main.time_of_day = tod
+
+
+@rpc("authority", "call_remote", "reliable")
+func _crew(feelings: Dictionary) -> void:
+	if is_guest and "view" in main:
+		main.view.crew.feelings.restore(feelings)
 
 
 @rpc("any_peer", "call_local", "reliable")

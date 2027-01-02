@@ -19,6 +19,8 @@ const MOUSE_SENSITIVITY := 0.0025
 const GROUND_ACCEL := 18.0
 const GROUND_DECEL := 22.0
 const AIR_ACCEL := 5.5
+const FLOAT_AT := 0.92  # Deeper than this, a goblin floats, with the eyes above the water.
+const CURRENT := 0.55  # Metres a second that fast water carries whoever stands in it.
 const STEP_UP := 0.25  # How high an edge the player walks onto without a jump.
 
 var camera: Camera3D
@@ -38,6 +40,8 @@ var seat_tilt := 0.0  # Leaning over in it.
 var seat_hint := ""  # Shown instead of what they aim at, to keep the view clear.
 var gliding := false
 var knockdown_timer := 0.0
+var water_deep := 0.0  # How far the feet are under water. Wading.gd says so.
+var current := Vector3.ZERO  # Which way that water runs, at most 1 long.
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -204,9 +208,16 @@ func _physics_process(delta: float) -> void:
 		max_speed *= 0.85
 	if knockdown_timer > 0.0:
 		max_speed *= 0.25
+	# Water is heavy to walk in: knee deep a little, chest deep a lot.
+	var wade := clampf(water_deep / FLOAT_AT, 0.0, 1.0)
+	max_speed *= lerpf(1.0, 0.5, wade)
+	var floating := water_deep > FLOAT_AT and velocity.y <= 0.5
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
-	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)
-	velocity.z = move_toward(velocity.z, direction.z * max_speed, accel)
+	if floating:
+		accel = GROUND_ACCEL * 0.35 * delta
+	var drift := current * CURRENT * wade if not frozen and (floating or direction.length_squared() > 0.01) else Vector3.ZERO
+	velocity.x = move_toward(velocity.x, direction.x * max_speed + drift.x, accel)
+	velocity.z = move_toward(velocity.z, direction.z * max_speed + drift.z, accel)
 
 	# Check climbable ladders in scene.
 	on_ladder = false
@@ -235,14 +246,19 @@ func _physics_process(delta: float) -> void:
 			velocity.y = -CLIMB_SPEED
 		else:
 			velocity.y = 0.0
+	elif floating:
+		_air_time = 0.0
+		velocity.y = lerpf(velocity.y, clampf((water_deep - FLOAT_AT) * 5.0, 0.0, 1.6), 1.0 - exp(-9.0 * delta))
 	elif not is_on_floor():
 		_air_time += delta
+		if water_deep > 0.3 and velocity.y < -2.0:
+			velocity.y = lerpf(velocity.y, -2.0, 1.0 - exp(-14.0 * delta))  # The water breaks the fall.
 		velocity.y -= gravity * delta
 		if has_rag_chute and _air_time > 0.22 and velocity.y < -2.8 and Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 			gliding = true
 			velocity.y = maxf(velocity.y, -3.1)
 	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and knockdown_timer <= 0.0:
-		velocity.y = HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED
+		velocity.y = (HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED) * lerpf(1.0, 0.7, wade)
 		_air_time = 0.0
 	else:
 		_air_time = 0.0

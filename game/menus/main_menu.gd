@@ -31,13 +31,7 @@ var _slot_msg: Label
 var _question: Control
 var _join_edit := LineEdit.new()
 var _coop_msg := Label.new()
-var _vol_slider := HSlider.new()
-var _vol_val := Label.new()
-var _sens_slider := HSlider.new()
-var _sens_val := Label.new()
-var _fov_slider := HSlider.new()
-var _fov_val := Label.new()
-var _qual_btn := Button.new()
+var _settings := preload("res://menus/settings_sheet.gd").new()
 
 
 func _ready() -> void:
@@ -47,9 +41,7 @@ func _ready() -> void:
 	_root.hide()
 	if settings_manager == null:
 		settings_manager = get_tree().get_first_node_in_group("settings_manager")
-	if settings_manager != null:
-		_sync_settings()
-		settings_manager.settings_changed.connect(_sync_settings)
+	_settings.use(settings_manager)
 
 
 func is_open() -> bool:
@@ -68,6 +60,20 @@ func open(active_game := false) -> void:
 func close() -> void:
 	_dismiss()
 	_root.hide()
+
+
+## Esc goes back one step.
+func _unhandled_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if not _root.visible or key == null or not key.pressed or key.echo or key.physical_keycode != KEY_ESCAPE:
+		return
+	if _question != null:
+		_dismiss()
+	elif not _main_col.visible:
+		_show_panel(_main_col)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 ## Says how saving or loading a slot went.
@@ -99,7 +105,7 @@ func ask(title: String, text: String, choices: Array) -> void:
 			if choice.size() > 1:
 				(choice[1] as Callable).call())
 		col.add_child(button)
-	var card := UiKit.boxed(col, "board")
+	var card := UiKit.boxed(col, "satchel")
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	card.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -136,7 +142,7 @@ func _show_panel(target: Control) -> void:
 	if target == _saves_panel:
 		_refresh_slots()
 	elif target == _options_panel:
-		_sync_settings()
+		_settings.sync()
 
 
 func _build_ui() -> void:
@@ -174,7 +180,9 @@ func _build_ui() -> void:
 	outer.custom_minimum_size.x = 460
 	outer.add_theme_constant_override("separation", 6)
 	_root.add_child(outer)
-	outer.add_child(UiKit.image(UiKit.picture("logo"), Vector2(460, 198)))
+	var logo := UiKit.image(UiKit.picture("logo"), Vector2(460, 198))
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN  # It stays put when a wider page opens under it.
+	outer.add_child(logo)
 
 	# Main buttons.
 	_main_col.add_theme_constant_override("separation", 10)
@@ -183,6 +191,7 @@ func _build_ui() -> void:
 	outer.add_child(_main_col)
 	_continue_btn = UiKit.button("Continue")
 	_continue_btn.pressed.connect(func() -> void: continue_pressed.emit())
+	_continue_btn.add_theme_stylebox_override("normal", UiKit.box("button_on"))
 	_main_col.add_child(_continue_btn)
 	var new_btn := UiKit.button("New Campaign")
 	new_btn.pressed.connect(_ask_if_saved.bind(new_game_pressed.emit))
@@ -207,7 +216,7 @@ func _build_ui() -> void:
 	_main_col.add_child(quit_btn)
 
 	var inner := VBoxContainer.new()
-	_card = UiKit.boxed(inner, "board")
+	_card = UiKit.boxed(inner, "satchel")
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	outer.add_child(_card)
 
@@ -249,23 +258,7 @@ func _build_ui() -> void:
 	_options_panel.add_theme_constant_override("separation", 10)
 	inner.add_child(_options_panel)
 	_options_panel.add_child(UiKit.heading("Options"))
-	_options_panel.add_child(UiKit.slider_row("Master Volume", _vol_slider, _vol_val, 0.0, 1.0, 0.05))
-	_vol_slider.value_changed.connect(func(v: float) -> void:
-		if settings_manager: settings_manager.update_setting("audio", "volume", v))
-	_options_panel.add_child(UiKit.slider_row("Mouse Sensitivity", _sens_slider, _sens_val, 0.2, 3.0, 0.1))
-	_sens_slider.value_changed.connect(func(v: float) -> void:
-		if settings_manager: settings_manager.update_setting("input", "mouse_sensitivity", v))
-	_options_panel.add_child(UiKit.slider_row("Field of View (Up and Down)", _fov_slider, _fov_val, 50.0, 110.0, 1.0))
-	_fov_slider.value_changed.connect(func(v: float) -> void:
-		if settings_manager: settings_manager.update_setting("input", "view", v))
-	_qual_btn = UiKit.button("Graphics Quality: High")
-	_qual_btn.pressed.connect(func() -> void:
-		if settings_manager == null:
-			return
-		var q: Array[String] = ["low", "medium", "high"]
-		var idx: int = q.find(str(settings_manager.settings.video.quality))
-		settings_manager.update_setting("video", "quality", q[(idx + 1) % q.size()]))
-	_options_panel.add_child(_qual_btn)
+	_options_panel.add_child(_settings)
 	var o_back := UiKit.button("Back")
 	o_back.pressed.connect(func() -> void: _show_panel(_main_col))
 	_options_panel.add_child(o_back)
@@ -290,7 +283,7 @@ func _refresh_slots() -> void:
 				summary = "Saved"
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		var info := UiKit.label("Slot %d — %s" % [i, summary], 14, UiKit.TEXT if exists else UiKit.SOFT)
+		var info := UiKit.label("Slot %d: %s" % [i, summary], 14, UiKit.TEXT if exists else UiKit.SOFT)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
 		if exists:
@@ -318,15 +311,3 @@ func _refresh_slots() -> void:
 			row.add_child(dbtn)
 		_slot_list.add_child(UiKit.boxed(row, "row"))
 
-
-func _sync_settings() -> void:
-	if settings_manager == null:
-		return
-	var s: Dictionary = settings_manager.settings
-	_vol_slider.set_value_no_signal(float(s.audio.volume))
-	_vol_val.text = "%d%%" % roundi(float(s.audio.volume) * 100.0)
-	_sens_slider.set_value_no_signal(float(s.input.mouse_sensitivity))
-	_sens_val.text = "%.1fx" % float(s.input.mouse_sensitivity)
-	_fov_slider.set_value_no_signal(float(s.input.view))
-	_fov_val.text = "%d°" % roundi(float(s.input.view))
-	_qual_btn.text = "Graphics Quality: " + str(s.video.quality).capitalize()

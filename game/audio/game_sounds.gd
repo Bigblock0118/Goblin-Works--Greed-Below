@@ -339,6 +339,8 @@ func _footsteps(delta: float) -> void:
 func _step_sound() -> String:
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return "footsteps_grass"
+	if player.water_deep > 0.05:
+		return "footsteps_water"
 	var space := player.get_world_3d().direct_space_state
 	if space == null:
 		return "footsteps_grass"
@@ -593,6 +595,28 @@ func _play_at(sound_name: String, at: Vector3, pitch := 1.0) -> bool:
 	voice.play()
 	_mark(sound_name)
 	return true
+
+
+## The same sound from somebody else, a little way off.
+func play_far(sound_name: String, at: Vector3) -> bool:
+	var stream := stream_for(sound_name)
+	if stream == null or not sound_name.begins_with("footsteps"):
+		return _play_at(sound_name, at)
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = stream
+	voice.max_distance = 30.0
+	voice.volume_db = _db(master_volume * effects_volume) - 4.0
+	add_child(voice)
+	voice.global_position = at
+	voice.play(float(STEP_AT[randi() % STEP_AT.size()]))
+	get_tree().create_timer(STEP_LEN).timeout.connect(voice.queue_free)
+	_mark(sound_name)
+	return true
+
+
+## How loud a channel is now, in decibels.
+func db(channel: String) -> float:
+	return _db(master_volume * volume(channel))
 
 
 func _mark(sound_name: String) -> void:

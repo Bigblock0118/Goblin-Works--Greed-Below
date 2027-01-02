@@ -37,6 +37,7 @@ static func build(holder: Node3D) -> void:
 		water.position = Vector3(pool.x, pool.y - 0.32, pool.z)
 		water.visibility_range_end = 320.0
 		holder.add_child(water)
+		WaterMap.put_pool("hot %s" % pool, water.position, pool.w, pool.w * 0.82)
 		var steam := SiteFx.mist(water.position + Vector3.UP * 0.6, 6 + int(pool.w))
 		steam.visibility_range_end = 110.0
 		holder.add_child(steam)

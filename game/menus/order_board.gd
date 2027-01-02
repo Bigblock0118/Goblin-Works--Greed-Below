@@ -24,7 +24,7 @@ func _ready() -> void:
 	_panel.add_child(middle)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
-	middle.add_child(UiKit.boxed(column, "board"))
+	middle.add_child(UiKit.boxed(column, "satchel"))
 	var top := HBoxContainer.new()
 	var title := UiKit.heading("Order Board", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -82,7 +82,7 @@ func refresh() -> void:
 func _letter(order: Dictionary) -> Control:
 	var from := Orders.letter(order.id)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(330, 400)
+	column.custom_minimum_size = Vector2(306, 430)
 	column.add_theme_constant_override("separation", 8)
 	column.add_child(UiKit.heading(from.title, 22))
 	column.add_child(_line("%s. %s." % [from.from, from.trade], 15, UiKit.SOFT))
@@ -99,10 +99,14 @@ func _letter(order: Dictionary) -> Control:
 		_message.text = on_take.call(0 if order.active else order.id)
 		refresh())
 	column.add_child(button)
-	return UiKit.boxed(column, "tag_brass" if order.active else "tag")
+	if order.active:
+		button.add_theme_stylebox_override("normal", UiKit.box("button_on"))
+		column.add_child(_line("Your crew is working on this one", 15, UiKit.GOLD))
+		column.move_child(column.get_child(-1), 0)
+	return UiKit.boxed(column, "sheet")
 
 
-func _line(text: String, size: int, color: Color, wide := 330) -> Label:
+func _line(text: String, size: int, color: Color, wide := 306) -> Label:
 	var label := UiKit.label(text, size, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = wide

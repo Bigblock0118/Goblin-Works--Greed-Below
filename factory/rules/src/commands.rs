@@ -795,13 +795,18 @@ impl World {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, MOVED)?;
         self.holds_up(&changes)?;
+        self.can_pay(&changes, Way::Forward)?;
         self.apply(&changes, Way::Forward);
         self.push_entry(EntryKind::Build(changes));
         Ok(())
     }
 
-    /// Makes more edits as a piece of the last command, so that one undo takes back both.
+    /// Makes more edits as a piece of the last command, so that one undo takes back both. A belt
+    /// that can't be paid for is left out.
     pub(crate) fn extend_last(&mut self, changes: Vec<Change>) {
+        if self.can_pay(&changes, Way::Forward).is_err() {
+            return;
+        }
         self.apply(&changes, Way::Forward);
         let actor = self.current_actor;
         let Some(entry) = self.undo.iter_mut().rev().find(|e| e.actor == actor) else { return };

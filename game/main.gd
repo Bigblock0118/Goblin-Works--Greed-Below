@@ -66,11 +66,13 @@ var _was_jammed := false
 var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
+var _crew_sync_wait := 0.0
 var look_path := GoblinLook.SAVE
 var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and Continue loads.
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
+var _wading := Wading.new()
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
 var _headlamp: SpotLight3D = null
@@ -94,6 +96,12 @@ func _ready() -> void:
 	sounds.player = player
 	sounds.clock = self
 	add_child(sounds)
+	_wading.name = "Wading"
+	_wading.player = player
+	_wading.world = world
+	_wading.sounds = sounds
+	_wading.others = _avatars
+	add_child(_wading)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
 	view.world = world
@@ -115,6 +123,7 @@ func _ready() -> void:
 	builder.open_workbench = open_workbench
 	builder.open_orders = open_orders
 	builder.open_crafting = open_crafting
+	builder.turn_to_recipes = workbench_menu.show_uses
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -196,6 +205,9 @@ func _ready() -> void:
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	workbench_menu.turned_away.connect(func(page: String) -> void:
+		_pause_player(false, true)
+		builder.show_inventory(true, page))
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
@@ -362,6 +374,7 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["crew"] = view.crew.feelings.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
 		return meta
@@ -370,6 +383,7 @@ func _bind_world_session(w: World) -> void:
 		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
+		view.crew.feelings.restore(meta.get("crew"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -424,11 +438,13 @@ func _rebind_world(new_world: World) -> void:
 	view.world = world
 	builder.world = world
 	sounds.world = world
+	_wading.world = world
 	creatures.bind(world)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
 	order_board.world = world
 	_orders_done = -1
+	view.crew.feelings.reset()
 	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
@@ -618,11 +634,13 @@ func _wear(look: Dictionary) -> void:
 	net.wear(look)
 
 
-func _pause_player(paused: bool) -> void:
+## `keep_mouse` leaves the pointer free and where it is, for going from one menu to the next.
+func _pause_player(paused: bool, keep_mouse := false) -> void:
 	player.frozen = paused
 	player.set_process_unhandled_input(not paused)
 	builder.set_process_unhandled_input(not paused)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+	if not keep_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 ## Used by the local player's tools.
@@ -754,6 +772,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
+	_crew_sync_wait -= delta
+	if _crew_sync_wait <= 0.0:
+		_crew_sync_wait = 5.0
+		net.send_crew(view.crew.feelings.save())
 	if not net.is_guest:
 		_last_tod = time_of_day
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)

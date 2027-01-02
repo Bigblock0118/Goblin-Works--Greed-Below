@@ -112,7 +112,7 @@ func _mood_of(mood: String) -> Dictionary:
 			out.lift = absf(sin(_time * 11.0)) * 0.1
 		"gnaw", "batter":
 			out.pitch = sin(_time * (16.0 if kind == "stalker" else 9.0)) * 0.2
-		"recover": out.lift = -0.07
+		"recover", "lick": out.lift = -0.07
 		"stunned":
 			out.lift = -0.16
 			out.pitch = -0.08
@@ -121,7 +121,7 @@ func _mood_of(mood: String) -> Dictionary:
 
 func _pose(mood: String, fresh: bool, delta: float) -> void:
 	var breath := sin(_time * 3.0) * 0.012
-	var shiver := sin(_time * 50.0) * 0.012 if mood == "panic" else 0.0
+	var shiver := sin(_time * 50.0) * 0.012 if mood in ["panic", "flee", "lick"] else 0.0
 	var body_at := _rest[0] + Vector3(shiver, _bob + breath, 0.0)
 	var body := Transform3D(Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, sin(_time * 7.0) * 0.12 if mood == "stunned" else 0.0), body_at)
 	_bones.set_bone_global_pose(0, body)
@@ -170,7 +170,7 @@ func _gesture(mood: String, leg: Dictionary, foot: Vector3) -> Vector3:
 	match mood:
 		"windup", "pounce" when kind == "stalker":
 			return foot + Vector3(0.0, 0.55 + sin(_time * 18.0 + side) * 0.06, -0.15)
-		"hunt", "panic" when kind == "stalker":
+		"hunt", "panic", "flee" when kind == "stalker":
 			return foot + Vector3(0.0, maxf(0.0, sin(_time * 9.0 + side)) * 0.16, -0.05)
 		"gnaw" when kind == "stalker":
 			return foot + Vector3(0.0, 0.25 + sin(_time * 16.0 + side) * 0.12, -0.05)
