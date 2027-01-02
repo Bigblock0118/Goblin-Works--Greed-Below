@@ -180,6 +180,7 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(not b.apart, "X again ends it")
 	w.execute({"c": "remove", "ids": [wheel]})
 	b.build_mode = true
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
 	b.press(KEY_C, true)
 	b.press(KEY_V, true)
 	suite.check(b.stamping and b.kind == "crusher", "Ctrl+C copies what is aimed at and Ctrl+V takes the copy in hand (%s)" % b.message)

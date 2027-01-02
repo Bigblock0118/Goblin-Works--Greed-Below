@@ -16,7 +16,7 @@ static func runs(world: World) -> Array[Dictionary]:
 		if not spec.k in HOLDERS:
 			for other: int in [spec.to, spec.get("alt", 0)]:
 				if other != 0:
-					_add(out, world, id, other, "rope" if spec.k in ["winch", "sheave"] else "pipe" if "water_pipe" in [spec.k, world.part(other).get("k", "")] else "conveyor", 0.5 if spec.k in World.FEEDS else 0.0)
+					_add(out, world, id, other, "rope" if spec.k in ["winch", "sheave"] else "pipe" if "water_pipe" in [spec.k, world.part(other).get("k", "")] else "conveyor", 0.3 if spec.k in World.FEEDS else 0.0)
 		if spec.from != 0:
 			_add(out, world, spec.from, id, "driveshaft" if spec.k == "joint" and world.part(spec.from).get("k", "") == "joint" else "drive belt", 0.0)
 		for puller: int in spec.rods:
