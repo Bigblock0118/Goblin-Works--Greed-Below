@@ -22,6 +22,8 @@ uniform vec3 leather_paint = vec3(0.071, 0.045, 0.027);
 uniform vec3 shirt_paint = vec3(0.342, 0.291, 0.234);
 uniform vec3 trousers_paint = vec3(0.102, 0.081, 0.053);
 
+uniform float mouth_open = 0.0;  // GoblinMouth marks the triangles between the lips in UV2.
+
 float brightness(vec3 color) {
 	return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -47,7 +49,11 @@ void fragment() {
 	color = recolor(color, paint(leather_paint), leather, a.b);
 	color = recolor(color, paint(shirt_paint), shirt, b.r);
 	color = recolor(color, paint(trousers_paint), trousers, b.g);
-	ALBEDO = clamp(color, 0.0, 1.0);
+	// A rounded opening, narrowing to the corners, with a little of each lip left showing.
+	float down = UV2.x - 1.0;
+	float round_off = sqrt(max(0.0, 1.0 - UV2.y * UV2.y));
+	float inside = step(0.5, UV2.x) * smoothstep(0.0, 0.08, 0.46 * round_off - abs(down - 0.48));
+	ALBEDO = mix(clamp(color, 0.0, 1.0), vec3(0.035, 0.006, 0.004), inside * smoothstep(0.05, 0.4, mouth_open));
 	vec3 orm = texture(orm_map, UV).rgb;
 	ROUGHNESS = orm.g;
 	METALLIC = orm.b;
