@@ -11,12 +11,12 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(Guide.cost_text(cost, have) == "2 timber (have 5), 6 flint (have 1)", "a part's cost is listed with what you have")
 	var fix: String = Guide.fix("Need 5 flint/cobble.", "smelter", cost, have)
 	suite.check(fix.begins_with("Flint 1 of 6: ") and not fix.contains("Timber"), "only what is short is named, with where to get it")
-	suite.check(Guide.fix("Reverse-engineer that at the Camp Workbench first.", "gear", {}, {}).contains("Gears & Heavy Forge Kit"), "a locked part names its kit")
+	suite.check(Guide.fix("Reverse-engineer that at the Camp Workbench first.", "gear", {}, {}).contains("Gears & Heavy Forge"), "a locked part names its kit")
 	for reason: String in ["Not enough timber.", "Blocked by ground.", "Blocked by a beam.", "You are standing there.", "Place waterwheels and water pumps in a flowing stream or waterfall channel.", "Too far from solid rock. Oak reaches 6 m out."]:
 		suite.check(Guide.fix(reason, "beam", {}, {}) != "", "says what to do about: " + reason)
 	for kind: String in preload("res://hud.gd").PARTS:
 		var kit := GoblinFactory.part_kit(kind)
-		suite.check(kit >= 0 and kit < Guide.KITS.size(), "there is a name for the kit of the " + kind)
+		suite.check(kit == 0 or Unlocks.GROUPS.has(kit), "there is a name for the kit of the " + kind)
 	for id: String in Guide.COSTS:
 		suite.check(Guide.SOURCES.has(id), "there is somewhere to get " + id)
 	for recipe: Dictionary in GoblinFactory.catalog().craft_recipes:
@@ -46,9 +46,33 @@ static func menu(suite: SceneTree) -> void:
 	craft._filter("")
 	suite.check(craft._entries.values().all(func(entry: Dictionary) -> bool: return entry.pocket.visible), "an empty search shows everything")
 	suite.check(craft.STATIONS.all(func(kind: String) -> bool: return not craft._state(craft._entries[kind], {}).cost.is_empty()), "every station says what it costs in a campaign")
+	_hurdles(suite, craft)
 	craft.pin("crude_pick")
 	craft.pin("crude_axe")
 	suite.check(craft.pinned == "crude_axe", "one recipe is pinned at a time")
 	craft.pin("crude_axe")
 	suite.check(craft.pinned == "", "pressing it again unpins it")
 	craft.queue_free()
+
+
+## The Craft page says what a group of machines wants, and how far along the crew is.
+static func _hurdles(suite: SceneTree, craft: CanvasLayer) -> void:
+	var world: RefCounted = preload("res://world.gd").new()
+	world.execute({"c": "start_campaign"})
+	suite.check(world.unlocks().size() == Unlocks.GROUPS.size() and world.unlocks().all(func(group: Dictionary) -> bool: return Unlocks.GROUPS.has(int(group.kit)) and (group.deed == "" or Unlocks.DEEDS.has(group.deed)) and group.goods.all(func(good: Array) -> bool: return Guide.SOURCES.has(good[0]))), "every group of machines has a name, words for its hurdle and somewhere to get its materials")
+	var all: Dictionary = world.data
+	all.crushed_alone = 7
+	all.wood = 50
+	all.iron = 20
+	all.drawn = 40
+	world.data = all
+	craft.world = world
+	craft.refresh()
+	var gears: Dictionary = craft._state(craft._entries["kit:3"], craft._have())
+	suite.check(gears.blocked == "Crush 12 ore with nobody cranking: 7 of 12" and craft._entries["kit:3"].pocket.lock.visible, "a locked group says what it wants done (%s)" % gears.blocked)
+	suite.check(world.execute({"c": "unlock_kit", "kit": 3}) != "", "materials alone don't unlock it")
+	all = world.data
+	all.crushed_alone = 12
+	world.data = all
+	suite.check(craft._state(craft._entries["kit:3"], craft._have()).blocked == "" and world.execute({"c": "unlock_kit", "kit": 3}) == "", "and once it is done, it unlocks")
+	craft.world = null
