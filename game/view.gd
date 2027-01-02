@@ -19,6 +19,7 @@ const SHEAVE := 0.125
 
 var world: World
 var player: Node3D
+var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
@@ -1151,8 +1152,13 @@ func _place_scraps(site_name: String) -> void:
 		_scenery.add_child(body)
 
 
+## The place being looked at.
+func eye() -> Vector3:
+	return player.position if look_from == Vector3.INF else look_from
+
+
 func refresh() -> void:
-	var here := Geo.site_at(player.position)
+	var here := Geo.site_at(eye())
 	if here != site:
 		site = here
 		_lantern_lights.clear()
@@ -1444,7 +1450,7 @@ func _show_ground() -> void:
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
-	_ground.enter(site, player.position)
+	_ground.enter(site, eye())
 
 
 func _sync_parts() -> void:
@@ -1601,8 +1607,8 @@ func _physics_process(delta: float) -> void:
 	refresh()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
-	_ground.follow(player.position)
-	_ground.remake(remade, player.position)
+	_ground.follow(eye())
+	_ground.remake(remade, eye())
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)
