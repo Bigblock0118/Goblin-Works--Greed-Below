@@ -1416,6 +1416,13 @@ func _sync_parts() -> void:
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
+				if spec.k == "crusher":
+					moving.position = Models.CRUSHER_ROLLER
+					var back := MeshInstance3D.new()
+					back.name = "Back"
+					back.mesh = Models.piece("crusher_moving_back")
+					back.position = Models.CRUSHER_ROLLER * Vector3(1, 1, -1)
+					body.add_child(back)
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
@@ -1705,6 +1712,10 @@ func _process(delta: float) -> void:
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
+		elif spec.k == "crusher":
+			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
+				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
+				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
