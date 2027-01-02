@@ -1,7 +1,7 @@
 //! The state of the whole game, and questions about it.
 use crate::{
-    commands::HistoryEntry,
     ground,
+    history::HistoryEntry,
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
     parts::*,
@@ -745,51 +745,34 @@ impl World {
         (delivered, crushed, in_flight, active, bottleneck)
     }
 
-    /// Iron ingots sitting inside `Kind::Chest` machines within 30 m of `near` (or all chests if `None`).
+    /// Chests within 30 m of `near`, or all of them if `None`.
+    fn chests_near(&self, near: Option<Vec3>) -> Vec<usize> {
+        let close = |at: usize| near.is_none_or(|p| self.wiring.nodes[at].pose.origin.distance_to(p) <= 30.0);
+        (0..self.save.machines.len()).filter(|&at| self.part_at(at).kind == Kind::Chest && close(at)).collect()
+    }
+
+    /// Iron ingots sitting inside chests within 30 m of `near` (or all chests if `None`). Steel does not count.
     pub fn nearby_chest_iron(&self, near: Option<Vec3>) -> i64 {
-        self.save
-            .machines
-            .iter()
-            .enumerate()
-            .filter(|(idx, m)| {
-                m.part.kind == Kind::Chest
-                    && near.is_none_or(|p| self.wiring.nodes[*idx].pose.origin.distance_to(p) <= 30.0)
-            })
-            .map(|(_, m)| m.state.input)
-            .sum()
+        self.chests_near(near).into_iter().map(|at| self.chest_iron(at)).sum()
     }
 
     /// Spends `needed` iron ingots, pulling any shortfall beyond personal `stock.iron` from chests within 30 m.
-    pub(crate) fn spend_iron_with_pull(&mut self, needed: i64, near: Option<Vec3>) -> (i64, i64) {
-        if needed <= 0 {
-            return (0, 0);
-        }
+    /// Returns what came out of each chest.
+    pub(crate) fn spend_iron_with_pull(&mut self, needed: i64, near: Option<Vec3>) -> Vec<(Id, i64)> {
         let from_self = self.save.stock.iron.min(needed);
         self.save.stock.iron -= from_self;
+        self.save.stock.spent += needed;
         let mut remain = needed - from_self;
-        if remain > 0 {
-            for idx in 0..self.save.machines.len() {
-                if remain == 0 {
-                    break;
-                }
-                if self.part_at(idx).kind != Kind::Chest {
-                    continue;
-                }
-                if let Some(p) = near
-                    && self.wiring.nodes[idx].pose.origin.distance_to(p) > 30.0
-                {
-                    continue;
-                }
-                let take = self.state_at(idx).input.min(remain);
-                if take > 0 {
-                    self.state_mut(idx).input -= take;
-                    remain -= take;
-                }
+        let mut pulled = Vec::new();
+        for at in self.chests_near(near) {
+            let take = self.chest_iron(at).min(remain);
+            if take > 0 {
+                self.state_mut(at).input -= take;
+                remain -= take;
+                pulled.push((self.save.machines[at].id, take));
             }
         }
-        let pulled = needed - from_self - remain;
-        self.save.stock.spent += needed;
-        (from_self, pulled)
+        pulled
     }
 
     /// Iron in the whole world, counted in ore units (an ingot or steel ingot is two). Should stay at ORE.

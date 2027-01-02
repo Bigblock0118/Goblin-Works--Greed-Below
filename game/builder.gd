@@ -146,6 +146,10 @@ var _wood_mat: Material
 var _wire_good := StandardMaterial3D.new()
 var _wire_bad := StandardMaterial3D.new()
 var _arm_lag := Vector2.ZERO
+var _arm_speed := Vector2.ZERO  # The arms hang on springs, so they trail and then settle.
+var _stride := 0.0  # 0 standing, 1 walking, as far as the arms are concerned.
+var _breath := 0.0
+var _rung := 0.0  # How far up a ladder the hands have gone.
 
 
 func _ready() -> void:
@@ -543,7 +547,7 @@ func restore_session(meta: Dictionary, is_gated: bool) -> void:
 		else:
 			var any_kit: bool = _any_kit_unlocked()
 			tutorial_step = -1 if any_kit else 1
-			unlocked_tools = ["dig"] if any_kit else []
+			unlocked_tools.assign(["dig"] if any_kit else [])
 			build_unlocked = any_kit
 			build_mode = false
 			tool = "dig" if any_kit else ""
@@ -1439,33 +1443,43 @@ func _update_hand_tool(delta: float) -> void:
 	if _swing <= 0.0:
 		_pending_tool = ""
 		_pending_fired = false
-	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
-	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
+	var flat_speed := Vector2(player.velocity.x, player.velocity.z).length()
+	var moving: bool = flat_speed > 0.4 and player.is_on_floor() and not player.frozen
+	_stride = lerpf(_stride, clampf(flat_speed / 4.0, 0.0, 1.6) if moving else 0.0, 1.0 - exp(-8.0 * delta))
+	# In step with the head, so that the hands dip as each foot comes down.
+	_bob = player._walk_bob
+	_breath += delta
 
-	# 2-phase heavy swing: windup -> sharp strike -> damped recovery.
+	# A swing gathers, drives through and stops hard, then the weight carries it back past
+	# where it started before it settles. The blow lands at 0.36, halfway down the drive.
 	var sw_y := 0.0
 	var sw_z := 0.0
 	var sw_pitch := 0.0
+	var sw_turn := 0.0
 	if _swing > 0.0:
 		var p := 1.0 - _swing
-		if p < 0.25:
-			var t := p / 0.25
-			var ease_up := t * t
-			sw_y = lerpf(0.0, 0.06, ease_up)
-			sw_z = lerpf(0.0, 0.05, ease_up)
-			sw_pitch = lerpf(0.0, 28.0, ease_up)
-		elif p < 0.50:
-			var t := (p - 0.25) / 0.25
-			var snap_dn := t * t * (3.0 - 2.0 * t)
-			sw_y = lerpf(0.06, -0.09, snap_dn)
-			sw_z = lerpf(0.05, -0.15, snap_dn)
-			sw_pitch = lerpf(28.0, -68.0, snap_dn)
+		if p < 0.26:
+			var t := smoothstep(0.0, 1.0, p / 0.26)
+			sw_y = 0.07 * t
+			sw_z = 0.06 * t
+			sw_pitch = 34.0 * t
+			sw_turn = -0.12 * t
+		elif p < 0.44:
+			var t := pow((p - 0.26) / 0.18, 2.2)
+			sw_y = lerpf(0.07, -0.1, t)
+			sw_z = lerpf(0.06, -0.16, t)
+			sw_pitch = lerpf(34.0, -72.0, t)
+			sw_turn = lerpf(-0.12, 0.14, t)
 		else:
-			var t := (p - 0.50) / 0.50
-			var rec := 1.0 - pow(1.0 - t, 3.0)
-			sw_y = lerpf(-0.09, 0.0, rec)
-			sw_z = lerpf(-0.15, 0.0, rec)
-			sw_pitch = lerpf(-68.0, 0.0, rec)
+			var t := (p - 0.44) / 0.56
+			# A jolt off whatever it hit, then a slow draw back.
+			var jolt := sin(clampf(t / 0.22, 0.0, 1.0) * PI) * 11.0
+			var back := smoothstep(0.1, 1.0, t)
+			var over := sin(clampf((t - 0.55) / 0.45, 0.0, 1.0) * PI)
+			sw_y = lerpf(-0.1, 0.0, back) + over * 0.012
+			sw_z = lerpf(-0.16, 0.0, back)
+			sw_pitch = lerpf(-72.0, 0.0, back) + jolt + over * 7.0
+			sw_turn = lerpf(0.14, 0.0, back)
 
 	# The hands carry on past the strike and come back. Only the arms move, never the view.
 	_overshoot = maxf(0.0, _overshoot - delta * 3.4)
@@ -1473,22 +1487,41 @@ func _update_hand_tool(delta: float) -> void:
 
 	var look: Vector2 = player.look_delta if "look_delta" in player else Vector2.ZERO
 	var lag := float(feel.lag)
-	var target_lag := Vector2(clampf(-look.x * 0.0012 * lag, -0.045, 0.045), clampf(look.y * 0.0010 * lag, -0.045, 0.045))
-	_arm_lag = _arm_lag.lerp(target_lag, 1.0 - exp(-18.0 * delta))
-	var dip: float = (player.land_dip * 0.45) if "land_dip" in player else 0.0
+	# Trail a turn of the head, drop back as a jump starts and float up in a fall.
+	var target_lag := Vector2(clampf(-look.x * 0.0013 * lag, -0.05, 0.05),
+			clampf(look.y * 0.0011 * lag, -0.05, 0.05) + (0.0 if player.on_ladder else clampf(-player.velocity.y * 0.009, -0.045, 0.06)))
+	# Short steps keep the springs steady when a frame runs long.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var bit := minf(left, 1.0 / 120.0)
+		_arm_speed += ((target_lag - _arm_lag) * 220.0 - _arm_speed * 21.0) * bit
+		_arm_lag += _arm_speed * bit
+		left -= bit
+	var dip: float = (player.land_dip * 0.6) if "land_dip" in player else 0.0
 
 	if _fp_goblin != null and is_instance_valid(_fp_goblin):
-		# Flex downward-hanging arms forward (+X pitch) with palms facing inward (-X/+X).
-		_fp_goblin.position = Vector3(_arm_lag.x, -0.96 + sin(_bob) * 0.010 + _arm_lag.y + dip, -0.10 + sw_z * 0.25)
+		var rest := 1.0 - minf(_stride, 1.0)
+		var breathe := sin(_breath * 1.9) * rest
+		# Hand over hand up a ladder, as far as it has climbed.
+		var climb := 0.0
+		if player.on_ladder:
+			_rung += player.velocity.y * delta
+			climb = sin(_rung / 0.7 * TAU) * 0.55
+		# A figure of eight while walking: across once for each pair of steps, down at each.
+		var across := sin(_bob) * 0.016 * _stride
+		var down := -absf(cos(_bob)) * 0.022 * _stride
+		_fp_goblin.position = Vector3(_arm_lag.x + across, -0.96 + down + breathe * 0.004 + _arm_lag.y + dip, -0.10 + sw_z * 0.25)
+		_fp_goblin.rotation.z = -_arm_lag.x * 0.9 + sin(_bob) * 0.012 * _stride
 		var sk: Skeleton3D = _fp_goblin.skeleton
 		var sw_rad: float = deg_to_rad(sw_pitch)
-		var bob_s: float = sin(_bob) * 0.04
-		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + bob_s, -0.35 + _arm_lag.x * 1.5, -0.68))
-		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5, 0.22, 0.16))
-		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22, 0.05, slip * 0.38))
-		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s + lid_up * 0.30, 0.35 + _arm_lag.x * 1.4, 0.68 + lid_up * 0.40))
-		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35 + lid_up * 0.35, -0.22 - slip * 0.2, -0.16))
-		_pose_arm_bone(sk, "left_hand", Vector3(0.10, -0.08, 0.0))
+		var pump: float = sin(_bob) * 0.075 * _stride + breathe * 0.012
+		# Flex downward-hanging arms forward (+X pitch) with palms facing inward (-X/+X).
+		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + pump + climb, -0.35 + _arm_lag.x * 1.5 + sw_turn, -0.68))
+		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5 - pump * 0.5 - climb * 0.4, 0.22, 0.16))
+		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22 + _arm_speed.y * 0.25, 0.05, slip * 0.38))
+		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - pump - climb + lid_up * 0.30, 0.35 + _arm_lag.x * 1.4 + sw_turn * 0.5, 0.68 + lid_up * 0.40))
+		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35 + pump * 0.5 + climb * 0.4 + lid_up * 0.35, -0.22 - slip * 0.2, -0.16))
+		_pose_arm_bone(sk, "left_hand", Vector3(0.10 + _arm_speed.y * 0.2, -0.08, 0.0))
 
 
 func _pose_arm_bone(sk: Skeleton3D, bone_name: String, euler: Vector3) -> void:

@@ -312,6 +312,8 @@ func _host_campaign_meta() -> Dictionary:
 	var meta: Dictionary = {}
 	if main != null and "builder" in main and main.builder != null and main.builder.has_method("export_session"):
 		meta = main.builder.export_session()
+	if main != null and "game_id" in main:
+		meta["game_id"] = main.game_id
 	return meta
 
 

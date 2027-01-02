@@ -9,10 +9,12 @@ const Places := preload("res://audio/places.gd")
 
 const STEP_SPEED := 0.6
 const STEP_GAP := 0.36
-const STEP_LEN := 0.30
-const STEP_AT := [0.06, 0.42, 0.78]
+const STEP_LEN := 0.40
+## Where each take starts in its file. tools/audio/actions.py lays them out this way.
+const STEP_AT := [0.0, 0.45, 0.9, 1.35, 1.8, 2.25]
 const DIG_GAP := 0.25
-const DIG_LEN := 0.22
+const DIG_LEN := 0.85
+const DIG_AT := [0.0, 0.95, 1.9]
 const PLACE_GAP := 0.12
 const BLOCK_GAP := 2.4
 const MANY_PARTS := 3
@@ -47,6 +49,8 @@ var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
 var _was_blocked: Dictionary = {}
 var _known_ids: Dictionary = {}
+var _was_at: Dictionary = {}  # rolling part id -> where it was last tick
+var _pace: Dictionary = {}  # rolling part id -> how fast it goes, smoothed
 var _land := ""
 var _stone := 0
 var _epoch := -1
@@ -56,6 +60,7 @@ var _guest_synced := false
 var _pending_dig := false
 var _step_wait := 0.0
 var _step_i := 0
+var _dig_i := 0
 var _dig_wait := 0.0
 var _place_wait := 0.0
 
@@ -184,7 +189,7 @@ func play_named(sound_name: String, gap := 0.0) -> bool:
 	if sound_name.begins_with("footsteps"):
 		return _play_step(sound_name)
 	if sound_name == "digging":
-		return _play_once(sound_name, gap, 0.0, DIG_LEN)
+		return _play_dig(gap)
 	if sound_name in Library.LOOPS:
 		return false
 	return _play_once(sound_name, gap)
@@ -204,6 +209,7 @@ func _physics_process(delta: float) -> void:
 	_watch_world()
 	_footsteps()
 	_machines()
+	_rides(delta)
 
 
 func _update_reverb_bus() -> void:
@@ -252,7 +258,7 @@ func _watch_world() -> void:
 		_pending_dig = false
 	if dug and _dig_wait <= 0.0:
 		_stop_named("digging")
-		_play_once("digging", DIG_GAP, 0.0, DIG_LEN)
+		_play_dig(DIG_GAP)
 		_dig_wait = DIG_GAP
 	_remember(ids, stone, land, epoch)
 	_stop_missing(ids)
@@ -366,12 +372,42 @@ func _machines() -> void:
 		else:
 			_was_blocked[id] = false
 	for id: int in _loops.keys():
-		if not live.has(id):
+		if not live.has(id) and not _pace.has(id):
 			_stop_loop(id)
 	for id: int in _was_blocked.keys():
 		if world.part(id).is_empty():
 			_was_blocked.erase(id)
 			_blocked_until.erase(id)
+
+
+## Carts and wagons rumble as fast as they go, and fall quiet when they stand.
+func _rides(delta: float) -> void:
+	var seen: Dictionary = {}
+	for id: int in world.ids():
+		var kind: String = str(world.part(id).get("k", ""))
+		if not Library.RIDES.has(kind):
+			continue
+		seen[id] = true
+		var at: Vector3 = world.pose(id).origin
+		var moved: float = at.distance_to(_was_at.get(id, at))
+		_was_at[id] = at
+		# A jump is a thing being put somewhere, not rolling there.
+		var speed := moved / delta if moved < 2.0 else 0.0
+		var pace: float = lerpf(float(_pace.get(id, 0.0)), speed, 1.0 - exp(-delta * 8.0))
+		if pace < 0.15:
+			if _pace.erase(id):
+				_stop_loop(id)
+			continue
+		_pace[id] = pace
+		_keep_loop(id, Library.RIDES[kind], at)
+		var voice: AudioStreamPlayer3D = _loops.get(id)
+		if voice != null:
+			voice.volume_db = _db(master_volume * machine_volume * clampf(pace / 2.5, 0.15, 1.0))
+			voice.pitch_scale = clampf(0.75 + pace * 0.1, 0.75, 1.25)
+	for id: int in _was_at.keys():
+		if not seen.has(id):
+			_was_at.erase(id)
+			_pace.erase(id)
 
 
 func _loop_for(kind: String, id: int, status: String) -> String:
@@ -453,12 +489,20 @@ func _stop_all_loops() -> void:
 
 
 func _play_step(sound_name: String) -> bool:
-	var from: float = float(STEP_AT[_step_i % STEP_AT.size()])
-	if _play_once(sound_name, 0.0, from, STEP_LEN):
-		_step_i += 1
+	# Any footfall but the one just heard.
+	var take := (_step_i + randi_range(1, STEP_AT.size() - 1)) % STEP_AT.size()
+	if _play_once(sound_name, 0.0, float(STEP_AT[take]), STEP_LEN):
+		_step_i = take
 		return true
 	return false
 
+
+func _play_dig(gap: float) -> bool:
+	var take := (_dig_i + randi_range(1, DIG_AT.size() - 1)) % DIG_AT.size()
+	if _play_once("digging", gap, float(DIG_AT[take]), DIG_LEN):
+		_dig_i = take
+		return true
+	return false
 
 func _cut_slices() -> void:
 	for i in _oneshots.size():

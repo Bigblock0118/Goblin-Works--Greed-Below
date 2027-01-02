@@ -5,6 +5,7 @@ extends RefCounted
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Examples := preload("res://examples.gd")
+const GoblinSaves := preload("res://goblin_saves.gd")
 const LossyLink := preload("res://tests/lossy_link.gd")
 const SAVE := "user://test_coop_sync.json"
 const LOOK := "user://test_coop_sync_goblin.json"
@@ -22,7 +23,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _stations_are_checked_by_the_host(suite)
 	await _changing_worlds(suite)
 	await _bad_connection(suite)
-	for path: String in [SAVE, SAVE + ".bak", LOOK]:
+	for path: String in [SAVE, SAVE + ".bak", LOOK, LOOK.get_basename() + "_coop.json", LOOK.get_basename() + "_before_saves.json"]:
 		DirAccess.remove_absolute(path)
 
 
@@ -211,6 +212,7 @@ static func _start(suite: SceneTree, bad: bool) -> Array[Node3D]:
 		pair.append(game)
 	_link = LossyLink.new()
 	suite.root.add_child(_link)
+	GoblinSaves.keep_coop_look(pair[0].game_id, GoblinLook.plain(), LOOK)  # So the guest is not asked to make one.
 	var opened: Error = _link.open(LINK_PORT, HOST_PORT) if bad else OK
 	var hosting: Error = pair[0].net.host(HOST_PORT)
 	var joining: Error = pair[1].net.join("127.0.0.1", LINK_PORT if bad else HOST_PORT)
