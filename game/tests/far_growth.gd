@@ -41,5 +41,10 @@ static func run_all(suite: SceneTree) -> void:
 	growth._built.clear()
 	growth._clear(held)
 	suite.check(held.gone.is_empty(), "and comes back when that is taken down")
+	growth._near_by(Vector3(here.x + 0.5, 0, here.y + 0.5) * FarGrowth.TILE)
+	var near_by: Mesh = held.bushes.multimesh.mesh
+	growth._near_by(Vector3(here.x + 5, 0, here.y) * FarGrowth.TILE)
+	var far_off: Mesh = held.bushes.multimesh.mesh
+	suite.check(far_off.get_faces().size() * 2 == near_by.get_faces().size() and far_off.get_aabb().grow(0.2).encloses(near_by.get_aabb()), "far off it is the same bush with half the triangles")
 	growth.free()
 	ground.free()

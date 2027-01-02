@@ -13,8 +13,9 @@ const BUSHES_TO := 300.0  # Metres from the eye at which the last of each is gon
 const TUFTS_TO := 150.0
 const TUFTS_FROM := 43.0  # Nearer than this the undergrowth has real grass.
 const SHADE_TO := 40.0  # Bushes farther off throw no shadow.
+const PLAIN_FROM := 65.0  # Farther off a bush is drawn with flat leaves, which is half the triangles.
 const LOOK_AT := 60.0  # Nearer than this a bush is asked whether its ground is still there.
-const BUSH_CELL := 4.4  # Metres between the places where one may stand.
+const BUSH_CELL := 3.6  # Metres between the places where one may stand.
 const TUFT_CELL := 2.1
 const ROOM := 3.0  # Metres that bushes keep off what players build.
 
@@ -32,6 +33,7 @@ const BLADES := [Color(1, 1, 1), Color(0.88, 0.95, 0.80), Color(0.86, 0.92, 0.74
 static var on := true
 static var thick := 1.0  # Share of the tufts that are drawn. The graphics setting changes this.
 static var _meshes: Array[Mesh] = []
+static var _plain: Mesh
 static var _points: PackedVector3Array  # The far land, row by row.
 static var _soils: PackedColorArray
 static var _across := 0
@@ -148,6 +150,9 @@ func _near_by(at: Vector3) -> void:
 			continue
 		var gap := _gap(tile, at)
 		held.bushes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if gap < SHADE_TO else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var look := mesh(Sort.BUSH) if gap < PLAIN_FROM else plain()
+		if held.bushes.multimesh.mesh != look:
+			held.bushes.multimesh.mesh = look
 		if gap < LOOK_AT and not held.checked:
 			held.checked = true
 			_clear(held)
@@ -221,13 +226,13 @@ static func _bushes(tile: Vector2i) -> Array[PackedFloat32Array]:
 			var biome := Biomes.quick(x, z, salt)
 			# They stand in thickets, with open land between, and a few alone.
 			var thicket := Forest._lumps(x, z, 46.0, 43) * 0.6 + Forest._lumps(x, z, 15.0, 44) * 0.4
-			var share := 0.05 + 0.75 * smoothstep(0.47, 0.60, thicket + (BUSHY[biome] - 0.5) * 0.35)
+			var share := 0.09 + 0.76 * smoothstep(0.45, 0.58, thicket + (BUSHY[biome] - 0.5) * 0.35)
 			if Wilds.chance(salt, 45) > share * minf(BUSHY[biome] * 1.6, 1.0) or _kept_open(x, z):
 				continue
 			var ground := _ground(x, z)
 			if ground[1] < 0.80 or ground[2] < 0.22 or _on_road(x, z):
 				continue
-			var big := 0.60 + 0.95 * Wilds.chance(salt, 46) * (0.5 + 0.5 * smoothstep(0.50, 0.70, thicket)) + 0.55 * pow(Wilds.chance(salt, 47), 5.0)
+			var big := 0.65 + 1.0 * Wilds.chance(salt, 46) * (0.5 + 0.5 * smoothstep(0.50, 0.70, thicket)) + 0.55 * pow(Wilds.chance(salt, 47), 5.0)
 			out.append(PackedFloat32Array([x, z, big, Wilds.chance(salt, 48) * TAU, 0.75 + 0.5 * Wilds.chance(salt, 49), biome]))
 	return out
 
@@ -369,7 +374,6 @@ static func _bush() -> Mesh:
 		var up := maxf(0.0, (i - 2.0) / 15.0)
 		var out := Vector3(cos(turn) * sqrt(1.0 - up * up), up, sin(turn) * sqrt(1.0 - up * up))
 		Trees._leaf_card(tool, out * Vector3(0.62, 0.50, 0.62) * luck.randf_range(0.75, 1.1) + Vector3.UP * 0.14, Vector3.ZERO, 0.44, 0.9, luck)
-	tool.generate_tangents()
 	tool.index()
 	var made := tool.commit()
 	var look := ShaderMaterial.new()
@@ -379,6 +383,31 @@ static func _bush() -> Mesh:
 	look.set_shader_parameter("lower", Ground.FAR_DROP)
 	made.surface_set_material(0, look)
 	return made
+
+
+## The same bush, each of its sprays one flat card.
+static func plain() -> Mesh:
+	if _plain == null:
+		var bush := mesh(Sort.BUSH)
+		var from := MeshDataTool.new()
+		from.create_from_surface(bush, 0)
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# Trees._leaf_card makes four triangles. The outer corners are in the first and the last two.
+		for face in range(0, from.get_face_count(), 4):
+			var a := from.get_face_vertex(face, 0)
+			var b := from.get_face_vertex(face, 1)
+			var c := from.get_face_vertex(face + 2, 2)
+			var d := from.get_face_vertex(face + 3, 2)
+			for corner: int in [a, b, c, a, c, d]:
+				tool.set_normal(from.get_vertex_normal(corner))
+				tool.set_color(from.get_vertex_color(corner))
+				tool.set_uv(from.get_vertex_uv(corner))
+				tool.add_vertex(from.get_vertex(corner))
+		tool.index()
+		_plain = tool.commit()
+		_plain.surface_set_material(0, bush.surface_get_material(0))
+	return _plain
 
 
 ## A metre or two of grass in a few broad blades, to be seen from 40 m and more.
