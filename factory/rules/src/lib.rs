@@ -5,6 +5,7 @@
 mod commands;
 mod crawl;
 mod docks;
+pub mod goods;
 mod ground;
 mod haul;
 mod history;
