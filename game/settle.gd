@@ -43,7 +43,7 @@ static func _raise_dust(body: Node3D, size: Vector3) -> void:
 	var turned := body.transform.basis
 	var half := (turned.x.abs() * size.x + turned.y.abs() * size.y + turned.z.abs() * size.z) / 2.0
 	var dust := SiteFx.dust(body.position + Vector3.DOWN * (half.y - 0.08))
-	dust.amount = clampi(int(4.0 + 3.0 * half.x * half.z), 4, 12)
+	dust.amount = clampi(int(10.0 + 8.0 * half.x * half.z), 10, 24)
 	dust.one_shot = true
 	dust.explosiveness = 0.95
 	dust.lifetime = 0.9
@@ -51,8 +51,12 @@ static func _raise_dust(body: Node3D, size: Vector3) -> void:
 	dust.emission_box_extents = Vector3(half.x, 0.03, half.z)
 	dust.spread = 180.0
 	dust.flatness = 0.8
-	dust.initial_velocity_min = 0.3
-	dust.initial_velocity_max = 0.9
+	dust.initial_velocity_min = 0.7
+	dust.initial_velocity_max = 1.7
+	dust.damping_min = 1.5
+	dust.damping_max = 2.5
+	dust.scale_amount_min = 0.9
+	dust.scale_amount_max = 1.6
 	dust.finished.connect(dust.queue_free)
 	body.get_parent().add_child(dust)
 	dust.emitting = true

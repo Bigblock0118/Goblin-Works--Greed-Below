@@ -4,6 +4,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const MinerHelp := preload("res://miner_help.gd")
 const Designs := preload("res://designs.gd")
 const DesignFiles := preload("res://design_files.gd")
 const Placing := preload("res://placing.gd")
@@ -148,6 +149,7 @@ var _next_push := 0.0
 var _message_left := 0.0
 var _partners: Array[int] = []  # What the part being connected could go to.
 var _partners_for := [0, 0]
+var _ore_ground := OreGround.new()
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
@@ -224,6 +226,7 @@ func _ready() -> void:
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow.albedo_color = Color(0.55, 0.36, 0.14, 0.22)
 	add_child(_ghosts)
+	add_child(_ore_ground)
 	add_child(_debris_root)
 	add_child(_torches_root)
 	_rock_mat = Art.material("quarry_rock")
@@ -1050,6 +1053,8 @@ func _update_debris(delta: float) -> void:
 
 
 func _draw_preview() -> void:
+	if player != null and world != null:
+		_ore_ground.show_near(world, player.global_position, build_mode and kind == "miner" and not stamping)
 	for child in _ghosts.get_children():
 		_ghosts.remove_child(child)
 		child.queue_free()
@@ -1221,6 +1226,9 @@ func aim_text() -> String:
 		else:
 			var why := world.link_problem(link_from, aimed_id)
 			lines.append("%s to %s, %.1f m" % [_name(link_from), _name(aimed_id), world.pose(link_from).origin.distance_to(world.pose(aimed_id).origin)])
+			var price := _price(world.link_cost(link_from, aimed_id))
+			if price != "":
+				lines.append("The belt takes " + price)
 			lines.append("Click or L   connect them" if why == "" else why)
 		return "\n".join(lines)
 	if spec.is_empty():
@@ -1323,10 +1331,11 @@ func aim_text() -> String:
 	lines.append_array(_loss_line())
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
-	lines.append_array(Meters.lines(world.report(aimed_id)))
-	lines.append_array(Cargo.lines(world, aimed_id))
 	if spec.k == "miner":
-		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
+		lines.append_array(MinerHelp.lines(world, aimed_id, _name, player.rotation.y))
+	if spec.k != "miner" or spec.from != 0:
+		lines.append_array(Meters.lines(world.report(aimed_id)))
+	lines.append_array(Cargo.lines(world, aimed_id))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
@@ -1341,7 +1350,7 @@ func aim_text() -> String:
 			lines.append("Put a mine cart on the first or last rail.")
 	elif spec.k == "flap_gate":
 		lines.append_array(Cargo.gate_lines(world, aimed_id, _name))
-	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k):
+	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k) and spec.k != "miner":
 		lines.append("Press L on it, then on a %s, to send things on." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
 		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press L to lead a winch's rope here."])
@@ -1369,7 +1378,7 @@ func aim_text() -> String:
 		lines.append("Speed it up: a bigger gear turning a smaller one.")
 	elif status.begins_with("too fast"):
 		lines.append("Slow it down: a smaller gear turning a bigger one.")
-	if status == "no belt" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
+	if status == "no belt" and spec.k != "miner" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
 		lines.append("Press L on it, then on a waterwheel or pulley within 15 m, to run a belt. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":
 		lines.append("Press P to start the waterwheels." if not power else "Follow its belt: a clutch is let out, or no waterwheel is connected.")
@@ -2034,6 +2043,10 @@ func hint_text() -> String:
 		var fix := Guide.fix(problem, kind, cost, have)
 		if fix != "":
 			base += "\n" + fix
+		elif kind == "miner" and problem == "No ore here.":
+			base += "\n" + MinerHelp.nearest(world, candidate.p, player.rotation.y)
+	elif kind == "miner":
+		base = "\n".join([Hud.seam_line(world.seam_at(World.base_of(_candidate_spec()).origin)), _ahead_text()]).strip_edges()
 	else:
 		var onto := world.part(aimed_id)
 		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:

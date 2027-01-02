@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
+use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -22,11 +22,21 @@ unsafe impl ExtensionLibrary for Extension {
 }
 
 /// A way that is being looked for a bit at a time. See `GoblinFactory.look_for_way`.
-fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>) -> VarDictionary {
+fn cost_dict(c: PartCost) -> VarDictionary {
+    vdict! {
+        "timber" => c.timber,
+        "flint" => c.flint,
+        "rope" => c.rope,
+        "fittings" => c.fittings,
+        "mechanisms" => c.mechanisms,
+    }
+}
+
+fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Option<&'a Part>) -> VarDictionary {
     let (mut cost, mut count, mut stronger) = (PartCost::default(), 0i64, 0i64);
     let mut kits = std::collections::BTreeSet::new();
     for part in parts {
-        cost = cost.add(part.campaign_cost());
+        cost = cost.add(part.campaign_cost()).add(belts_of(part, &other));
         count += 1;
         stronger += i64::from(part.tier > 0 || part.silk);
         kits.insert(part.kind.kit());
@@ -598,15 +608,23 @@ impl GoblinFactory {
     #[func]
     fn bill_of(copy: VarArray) -> VarDictionary {
         let keys = Keys::default();
-        let parts = copy.iter_shared().filter_map(|part| read_part(&part.try_to().ok()?, &keys));
-        bill_dict(parts.collect::<Vec<_>>().iter())
+        let parts = copy.iter_shared().map_while(|part| read_part(&part.try_to().ok()?, &keys));
+        let parts: Vec<Part> = parts.collect();
+        // A link in a copy is a place in its list, counted from 1.
+        bill_dict(parts.iter(), |at| parts.get(at as usize - 1))
     }
 
     /// The same for everything standing within `near` metres of `at`.
     #[func]
     fn bill_near(&self, at: Vector3, near: f64) -> VarDictionary {
         let here = |part: &&Part| f64::from((vector(part.origin()) - at).length()) <= near;
-        bill_dict(self.world.save().machines.iter().map(|m| &m.part).filter(here))
+        bill_dict(self.world.save().machines.iter().map(|m| &m.part).filter(here), |id| self.world.part(id))
+    }
+
+    /// What joining two parts uses up in a campaign, or would. All zero if nothing, or if they can't be.
+    #[func]
+    fn link_cost(&self, from: i64, to: i64) -> VarDictionary {
+        cost_dict(self.world.link_cost(from, to))
     }
 
     /// What a part uses up when it is placed. Free-Build (not `gated`) charges nothing. Needs only
@@ -618,14 +636,7 @@ impl GoblinFactory {
             spec.set("p", Vector3::ZERO);
         }
         let Some(place) = read_place(&spec) else { return VarDictionary::new() };
-        let c = if gated { place.part().campaign_cost() } else { PartCost::default() };
-        vdict! {
-            "timber" => c.timber,
-            "flint" => c.flint,
-            "rope" => c.rope,
-            "fittings" => c.fittings,
-            "mechanisms" => c.mechanisms,
-        }
+        cost_dict(if gated { place.part().campaign_cost() } else { PartCost::default() })
     }
 
     #[func]
@@ -749,10 +760,15 @@ impl GoblinFactory {
         varray![count as i64, stop.err().unwrap_or_default().as_str()]
     }
 
-    /// Why a new part cannot go here, or "".
+    /// Why a player cannot put a new part here, or "". A miner off the ore breaks no rule, and copies and
+    /// old saves may hold one, but it would never dig.
     #[func]
     fn place_problem(&self, command: VarDictionary) -> String {
         match read_place(&command) {
+            Some(place) if place.kind == Kind::Miner && self.world.place_problem(&place).is_ok() => {
+                let dry = !self.world.layout().has_ore(place.at);
+                if dry { "No ore here.".into() } else { String::new() }
+            }
             Some(place) => self.world.place_problem(&place).err().unwrap_or_default(),
             None => "Unknown part.".into(),
         }
