@@ -88,9 +88,9 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"smelter": _smelter(kit)
 		"chest": _chest(kit, size)
 		"bin": _bin(kit)
-		"torch": _torch(kit)
-		"post_lantern": _post_lantern(kit)
-		"work_lamp": _work_lamp(kit)
+		"torch": Lanterns.torch(kit)
+		"post_lantern": Lanterns.post(kit)
+		"work_lamp": Lanterns.work_lamp(kit)
 		"chute": _chute(kit, size)
 		"slat_belt": _slat_belt(kit, size)
 		"flap_gate": FlapGate.frame(kit)
@@ -691,46 +691,6 @@ static func _bin(kit: Shapes) -> void:
 		kit.stone(Vector3(cos(angle) * far, 0.2 - far * 0.15, sin(angle) * far), Vector3(0.085, 0.07, 0.08), "iron_ore", 0.35, 0.16, Basis(Vector3(1, i, 2).normalized(), angle), 3)
 
 
-## Handheld / wall-mounted flickering torch (fits 0.3 x 0.7 x 0.3).
-static func _torch(kit: Shapes) -> void:
-	kit.bar(Vector3(0, -0.32, 0), Vector3(0, 0.16, 0), 0.055, 0.055, Z, "oak_beam", 0.006, "oak_end")
-	kit.hoop(Vector3(0, -0.10, 0), Y, 0.048, 0.036, 0.014, "iron_bar", 12)
-	kit.hoop(Vector3(0, 0.15, 0), Y, 0.056, 0.03, 0.012, "iron_bar", 12)
-	kit.hoop(Vector3(0, 0.24, 0), Y, 0.084, 0.024, 0.012, "iron_bar", 12)
-	for i in 4:
-		var ang: float = i * TAU / 4.0
-		var bot := Vector3(cos(ang) * 0.048, 0.14, sin(ang) * 0.048)
-		var top := Vector3(cos(ang) * 0.086, 0.26, sin(ang) * 0.086)
-		kit.pipe(bot, top, 0.010, "iron_bar", 6)
-	kit.turned(Vector3(0, 0.15, 0), Y, [Vector2(0, 0.042), Vector2(0.06, 0.074), Vector2(0.11, 0.066), Vector2(0.15, 0.024), Vector2(0.16, 0.0)], "embers", 12, 0.006)
-
-
-## Sturdy timber lantern post (fits 0.5 x 1.4 x 0.5).
-static func _post_lantern(kit: Shapes) -> void:
-	kit.stone(Vector3(-0.11, -0.62, 0), Vector3(0.11, 0.06, 0.11), "loose_rock", 0.78, 0.06)
-	kit.bar(Vector3(-0.11, -0.58, 0), Vector3(-0.11, 0.65, 0), 0.10, 0.10, Z, "oak_beam", 0.008, "oak_end")
-	kit.bar(Vector3(-0.15, 0.60, 0), Vector3(0.16, 0.60, 0), 0.07, 0.07, Y, "oak_beam", 0.005, "oak_end")
-	kit.bar(Vector3(-0.08, 0.34, 0), Vector3(0.06, 0.58, 0), 0.045, 0.045, Z, "oak_beam", 0.004)
-	kit.pipe(Vector3(0.11, 0.45, 0), Vector3(0.11, 0.58, 0), 0.012, "iron_bar", 8)
-	kit.turned(Vector3(0.11, 0.42, 0), Y, [Vector2(0, 0.092), Vector2(0.05, 0.036), Vector2(0.06, 0.0)], "brass", 12)
-	kit.turned(Vector3(0.11, 0.25, 0), Y, [Vector2(0, 0.055), Vector2(0.03, 0.082), Vector2(0.13, 0.082), Vector2(0.16, 0.04)], "embers", 12)
-	kit.turned(Vector3(0.11, 0.23, 0), Y, [Vector2(0, 0.068), Vector2(0.025, 0.068)], "iron_plate", 12)
-
-
-## Industrial copper-hooded hanging work-lamp (fits 0.4 x 0.7 x 0.4).
-static func _work_lamp(kit: Shapes) -> void:
-	kit.hoop(Vector3(0, 0.30, 0), Z, 0.035, 0.016, 0.01, "iron_bar", 10)
-	kit.pipe(Vector3(0, 0.16, 0), Vector3(0, 0.29, 0), 0.016, "iron_bar", 8)
-	kit.turned(Vector3(0, 0.06, 0), Y, [Vector2(0, 0.165), Vector2(0.05, 0.115), Vector2(0.10, 0.055), Vector2(0.11, 0.03)], "copper_plate", 18, 0.002)
-	kit.hoop(Vector3(0, -0.20, 0), Y, 0.095, 0.02, 0.012, "brass", 14)
-	for i in 4:
-		var ang: float = i * TAU / 4.0
-		var p_top := Vector3(cos(ang) * 0.115, 0.06, sin(ang) * 0.115)
-		var p_bot := Vector3(cos(ang) * 0.095, -0.20, sin(ang) * 0.095)
-		kit.pipe(p_top, p_bot, 0.008, "brass", 6)
-	kit.turned(Vector3(0, -0.18, 0), Y, [Vector2(0, 0.045), Vector2(0.05, 0.085), Vector2(0.17, 0.085), Vector2(0.22, 0.04)], "embers", 14)
-
-
 ## An open trough lined with battered iron, for loads that slide (fits len x 0.35 x 0.6).
 static func _chute(kit: Worn, size: Vector3) -> void:
 	var count := maxi(1, roundi(size.x))
@@ -1265,13 +1225,15 @@ static func fitting(kind: String) -> Mesh:
 
 ## Every one of those.
 const FITTINGS := ["belt_wheel", "lace", "rail_tie", "rail_leg", "hauler_wheel", "hauler_axle", "hauler_steering", "cart_truck", "cart_axle", "hook", "rod_end",
-	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle", "belt_frame", "belt_slats", "belt_drum", "belt_end", "belt_leg", "belt_trough"]
+	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle", "belt_frame", "belt_slats", "belt_drum", "belt_end", "belt_leg", "belt_trough", "camp_lantern", "hung_lantern"]
 
 
 static func _fitting(kind: String) -> Mesh:
 	var kit := Worn.new(5)
 	BeltModels.build(kit, kind)
 	match kind:
+		"camp_lantern": Lanterns.camp_post(kit)
+		"hung_lantern": Lanterns.hung(kit)
 		"belt_wheel":
 			# Built up of oak cheeks on an iron-bound hub, with a groove worn smooth by the belt.
 			kit.turned(-X * 0.05, X, [Vector2(0, 0.045), Vector2(0, 0.148), Vector2(0.008, 0.158), Vector2(0.016, 0.158), Vector2(0.02, 0.138), Vector2(0.08, 0.138), Vector2(0.084, 0.158), Vector2(0.092, 0.158), Vector2(0.1, 0.148), Vector2(0.1, 0.045)], "oak_board", 24, 0.0015)
@@ -1345,6 +1307,8 @@ static func _fitting(kind: String) -> Mesh:
 
 ## Decorative goblin worksite props built with the shared materials and Shapes kit.
 static func prop(kind: String) -> Mesh:
+	if kind == "lantern":
+		return fitting("camp_lantern")
 	var key := "prop:" + kind
 	if not _made.has(key):
 		var kit := Worn.new(11)
@@ -1362,12 +1326,6 @@ static func prop(kind: String) -> Mesh:
 				kit.turned(Vector3.ZERO, Y, profile, "oak_board", 16, 0.004)
 				for h: float in [0.16, 0.58]:
 					kit.hoop(Vector3(0, h, 0), Y, 0.32, 0.04, 0.018, "iron_bar", 16)
-			"lantern":
-				kit.bar(Vector3.ZERO, Vector3(0, 1.35, 0), 0.09, 0.09, Z, "oak_board")
-				kit.bar(Vector3(0, 1.3, 0), Vector3(0.35, 1.3, 0), 0.07, 0.07, Y, "oak_board")
-				kit.pipe(Vector3(0.32, 1.05, 0), Vector3(0.32, 1.28, 0), 0.015, "iron_bar", 8)
-				kit.turned(Vector3(0.32, 0.85, 0), Y, [Vector2(0, 0.08), Vector2(0.16, 0.1), Vector2(0.2, 0.04)], "embers", 8)
-				kit.turned(Vector3(0.32, 1.03, 0), Y, [Vector2(0, 0.12), Vector2(0.05, 0.02)], "iron_bar", 8)
 			"sign":
 				kit.bar(Vector3(0, 0, 0), Vector3(0, 1.35, 0), 0.10, 0.10, Z, "oak_beam", 0.008, "oak_end")
 				for py: float in [0.92, 1.18]:
@@ -1518,9 +1476,7 @@ static func prop(kind: String) -> Mesh:
 					kit.hoop(Vector3(side * 1.15, 2.62, 0.0), Y, 0.16, 0.08, 0.02, "iron_bar", 8)
 				kit.bar(Vector3(-1.42, 2.75, 0.0), Vector3(1.42, 2.75, 0.0), 0.26, 0.24, Y, "oak_beam", 0.016, "oak_end")
 				kit.bar(Vector3(-0.92, 3.16, 0.08), Vector3(0.92, 3.16, 0.08), 0.07, 0.52, Y, "oak_planks", 0.008, "oak_end")
-				kit.pipe(Vector3(0.0, 2.38, 0.0), Vector3(0.0, 2.64, 0.0), 0.016, "iron_bar", 8)
-				kit.turned(Vector3(0.0, 2.18, 0.0), Y, [Vector2(0, 0.07), Vector2(0.05, 0.11), Vector2(0.16, 0.09), Vector2(0.20, 0.0)], "embers", 10)
-				kit.turned(Vector3(0.0, 2.36, 0.0), Y, [Vector2(0, 0.13), Vector2(0.06, 0.02)], "brass", 10)
+				Lanterns.candle(kit, Vector3(0, 2.63, 0), 1.2)
 			"rag_chute_canopy":
 				kit.bar(Vector3(-0.78, 0.0, 0.0), Vector3(0.78, 0.0, 0.0), 0.06, 0.06, Y, "oak_beam", 0.006, "oak_end")
 				kit.bar(Vector3(-0.82, 0.16, 0.0), Vector3(0.82, 0.16, 0.0), 1.05, 0.04, Y, "canvas", 0.008)
@@ -1634,9 +1590,7 @@ static func _tool(kind: String) -> Mesh:
 			for z: float in [-0.1, 0.1]:
 				kit.band(Vector3(0, 0.26, z), Z, Y, 0.126, 0.13, 0.034, "leather")
 			kit.bar(Vector3(0, 0.3, 0), Vector3(0, 0.338, 0), 0.03, 0.034, Z, "oak_beam", 0.002, "oak_end")
-		"torch_item":
-			kit.hoop(Vector3(0, 0.24, 0), Y, 0.055, 0.08, 0.022, "rope", 10)
-			kit.turned(Vector3(0, 0.26, 0), Y, [Vector2(0, 0.055), Vector2(0.08, 0.085), Vector2(0.18, 0.045), Vector2(0.24, 0.0)], "embers", 10, 0.012)
+		"torch_item": Lanterns.torch_head(kit)
 	return kit.build()
 
 

@@ -645,7 +645,7 @@ impl World {
         }
     }
 
-    fn place(&mut self, place: &Place) -> Outcome {
+    pub(crate) fn place(&mut self, place: &Place) -> Outcome {
         let place = &self.settle(place)?;
         self.place_problem(place)?;
         let mut part = self.as_strong(place);
@@ -1297,34 +1297,66 @@ impl World {
         Ok(())
     }
 
-    fn zoop(&mut self, places: &[Place]) -> Outcome {
-        ensure((1..=8).contains(&places.len()), "Zoop places 1 to 8 parts at a time.")?;
-        let mut total_cost = PartCost::default();
-        let mut total_timber = 0;
-        let mut built: Vec<(Id, Part)> = Vec::new();
-        let first = self.save.stock.next;
-        for (i, pl) in places.iter().enumerate() {
-            ensure(self.kind_unlocked(pl.kind), "Reverse-engineer that at the Camp Workbench first.")?;
-            let part = pl.part();
-            self.need_space(&part, &[], "Zoop blocked")?;
-            // Reject overlap against earlier parts in the same zoop run.
-            let pose = part.base();
-            let half = part.size() * 0.5;
-            if built.iter().any(|(_, other)| crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)) {
-                return refuse("Zoop segments overlap.");
+    /// As much of a row as can be built, from its first part on, and why it stops short if it does.
+    fn row_of(&self, places: &[Place]) -> (Vec<Change>, Outcome) {
+        let mut changes: Vec<Change> = Vec::new();
+        let mut cost = PartCost::default();
+        let mut timber = 0;
+        // The first part stands on what it was pointed at, and the whole row belongs with that.
+        let on = places.first().map_or(0, |place| place.on);
+        let support = self.part(on);
+        if support.is_some() && self.moved(on) {
+            return (changes, refuse(MOVED));
+        }
+        for (id, place) in (self.save.stock.next..).zip(places) {
+            let mut part = place.part();
+            if let Some(support) = support {
+                part.on = if changes.is_empty() { on } else { 0 };
+                if !support.kind.drives() && !part.kind.drives() {
+                    part.group = support.group;
+                }
             }
-            total_cost = total_cost.add(part.campaign_cost());
-            total_timber += part.cost();
-            built.push((first + i as Id, part));
+            cost = cost.add(part.campaign_cost());
+            timber += part.cost();
+            let (pose, half) = (part.base(), part.size() * 0.5);
+            let clear = !changes.iter().filter_map(|change| change.after.as_ref()).any(|other| {
+                crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)
+            });
+            let fits = (|| {
+                self.may_build(part.kind, part.origin())?;
+                self.need_space(&part, &[], "Blocked")?;
+                ensure(clear, "Parts in a row can't overlap.")?;
+                if self.save.stock.gated {
+                    self.need_part_cost(cost)
+                } else {
+                    ensure(timber <= self.timber_left(), NO_TIMBER)
+                }
+            })();
+            if let Err(why) = fits {
+                return (changes, Err(why));
+            }
+            changes.push(Change { id, before: None, after: Some(part) });
+            // Each part of a row holds up the next one.
+            if let Err(why) = self.holds_up(&changes) {
+                changes.pop();
+                return (changes, Err(why));
+            }
         }
-        if self.save.stock.gated {
-            self.need_part_cost(total_cost)?;
-        } else {
-            ensure(total_timber <= self.timber_left(), NO_TIMBER)?;
-        }
-        self.save.stock.next += built.len() as Id;
-        let ids: Vec<Id> = built.iter().map(|(id, _)| *id).collect();
-        let changes: Vec<Change> = built.into_iter().map(|(id, part)| Change { id, before: None, after: Some(part) }).collect();
+        (changes, Ok(()))
+    }
+
+    /// How many of a row's parts can be built, from the first one on, and why no more.
+    pub fn row_fits(&self, places: &[Place]) -> (usize, Outcome) {
+        let (changes, stop) = self.row_of(places);
+        (changes.len(), stop)
+    }
+
+    fn zoop(&mut self, places: &[Place]) -> Outcome {
+        ensure((1..=8).contains(&places.len()), "A row is 1 to 8 parts.")?;
+        let (changes, stop) = self.row_of(places);
+        stop?;
+        let ids: Vec<Id> = changes.iter().map(|change| change.id).collect();
+        self.save.stock.next += ids.len() as Id;
         self.last_id = *ids.last().unwrap_or(&0);
         self.commit(changes)?;
         for id in ids {

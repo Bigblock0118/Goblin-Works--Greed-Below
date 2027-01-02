@@ -109,11 +109,15 @@ func says() -> String:
 
 ## The new links as lines with an arrow in the middle, in world space.
 func lines() -> ImmediateMesh:
-	if look.is_empty() or look.joins.is_empty():
+	return null if look.is_empty() else links(look.joins)
+
+
+static func links(joins: Array) -> ImmediateMesh:
+	if joins.is_empty():
 		return null
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	for join: Array in look.joins:
+	for join: Array in joins:
 		var from: Vector3 = join[0]
 		var to: Vector3 = join[1]
 		var along := (to - from).normalized()

@@ -685,6 +685,21 @@ impl GoblinFactory {
         vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
     }
 
+    /// What a new part would be joined to if it went here, each [from, to, drives, the other part].
+    /// Nothing is built.
+    #[func]
+    fn look_at_place(&mut self, command: VarDictionary) -> VarArray {
+        read_place(&command).map_or_else(VarArray::new, |place| joins_array(&self.world.look_at_place(&place)))
+    }
+
+    /// How many parts of a row can be built, from its first on, and why no more: [count, reason].
+    #[func]
+    fn row_fits(&self, places: VarArray) -> VarArray {
+        let wanted = places.iter_shared().map_while(|place| read_place(&place.try_to().ok()?)).collect::<Vec<_>>();
+        let (count, stop) = self.world.row_fits(&wanted);
+        varray![count as i64, stop.err().unwrap_or_default().as_str()]
+    }
+
     /// Why a player cannot put a new part here, or "". A miner off the ore breaks no rule, and copies and
     /// old saves may hold one, but it would never dig.
     #[func]

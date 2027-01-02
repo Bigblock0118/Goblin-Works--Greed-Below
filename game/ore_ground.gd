@@ -8,7 +8,7 @@ const World := preload("res://world.gd")
 const FAR := 9  # Metres each way.
 const AGAIN := 3.0  # Metres the player goes before it is worked out again.
 const HIGH := 0.05
-const TINT := Color(1.0, 0.68, 0.24)
+const TINT := Color(0.62, 0.36, 0.10)
 
 var _made_for: Array = []
 
@@ -71,7 +71,7 @@ func _make(world: World, middle: Vector3) -> ArrayMesh:
 		for corner: Vector2 in [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z0), Vector2(x1, z1), Vector2(x0, z1)]:
 			put.call(corner.x, corner.y, strong)
 	for cell: Vector2i in ore:
-		quad.call(cell.x, cell.y, cell.x + 1, cell.y + 1, 0.22)
+		quad.call(cell.x, cell.y, cell.x + 1, cell.y + 1, 0.10)
 		# A line along the edge of the ore.
 		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next := cell + way
@@ -79,8 +79,8 @@ func _make(world: World, middle: Vector3) -> ArrayMesh:
 				continue
 			var from := Vector2(cell) + Vector2(maxi(way.x, 0), maxi(way.y, 0))
 			var to := from + (Vector2(0, 1) if way.x != 0 else Vector2(1, 0))
-			var inner := -Vector2(way) * 0.08
-			quad.call(minf(from.x, to.x + inner.x), minf(from.y, to.y + inner.y), maxf(from.x, to.x + inner.x), maxf(from.y, to.y + inner.y), 0.75)
+			var inner := -Vector2(way) * 0.05
+			quad.call(minf(from.x, to.x + inner.x), minf(from.y, to.y + inner.y), maxf(from.x, to.x + inner.x), maxf(from.y, to.y + inner.y), 0.4)
 	return tool.commit()
 
 
