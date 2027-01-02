@@ -1391,7 +1391,7 @@ func _physics_process(delta: float) -> void:
 				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
 	hud.show_radial(_radial_open, _radial_idx)
 	hud.show_stock(stock, world.timber_left(), world.components_left())
-	var in_quarry := Geo.site_at(player.position) == "quarry"
+	var in_quarry := Geo.site_at(player.position) == "quarry" and tutorial.step_id() != "road"
 	var qrep: Dictionary = world.quarry_report()
 	var delivered: int = int(qrep.get("delivered", 0))
 	if bool(qrep.get("active", false)):

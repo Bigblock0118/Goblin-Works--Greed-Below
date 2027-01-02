@@ -255,8 +255,12 @@ static func _played_through(suite: SceneTree) -> void:
 	await bot.use("crusher", KEY_E)
 	await suite.frames(60 * 5)
 	await _step(suite, game, "road", "it crushes ore with nobody cranking")
-	game.player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
-	await suite.frames(5)
+	# The needle alone leads there, on foot.
+	var legs := 0
+	while t.active() and legs < 130:
+		await bot.walk(t.sheet().toward, 2.0, 1.0)
+		legs += 1
+	suite.check(not t.active() and game.player.position.distance_to(Geo.origin("quarry")) < 46.0, "following the needle on foot reaches the quarry (%s after %d legs)" % [game.player.position, legs])
 	suite.check(not t.active() and not b.hud._sheet_box.visible and b.message.contains("20 iron"), "the quarry ends the tutorial and hands over its order")
 	await suite.frames(40)
 	suite.check(b.quarry_goals.next() == "Drive a machine with the waterfall", "which starts with a smaller goal")

@@ -50,7 +50,7 @@ const PILES := {"gather": [[0, 1, 2, 3], [4, 5, 6, 7, 8], [9, 10, 11]], "gather2
 ## Once true, these stay true, so they carry a player past everything before them.
 const LANDMARKS := ["oak", "cross", "kit", "watch", "road"]
 ## Where the quarry road leads, for the needle.
-const ROAD := [Vector3(35, 1, -7), Vector3(50, 1, -7), Vector3(70, 1, 45), Vector3(200, 1, 48)]
+const ROAD := [Vector3(35, 1, -7), Vector3(50, 1, -7), Vector3(70, 1, 45), Vector3(200, 1, 48), Vector3(204, 1, 30)]
 ## Where the ditch has to be filled, and how high, for a goblin to walk over it.
 const DITCH := [1.1, 2.1, 3.1]
 const DITCH_LEVEL := -0.6
@@ -192,7 +192,7 @@ func done(id: String) -> bool:
 		"wheel": return _has("wheel") != 0
 		"belt": return _driven()
 		"watch": return _drove
-		"road": return Geo.site_at(here) == "quarry"
+		"road": return here.distance_to(Geo.origin("quarry")) < 45.0  # The site itself reaches halfway up the road.
 	return false
 
 
@@ -383,7 +383,7 @@ func _toward(step: Dictionary) -> Vector3:
 				if child.position.distance_to(here) < best.distance_to(here):
 					best = child.position
 		return best
-	if step.id == "road" and here.x > 21.0:
+	if step.id == "road" and (here.x > 21.0 or here.distance_to(step.at) < 3.0):
 		for point: Vector3 in ROAD:
 			if here.distance_to(point) > 12.0 and point.x > here.x - 4.0:
 				return point
