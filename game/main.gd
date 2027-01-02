@@ -20,6 +20,7 @@ const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
+const Critters := preload("res://wildlife/critters.gd")
 const Benchmark := preload("res://benchmark.gd")
 const WarmUp := preload("res://warm_up.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
@@ -43,6 +44,7 @@ var driving := Driving.new()
 var birds := Birds.new()
 var warm_up := WarmUp.new()
 var insects := Insects.new()
+var critters := Critters.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -134,6 +136,9 @@ func _ready() -> void:
 	insects.name = "Insects"
 	insects.game = self
 	add_child(insects)
+	critters.name = "Critters"
+	critters.game = self
+	add_child(critters)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
