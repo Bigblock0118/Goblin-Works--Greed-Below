@@ -212,6 +212,10 @@ pub struct World {
     pub(crate) spins: Spins,
     /// The way each worker is walking, by its id. Worked out again after a load.
     pub(crate) trips: HashMap<i64, crate::walk::Trip>,
+    /// Where creatures are. Only the host tells this, and it is not saved.
+    pub(crate) creatures: Vec<Vec3>,
+    /// Trip plates that creatures trod on, and the seconds until each springs back.
+    pub(crate) trodden: HashMap<Id, f64>,
 }
 
 impl World {
@@ -772,8 +776,12 @@ impl World {
     }
 
     /// Relative underground tremor noise emitted by a running machine (used by Phase 7 M5b).
+    /// A hammer that pounds with nothing under it is as loud as one at work, so it makes a lure.
     pub fn machine_noise(&self, id: Id) -> f64 {
         let Some(at) = self.find(id) else { return 0.0 };
+        if self.beats(id) > 0.0 {
+            return if self.part_at(at).kind == Kind::CamHammer { 18.0 } else { 8.0 };
+        }
         if self.state_at(at).status.canonical() != "Powered" {
             return 0.0;
         }

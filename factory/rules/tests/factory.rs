@@ -24,6 +24,8 @@ fn quarry() -> World {
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
         carves: Vec::new(),
+        trails: Vec::new(),
+        footprints: Vec::new(),
         valley: false,
         webs: 12,
     })
@@ -753,7 +755,7 @@ fn phase4_materials_retrofits_runic_relay_and_blueprint_mirror() {
 
 #[test]
 fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
-    use factory_land::{Block, Map, ROCK, ValleyBounds};
+    use factory_land::{Block, Map, ROCK, Valley, ValleyBounds};
     use std::sync::Arc;
     let vb = ValleyBounds {
         min: [-312.0, -96.0, -512.0],
@@ -763,7 +765,11 @@ fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
     };
     let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5 }];
     let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0 }];
-    let map = Map::new_valley(solid, carves, &[[200.0, 0.0, 0.0]], vb);
+    let map = Map::new_valley(
+        solid,
+        &[[200.0, 0.0, 0.0]],
+        Valley { bounds: vb, carves, trails: Vec::new(), footprints: Vec::new() },
+    );
     let mut land = factory_land::Land::new(Arc::new(map));
     // Subtractive cave is open air inside solid rock!
     assert!(land.distance([360.0, -39.0, 88.0]) > 0.5, "cave interior should be open air");

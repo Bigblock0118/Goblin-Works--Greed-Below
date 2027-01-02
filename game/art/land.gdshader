@@ -34,6 +34,10 @@ uniform vec4 metres = vec4(2.0);
 // Where ore shows at ground level: middle x and z, then half sizes. Zero for none.
 uniform vec4 ore_zone = vec4(0.0);
 
+// Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
+uniform vec4 near_player = vec4(0.0);
+uniform vec4 near_site = vec4(0.0);
+
 varying vec3 spot;
 varying vec3 facing;
 varying vec4 kinds;
@@ -68,6 +72,11 @@ void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_
 }
 
 void fragment() {
+	vec2 off_player = abs(spot.xz - near_player.xy);
+	vec2 off_site = abs(spot.xz - near_site.xy);
+	if (all(lessThan(off_player, near_player.zw)) || all(lessThan(off_site, near_site.zw))) {
+		discard;
+	}
 	vec3 up = normalize(facing);
 	vec3 sides = pow(abs(up), vec3(6.0));
 	sides /= sides.x + sides.y + sides.z;

@@ -35,6 +35,12 @@ const DOWN := 15.0  # Seconds a friend has to help.
 const DOWN_ALONE := 3.0
 const HEAL_AFTER := 8.0
 const PATIENCE := 20.0
+const CRUSH_FROM := 2.0  # A part must move this fast to hurt, in metres a second. Lifts are slower.
+const CRUSH_HARD := 4.5
+const CRUSH_HOLD := 2.0  # Seconds it lies flat.
+const CRUSH_AGAIN := 1.0
+const POUND_REACH := 1.3  # It is under the hammer from as far off as it gnaws.
+const POUND := 3
 
 var world: World
 var practice := AABB()
@@ -42,12 +48,15 @@ var pressure := 0.0
 var focus := Vector3.ZERO  # Where the last noise was.
 var warning := -1.0  # Seconds left, or -1.
 var calm := 0.0
-## hp, at, face, mood, t (seconds in this mood), prey (player), part (machine), bored, stun
+## hp, at, face, mood, t (seconds in this mood), prey (player), part (machine), bored, stun, hold
 var grub: Dictionary = {}
 var goblins: Dictionary = {}  # Player -> {hp, quiet (seconds since a bite), down (seconds left, or -1), swung}
 var events: Array[Dictionary] = []  # What just happened, until creatures.gd takes it.
 
 var _players: Dictionary = {}  # Player -> where their feet are
+var _poses: Dictionary = {}  # Parts near the grub -> where they were a moment ago.
+var _beat: Dictionary = {}  # Hammers over the grub -> how far up they are, 1 being a blow.
+var _safe := 0.0  # Seconds until a moving part can hurt it again.
 var _way := PackedVector3Array()
 var _next := 0
 var _think := 0.0
@@ -64,6 +73,7 @@ func reset() -> void:
 	goblins.clear()
 	events.clear()
 	_way.clear()
+	_clear_traps()
 
 
 func zone(at: Vector3) -> int:
@@ -98,6 +108,7 @@ func step(delta: float, players: Dictionary) -> void:
 				hear(world.pose(id).origin, noise * MACHINE_LOUD)
 	if not grub.is_empty():
 		_live(delta)
+		_traps(delta)
 	elif warning >= 0.0:
 		warning -= delta
 		if warning < 0.0:
@@ -209,16 +220,85 @@ func swing(by: int, eye: Vector3, way: Vector3) -> String:
 	if not lands(eye, way.normalized(), grub.at, SWING_REACH + (LAG if by != 1 else 0.0)):
 		return ""
 	goblin.swung = SWING_EVERY
-	grub.hp -= 1
-	grub.bored = 0.0
 	_say("hit", grub.at, by)
+	_hurt(1, STUN if grub.stun <= 0.0 else 0.0, by)
+	return ""
+
+
+## Takes strength off the grub, and holds it still for some seconds.
+func _hurt(much: int, hold: float, by := 0) -> void:
+	grub.hp = maxi(0, grub.hp - much)
+	grub.bored = 0.0
 	if grub.hp <= 0:
 		_mood("beaten")
 		_say("won", grub.at, by)
-	elif grub.stun <= 0.0:
+	elif hold > 0.0:
 		grub.stun = STUN_AGAIN
+		grub.hold = hold
 		_mood("stunned")
-	return ""
+
+
+# ---------------------------------------------------------------- Traps
+
+func _clear_traps() -> void:
+	_poses.clear()
+	_beat.clear()
+	_safe = 0.0
+	if world != null:
+		world.set_creatures(PackedVector3Array())
+
+
+## Knocks it along the floor, so that a gate that fell on it ends up between it and the goblins.
+func _shove(way: Vector3) -> void:
+	way.y = 0.0
+	if way.length() < 0.001:
+		return
+	for i in 3:
+		var to: Vector3 = grub.at + way.normalized() * 0.5
+		if world.land_distance(to) < 0.3 or zone(to) == Depths.Zone.SAFE:
+			break
+		grub.at = to
+	_way.clear()
+
+
+## Whatever players built from the normal parts: a creature presses trip plates, and is hurt by
+## anything that falls or swings into it and by a drop hammer coming down.
+func _traps(delta: float) -> void:
+	if grub.is_empty() or grub.mood in ["emerge", "beaten", "leave"]:
+		_clear_traps()
+		return
+	world.set_creatures(PackedVector3Array([grub.at]))
+	_safe = maxf(0.0, _safe - delta)
+	var was := _poses
+	_poses = {}
+	for id: int in world.parts_around(grub.at, 2.5):
+		_poses[id] = world.pose(id)
+	for id: int in world.parts_around(grub.at, 0.45):
+		if _safe > 0.0 or not was.has(id) or was[id] == _poses[id]:
+			continue
+		# How fast the part is moving where it touches.
+		var here: Vector3 = _poses[id].affine_inverse() * grub.at
+		var moved: Vector3 = grub.at - was[id] * here
+		var fast := moved.length() / maxf(delta, 0.001)
+		if fast >= CRUSH_FROM:
+			_safe = CRUSH_AGAIN
+			_shove(moved)
+			_say("crushed", grub.at)
+			_hurt(3 if fast >= CRUSH_HARD else 2, CRUSH_HOLD)
+			return
+	var over := {}
+	for id: int in world.parts_around(grub.at, POUND_REACH):
+		var beats: float = world.beats(id)
+		if beats <= 0.0:
+			continue
+		over[id] = float(_beat.get(id, 0.5)) + beats * delta
+		if over[id] >= 1.0:
+			over[id] -= 1.0
+			_say("pounded", grub.at)
+			_hurt(POUND, CRUSH_HOLD)
+			if grub.hp <= 0:
+				break
+	_beat = over
 
 
 # ---------------------------------------------------------------- The grub
@@ -247,7 +327,7 @@ func _emerge() -> void:
 
 
 func put_grub(at: Vector3) -> void:
-	grub = {"hp": GRUB_HEALTH, "at": at, "face": Vector3.FORWARD, "mood": "emerge", "t": 0.0, "prey": 0, "part": 0, "bored": 0.0, "stun": 0.0}
+	grub = {"hp": GRUB_HEALTH, "at": at, "face": Vector3.FORWARD, "mood": "emerge", "t": 0.0, "prey": 0, "part": 0, "bored": 0.0, "stun": 0.0, "hold": STUN}
 	_way.clear()
 	_think = 0.0
 	_say("emerge", at)
@@ -261,6 +341,7 @@ func _mood(mood: String) -> void:
 func _gone() -> void:
 	grub = {}
 	_way.clear()
+	_clear_traps()
 	pressure = 0.0
 	calm = PRACTICE_CALM if practice.has_volume() else CALM
 
@@ -289,14 +370,16 @@ func _live(delta: float) -> void:
 			if grub.t >= 1.1:
 				_mood("hunt")
 		"stunned":
-			if grub.t >= STUN:
+			if grub.t >= grub.hold:
 				_mood("hunt")
 		"gnaw":
 			if world.part(grub.part).is_empty() or world.is_jammed(grub.part):
+				grub.part = 0
 				_mood("hunt")
 			elif grub.t >= GNAW:
 				if world.jam(grub.part):
 					_say("jam", world.pose(grub.part).origin)
+				grub.part = 0
 				_mood("recover")
 		"beaten", "leave":
 			if grub.t >= 1.6:
@@ -332,6 +415,9 @@ func _choose() -> Vector3:
 		var best := -INF
 		for id: int in world.ids():
 			if not world.can_wedge(id) or world.is_jammed(id):
+				continue
+			# A gate or lift that hangs still gives nothing away.
+			if world.part(id).k in ["hinge", "winch", "ram"] and world.machine_noise(id) <= 0.0:
 				continue
 			var at: Vector3 = world.pose(id).origin
 			var far: float = at.distance_to(grub.at)

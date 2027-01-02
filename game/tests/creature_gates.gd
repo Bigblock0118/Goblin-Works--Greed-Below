@@ -15,6 +15,7 @@ static func run_all(suite: SceneTree) -> void:
 	print("-- M5b creatures")
 	_zones(suite)
 	await _attack(suite)
+	await _traps(suite)
 	await _hands_on(suite)
 	await _coop(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
@@ -144,6 +145,54 @@ static func _attack(suite: SceneTree) -> void:
 	den.events.clear()
 	_until(game, feet, 15.0, func() -> bool: return false)
 	suite.check(not _happened(den, "bite") and den.goblins[1].hp == Den.HEARTS, "and the goblin behind it is not touched")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+## Traps from the normal parts: the burrow's drop gate, and its drop hammer as bait.
+static func _traps(suite: SceneTree) -> void:
+	var game := await _game(suite, suite.root)
+	game.start_creature_practice()
+	game.world.save_path = SAVE
+	game.set_physics_process(false)
+	game.creatures.set_physics_process(false)
+	var world: World = game.world
+	var den: Den = game.creatures.den
+	var grove := Geo.origin("grove")
+	var room: Vector3 = grove + game.creatures.PRACTICE_ROOM
+	var behind := grove + Vector3(-6.0, -9.0, 9.6)
+	var hinge := _part(world, "hinge")
+	var iron: int = world.iron_total()
+	den.pressure = 0.0
+	den.calm = 60.0
+	for i in 60:
+		world.step(TICK)
+	suite.check(hinge != 0 and world.state(hinge).prog == 0.0, "the gate hangs open")
+	suite.check(world.crawl_path(room + Vector3(0, 0.5, 2), behind)[-1].distance_to(behind) < 1.0, "and the way under it is clear")
+	den.put_grub(room + Vector3(0.5, 0.5, 2.5))
+	suite.check(_until(game, behind, 10.0, func() -> bool: return _happened(den, "crushed")), "the grub treads on the plate and the gate falls on it")
+	suite.check(den.grub.hp == Den.GRUB_HEALTH - 3 and den.grub.mood == "stunned", "which hurts it and lays it flat")
+	_until(game, behind, 15.0, func() -> bool: return false)
+	suite.check(not _happened(den, "bite") and den.grub.at.z < grove.z + game.creatures.GATE, "the shut gate keeps it from the goblin behind")
+	suite.check(world.save_game() and world.load_game() and absf(world.state(hinge).prog) > 0.9, "the gate is still shut after a reload")
+	den.reset()
+	world.step(2.0)
+	suite.check(world.execute({"c": "safe_reset", "id": hinge}) == "" and world.state(hinge).prog == 0.0, "and is set again with one key")
+	world.step(1.0)
+	suite.check(world.state(hinge).prog == 0.0, "then stays up")
+
+	den.practice = AABB(grove + game.creatures.PRACTICE_SPACE.position, game.creatures.PRACTICE_SPACE.size)
+	den.calm = 60.0
+	var hammer := _part(world, "cam_hammer")
+	suite.check(world.beats(hammer) == 0.0 and world.machine_noise(hammer) == 0.0, "the drop hammer starts still and quiet")
+	world.execute({"c": "toggle", "id": _part(world, "lever")})
+	world.step(TICK)
+	world.step(TICK)
+	suite.check(world.beats(hammer) > 0.0 and world.machine_noise(hammer) > world.machine_noise(_part(world, "crusher")), "its lever makes it the loudest thing there, even with no ore")
+	den.put_grub(room + Vector3(-1.5, 0.5, 1.5))
+	var far: Vector3 = grove + game.creatures.PRACTICE_START
+	suite.check(_until(game, far, 20.0, func() -> bool: return not den.grub.is_empty() and den.grub.mood == "beaten"), "the grub goes for it and is pounded flat")
+	suite.check(not world.is_jammed(hammer) and world.iron_total() == iron, "before it can wedge the hammer, and the iron still adds up")
 	suite.root.remove_child(game)
 	game.queue_free()
 

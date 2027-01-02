@@ -52,7 +52,7 @@ Body/face/beard sliders stay free in `F7` ([`game/art/goblin_look.gd`](../game/a
 ## 6. Music, Cave Acoustics & 5-Channel Soundscape
 
 - **Sparse Event-Driven Acoustic Score:** Short lute, hurdy-gurdy, concertina, jaw-harp, and soft anvil cues at dawn, dusk, machine milestones, new vistas, and deep tremors—leaving `~70%` of build time open for mechanical audio diagnostics.
-- **5 Audio Sliders & Cave Reverb:** `Master`, `Effects`, `Machines`, `Voices`, and `Music` sliders + automatic `CaveReverb` underground (`D >= 8 m`) + expanded `kokoro-onnx` voice barks.
+- **5 Audio Sliders & Cave Reverb:** `Master`, `Effects`, `Machines`, `Voices`, and `Music` sliders + automatic `CaveReverb` underground (`D >= 8 m`) + expanded goblin voice barks.
 
 ---
 

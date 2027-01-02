@@ -169,7 +169,7 @@ impl World {
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
-        if self.ungrounded(at) {
+        if self.ungrounded(at) || self.track_undermined(at) {
             self.state_mut(at).status = Status::Says(NO_GROUND);
             return;
         }
@@ -183,6 +183,7 @@ impl World {
         let node = &self.wiring.nodes[at];
         let Some(drive) = &node.drive else {
             self.state_mut(at).status = match (node.load, node.to) {
+                _ if kind == Kind::Rail => Status::Blank, // Nothing starts here.
                 (Some(hinge), _) => self.state_at(hinge).status.clone(), // It works as one with that.
                 (None, Some(_)) => Status::Says("its rope holds nothing"),
                 _ => Status::Says("not connected"),
@@ -217,14 +218,23 @@ impl World {
         let pace = if turning { spin.abs() } else { 1.0 };
         // Turned backwards, it goes the other way.
         let end = if spin < 0.0 { 1 - goal } else { goal } as f64;
-        let cranked = engine_part.kind == Kind::Winch && !turning && hand > 0.0;
+        let by_hand = matches!(engine_part.kind, Kind::Winch | Kind::Rail);
+        let cranked = by_hand && !turning && hand > 0.0;
         let silk = engine_part.silk;
-        let capacity = (engine_part.kind == Kind::Winch).then(|| self.capacity_at(engine));
+        let capacity = match engine_part.kind {
+            Kind::Winch => Some(self.capacity_at(engine)),
+            Kind::Rail => Some(PUSH_LIMIT),
+            _ => None,
+        };
         // Metres a second, or degrees a second for a hinge.
         let rate = match kind {
             Kind::Hinge if cranked => 10.0,
             Kind::Hinge => 20.0,
             Kind::Ram => 0.5,
+            Kind::Rail if engine == at => 2.0,
+            Kind::Rail if cranked => 1.0,
+            Kind::Rail if silk => 5.0,
+            Kind::Rail => 3.0,
             _ if cranked => 0.75,
             _ if silk => 2.5,
             _ => 1.5,
@@ -239,10 +249,12 @@ impl World {
                 _ if self.stuck(engine) => STUCK,
                 _ if self.wired(engine) => "no power",
                 Kind::Winch => "waiting to be cranked",
+                Kind::Rail => "waiting for a push",
                 _ => "no belt",
             })
         } else {
-            let load = self.weigh(&drive.moves);
+            let weight = self.weigh(&drive.moves);
+            let load = drive.track.as_ref().map_or(weight, |track| track.drag(weight, end > progress));
             match capacity {
                 Some(capacity) if load > capacity => Status::Overloaded { load, capacity },
                 _ => {
@@ -520,6 +532,10 @@ impl World {
                     Status::Says(if make_mech { "forging mechanism" } else { "forging fittings" })
                 }
             }
+            Kind::Cart => match self.wiring.nodes[at].driver {
+                Some(driver) => self.state_at(driver).status.clone(),
+                None => Status::Says("not on a track"),
+            },
             Kind::Bin => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
             Kind::Hopper => {
                 if input > 0 && output < room {
