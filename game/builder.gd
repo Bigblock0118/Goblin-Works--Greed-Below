@@ -37,6 +37,8 @@ var send: Callable  # Sends a command to the world (or to the co-op host).
 var send_ping: Callable
 var open_workbench: Callable
 var open_crafting: Callable
+var strike: Callable  # A swing at a creature. True if it took the swing.
+var interact: Callable  # E on something to do with creatures. True if it did it.
 var dev_shortcuts := true
 
 const MISHAP_LOGS := [
@@ -625,6 +627,8 @@ func _start_tool_swing(action: String) -> void:
 
 func _execute_tool_impact(action: String) -> void:
 	aim()
+	if strike.is_valid() and strike.call():
+		return
 	match action:
 		"dig":
 			if aimed_tag == "camp_ore":
@@ -1530,7 +1534,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		match button.button_index:
 			MOUSE_BUTTON_LEFT:
 				if build_mode:
-					try_place()
+					if strike.is_valid() and strike.call():
+						_swing = 1.0
+					else:
+						try_place()
 				else:
 					aim()
 					_use_tool()
@@ -1715,6 +1722,8 @@ func press(code: Key, ctrl := false) -> void:
 			if ctrl:
 				_do({"c": "redo"})
 		KEY_E:
+			if interact.is_valid() and interact.call():
+				return
 			if assign_worker_id != 0 and aimed_id != 0:
 				_handle_worker_assign_target(aimed_id)
 				return
