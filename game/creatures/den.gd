@@ -4,29 +4,35 @@ extends RefCounted
 ##
 ## Digging and loud machines in deep ground build up pressure. At the top there is a warning,
 ## and then a creature comes out of the rock. It wedges machines and hurts goblins.
-## What only one kind does is in habits.gd.
+## What only one kind does is in habits.gd, and in thief.gd for the one that steals.
 
 const Depths := preload("res://creatures/depths.gd")
 const World := preload("res://world.gd")
 const Arms := preload("res://creatures/arms.gd")
 const Habits := preload("res://creatures/habits.gd")
+const Thief := preload("res://creatures/thief.gd")
 
 ## How each kind of creature fights. Times are in seconds, lengths in metres.
 const KINDS := {
 	"grub": {"title": "Rock-Borer Grub", "short": "grub", "hp": 6, "speed": 2.7, "windup": 0.8, "bite_from": 1.6, "reach": 2.0, "rest": 1.1, "heavy": 1.0},
 	"stalker": {"title": "Cave Silk-Stalker", "short": "stalker", "hp": 5, "speed": 3.3, "windup": 0.7, "bite_from": 1.5, "reach": 1.9, "rest": 1.7, "heavy": 0.8},
 	"delver": {"title": "Ironback Delver", "short": "delver", "hp": 12, "speed": 2.1, "windup": 0.9, "bite_from": 1.8, "reach": 2.3, "rest": 1.6, "heavy": 2.5},
+	"swagback": {"title": "Swagback", "short": "swagback", "hp": 3, "speed": 3.4, "windup": 1.0, "bite_from": 0.0, "reach": 0.0, "rest": 1.0, "heavy": 0.6},  # It never bites.
 }
 ## Who comes, by turns, in each zone. The deeper, the worse.
-const TURNS := [["grub"], ["grub"], ["stalker", "grub"], ["delver", "stalker", "grub"]]
-const PRACTICE_TURNS := ["grub", "stalker", "delver"]
+const TURNS := [["grub"], ["grub"], ["stalker", "grub", "swagback"], ["delver", "stalker", "swagback", "grub"]]
+const PRACTICE_TURNS := ["grub", "stalker", "delver", "swagback"]
 
 const HEARTS := 3
 const GRUB_HEALTH: int = KINDS.grub.hp
 const WAKE_AT := 100.0
 const TELLS_AT := 50.0  # Dust and creaks start here.
 const WARNING := 12.0  # Seconds from the warning to the grub.
-const CALM := 90.0  # Quiet after a grub is beaten or gives up.
+const CALM := 45.0  # The longest quiet after a fight, and the shortest.
+const CALM_LEAST := 30.0
+const NEXT_ONE := 7.0  # Seconds between those that come together.
+const MOST_AT_ONCE := 3
+const MANNERS := ["attack", "defend", "peaceful"]
 const PRACTICE_CALM := 25.0
 const DIG_LOUD := 3.0
 const MACHINE_LOUD := 0.25  # Each second, times what machine_noise() says.
@@ -52,6 +58,8 @@ const POUND_REACH := 1.3  # It is under the hammer from as far off as it gnaws.
 const POUND := 3
 
 var world: World
+## What creatures do about goblins: "attack" them, "defend" themselves only, or "peaceful": never come. Saved with the game.
+var manner := "attack"
 var practice := AABB()
 var pressure := 0.0
 var focus := Vector3.ZERO  # Where the last noise was.
@@ -70,6 +78,7 @@ var grub: Dictionary:
 			beasts.append(value)
 var arms := Arms.new()
 var habits := Habits.new()
+var thief := Thief.new()
 var woken := 0  # How many have come so far.
 var goblins: Dictionary = {}  # Player -> {hp, quiet (seconds since a bite), down (seconds left, or -1), swung, still}
 var events: Array[Dictionary] = []  # What just happened, until creatures.gd takes it.
@@ -78,15 +87,20 @@ var _next_id := 1
 var _players: Dictionary = {}  # Player -> where their feet are
 var _listen := 0.0
 var _tell := 0.0
+var _more := 0  # How many are still to come in this fight.
+var _more_in := 0.0
 
 
 func _init() -> void:
 	arms.den = self
 	habits.den = self
+	thief.den = self
 
 
 func reset() -> void:
 	practice = AABB()
+	manner = "attack"
+	_more = 0
 	pressure = 0.0
 	warning = -1.0
 	calm = 0.0
@@ -95,6 +109,7 @@ func reset() -> void:
 	events.clear()
 	arms.reset()
 	habits.reset()
+	thief.reset()
 	woken = 0
 	if world != null:
 		world.set_creatures(PackedVector3Array())
@@ -104,7 +119,24 @@ func zone(at: Vector3) -> int:
 	return Depths.zone_at(at, world, practice)
 
 
+## Changes what creatures do about goblins. Any that are about go when they are told to be peaceful.
+func set_manner(now: String) -> void:
+	if not now in MANNERS:
+		return
+	manner = now
+	if manner == "peaceful":
+		pressure = 0.0
+		warning = -1.0
+		_more = 0
+		for beast: Dictionary in beasts:
+			if fights(beast):
+				_mood(beast, "leave")
+				_say("leave", beast.at, 0, {"kind": beast.kind})
+
+
 func hear(at: Vector3, loud: float) -> void:
+	if manner == "peaceful":
+		return
 	var counts: float = loud * GAIN[zone(at)]
 	if counts <= 0.0:
 		return
@@ -138,6 +170,13 @@ func step(delta: float, players: Dictionary) -> void:
 				hear(world.pose(id).origin, noise * MACHINE_LOUD)
 	arms.step(delta)
 	habits.step()
+	thief.step()
+	if _more > 0:
+		_more_in -= delta
+		if _more_in <= 0.0:
+			_more -= 1
+			_more_in = NEXT_ONE
+			_emerge()
 	if not beasts.is_empty():
 		var treads := PackedVector3Array()
 		for beast: Dictionary in beasts.duplicate():
@@ -146,12 +185,14 @@ func step(delta: float, players: Dictionary) -> void:
 			if beast.mood not in ["emerge", "beaten", "leave", "gone"]:
 				treads.append(beast.at)
 		beasts.assign(beasts.filter(func(beast: Dictionary) -> bool: return beast.mood != "gone"))
-		if beasts.is_empty():
+		if beasts.is_empty() and _more <= 0:
 			_quiet()
 		world.set_creatures(treads)
 	elif warning >= 0.0:
 		warning -= delta
 		if warning < 0.0:
+			_more = crowd() - 1
+			_more_in = NEXT_ONE
 			_emerge()
 	else:
 		if pressure >= WAKE_AT:
@@ -292,6 +333,8 @@ func in_front(eye: Vector3, way: Vector3, reach: float) -> Dictionary:
 ## Takes strength off a creature, and holds it still for some seconds.
 func hurt(beast: Dictionary, much: int, hold: float, by := 0) -> void:
 	beast.hp = maxi(0, beast.hp - much)
+	if much > 0:
+		thief.hurt(beast, by)
 	beast.bored = 0.0
 	if by != 0:
 		beast.angry = Habits.GRUDGE
@@ -365,6 +408,15 @@ func _traps(beast: Dictionary, delta: float) -> void:
 
 # ---------------------------------------------------------------- Creatures
 
+## How many come at once. More goblins draw more, and so does the very bottom.
+func crowd() -> int:
+	var down := 0
+	for who: int in _players:
+		if zone(_players[who]) != Depths.Zone.SAFE:
+			down += 1
+	return clampi(zone(focus) - 2 + maxi(down, 1), 1, MOST_AT_ONCE)
+
+
 func _emerge() -> void:
 	warning = -1.0
 	var best := Vector3.INF
@@ -386,7 +438,10 @@ func _emerge() -> void:
 		return
 	pressure = 0.0
 	var turns: Array = PRACTICE_TURNS if practice.has_volume() else TURNS[zone(best)]
-	put_beast(turns[woken % turns.size()], best)
+	var kind: String = turns[woken % turns.size()]
+	if kind == Thief.KIND and not thief.tempted(best):
+		kind = "grub"  # Nothing to steal.
+	put_beast(kind, best)
 	woken += 1
 
 
@@ -416,7 +471,7 @@ func _mood(beast: Dictionary, mood: String) -> void:
 
 func _quiet() -> void:
 	pressure = 0.0
-	calm = PRACTICE_CALM if practice.has_volume() else CALM
+	calm = PRACTICE_CALM if practice.has_volume() else randf_range(CALM_LEAST, CALM)
 
 
 func _live(beast: Dictionary, delta: float) -> void:
@@ -424,7 +479,7 @@ func _live(beast: Dictionary, delta: float) -> void:
 	beast.t += delta
 	beast.stun = maxf(0.0, beast.stun - delta)
 	beast.angry = maxf(0.0, beast.angry - delta)
-	if habits.live(beast, delta):
+	if thief.live(beast, delta) or habits.live(beast, delta):
 		return
 	match beast.mood:
 		"emerge":
@@ -490,7 +545,7 @@ func _choose(beast: Dictionary) -> Vector3:
 	var near_far := FAR
 	for who: int in _players:
 		var far: float = _players[who].distance_to(beast.at) + habits.put_off(beast, who)
-		if far < near_far and _prey_ok(who) and habits.notices(beast, who) and habits.dares(beast, _players[who]):
+		if far < near_far and _prey_ok(who) and (manner == "attack" or beast.angry > 0.0) and habits.notices(beast, who) and habits.dares(beast, _players[who]):
 			near = who
 			near_far = far
 	if near == 0 or near_far > habits.minds(beast):
@@ -600,7 +655,7 @@ static func _vector(value: Variant) -> Vector3:
 
 
 func save() -> Dictionary:
-	var out := {"pressure": pressure, "focus": _list(focus), "warning": warning, "calm": calm, "woken": woken, "webs": habits.webs.keys()}
+	var out := {"manner": manner, "pressure": pressure, "focus": _list(focus), "warning": warning, "calm": calm, "woken": woken, "webs": habits.webs.keys()}
 	if practice.has_volume():
 		out.practice = [_list(practice.position), _list(practice.size)]
 	out.beasts = beasts.filter(fights).map(func(beast: Dictionary) -> Dictionary:
@@ -615,6 +670,7 @@ func restore(saved: Variant) -> void:
 	reset()
 	if not saved is Dictionary:
 		return
+	manner = str(saved.get("manner", "attack")) if saved.get("manner") in MANNERS else "attack"
 	pressure = clampf(float(saved.get("pressure", 0.0)), 0.0, WAKE_AT)
 	warning = clampf(float(saved.get("warning", -1.0)), -1.0, WARNING)
 	calm = clampf(float(saved.get("calm", 0.0)), 0.0, CALM)
@@ -647,10 +703,13 @@ func picture() -> Dictionary:
 	var hearts := {}
 	for who: int in goblins:
 		hearts[who] = [goblins[who].hp, goblins[who].down]
-	var out := {"warning": warning, "focus": focus, "pressure": pressure, "hearts": hearts, "grub": {}, "beasts": [], "webs": habits.webs.keys()}
+	var out := {"manner": manner, "calm": calm, "warning": warning, "focus": focus, "pressure": pressure, "hearts": hearts, "grub": {}, "beasts": [], "webs": habits.webs.keys()}
 	for beast: Dictionary in beasts:
 		out.beasts.append({"id": beast.id, "kind": beast.kind, "at": beast.at, "face": beast.face, "mood": beast.mood, "hp": beast.hp})
 	if not out.beasts.is_empty():
 		out.grub = out.beasts[0]
+	var loot: Vector2i = world.loot() if world != null else Vector2i.ZERO
+	if loot.y > 0:
+		out.loot = loot
 	out.merge(arms.picture())
 	return out

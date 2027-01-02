@@ -1,13 +1,24 @@
 extends CanvasLayer
 ## The order board: a letter from each buyer. The crew works on one order at a time and can swap
-## whenever it likes, because what was handed over stays counted.
+## whenever it likes, because what was handed over stays counted. Behind the letters are what the buyers
+## pay for anything else, and what coin buys.
 
 signal closed
+
+const MarketPage := preload("res://menus/market_page.gd")
+const PAGES := ["Orders", "Sell", "Buy"]
 
 var world
 var on_take: Callable  # Takes an order's number, or 0 to put it back. Returns why not, or "".
 
+var send: Callable  # Takes a command. Returns why not, or "".
+var pictures: Dictionary = {}  # The HUD's.
+var page := 0
+
 var _panel := Control.new()
+var _market := MarketPage.new()
+var _tabs: Array[Button] = []
+var _coin := UiKit.label("", 17, UiKit.GOLD)
 var _letters := HBoxContainer.new()
 var _message := UiKit.label("", 16, UiKit.BAD)
 var _shown := 0
@@ -27,15 +38,28 @@ func _ready() -> void:
 	middle.add_child(UiKit.boxed(column, "satchel"))
 	var top := HBoxContainer.new()
 	var title := UiKit.heading("Order Board", 28)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.custom_minimum_size.x = 210
+	top.add_theme_constant_override("separation", 8)
 	top.add_child(title)
+	for i in PAGES.size():
+		var tab := UiKit.button(PAGES[i], 16, 36)
+		tab.custom_minimum_size.x = 110
+		tab.pressed.connect(turn_to.bind(i))
+		top.add_child(tab)
+		_tabs.append(tab)
+	_coin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_coin.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(_coin)
 	var leave := UiKit.button("Close")
 	leave.pressed.connect(close)
 	top.add_child(leave)
 	column.add_child(top)
 	_letters.add_theme_constant_override("separation", 12)
 	column.add_child(_letters)
+	_market.add_theme_constant_override("separation", 10)
+	column.add_child(_market)
 	column.add_child(_message)
+	column.add_child(_market.said)
 	_panel.hide()
 
 
@@ -44,8 +68,7 @@ func is_open() -> bool:
 
 
 func open() -> void:
-	_message.text = ""
-	refresh()
+	turn_to(0)
 	_panel.show()
 
 
@@ -56,7 +79,7 @@ func close() -> void:
 
 func _process(_delta: float) -> void:
 	# A friend may hand something over or pick an order meanwhile.
-	if is_open() and world.orders().hash() != _shown:
+	if is_open() and _seen() != _shown:
 		refresh()
 
 
@@ -67,12 +90,38 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func turn_to(to: int) -> void:
+	page = to
+	_message.text = ""
+	_market.said.text = ""
+	refresh()
+
+
+## Changes whenever something on the open page does.
+func _seen() -> int:
+	return hash([page, world.orders() if page == 0 else world.market()])
+
+
 func refresh() -> void:
+	for i in _tabs.size():
+		_tabs[i].add_theme_stylebox_override("normal", UiKit.box("button_on" if i == page else "button"))
+	_shown = _seen()
+	_coin.text = "%d coin" % int(world.stock().get("coin", 0))
+	_letters.visible = page == 0
+	_market.visible = page > 0
+	if page > 0:
+		_market.world = world
+		_market.send = send
+		_market.pictures = pictures
+		if page == 1:
+			_market.show_selling()
+		else:
+			_market.show_buying()
+		return
 	for child in _letters.get_children():
 		_letters.remove_child(child)
 		child.queue_free()
 	var orders: Array[Dictionary] = world.orders()
-	_shown = orders.hash()
 	if orders.is_empty():
 		_letters.add_child(_line("Nothing pinned up yet. Buyers write once the quarry has sent 20 ingots up to the rim.", 17, UiKit.TEXT, 560))
 	for order: Dictionary in orders:

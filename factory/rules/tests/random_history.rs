@@ -79,6 +79,8 @@ fn start() -> World {
     (s.copper_ore, s.copper, s.coal, s.limestone, s.silk, s.braided_cable) = (10, 10, 10, 10, 10, 2);
     (s.raw_crystal, s.crystal, s.silver_ore, s.silver) = (5, 3, 5, 3);
     (s.iron, s.steel, s.ore) = (8, 2, ORE - 2 * (8 + 2 + 4));
+    (s.picked_up, s.crushed_alone, s.quarry_iron, s.orders_done) = (99, 99, 99, 14);
+    (s.brass, s.brick) = (5, 5);
     world.set_stock(s);
     world.execute(place(Kind::Chest, vec3(10.0, 0.5, 10.0))).unwrap();
     let mut state = world.save().machines[0].state.clone();
@@ -116,7 +118,7 @@ fn action(random: &mut Random, world: &World) -> Command {
         14 => Command::Harvest { web: random.below(12) },
         15 => random.pick(&[Command::FellTree { tree }, Command::StrikeTree { tree, at: HERE }]),
         16 => random.pick(&[Command::ChopLog { tree, seg }, Command::StrikeLog { tree, seg, at: HERE }]),
-        17 => Command::UnlockKit { kit: 1 + random.below(5) },
+        17 => Command::UnlockKit { kit: 1 + random.below(9) },
         _ => {
             let (x, z) = (random.below(13) as i32 - 6, random.below(13) as i32 - 6);
             let at = [x * 1000, -(random.below(3) as i32) * 500, z * 1000];

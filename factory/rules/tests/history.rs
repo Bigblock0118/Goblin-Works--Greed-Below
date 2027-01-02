@@ -325,6 +325,7 @@ fn a_retrofit_that_fails_costs_nothing() {
         (s.wood, s.flint, s.rope, s.fittings, s.mechanisms) = (50, 50, 50, 50, 50);
         s.braided_cable = 1;
     });
+    give(&mut world, |s| (s.picked_up, s.crushed_alone, s.quarry_iron, s.orders_done) = (99, 99, 99, 14));
     for kit in 1..=5 {
         give(&mut world, |s| (s.wood, s.iron) = (400, 400));
         world.execute(Command::UnlockKit { kit }).unwrap();
@@ -350,6 +351,7 @@ fn undoing_a_retrofit_or_a_sealed_pipe_gives_the_material_back() {
         (s.wood, s.flint, s.rope, s.fittings, s.mechanisms) = (400, 50, 50, 50, 50);
         (s.slime, s.steel, s.ore) = (5, 2, ORE - 4);
         s.iron = 400;
+        (s.picked_up, s.crushed_alone, s.quarry_iron, s.orders_done) = (99, 99, 99, 14);
     });
     for kit in 1..=5 {
         world.execute(Command::UnlockKit { kit }).unwrap();

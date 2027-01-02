@@ -124,6 +124,8 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("salvage", stock.salvage);
     dict.set("iron", stock.iron);
     dict.set("quarry_iron", stock.quarry_iron);
+    dict.set("loot", stock.loot);
+    dict.set("loot_cargo", stock.loot_cargo);
     dict.set("order", stock.order);
     dict.set("orders_done", stock.orders_done);
     dict.set("order_steady", stock.order_steady);
@@ -180,6 +182,13 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
     dict.set("belts_paid", stock.belts_paid);
+    dict.set("unlock_rules", stock.unlock_rules);
+    dict.set("picked_up", stock.picked_up);
+    dict.set("crushed_alone", stock.crushed_alone);
+    dict.set("coin", stock.coin);
+    dict.set("hired", stock.hired);
+    dict.set("selling", stock.selling);
+    dict.set("glut", &stock.glut.iter().copied().collect::<Array<i64>>());
     dict.set("power", stock.power);
 }
 
@@ -410,6 +419,8 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         iron: get_whole(dict, "iron")?,
         drawn: get_whole(dict, "drawn").unwrap_or(0),
         quarry_iron: get_whole(dict, "quarry_iron").unwrap_or(0),
+        loot: get_whole(dict, "loot").unwrap_or(0),
+        loot_cargo: get_whole(dict, "loot_cargo").unwrap_or(0),
         silk: get_whole(dict, "silk")?,
         // Saves from before smooth land counted whole blocks of a cubic metre.
         stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
@@ -460,6 +471,17 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
         belts_paid: get(dict, "belts_paid").unwrap_or(false),
+        unlock_rules: get_whole(dict, "unlock_rules").unwrap_or(0),
+        picked_up: get_whole(dict, "picked_up").unwrap_or(0),
+        crushed_alone: get_whole(dict, "crushed_alone").unwrap_or(0),
+        coin: get_whole(dict, "coin").unwrap_or(0),
+        hired: get_whole(dict, "hired").unwrap_or(0),
+        selling: get_whole(dict, "selling").unwrap_or(0),
+        glut: {
+            // Typed when it comes from here, untyped when it comes out of a file.
+            let old = get::<AnyArray>(dict, "glut");
+            std::array::from_fn(|i| old.as_ref().and_then(|old| whole(&old.get(i)?)).unwrap_or(0))
+        },
         power: get(dict, "power")?,
     })
 }
@@ -689,6 +711,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "toggle" => Command::Toggle(id()?),
         "work" => Command::Work(id()?),
+        "ride" => Command::Ride { id: id()?, push: number(&c.get("push")?)?, brake: c.get("brake").is_some_and(|brake| brake.booleanize()) },
         "steer" => Command::Steer { id: id()?, pedal: number(&c.get("pedal")?)?, turn: number(&c.get("turn")?)? },
         "lock" => Command::Lock(id()?),
         "power" => Command::Power,
@@ -762,6 +785,9 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "porter_load" => Command::PorterLoad { worker_id: get_whole(c, "worker")?, want: get_whole(c, "want")? },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "sell" => Command::Sell { offer: get_whole(c, "offer")?, count: get_whole(c, "n")? },
+        "sell_always" => Command::SellAlways { offer: get_whole(c, "offer")?, on: get(c, "on")? },
+        "buy" => Command::Buy(text(&c.get("what")?)?),
         "take_order" => Command::TakeOrder(get_whole(c, "order")?),
         "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),

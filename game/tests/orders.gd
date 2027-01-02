@@ -71,11 +71,48 @@ static func _the_board(suite: SceneTree) -> void:
 		game.send({"c": "collect", "id": world.last_id})
 	await suite.frames(3)
 	suite.check(bool(world.orders()[1].done) and game.builder.message.contains("Baron"), "handing over the last of it fills the order and says so (%s)" % game.builder.message)
+	await _the_market(suite, game, world.last_id)
 	world.save_game()
 	var again := World.new()
 	again.save_path = world.save_path
 	suite.check(again.load_game() and bool(again.orders()[1].done) and int(again.stock().braided_cable) == 4, "a save keeps it")
+	suite.check(int(again.stock().coin) == int(world.stock().coin) and again.market().offers[2].always and again.market().offers[6].price < 5, "and the coin, the cart and the worn prices (%s of %s, %s)" % [again.stock().coin, world.stock().coin, again.stock().glut])
 	_end(suite, game)
+
+
+## Selling by hand and from the rim, and what coin buys.
+static func _the_market(suite: SceneTree, game: Node3D, chest: int) -> void:
+	var world: World = game.world
+	var all: Dictionary = world.data
+	all.copper = 20
+	world.data = all
+	game.open_orders()
+	for page in [1, 2]:
+		game.order_board.turn_to(page)
+		await suite.frames(2)
+		var needs: Vector2 = Vector2.ZERO
+		for part: Control in game.order_board.find_children("*", "PanelContainer", true, false):
+			if part.is_visible_in_tree():
+				needs = needs.max(part.get_combined_minimum_size())
+		suite.check(needs.x > 400.0 and needs.x <= 1280.0 and needs.y <= 720.0, "the %s page fits a small screen (%s)" % [game.order_board.PAGES[page], needs])
+	game.order_board.turn_to(1)
+	var buttons: Array = game.order_board.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text == "Sell 5" and not button.disabled)
+	suite.check(not buttons.is_empty(), "there is something to sell")
+	for i in 3:
+		game.send({"c": "sell", "offer": 6, "n": 5})
+	suite.check(int(world.stock().copper) == 5 and int(world.stock().coin) > 30, "selling copper brings coin (%d)" % int(world.stock().coin))
+	suite.check(game.send({"c": "sell", "offer": 6, "n": 50}) != "", "nobody can sell what isn't there")
+	var reeds := int(world.stock().fiber)
+	suite.check(game.send({"c": "buy", "what": "fiber"}) == "" and int(world.stock().fiber) == reeds + 5, "coin buys reeds")
+	game.send({"c": "sell_always", "offer": 2, "on": true})
+	all = world.data
+	all.state[str(chest)]["cargo"] = 14
+	all.state[str(chest)]["in"] = 3
+	world.data = all
+	var coin := int(world.stock().coin)
+	await suite.frames(150)
+	suite.check(int(world.stock().coin) > coin and int(world.state(chest)["in"]) == 0, "the cart takes planks off the rim by itself")
+	game.order_board.close()
 
 
 ## A guest takes an order, and both see it.

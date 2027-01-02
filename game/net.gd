@@ -302,6 +302,10 @@ func _check_guest_reach(sender: int, command: Dictionary) -> String:
 			var web_pos: Vector3 = Geo.origin("grove") + Vector3(-11.0 + (widx % 6) * 4.4, 0.6, -6.0 - int(widx / 6) * 5.0)
 			if (_peer_pos[sender] as Vector3).distance_to(web_pos) > GUEST_REACH:
 				return "Move closer to the silk web."
+	elif cmd_name == "ride":
+		var cart: int = int(command.get("id", 0))
+		if _peer_pos.has(sender) and not main.world.part(cart).is_empty() and (_peer_pos[sender] as Vector3).distance_to(main.world.pose(cart).origin) > 9.0:
+			return "Get on it first."
 	elif cmd_name == "steer":
 		var hid: int = int(command.get("id", 0))
 		if _peer_pos.has(sender) and not main.world.part(hid).is_empty() and (_peer_pos[sender] as Vector3).distance_to(main.world.pose(hid).origin) > 6.0:

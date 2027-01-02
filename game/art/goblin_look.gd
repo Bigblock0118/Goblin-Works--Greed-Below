@@ -31,6 +31,13 @@ static var _meshes: Dictionary = {}  # One for each body.
 static var grips := {}
 static var _arms_mesh: ArrayMesh
 const HAND_SIZE := 0.74  # Of the model's, in the first-person view.
+const FOREARM: Array[float] = [0.056, 0.058, 0.05, 0.039, 0.03]  # The first-person forearm's least radius, elbow to wrist.
+## The first-person sleeve seen from the side: metres past the elbow, and how far out, from the shoulder
+## down into the turned-back cuff and in again under its lip.
+const SLEEVE: Array[Vector2] = [Vector2(-1.0, 0.068), Vector2(-0.11, 0.063), Vector2(-0.075, 0.06), Vector2(-0.052, 0.059),
+		Vector2(-0.047, 0.069), Vector2(-0.032, 0.073), Vector2(-0.008, 0.072), Vector2(0.012, 0.07), Vector2(0.022, 0.064),
+		Vector2(0.022, 0.056), Vector2(0.01, 0.046)]
+const CUFF_ROUND := 24  # Pieces round it.
 const FINGER_CURL := 3.5  # How far the finger tips turn in, in radians.
 static var _gear: Dictionary = {}
 
@@ -181,7 +188,12 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 	GoblinSkin.mark(arrays, skin)
 	var model_points := points.duplicate()  # Blend shapes are worked out from where the model has them.
 	for side: String in ["left", "right"]:
+		_fill_out(goblin, side, arrays)
 		_shape_hand(goblin, side, arrays)
+	for side: String in ["left", "right"]:
+		_sleeve(goblin, side, arrays)
+	# The sleeves swell with the body from where they are.
+	model_points.append_array((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).slice(model_points.size()))
 	points = arrays[Mesh.ARRAY_VERTEX]
 	var shapes: Array[Array] = []
 	_arms_mesh = ArrayMesh.new()
@@ -200,6 +212,175 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 	_arms_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, {}, GoblinSkin.FORMAT)
 	_arms_mesh.surface_set_material(0, source.surface_get_material(0))
 	return _arms_mesh
+
+
+## The model's arms are sticks beside its hands, so up close each forearm is filled out: thickest
+## below the elbow and easing to the wrist, about a middle line measured from the mesh itself.
+static func _fill_out(goblin: Goblin, side: String, arrays: Array) -> void:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var stride: int = bones.size() / maxi(1, points.size())
+	var mine := {}  # Bind -> whether it is the hand.
+	for i in goblin.body.skin.get_bind_count():
+		var bind := str(goblin.body.skin.get_bind_name(i))
+		if bind.begins_with(side + "_") and (bind.ends_with("arm") or bind.ends_with("hand")):
+			mine[i] = bind.ends_with("hand")
+	var elbow := _joint(goblin, side + "_forearm")
+	var wrist := _joint(goblin, side + "_hand")
+	var axis := (wrist - elbow).normalized()
+	var middles: Array[Vector3] = []
+	for i in FOREARM.size():
+		var at := elbow.lerp(wrist, float(i) / (FOREARM.size() - 1))
+		middles.append(_section(arrays, at, axis).get_center())
+	var moved := points.duplicate()
+	for v in points.size():
+		var on_arm := 0.0
+		var on_hand := 0.0
+		for k in stride:
+			if mine.has(bones[v * stride + k]):
+				on_arm += weights[v * stride + k]
+				if mine[bones[v * stride + k]]:
+					on_hand += weights[v * stride + k]
+		var along := (points[v] - elbow).dot(wrist - elbow) / elbow.distance_squared_to(wrist)
+		if on_arm < 0.45 or along <= -0.15 or along >= 1.15:
+			continue
+		var station := clampf(along, 0.0, 1.0) * (FOREARM.size() - 1)
+		var i := mini(int(station), FOREARM.size() - 2)
+		var centre := middles[i].lerp(middles[i + 1], station - i)
+		var out := points[v] - centre
+		out -= axis * out.dot(axis)
+		var wanted := lerpf(FOREARM[i], FOREARM[i + 1], station - i)
+		# Only ever outward, so the warts and folds that stand proud stay as they are.
+		if out.length() < wanted and out.length() > 0.001:
+			var share := smoothstep(-0.15, 0.1, along) * (1.0 - on_hand)
+			moved[v] = points[v] + out.normalized() * (wanted - out.length()) * share
+	arrays[Mesh.ARRAY_VERTEX] = moved
+
+
+## The box round where the arm's surface crosses a plane.
+static func _section(arrays: Array, at: Vector3, axis: Vector3) -> AABB:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var box := AABB()
+	var found := false
+	for t in range(0, indices.size(), 3):
+		for e in 3:
+			var from := points[indices[t + e]]
+			var to := points[indices[t + (e + 1) % 3]]
+			var a := (from - at).dot(axis)
+			var b := (to - at).dot(axis)
+			if (a < 0.0) == (b < 0.0):
+				continue
+			var crossing := from.lerp(to, a / (a - b))
+			if crossing.distance_to(at) > 0.14:
+				continue  # The other arm.
+			box = box.expand(crossing) if found else AABB(crossing, Vector3.ZERO)
+			found = true
+	return box if found else AABB(at, Vector3.ZERO)
+
+
+## The model's sleeve stops in a torn, lumpy edge at the elbow. It is cut away for a whole one, turned
+## back into a thick cuff. It is turned round the upper arm's bone, and takes its paint from one spot
+## of the old shirt, so it is dyed with it.
+static func _sleeve(goblin: Goblin, side: String, arrays: Array) -> void:
+	var bind := -1
+	for i in goblin.body.skin.get_bind_count():
+		if str(goblin.body.skin.get_bind_name(i)) == side + "_arm":
+			bind = i
+	var shoulder := _joint(goblin, side + "_arm")
+	var elbow := _joint(goblin, side + "_forearm")
+	var lower := (_joint(goblin, side + "_hand") - elbow).normalized()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var shirt := _shirt(goblin)
+	var cloth: Vector2 = uvs[_shirt_point(arrays, shirt, shoulder.lerp(elbow, 0.75))]
+	# Away goes all of the old shirt on this arm, and anything above the elbow.
+	var old: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var indices := PackedInt32Array()
+	for t in range(0, old.size(), 3):
+		var middle := (points[old[t]] + points[old[t + 1]] + points[old[t + 2]]) / 3.0
+		var paint := (uvs[old[t]] + uvs[old[t + 1]] + uvs[old[t + 2]]) / 3.0
+		if signf(middle.x) != signf(elbow.x) or (middle - elbow).dot(lower) > 0.0 and not _painted(shirt, paint):
+			indices.append_array([old[t], old[t + 1], old[t + 2]])
+	var axis := (elbow - shoulder).normalized()
+	var out := axis.cross(Vector3.UP).normalized()
+	var up := out.cross(axis)
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var stride: int = bones.size() / points.size()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+	var custom: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+	var first := points.size()
+	var length := shoulder.distance_to(elbow)
+	for i in CUFF_ROUND + 1:
+		var angle := TAU * i / CUFF_ROUND
+		var from := out * cos(angle) + up * sin(angle)
+		for j in SLEEVE.size():
+			var here := SLEEVE[j]
+			var step := SLEEVE[mini(j + 1, SLEEVE.size() - 1)] - SLEEVE[maxi(j - 1, 0)]
+			var normal := (from * step.x - axis * step.y).normalized()
+			# Creases, deeper up the arm than on the cuff, which is pulled tight.
+			var crease := 1.0 + 0.05 * sin(angle * 3.0 + here.x * 90.0) + 0.03 * sin(angle * 7.0 - here.x * 40.0)
+			var along := maxf(here.x, -length)
+			points.append(elbow + axis * along + from * here.y * crease)
+			normals.append(normal)
+			var tangent := axis.cross(from)
+			tangents.append_array([tangent.x, tangent.y, tangent.z, 1.0])
+			uvs.append(cloth)
+			var at := points[points.size() - 1]
+			custom.append_array([at.x, at.y, at.z, -1.0])  # -1 is sleeve cloth to the shader.
+			for k in stride:
+				bones.append(bind if k == 0 else 0)
+				weights.append(1.0 if k == 0 else 0.0)
+	for i in CUFF_ROUND:
+		for j in SLEEVE.size() - 1:
+			var a := first + i * SLEEVE.size() + j
+			var b := a + SLEEVE.size()
+			for corners: Array in [[a, a + 1, b], [a + 1, b + 1, b]]:
+				# Godot shows the side from which the corners run clockwise.
+				var face := (points[corners[2]] - points[corners[0]]).cross(points[corners[1]] - points[corners[0]])
+				if face.dot(normals[corners[0]] + normals[corners[1]] + normals[corners[2]]) < 0.0:
+					corners.reverse()
+				indices.append_array(corners)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_CUSTOM0] = custom
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+
+static func _shirt(goblin: Goblin) -> Image:
+	var mask: Image = (load(GoblinBody.ABOUT[GoblinBody.PLAIN].masks % "b") as Texture2D).get_image()
+	if mask.is_compressed():
+		mask.decompress()
+	return mask
+
+
+static func _painted(shirt: Image, uv: Vector2) -> bool:
+	return shirt.get_pixelv(Vector2i(uv.posmod(1.0) * Vector2(shirt.get_size() - Vector2i.ONE))).r > 0.5
+
+
+## The point of the model nearest a place that is painted as shirt.
+static func _shirt_point(arrays: Array, shirt: Image, near: Vector3) -> int:
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var best := 0
+	var nearest := INF
+	for v in points.size():
+		var away := points[v].distance_squared_to(near)
+		if away < nearest and _painted(shirt, uvs[v]):
+			nearest = away
+			best = v
+	return best
+
+
+static func _joint(goblin: Goblin, bone: String) -> Vector3:
+	return goblin.skeleton.get_bone_global_rest(goblin.skeleton.find_bone(bone)).origin
 
 
 ## The model's hands are flat and spread, which fills the screen seen from their owner's eyes.
