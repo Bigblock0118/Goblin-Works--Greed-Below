@@ -33,6 +33,9 @@ description: Use when making or bringing in a 3D model, texture, material, UI pi
 
 Parts are built in code in `game/art/models.gd` from `game/art/shapes.gd`. A `game/art/models/<part>.glb` replaces the built one. Every part needs a model.
 
+## Blender without a screen
+`sh tools/cloud-setup.sh --blender`, then run your script with the Python it prints (`import bpy`). It can model, unwrap, bake with Cycles on the processor and export `.glb`. Keep Blender scripts beside the other generators in `art/`.
+
 ## Record the source and licence
 - Textures: `game/art/textures/SOURCES.txt` (asset, page, author, licence; scans are CC0).
 - Site props and effect flipbooks: `game/art/site/SOURCES.txt`. The rat: `game/wildlife/rat/SOURCES.txt`.
