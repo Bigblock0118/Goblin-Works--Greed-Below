@@ -583,6 +583,18 @@ impl GoblinFactory {
         Vector2::new(far as f32, climb as f32)
     }
 
+    /// How fast a mine cart rolls with goblins on it, in metres a second along its own X axis.
+    #[func]
+    fn cart_speed(&self, id: i64) -> f64 {
+        self.world.cart_speed(id)
+    }
+
+    /// Keeps ridden carts rolling on a guest's computer until the host says more.
+    #[func]
+    fn glide(&mut self, delta: f64) {
+        self.world.glide(delta);
+    }
+
     /// How fast a hauler goes, in metres a second, and how far its front wheels are turned, in radians.
     #[func]
     fn hauler_ride(&self, id: i64) -> Vector2 {

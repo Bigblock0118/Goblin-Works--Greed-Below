@@ -23,6 +23,7 @@ pub mod parts;
 pub mod porters;
 mod rails;
 pub mod recipes;
+pub mod ride;
 mod rods;
 pub mod seams;
 mod simulate;

@@ -538,7 +538,7 @@ func _joined(id: int) -> String:
 	if spec.k == "dock":
 		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
 	if spec.k == "cart" and driver != 0:
-		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it."
+		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it, or press E to ride it."
 	if driver != 0 and world.load_of(driver) == id:
 		said.append("Connected to the %s." % _name(driver))
 		if world.part(driver).k == "hinge":
@@ -1335,6 +1335,8 @@ func aim_text() -> String:
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "hauler":
 		keys.append("E   drive")
+	elif spec.k == "cart" and world.part(mover).get("k") == "rail":
+		keys.append("E   %s" % ("get off" if player.riding else "ride"))
 	if spec.k == "chest":
 		keys.append("E   collect")
 	elif spec.k == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
@@ -1523,7 +1525,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
-	hud.show_prompts(aim_text(), hint_text(), message_text())
+	hud.show_prompts(player.seat_hint if player.riding else aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
 	_update_thrown_torches(delta)

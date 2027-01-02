@@ -702,6 +702,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "toggle" => Command::Toggle(id()?),
         "work" => Command::Work(id()?),
+        "ride" => Command::Ride { id: id()?, push: number(&c.get("push")?)?, brake: c.get("brake").is_some_and(|brake| brake.booleanize()) },
         "steer" => Command::Steer { id: id()?, pedal: number(&c.get("pedal")?)?, turn: number(&c.get("turn")?)? },
         "lock" => Command::Lock(id()?),
         "power" => Command::Power,
