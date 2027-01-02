@@ -26,7 +26,7 @@ static func goblin(kind := GoblinBody.PLAIN) -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -96,6 +96,9 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"blast_furnace": _blast_furnace(kit, size)
 		"runic_relay": _runic_relay(kit, size)
 		"rail": _rail(kit)
+		"dock":
+			_dock_post(kit)
+			_dock_jaws(kit)
 		"cart":
 			_cart_bed(kit)
 			_cart_truck(kit, -0.3)
@@ -163,7 +166,7 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 			_cart_bed(bed)
 			_made.cart_bed = bed.build()
 		return [_made.cart_bed, null]  # Its wheels are in rails_view.gd.
-	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill"] or ResourceLoader.exists(FILE % kind):
+	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock"] or ResourceLoader.exists(FILE % kind):
 		return []
 	var key := ["halves", kind, silk, size]
 	if not _made.has(key):
@@ -175,6 +178,9 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 		elif kind == "clutch":
 			_clutch_frame(still)
 			_clutch_lever(moving)
+		elif kind == "dock":
+			_dock_post(still)
+			_dock_jaws(moving)
 		elif kind == "windmill":
 			_windmill_tower(still, size)
 			_windmill_sails(moving, Vector3.ZERO)
@@ -1020,6 +1026,29 @@ static func _cart_axle(kit: Shapes, at: Vector3) -> void:
 		for i in 6:
 			var out := Basis(Z, i * TAU / 6) * X
 			kit.bar(hub + out * 0.03, hub + out * 0.15, 0.035, 0.022, Z, "iron_bar", 0.0)
+
+
+## A squat post beside the track, with an iron slide for its jaws. The track is toward -z.
+static func _dock_post(kit: Shapes) -> void:
+	kit.bar(Vector3(-0.25, -0.35, 0), Vector3(0.25, -0.35, 0), 0.4, 0.1, Y, "oak_beam", 0.01, "oak_end")
+	for x: float in [-0.17, 0.17]:
+		kit.bar(Vector3(x, -0.32, 0.04), Vector3(x, 0.3, 0.04), 0.12, 0.14, X, "oak_beam", 0.008, "oak_end")
+		kit.bar(Vector3(x, -0.3, 0.19), Vector3(x, -0.02, 0.1), 0.08, 0.07, X, "oak_beam", 0.005, "oak_end")
+		kit.hoop(Vector3(x, 0.24, 0.04), Y, 0.1, 0.04, 0.015, "iron_plate", 4)
+	kit.bar(Vector3(-0.25, 0.33, 0.04), Vector3(0.25, 0.33, 0.04), 0.17, 0.07, Y, "oak_beam", 0.008, "oak_end")
+	kit.bar(Vector3(0, 0.05, -0.1), Vector3(0, 0.05, 0.17), 0.2, 0.05, Y, "iron_plate", 0.002)
+	# A brass bell, as a cart's stop should have.
+	kit.turned(Vector3(0, 0.37, 0.04), Y, [Vector2(0, 0.075), Vector2(0.02, 0.06), Vector2(0.07, 0.045), Vector2(0.1, 0.015), Vector2(0.11, 0)], "brass", 16)
+
+
+## The sliding iron bar with a claw at each end. View.gd pushes it at the cart's frame.
+static func _dock_jaws(kit: Shapes) -> void:
+	kit.bar(Vector3(0, 0.1, -0.16), Vector3(0, 0.1, 0.2), 0.09, 0.05, Y, "iron_bar", 0.002)
+	kit.bar(Vector3(-0.34, 0.1, -0.18), Vector3(0.34, 0.1, -0.18), 0.05, 0.08, Y, "iron_plate", 0.002)
+	for x: float in [-0.32, 0.32]:
+		kit.bar(Vector3(x, 0.1, -0.16), Vector3(x * 0.9, 0.1, -0.29), 0.05, 0.08, Y, "iron_plate", 0.002)
+		kit.rivet(Vector3(x, 0.145, -0.18), Y, "brass", 0.022)
+	kit.turned(Vector3(0, 0.1, 0.19), Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.04, 0.05), Vector2(0.04, 0)], "brass", 14)
 
 
 static func _bench(kit: Shapes, size: Vector3) -> void:

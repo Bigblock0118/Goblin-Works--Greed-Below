@@ -1118,7 +1118,12 @@ impl World {
         ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
         let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
+        let docked = self.docked(at);
         let state = self.state_mut(at);
+        if docked {
+            state.job = 0.0; // Send it on. Another press turns it around.
+            return Ok(());
+        }
         ensure(!hinge || state.free, "The hinge is locked. Press E on it to unlock it.")?;
         state.goal = match state.progress {
             // Up from where it hangs to where it was built, and only then further.

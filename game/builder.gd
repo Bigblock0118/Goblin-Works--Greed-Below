@@ -371,6 +371,8 @@ func _joined(id: int) -> String:
 				return "Starts a new track."
 		return "Lay another within 10 m, and they join."
 	var driver := world.driver_of(id)
+	if spec.k == "dock":
+		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
 	if spec.k == "cart" and driver != 0:
 		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it."
 	if driver != 0 and world.load_of(driver) == id:
@@ -1264,8 +1266,8 @@ func aim_text() -> String:
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
 		keys.append("Backspace   Safe Reset")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
-		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
-				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
+		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "dock": "waits up to", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
+				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k in ["timer", "dock"] else str(int(spec.set))])
 	lines.append("      ".join(keys))
 	return "\n".join(lines)
 

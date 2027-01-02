@@ -1717,6 +1717,10 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
+		elif spec.k == "dock":
+			var jaws: Node3D = nodes[id].get_node("Moving")
+			var holding: bool = str(world.state(id).status) == "holding"
+			jaws.position.z = move_toward(jaws.position.z, -0.12 if holding else 0.0, delta * 0.8)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		if spec.k in ["winch", "ram", "sheave"]:

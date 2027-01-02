@@ -190,6 +190,20 @@ impl World {
             };
             return;
         };
+        if drive.track.is_some() {
+            let bins: Vec<usize> =
+                drive.carried.iter().copied().filter(|&member| self.part_at(member).kind == Kind::Bin).collect();
+            if self.stay_docked(at, &bins, delta) {
+                let state = self.state_mut(at);
+                (state.speed, state.hand) = (0.0, (state.hand - delta).max(0.0));
+                state.status = Status::Says("docked");
+                return;
+            }
+            if let Some(goal) = self.cart_goal(at, &bins).filter(|_| self.motor_rods_free(at)) {
+                self.state_mut(at).goal = goal;
+            }
+        }
+        let Some(drive) = &self.wiring.nodes[at].drive else { return };
         let State { progress, mut goal, hand, free, .. } = *self.state_at(at);
         let engine = drive.motor.unwrap_or(at);
         let engine_part = self.part_at(engine);
@@ -203,7 +217,7 @@ impl World {
         }
         for &member in &drive.carried {
             let bin = self.part_at(member);
-            if bin.kind == Kind::Bin && engine_part.rods.is_empty() {
+            if bin.kind == Kind::Bin && engine_part.rods.is_empty() && drive.track.is_none() {
                 let held = self.state_at(member).input;
                 let ready = held >= bin.set as i64 || held > 0 && self.save.stock.ore == 0;
                 if progress == 0.0 && ready {
@@ -240,6 +254,7 @@ impl World {
             _ => 1.5,
         } * pace;
         let mut moved = None;
+        let mut stay = 0.0;
         let status = if let Some(why) = self.out_of_range(engine) {
             why
         } else if progress == end {
@@ -259,10 +274,13 @@ impl World {
                 Some(capacity) if load > capacity => Status::Overloaded { load, capacity },
                 _ => {
                     let next = move_toward(progress, end, delta * rate / drive.travel().max(0.01));
+                    let stop = Self::stop_between(drive, progress, next);
+                    let next = stop.map_or(next, |(stop, _)| stop);
                     match self.jam(at, drive, next) {
                         Some(blocker) => Status::Jammed(blocker),
                         None => {
                             moved = Some(next);
+                            stay = stop.map_or(0.0, |(_, clamp)| Self::stay(self.part_at(clamp)));
                             Status::Says("moving")
                         }
                     }
@@ -276,9 +294,17 @@ impl World {
         state.status = status;
         if let Some(next) = moved {
             state.progress = next;
+            if kind == Kind::Rail {
+                state.job = stay;
+            }
             state.cycles += i64::from(next == 0.0);
             self.repose(at);
         }
+    }
+
+    /// A winch worked by a rod goes when the rod says, and not when its cart is full.
+    fn motor_rods_free(&self, rail: usize) -> bool {
+        self.motor_at(rail).is_none_or(|motor| self.part_at(motor).rods.is_empty())
     }
 
     /// An unlocked hinge with nothing holding it: its load falls, swings and comes to rest.
@@ -378,10 +404,7 @@ impl World {
             }
             Kind::TripHammer => cargo == 2 && held < 4,
             Kind::Bin => {
-                let driver = self.wiring.nodes[at].driver;
-                same_or_empty
-                    && held < part.set as i64
-                    && driver.is_none_or(|driver| self.state_at(driver).progress == 0.0)
+                same_or_empty && held < part.set as i64 && self.can_load(at)
             }
             Kind::Hopper => same_or_empty && held < part.set as i64,
             Kind::Chute | Kind::SlatBelt | Kind::Tipper => same_or_empty && held + state.output < 4,
@@ -536,6 +559,7 @@ impl World {
                 Some(driver) => self.state_at(driver).status.clone(),
                 None => Status::Says("not on a track"),
             },
+            Kind::Dock => Status::Says(self.dock_status(at)),
             Kind::Bin => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
             Kind::Hopper => {
                 if input > 0 && output < room {
@@ -733,8 +757,7 @@ impl World {
                 return;
             }
         };
-        let driver = self.wiring.nodes[at].driver;
-        if is_bin && driver.is_some_and(|driver| self.state_at(driver).progress < 1.0) {
+        if is_bin && !self.can_tip(at) {
             return;
         }
         let cargo = self.out_cargo(at);
@@ -751,6 +774,8 @@ impl World {
                     dest.cargo = cargo;
                 }
                 dest.input += 1;
+                self.hold_cart(at);
+                self.hold_cart(to);
             }
             return;
         }

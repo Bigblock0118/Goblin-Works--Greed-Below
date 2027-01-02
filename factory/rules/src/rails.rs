@@ -81,6 +81,20 @@ impl Track {
         a + (b - a) * ((far - from) / (to - from).max(0.0001)).clamp(0.0, 1.0)
     }
 
+    /// How far along the track its nearest place to a point is.
+    pub fn nearest(&self, to: Vec3) -> f32 {
+        let mut best = (f32::INFINITY, 0.0);
+        for (two, along) in self.points.windows(2).zip(self.along.windows(2)) {
+            let way = two[1] - two[0];
+            let share = ((to - two[0]).dot(way) / way.dot(way).max(0.0001)).clamp(0.0, 1.0);
+            let apart = (two[0] + way * share).distance_to(to);
+            if apart < best.0 {
+                best = (apart, along[0] + (along[1] - along[0]) * share);
+            }
+        }
+        best.1
+    }
+
     /// Which way a cart this far along points.
     pub fn facing(&self, far: f32) -> Vec3 {
         let way = self.place((far + AXLE).min(self.length())) - self.place((far - AXLE).max(0.0));
@@ -129,11 +143,13 @@ fn top_of(base: &Pose, half: Vec3) -> Vec3 {
 }
 
 /// What a part can bump into things with. A cart's wheels ride over small bumps, and over the
-/// ground ahead on a slope. A rail's footing beds into sloping ground, so only its top counts.
+/// ground ahead on a slope. The footings of rails and clamps bed into
+/// sloping ground, so only what is above counts.
 pub(crate) fn solid_of(kind: Kind, base: Pose, half: Vec3) -> (Pose, Vec3) {
     let (sunk, half) = match kind {
         Kind::Cart => (WHEELS, half),
         Kind::Rail => (half.y * 2.0 - 0.06, vec3(0.2, half.y, 0.2)),
+        Kind::Dock => (0.25, half),
         _ => return (base, half),
     };
     let raised = Pose { origin: base.origin + Vec3::UP * (sunk / 2.0), ..base };
@@ -159,12 +175,12 @@ impl Wiring {
         }
     }
 
-    fn beside(&self, rail: usize) -> &[usize] {
+    pub(crate) fn beside(&self, rail: usize) -> &[usize] {
         self.joined_rails.get(&rail).map_or(&[], |rails| rails)
     }
 
     /// Every rail of a track, from one end to the other.
-    fn whole_track(&self, rail: usize) -> Vec<usize> {
+    pub(crate) fn whole_track(&self, rail: usize) -> Vec<usize> {
         let one_way = self.rails_on(rail, None);
         self.rails_on(one_way[one_way.len() - 1], None)
     }
@@ -221,7 +237,7 @@ impl World {
         for at in 0..self.save.machines.len() {
             if self.is_rail(at) && self.wiring.nodes[at].load.is_none() {
                 let state = self.state_mut(at);
-                (state.progress, state.goal, state.hand) = (0.0, 0, 0.0);
+                (state.progress, state.goal, state.hand, state.job) = (0.0, 0, 0.0, 0.0);
             }
         }
     }
@@ -248,6 +264,7 @@ impl World {
                 Ok(Place { at, yaw: 0, up: false, ..place.clone() })
             }
             Kind::Cart => self.cart_spot(place),
+            Kind::Dock => self.dock_spot(place),
             _ => Ok(place.clone()),
         }
     }
