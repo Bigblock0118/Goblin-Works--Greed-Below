@@ -50,6 +50,8 @@ pub const ALL: &[Material] = &[
     of("oak_board", Scan("oak_beam"), 0.7, [0.70, 0.61, 0.51]),
     of("oak_planks", Scan("oak_planks"), 1.8, [0.60, 0.58, 0.54]),
     of("oak_end", Painted(oak_end), 0.0, PLAIN),
+    of("oak_bark", Scan("oak_bark"), 1.0, [0.47, 0.47, 0.46]),
+    of("pine_bark", Scan("pine_bark"), 1.3, [0.52, 0.56, 0.58]),
     of("iron_plate", Scan("iron_plate"), 1.0, PLAIN),
     of("iron_bar", Scan("iron_plate"), 0.7, [0.6, 0.58, 0.56]),
     of("iron_ingot", Scan("iron_plate"), 0.5, [1.3, 1.3, 1.35]),

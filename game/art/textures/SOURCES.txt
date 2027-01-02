@@ -79,5 +79,28 @@ canvas
   Author: colormass (Photography), Rico Cilliers (Processing)
   Size:   0.27 x 0.27 m
 
+oak_bark
+  Asset:  Bark Brown 02 (bark_brown_02)
+  Page:   https://polyhaven.com/a/bark_brown_02
+  Author: Rob Tuytel (All)
+  Size:   1 x 1 m
+
+pine_bark
+  Asset:  Pine Bark (pine_bark)
+  Page:   https://polyhaven.com/a/pine_bark
+  Author: Dimitrios Savva (All)
+  Size:   2 x 2 m
+
+pine_spray (cut out and laid out by art/trees/make_sprays.py)
+  Asset:  Fir Tree 01 (fir_tree_01), 2K PNG twig maps: diff, alpha, nor_gl
+  Page:   https://polyhaven.com/a/fir_tree_01
+  Author: Rob Tuytel (Photography), Rico Cilliers (Modeling)
+
+oak_spray (cut out and laid out by art/trees/make_sprays.py)
+  Asset:  Leaf Set 016 (LeafSet016), 2K JPG, from ambientCG, licence CC0
+  Page:   https://ambientcg.com/view?id=LeafSet016
+
+far_pine is a picture of our own pines, taken by art/trees/bake_far.gd.
+
 oak_beam is turned a quarter turn so that its grain runs along u. Every other texture here
 is our own, painted by art/textures.
