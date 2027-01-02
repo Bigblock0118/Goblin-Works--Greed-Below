@@ -972,8 +972,8 @@ func _place_npcs(site_name: String) -> void:
 		npcs = [
 			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
-			["splinter", "scout", Vector3(17.3, 0.0, 4.9), 1.3, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
-				[Vector3.ZERO, Vector3(0.6, 0.0, 0.6), Vector3(-0.4, 0.0, 0.9), Vector3(-0.5, 0.0, -0.4)]],
+			["splinter", "scout", Vector3(14.5, 0.0, 4.1), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
+				[Vector3.ZERO, Vector3(0.7, 0.0, 0.1), Vector3(0.3, 0.0, 0.3)]],
 			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
@@ -1123,6 +1123,9 @@ func refresh() -> void:
 			_place_pickups()
 			_place_npcs("yard")
 			_build_yard_water(Geo.origin("yard"))
+			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
+			fittings.position = Geo.origin("yard")
+			_scenery.add_child(fittings)
 		elif site == "quarry":
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
@@ -1184,6 +1187,8 @@ func refresh() -> void:
 		if _seen_step == 1 and builder.tutorial_step == 2:
 			_yard_grizzle.trip_after(1.6)
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+	if site == "yard" and builder != null and builder.tutorial_step >= Tutorial.CAMP and is_instance_valid(_npcs.get("clank")):
+		_npcs["clank"].lead_to(Vector3(1.0, 0.0, -7.2))
 	_seen_step = builder.tutorial_step if builder != null else -1
 	var delivered: int = int(world.quarry_report().get("delivered", 0))
 	if _seen_delivered == 0 and delivered > 0:
