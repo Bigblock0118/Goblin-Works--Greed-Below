@@ -217,6 +217,8 @@ impl GoblinFactory {
             self.refresh(at);
         }
         write_stock(&mut self.data, &self.world.save().stock);
+        // Goblins walk and carry as time passes, and a save is made from what is read here.
+        self.data.set("workers", &workers_array(&self.world.save().workers));
         self.data_lent = true;
         self.build_lent = true;
         self.data.clone()
@@ -412,6 +414,13 @@ impl GoblinFactory {
     fn cart_ride(&self, id: i64) -> Vector2 {
         let (far, climb) = self.world.cart_ride(id);
         Vector2::new(far as f32, climb as f32)
+    }
+
+    /// How fast a hauler goes, in metres a second, and how far its front wheels are turned, in radians.
+    #[func]
+    fn hauler_ride(&self, id: i64) -> Vector2 {
+        let (speed, turn) = self.world.hauler_ride(id);
+        Vector2::new(speed as f32, turn as f32)
     }
 
     /// Why a rail on its own could not join the nearest track, or "".

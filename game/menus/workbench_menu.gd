@@ -16,7 +16,7 @@ const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["f
 
 const KITS := [
 	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill", "timber": 6, "iron": 1},
-	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Rail, Mine Cart, Docking Clamp, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
+	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Rail, Mine Cart, Docking Clamp, Hauler, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
 	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
 	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
 	{"id": 5, "title": "Mechanical Controls Kit", "parts": "Lever, Trip Plate, Governor, Linkage, Timer", "timber": 6, "iron": 2},

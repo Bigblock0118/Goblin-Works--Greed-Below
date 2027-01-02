@@ -127,6 +127,7 @@ pub enum Kind {
     Rail,
     Cart,
     Dock,
+    Hauler,
 }
 use Kind::*;
 
@@ -147,13 +148,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 53] = [
+    pub const ALL: [Kind; 54] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
-        RunicRelay, Rail, Cart, Dock,
+        RunicRelay, Rail, Cart, Dock, Hauler,
     ];
 
     pub fn name(self) -> &'static str {
@@ -211,6 +212,7 @@ impl Kind {
             Rail => "rail",
             Cart => "cart",
             Dock => "dock",
+            Hauler => "hauler",
         }
     }
 
@@ -311,6 +313,7 @@ impl Kind {
             Rail => vec3(0.6, 0.2, 0.6),
             Cart => vec3(1.6, 0.6, 1.1),
             Dock => vec3(0.5, 0.8, 0.4),
+            Hauler => vec3(2.8, 0.7, 1.5),
         }
     }
 
@@ -423,6 +426,7 @@ impl Kind {
                 PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
             }
             Rail => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
+            Hauler => PartCost { timber: 6, fittings: 4, mechanisms: 1, ..PartCost::default() },
             Cart | Dock => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
         }
     }
@@ -434,7 +438,8 @@ impl Kind {
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
-            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock => 2,
+            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock
+            | Hauler => 2,
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
             | BlastFurnace => 3,
             Miner => 4,
@@ -504,9 +509,10 @@ impl Kind {
         matches!(self, Wheel | Windmill | SteamEngine)
     }
 
-    /// These move other parts. A rail moves the cart that starts on it.
+    /// These move other parts. A rail moves the cart that starts on it,
+    /// and a hauler itself.
     pub fn drives(self) -> bool {
-        matches!(self, Winch | Hinge | Ram | Rail)
+        matches!(self, Winch | Hinge | Ram | Rail | Hauler)
     }
 
     /// Machines with moving jaws, drums or doors that a creature can wedge itself into.
@@ -902,7 +908,8 @@ impl Status {
                 | "carrying"
                 | "pulled"
                 | "holding"
-                | "docked",
+                | "docked"
+                | "rolling",
             ) => "Powered",
             Status::Saved(s) if s.starts_with("turning") || s.contains("rpm") => "Powered",
             _ => "Idle",

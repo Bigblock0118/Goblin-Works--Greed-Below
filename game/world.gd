@@ -81,16 +81,24 @@ func save_game() -> bool:
 	var land := pack_land()
 	if not land.is_empty():
 		save.land = Marshalls.raw_to_base64(land)
-	file.store_string(JSON.stringify(save, "\t", false, true))
+	var written := file.store_string(JSON.stringify(save, "\t", false, true))
 	file.close()
+	if not written:
+		return false  # The disk is full, say. The last save stays as it was.
 	if FileAccess.file_exists(save_path):
 		var prev_bytes: PackedByteArray = FileAccess.get_file_as_bytes(save_path)
-		if not prev_bytes.is_empty():
+		# A damaged file must not take the place of a good backup.
+		if _is_save(prev_bytes.get_string_from_utf8()):
 			var bak := FileAccess.open(save_path + ".bak", FileAccess.WRITE)
 			if bak != null:
 				bak.store_buffer(prev_bytes)
 				bak.close()
 	return DirAccess.rename_absolute(save_path + ".tmp", save_path) == OK
+
+
+static func _is_save(text: String) -> bool:
+	var json := JSON.new()
+	return json.parse(text) == OK and json.data is Dictionary and json.data.has("parts") and json.data.has("state")
 
 
 ## A missing or damaged save changes nothing.

@@ -161,8 +161,10 @@ impl World {
     /// Works out which of these parts lost the ground they stood on, or got it back. The ones in
     /// `afloat` never needed any.
     pub(crate) fn settle_footing(&mut self, before: &Land, near: Vec<usize>, afloat: &BTreeSet<Id>) {
-        // A load that hangs from a winch or a hinge needs no ground.
-        for at in near.into_iter().filter(|&at| self.wiring.nodes[at].driver.is_none()) {
+        // A load that hangs from a winch or a hinge needs no ground, and a hauler finds its own.
+        let stands = |&at: &usize| self.wiring.nodes[at].driver.is_none() && !self.is_hauler(at);
+        let near: Vec<usize> = near.into_iter().filter(stands).collect();
+        for at in near {
             let (id, node) = (self.save.machines[at].id, &self.wiring.nodes[at]);
             if reaches(&self.land, &node.pose, node.half, FOOTING) {
                 self.save.loose.remove(&id);
@@ -178,7 +180,7 @@ impl World {
         (0..self.save.machines.len())
             .filter(|&idx| {
                 let id = self.save.machines[idx].id;
-                if self.wiring.nodes[idx].driver.is_some() || self.save.loose.contains(&id) {
+                if self.wiring.nodes[idx].driver.is_some() || self.is_hauler(idx) || self.save.loose.contains(&id) {
                     return false;
                 }
                 let node = &self.wiring.nodes[idx];

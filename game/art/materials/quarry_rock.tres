@@ -6,7 +6,7 @@
 
 [resource]
 resource_name = "quarry_rock"
-albedo_color = Color(1.02, 1.2, 1.4, 1)
+albedo_color = Color(0.72, 0.83, 0.95, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true

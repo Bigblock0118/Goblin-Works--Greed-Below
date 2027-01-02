@@ -1,6 +1,7 @@
 # M6 · Put the Factory on Wheels (Player-Built Vehicles & Docking)
 
-**Status:** Started. Rails, mine carts hauled by hand or winch, and docking clamps are built ([rails](../../factory/rules/src/rails.rs), [clamps](../../factory/rules/src/docks.rs), [checks](../../game/tests/rails.gd)). Free-driving haulers and the M6.4 gate are not.
+**Status:** Started. Rails, mine carts hauled by hand or winch, docking clamps, and haulers that players drive are built ([rails](../../factory/rules/src/rails.rs), [clamps](../../factory/rules/src/docks.rs), [haulers](../../factory/rules/src/haul.rs), checks for [rails](../../game/tests/rails.gd) and [haulers](../../game/tests/haulers.gd)). The M6.4 gate is not.
+**How haulers move:** The factory rules move a hauler and its load as one piece over the ground, instead of Jolt ([decision 001](../decisions/001-engine-and-physics.md), section 2). Cargo cannot fall off, and every player and every save agrees on where it is. It is one part with its wheels, seat and pedals built in; separate hubs and engines can come later.
 **Goal:** Prove that the exact same construction kit builds working wheeled vehicles and outpost logistics — and run the Go/No-Go headroom gate before committing to giant late-game engineering experiments.
 **Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed *([M5](m5-progression-and-blueprints.md) blueprints and steel/hydraulics recommended first)*
 **Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [002 Building & Parts](../decisions/002-building-and-parts.md)

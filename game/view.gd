@@ -8,6 +8,7 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -18,6 +19,7 @@ const SHEAVE := 0.125
 
 var world: World
 var player: Node3D
+var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
@@ -104,11 +106,11 @@ func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticl
 	if _mist_mat == null:
 		_mist_mat = StandardMaterial3D.new()
 		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mist_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.28)
+		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
 		_smoke_mat = StandardMaterial3D.new()
 		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
 	var p := CPUParticles3D.new()
 	p.mesh = Models.smoke_puff()
@@ -270,7 +272,7 @@ func _add_brook_rocks(o: Vector3) -> void:
 		bnode.scale = Vector3.ONE * float(spot[2])
 		_scenery.add_child(bnode)
 	var kit := Shapes.new(43)
-	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 5)
+	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "loose_rock", 0.35, 0.2, Basis.IDENTITY, 5)
 	var stone := kit.build()
 	var spots: Array[Transform3D] = []
 	var turned := func(at: Vector3, size: Vector3) -> void:
@@ -490,7 +492,8 @@ func _place_props(site_name: String) -> void:
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
-		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
+		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
+		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
 			_add_ore_rock(o + spot, spot.x * 23.0)
 		_place_trees(o, 4)
 
@@ -504,7 +507,7 @@ func _mark_seams(site_name: String) -> void:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.1, spot.x * 23.0)
+				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
 
 
 func _add_ore_rock(at: Vector3, turn: float) -> void:
@@ -652,7 +655,7 @@ func _add_camp_ore(at: Vector3) -> void:
 	shape.position.y = 0.67
 	body.add_child(shape)
 	var kit := Shapes.new(88)
-	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "quarry_rock", 0.35, 0.22, Basis.IDENTITY, 4)
+	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "loose_rock", 0.35, 0.22, Basis.IDENTITY, 4)
 	var rock := MeshInstance3D.new()
 	rock.mesh = kit.build()
 	body.add_child(rock)
@@ -731,7 +734,7 @@ func _place_oak_barrier(o: Vector3) -> void:
 		body.add_child(shape)
 		for row: int in [0, 1]:
 			var m := MeshInstance3D.new()
-			m.mesh = Models.fallen_log(seg + row)
+			m.mesh = Trees.log_piece(seg + row)
 			m.position.y = float(row) * 0.42
 			body.add_child(m)
 		_scenery.add_child(body)
@@ -812,12 +815,12 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		stump_col.position.y = 0.26
 		body.add_child(stump_col)
 		var stump := MeshInstance3D.new()
-		stump.mesh = Models.tree_stump(idx % 3)
+		stump.mesh = Trees.stump(idx % 3)
 		stump.rotation_degrees.y = float(idx * 67)
 		body.add_child(stump)
 		var canopy := MeshInstance3D.new()
 		canopy.name = "Canopy"
-		canopy.mesh = Models.oak_canopy(idx % 3)
+		canopy.mesh = Trees.oak(idx)
 		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
@@ -835,7 +838,7 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 			lshape.position.y = 0.32
 			lbody.add_child(lshape)
 			var lmesh := MeshInstance3D.new()
-			lmesh.mesh = Models.fallen_log(seg)
+			lmesh.mesh = Trees.log_piece(seg)
 			lbody.add_child(lmesh)
 			lbody.visible = false
 			lshape.disabled = true
@@ -855,10 +858,7 @@ func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> St
 	col.shape = cyl
 	col.position.y = 2.25 * sc
 	body.add_child(col)
-	var tree := MeshInstance3D.new()
-	tree.mesh = Models.pine_tree(variant)
-	tree.scale = Vector3.ONE * sc
-	body.add_child(tree)
+	body.add_child(Trees.pine_node(variant, sc))
 	return body
 
 
@@ -872,7 +872,7 @@ func _place_yard_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 53), 0.9 + float(i % 3) * 0.14))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 53), 0.9 + float(i % 3) * 0.14))
 
 
 func _place_conifers(o: Vector3) -> void:
@@ -892,7 +892,7 @@ func _place_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
 ## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
@@ -955,7 +955,7 @@ func _plant_valley(holder: Node3D) -> void:
 				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
 			at.y = world.land_top(at.x, at.z)
 			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
-				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % 3, yaw, size)
+				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % Trees.PINES, yaw, size)
 				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
 				holder.add_child(pine)
 
@@ -1166,8 +1166,13 @@ func _place_scraps(site_name: String) -> void:
 		_scenery.add_child(body)
 
 
+## The place being looked at.
+func eye() -> Vector3:
+	return player.position if look_from == Vector3.INF else look_from
+
+
 func refresh() -> void:
-	var here := Geo.site_at(player.position)
+	var here := Geo.site_at(eye())
 	if here != site:
 		site = here
 		_lantern_lights.clear()
@@ -1456,9 +1461,10 @@ func _show_ground() -> void:
 		_ground = Ground.new(world)
 		add_child(_ground)
 		_place_waysigns(_ground)
+		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
-	_ground.enter(site, player.position)
+	_ground.enter(site, eye())
 
 
 func _sync_parts() -> void:
@@ -1466,7 +1472,7 @@ func _sync_parts() -> void:
 	for id in world.ids():
 		var spec := world.part(id)
 		# A cart and its load leave the area they were built in.
-		var hauled: bool = spec.k == "rail" or world.part(world.driver_of(id)).get("k") == "rail"
+		var hauled: bool = spec.k in ["rail", "hauler"] or world.part(world.driver_of(id)).get("k") in ["rail", "hauler"]
 		if hauled or Geo.site_at(World.base_of(spec).origin) == site:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
@@ -1509,6 +1515,8 @@ func _sync_parts() -> void:
 				_fill_body(body, sz, vis_mesh)
 			if spec.k == "cart":
 				RailsView.add_wheels(body)
+			elif spec.k == "hauler":
+				HaulerView.add_wheels(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1613,8 +1621,8 @@ func _physics_process(delta: float) -> void:
 	refresh()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
-	_ground.follow(player.position)
-	_ground.remake(remade, player.position)
+	_ground.follow(eye())
+	_ground.remake(remade, eye())
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)
@@ -1827,6 +1835,8 @@ func _process(delta: float) -> void:
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
+		elif spec.k == "hauler":
+			HaulerView.roll(id, nodes[id], world, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():

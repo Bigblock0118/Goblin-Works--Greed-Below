@@ -17,7 +17,9 @@ const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
+const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const Insects := preload("res://wildlife/insects.gd")
 const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
@@ -30,12 +32,15 @@ var net := Net.new()
 var sounds := GameSounds.new()
 var music_cues := MusicCues.new()
 var voices := Voices.new()
+var _daylight: Daylight
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
+var driving := Driving.new()
 var birds := Birds.new()
+var insects := Insects.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -51,6 +56,7 @@ var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
 var look_path := GoblinLook.SAVE
+var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and Continue loads.
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
@@ -62,7 +68,7 @@ var _reverb_idx := -1
 
 
 func _ready() -> void:
-	Art.light(self)
+	_daylight = Art.light(self, true)
 	player.position = Geo.SPAWNS[0]
 	player.fall_knockdown.connect(func(wheeze_text: String) -> void:
 		builder.hud.show_subtitle("You", wheeze_text)
@@ -113,9 +119,15 @@ func _ready() -> void:
 	creatures.name = "Creatures"
 	creatures.game = self
 	add_child(creatures)
+	driving.name = "Driving"
+	driving.game = self
+	add_child(driving)
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
+	insects.name = "Insects"
+	insects.game = self
+	add_child(insects)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
@@ -251,8 +263,10 @@ func _ensure_menu_cam() -> Camera3D:
 
 func _open_main_menu() -> void:
 	_menu_active = true
-	player.position = Geo.origin("quarry") + Vector3(0.0, 0.1, 12.0)
-	player.velocity = Vector3.ZERO
+	# The menu looks at the quarry. The player stays put, so that a save made now keeps their place,
+	# and holds still, since the ground under them may not be shown.
+	view.look_from = Geo.origin("quarry") + Vector3(0.0, 0.1, 12.0)
+	player.set_physics_process(false)
 	if view.has_method("refresh"):
 		view.refresh()
 	_ensure_menu_cam().current = true
@@ -264,6 +278,9 @@ func _open_main_menu() -> void:
 func _leave_menu_to_player() -> void:
 	_menu_active = false
 	_started_game = true
+	view.look_from = Vector3.INF
+	view.refresh()  # The ground has to be there before the player can fall.
+	player.set_physics_process(true)
 	main_menu.close()
 	if _menu_cam != null:
 		_menu_cam.current = false
@@ -338,26 +355,55 @@ func _rebind_world(new_world: World) -> void:
 
 
 func _continue_game() -> void:
-	_skip_next_ingot_bark = true
-	world.save_path = "user://goblinworks.json"
-	if world.load_game():
-		_leave_menu_to_player()
+	if _load_game(campaign_path, world.load_game):
 		builder.message = "Welcome back!"
 	else:
-		_begin(start_new_game)
+		_offer_recovery("Your saved campaign could not be loaded. Nothing has been changed.")
+
+
+## Loads into the world, from the menu. If it fails, the game saves where it did before.
+func _load_game(path: String, load_it: Callable) -> bool:
+	_skip_next_ingot_bark = true
+	var before := world.save_path
+	world.save_path = path
+	if not load_it.call():
+		world.save_path = before
+		return false
+	_leave_menu_to_player()
+	return true
+
+
+func _offer_recovery(why: String) -> void:
+	main_menu.ask("Continue", why, [
+		["Try Again", _continue_game],
+		["Restore Backup", _restore_backup, FileAccess.file_exists(campaign_path + ".bak")],
+		["Cancel"]])
+
+
+func _restore_backup() -> void:
+	if not _load_game(campaign_path, world.load_backup):
+		_offer_recovery("The backup could not be loaded either. Nothing has been changed.")
+		return
+	builder.message = "Restored the backup. Save to keep it."
+	# The next save replaces the damaged file, so keep a copy in case it can be repaired.
+	if FileAccess.file_exists(campaign_path) and DirAccess.copy_absolute(campaign_path, campaign_path + ".damaged") != OK:
+		builder.message = "Restored the backup, but could not keep a copy of the damaged file."
 
 
 func _load_slot(path: String) -> void:
-	_skip_next_ingot_bark = true
-	world.save_path = path
-	if world.load_game():
-		_leave_menu_to_player()
+	if _load_game(path, world.load_game):
 		builder.message = "Loaded save slot."
+	else:
+		main_menu.report("Could not load that slot. Nothing has been changed.")
 
 
+## A slot is a copy. The game goes on saving where it did.
 func _save_slot(path: String) -> void:
+	var before := world.save_path
 	world.save_path = path
-	world.save_game()
+	var saved := world.save_game()
+	world.save_path = before
+	main_menu.report("Saved to the slot." if saved else "Could not save to that slot.")
 
 
 ## Starting a game from the menu: set it up, then make its goblin before playing.
@@ -369,7 +415,7 @@ func _begin(setup: Callable) -> void:
 func start_new_game() -> void:
 	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
-	world.save_path = "user://goblinworks.json"
+	world.save_path = campaign_path
 	world.execute({"c": "start_campaign"})
 	_last_iron = 0
 	_last_raw_ore = 0
@@ -433,6 +479,7 @@ func _apply_settings() -> void:
 	builder.dev_shortcuts = bool(s.input.get("dev_shortcuts", true))
 	if player.camera != null:
 		player.camera.fov = float(s.input.fov)
+	_daylight.set_quality(str(s.video.quality))
 	var vp := get_viewport()
 	if vp != null:
 		match str(s.video.quality):
@@ -503,6 +550,9 @@ func run(command: Dictionary, actor := 1) -> String:
 		music_cues.play_cue("dawn")
 		net.send_time(time_of_day)
 		return ""
+	if command.get("c") == "steer":
+		var taken: String = driving.refusal(command, actor)
+		return taken if taken != "" else world.execute(command, actor)
 	if net != null and not net.is_guest and net.online:
 		var lock_err: String = net.claim_edit_lock(actor, command)
 		if lock_err != "":
@@ -611,9 +661,10 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.position = qo + Vector3(11.0 + sin(t) * 3.5, 15.5 + cos(t * 0.7) * 0.9, 19.0 + cos(t) * 2.5)
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
-	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
-	in_cave = in_cave or player.position.y < world.land_top(player.position.x, player.position.z) - 4.0
-	var in_tunnel: bool = in_cave or world.land_distance(player.position + Vector3.UP * 3.0) < 0.0
+	var eye := view.eye()
+	var in_cave := Geo.site_at(eye) == "yard" and eye.x >= 12.5 and eye.x <= 20.5 and eye.z >= 10.6 and eye.z <= 20.5 and eye.y < 3.0
+	in_cave = in_cave or eye.y < world.land_top(eye.x, eye.z) - 4.0
+	var in_tunnel: bool = in_cave or world.land_distance(eye + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):
 		AudioServer.set_bus_effect_enabled(0, _reverb_idx, in_tunnel)
 	var candle_on: bool = int(st.get("candle_cap_tier", 0)) >= 1 or (not bool(st.get("gated", false)) and str(net.look.get("hat", "")) == "miner_cap")
@@ -623,34 +674,7 @@ func _physics_process(delta: float) -> void:
 		_headlamp.light_energy = 1.45 * flick
 		_headlamp_fill.visible = candle_on and not _menu_active
 		_headlamp_fill.light_energy = 0.42 * flick
-	var day_f: float = 1.0
-	if time_of_day >= 0.82 or time_of_day <= 0.16:
-		if time_of_day >= 0.82 and time_of_day <= 0.90:
-			day_f = 1.0 - (time_of_day - 0.82) / 0.08
-		elif time_of_day >= 0.08 and time_of_day <= 0.16:
-			day_f = (time_of_day - 0.08) / 0.08
-		else:
-			day_f = 0.0
-	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
-	dusk_f = clampf(dusk_f, 0.0, 1.0)
-	Horizon.set_daylight(day_f)
-	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Art.SUN_COLOR, day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
-	var sun_e: float = lerpf(0.55, Art.SUN_ENERGY, day_f) * (0.14 if in_cave else 1.0)
-	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)
-	var sun := get_node_or_null("Sun") as DirectionalLight3D
-	if sun != null:
-		sun.rotation_degrees = Art.sun_angles((time_of_day - 0.16) / 0.66)
-		sun.light_color = sun_col
-		sun.light_energy = lerpf(sun.light_energy, sun_e, 1.0 - exp(-6.0 * delta))
-	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
-	if world_env != null and world_env.environment != null:
-		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
-		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Art.HAZE_COLOR, day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
-		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
-		if sky_mat != null:
-			sky_mat.sky_cover_modulate = Color(0.12, 0.15, 0.24).lerp(Color.WHITE, day_f).lerp(Color(1.0, 0.72, 0.55), dusk_f * 0.6)
-			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Art.SKY_TOP, day_f)
-			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Art.SKY_HORIZON, day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
+	_daylight.show_time(time_of_day, in_cave, delta)
 	player.sprint_blocked = builder.build_mode
 
 
