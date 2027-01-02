@@ -656,7 +656,12 @@ func _physics_process(delta: float) -> void:
 		_last_milestone = milestone
 		music_cues.play_cue("milestone")
 		if first_20:
-			voices.play_2d("qm_complete")
+			# From Grizzle himself when he is there to be seen saying it.
+			var grizzle: Node3D = view._yard_grizzle
+			if grizzle != null and grizzle.is_visible_in_tree() and grizzle.goblin.global_position.distance_to(player.position) < 20.0:
+				voices.play_npc(grizzle, "qm_complete")
+			else:
+				voices.play_2d("qm_complete")
 			builder.message = "CHARTER RANK 1! Quarry Quota Complete (20/20 Ingots) — Foreman's Top Hat earned!"
 			_equip_crafted_gear("top_hat_trophy")
 		else:

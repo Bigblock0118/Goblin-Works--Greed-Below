@@ -49,6 +49,10 @@ func update(delta: float, goblins: Array[Goblin], player: Vector3) -> void:
 		for event in _events:
 			if at.distance_to(event.at) < NOTICE:
 				goblin.glance = event.at
+		# The others look at whoever is talking.
+		for other in goblins:
+			if other != goblin and other.talking() and at.distance_to(other.global_position) < NOTICE:
+				goblin.glance = other.global_position
 
 
 func _chat(delta: float, goblins: Array[Goblin]) -> void:
@@ -84,7 +88,7 @@ func _chat(delta: float, goblins: Array[Goblin]) -> void:
 
 
 func _free(goblin: Goblin) -> bool:
-	return goblin.acting() == "" and goblin.is_still() and (goblin.job in IDLE or goblin.job in ["chat", "listen"])
+	return goblin.acting() == "" and not goblin.talking() and goblin.is_still() and (goblin.job in IDLE or goblin.job in ["chat", "listen"])
 
 
 func _face(goblin: Goblin, other: Goblin, job: String) -> void:
