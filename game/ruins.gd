@@ -3,11 +3,24 @@ class_name Ruins
 ## what went wrong. The dwarves before them cut great square stones and set fine brass machines in
 ## them, broken now past telling what they were for. Nothing here carries a religious shape.
 
-## Per ruin: what it is, where its floor is (y is metres above the land there) and how it is turned.
+## Per ruin: what it is, where it stands and how it is turned. Its floor is `at.y` above the land there,
+## or at the height `level`. `clear` is how far round it trees keep away, and a `pad` is leveled for it.
 const PLACES: Array[Dictionary] = [
 	{"kind": "wind_tower", "at": Vector3(292, 0.0, -421), "yaw": 35.0, "clear": 11.0},
 	{"kind": "hall", "at": Vector3(494, 0.0, -174), "yaw": 0.0, "clear": 16.0},
+	{"kind": "lookout", "at": Vector3(-280, 0.0, -18), "yaw": 90.0, "clear": 6.0},
+	{"kind": "last_oak", "at": Vector3(440, 0.0, 42), "yaw": 0.0, "clear": 11.0},
+	{"kind": "piers", "at": Vector3(141, 0.0, 238), "yaw": -90.0, "clear": 4.0, "level": -13.4},
+	{"kind": "cave_in", "at": Vector3(78, 0.0, -216), "yaw": 20.0, "clear": 8.0},
+	{"kind": "scrapyard", "at": Vector3(676, 0.0, 312), "yaw": 40.0, "clear": 11.0, "pad": true},
+	{"kind": "kilns", "at": Vector3(352, 0.0, 462), "yaw": 15.0, "clear": 11.0, "pad": true},
+	{"kind": "bathhouse", "at": Vector3(-258, 0.0, 346), "yaw": 10.0, "clear": 11.0, "level": 8.3},
+	{"kind": "vault", "at": Vector3(-340, 0.0, -400), "yaw": 50.0, "clear": 13.0},
+	{"kind": "aqueduct", "at": Vector3(-76, 0.0, 74), "yaw": 30.0, "clear": 17.0},
+	{"kind": "relay", "at": Vector3(310, 0.0, -466), "yaw": -60.0, "clear": 9.0, "pad": true},
 ]
+const PAD_AT := {"scrapyard": Vector3(676, 13.4, 312), "kilns": Vector3(352, -25.7, 462), "relay": Vector3(310, 36.8, -466)}
+const Geo := preload("res://geo.gd")
 const Y := Vector3.UP
 const Z := Vector3.BACK
 const X := Vector3.RIGHT
@@ -21,11 +34,22 @@ const AGED := {
 	"oak_beam": ["oak_beam", Color(0.36, 0.34, 0.32), 0.0], "oak_board": ["oak_board", Color(0.33, 0.31, 0.29), 0.0],
 	"oak_planks": ["oak_planks", Color(0.37, 0.35, 0.33), 0.0], "oak_end": ["oak_end", Color(0.30, 0.28, 0.26), 0.0],
 	"canvas": ["canvas", Color(0.22, 0.23, 0.23), 0.0], "red_cloth": ["red_cloth", Color(0.20, 0.10, 0.10), 0.0],
+	"iron_plate": ["iron_plate", Color(0.42, 0.36, 0.32), 0.0], "furnace_brick": ["furnace_brick", Color(0.25, 0.22, 0.21), 0.0],
+	"iron_ore": ["iron_ore", Color(0.40, 0.34, 0.32), 0.0], "rune_stone": ["rune_stone", Color(0.45, 0.48, 0.52), 0.0],
 	"rope": ["rope", Color(0.38, 0.36, 0.33), 0.0],
 }
 
 static var _worn: Dictionary = {}
 static var _made: Dictionary = {}  # Kind -> {"mesh": Mesh, "solid": Array, "lights": Array}
+
+
+## Level ground for those that need it, for the land to be shaped by.
+static func pads() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for place in PLACES:
+		if place.get("pad", false):
+			out.append({"from": PAD_AT[place.kind] - Vector3(2, 0, 0), "to": PAD_AT[place.kind] + Vector3(2, 0, 0), "width": place.clear * 2.0, "tall": 0.0, "way": Geo.Way.GUIDE})
+	return out
 
 
 static func build(parent: Node3D, height: Callable) -> void:
@@ -34,7 +58,7 @@ static func build(parent: Node3D, height: Callable) -> void:
 		var body := StaticBody3D.new()
 		body.name = "Ruin_%s" % place.kind
 		body.set_meta("tag", "scenery")
-		body.position = Vector3(place.at.x, height.call(place.at.x, place.at.z) + place.at.y, place.at.z)
+		body.position = Vector3(place.at.x, place.get("level", height.call(place.at.x, place.at.z)) + place.at.y, place.at.z)
 		body.rotation_degrees.y = place.yaw
 		for part: Array in [[made.mesh, 600.0], [made.fine, 130.0]]:
 			if part[0] != null:
@@ -42,6 +66,12 @@ static func build(parent: Node3D, height: Callable) -> void:
 				mesh.mesh = part[0]
 				mesh.visibility_range_end = part[1]
 				body.add_child(mesh)
+		for part: Array in made.extra:
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = part[0]
+			mesh.transform = part[1]
+			mesh.visibility_range_end = 300.0
+			body.add_child(mesh)
 		for box: Array in made.solid:
 			var shape := CollisionShape3D.new()
 			shape.shape = BoxShape3D.new()
@@ -67,10 +97,11 @@ static func look(kind: String) -> Dictionary:
 		var kit := Shapes.new(hash(kind) % 1000)
 		# Small works go in a mesh of their own, which is not drawn from far off.
 		var fine := Shapes.new(hash(kind) % 1000 + 1)
-		var made := {"solid": [], "lights": [], "fine": null}
+		var made := {"solid": [], "lights": [], "extra": [], "fine": null}
 		match kind:
 			"wind_tower": _wind_tower(kit, made)
 			"hall": _hall(kit, fine, made)
+			_: RuinSites.make(kind, kit, fine, made)
 		made.mesh = _aged(kit)
 		if not fine._tools.is_empty():
 			made.fine = _aged(fine)
@@ -94,6 +125,9 @@ static func _weathered(name: String) -> Material:
 	var how: Array = AGED[name]
 	var worn: BaseMaterial3D = Art.material(how[0]).duplicate()
 	worn.albedo_color = how[1]
+	if worn.emission_enabled:  # Runes are nearly spent.
+		worn.emission_energy_multiplier *= 0.22
+		worn.uv1_scale *= 0.5
 	if how[2] > 0.0:
 		# Verdigris in patches, over everything that holds copper.
 		var noise := FastNoiseLite.new()
