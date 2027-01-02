@@ -97,6 +97,14 @@ impl Layout {
 
     /// True if `at` is inside an authored moving water channel (stream or waterfall).
     pub fn has_water(&self, at: Vec3) -> bool {
+        // The creek and the river in the gorge.
+        let in_stream = |stream: &Trail| {
+            let (side, bed, _) = stream.beside(at.x, at.z);
+            side < stream.width.min(8.0) / 2.0 + 0.5 && (-0.5..=3.0).contains(&(at.y - bed))
+        };
+        if self.trails.iter().filter(|trail| trail.way == Way::Cut && trail.tall < factory_land::SHEER).any(in_stream) {
+            return true;
+        }
         let sidx = self.site_at(at);
         let Some(site) = self.sites.get(sidx) else { return false };
         let local = at - site.origin;

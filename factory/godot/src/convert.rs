@@ -569,6 +569,7 @@ fn read_trail(value: Variant) -> Option<Trail> {
             0 => Way::Path,
             1 => Way::Guide,
             2 => Way::Tunnel,
+            3 => Way::Cut,
             _ => return None,
         },
     })

@@ -841,7 +841,9 @@ func _place_waysigns(holder: Node3D) -> void:
 		[Vector3(288, 0, 40.5), -90.0, "ROARING SINK\nMind the hole"],
 		[Vector3(182, -14.5, 189), -60.0, "SUNKEN DRAIN\nDown to the cavern"],
 		[Vector3(165, 36, -207), 180.0, "MOUNTAIN SEAM, up\nWORKSHOP, east road"],
-		[Vector3(378, 16, -105.5), -90.0, "RUINED WORKSHOP\nKeep to the causeway"],
+		[Vector3(376.5, 16, -106.5), -90.0, "RUINED WORKSHOP\nThe bridge is out"],
+		[Vector3(393.5, 18, -148.8), -90.0, "BRIDGE OUT. Oak holds 6 m,\nstrapped 14, steel 30"],
+		[Vector3(304, 12, -226.5), 60.0, "GORGE BOTTOM, down\nMOUNTAIN ROAD, up"],
 	]:
 		var at: Vector3 = entry[0]
 		var post := Node3D.new()
@@ -873,6 +875,7 @@ func _plant_valley(holder: Node3D) -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 4107
 	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
+	var beds: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.CUT)
 	for road in roads:
 		var run: Vector3 = road.to - road.from
 		var side := Vector3(run.z, 0, -run.x).normalized()
@@ -881,7 +884,7 @@ func _plant_valley(holder: Node3D) -> void:
 			var size := luck.randf_range(0.85, 1.35)
 			var yaw := luck.randf() * 360.0
 			var clear := true
-			for other in roads:
+			for other in roads + beds:
 				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
 				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
 			for site_land in Geo.footprints():
@@ -1379,6 +1382,7 @@ func _show_ground() -> void:
 		_ground = Ground.new(world)
 		add_child(_ground)
 		_place_waysigns(_ground)
+		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
 	_ground.enter(site, player.position)
 

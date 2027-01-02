@@ -19,7 +19,7 @@ const VALLEY_BOUNDS: ValleyBounds = ValleyBounds {
 
 /// How near the ground a part must be to stand on it or be fixed to it, in metres. Natural
 /// ground is worn a little below the level that parts are placed at.
-const FOOTING: f32 = 0.12;
+pub(crate) const FOOTING: f32 = 0.12;
 /// Cutting into the ground by less than this does not count, as with parts.
 const SLACK: f32 = 0.02;
 
@@ -52,7 +52,7 @@ fn plain(v: Vec3) -> [f32; 3] {
 }
 
 /// Whether a box of this half size, made bigger by `grow` on every side, reaches into the land.
-fn reaches(land: &Land, pose: &Pose, half: Vec3, grow: f32) -> bool {
+pub(crate) fn reaches(land: &Land, pose: &Pose, half: Vec3, grow: f32) -> bool {
     land.touches(plain(pose.origin), pose.basis.columns().map(plain), plain(half + Vec3::ONE * grow))
 }
 
@@ -76,6 +76,7 @@ impl World {
         }
         let before = self.land.clone();
         let near = self.parts_near(tool);
+        let hanging = if near.is_empty() { 0 } else { self.hanging() };
         let done = self.land.apply(tool);
         let tool_pos = match tool {
             Tool::Carve { at, .. } | Tool::Fill { at, .. } | Tool::Flatten { at, .. } => {
@@ -111,6 +112,10 @@ impl World {
             self.in_ground(&node.pose, node.half) && !reaches(&before, &node.pose, node.half, -SLACK)
         }) {
             Some("A part is in the way.")
+        } else if done.spoil < 0 && self.over_gorge(tool_pos) {
+            Some("Loose fill slides off into the gorge. It takes a bridge to cross.")
+        } else if !near.is_empty() && self.hanging() > hanging {
+            Some("A bridge rests on that.")
         } else {
             None
         };

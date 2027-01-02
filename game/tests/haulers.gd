@@ -9,7 +9,7 @@ const World := preload("res://world.gd")
 const SAVE := "user://test_haulers.json"
 const PORT := 24615  # Free again once rails.gd is done.
 const TICK := 1.0 / 60.0
-const ROAD: Array[Vector3] = [Vector3(203, 0, 20), Vector3(205, 0, 34), Vector3(205, 0, 51), Vector3(198, 0, 120), Vector3(177.6, 0, 180), Vector3(177.6, 0, 194)]
+const ROAD: Array[Vector3] = [Vector3(203, 0, 20), Vector3(205, 0, 34), Vector3(205, 0, 51), Vector3(198, 0, 120), Vector3(177.6, 0, 180), Vector3(177.6, 0, 198)]
 
 
 static func run_all(suite: SceneTree) -> void:
@@ -60,7 +60,7 @@ static func _between_areas(suite: SceneTree) -> void:
 	Examples._link(world, other, second)
 	Examples._link(world, wheel, miner)
 	Examples._link(world, wheel, other)
-	var chest: int = Examples._smelter_by(world, bin, Vector3(178, 0, 192))
+	var chest: int = Examples._smelter_by(world, bin, Vector3(178, 0, 196))
 	Examples._link(world, second, world.part(bin).to)
 	suite.check(bin != 0 and second != 0 and chest != 0, "with two bins on its bed")
 	var cargo := func() -> int: return world.state(bin)["in"] + world.state(second)["in"]
