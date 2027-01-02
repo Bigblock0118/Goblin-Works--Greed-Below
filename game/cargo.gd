@@ -70,4 +70,19 @@ static func gate_lines(world: Object, id: int, name_of: Callable) -> Array[Strin
 
 
 static func _have(world: Object, cargo: int) -> int:
+	if cargo == 0:
+		return world.my_ore()
 	return world.timber_left() if cargo == 11 else int(world.stock().get(STOCK.get(cargo, ""), 0))
+
+
+## What a porter has in the basket, and what they were told to carry.
+static func porter_lines(world: Object, worker: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if int(worker.get("role", 0)) != 2:
+		return out
+	var carried := int(worker.get("carried", 0))
+	if carried > 0:
+		out.append("In the basket: %d of %d, %s" % [carried, world.basket_size(), world.porter_says(int(worker.cargo))])
+	if not world.porter_choices(int(worker.id)).is_empty():
+		out.append("T   change what they carry (%s)" % world.porter_says(int(worker.get("want", -1))))
+	return out

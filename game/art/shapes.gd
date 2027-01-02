@@ -89,7 +89,7 @@ func bar(from: Vector3, to: Vector3, wide: float, thick: float, up: Vector3, nam
 			var x: float = corner[0] + wander.x * signf(corner[0])
 			var y: float = corner[1] + wander.y * signf(corner[1])
 			if j == 8:
-				row.append([row[0][0], row[0][1], Vector2(row[0][2].x, row[7][2].y + round)])
+				row.append([row[0][0], row[0][1], Vector2(row[0][2].x, row[7][2].y + thick - round * 2.0)])
 				break
 			if j > 0:
 				round_way += Vector2(corner[0], corner[1]).distance_to(Vector2(ring[j - 1][0], ring[j - 1][1]))

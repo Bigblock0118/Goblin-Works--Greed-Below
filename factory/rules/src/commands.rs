@@ -102,6 +102,8 @@ pub enum Command {
         rescue_id: i64,
         at: Vec3,
     },
+    /// What a porter takes: a cargo number, or -1 for whatever fits.
+    PorterLoad { worker_id: i64, want: i64 },
     AssignWorker {
         worker_id: i64,
         role: i64,
@@ -202,7 +204,9 @@ impl World {
     /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
     pub fn execute_as(&mut self, command: Command, actor: i64) -> Outcome {
         self.current_actor = if actor <= 0 { 1 } else { actor };
+        let carried = self.save.stock.raw_ore;
         let outcome = self.obey_and_note(command);
+        self.note_carried(carried);
         self.respin();
         outcome
     }
@@ -373,6 +377,7 @@ impl World {
             }
             Command::MineVein => {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
+                self.need_free_arms()?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
                 self.push_delta(WorldDelta::default());
@@ -381,6 +386,9 @@ impl World {
             Command::MineVeinAt { at } => {
                 ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
                 ensure(self.ore_left(at), "Seam empty.")?;
+                if self.ore_at(at) == 0 {
+                    self.need_free_arms()?;
+                }
                 let cargo = self.take_ore(at);
                 self.save.stock.store(cargo, 1);
                 self.push_delta(WorldDelta::default());
@@ -430,6 +438,7 @@ impl World {
             Command::Zoop { places } => self.zoop(&places),
             Command::RingBell(bell_id) => self.ring_bell(bell_id),
             Command::RescueWorker { rescue_id, at } => self.rescue_worker(rescue_id, at),
+            Command::PorterLoad { worker_id, want } => self.porter_load(worker_id, want),
             Command::AssignWorker { worker_id, role, src, dst } => {
                 self.assign_worker(worker_id, role, src, dst)
             }
@@ -1283,6 +1292,9 @@ impl World {
                 dst: 0,
                 cargo: 0,
                 carried: 0,
+                want: -1,
+                loading: false,
+                wait: 0.0,
                 nap: 0.0,
                 status: "reporting for duty!".into(),
             });
@@ -1307,6 +1319,9 @@ impl World {
             dst: 0,
             cargo: 0,
             carried: 0,
+                want: -1,
+                loading: false,
+                wait: 0.0,
             nap: 0.0,
             status: "rescued! ready for orders".into(),
         });
@@ -1336,6 +1351,7 @@ impl World {
         w.src = src;
         w.dst = dst;
         w.nap = 0.0;
+        (w.want, w.loading, w.wait) = (-1, false, 0.0);
         w.status = match role {
             1 => "heading to crank".into(),
             2 => "heading to haul".into(),
@@ -1394,6 +1410,7 @@ impl World {
         let stock = &mut self.save.stock;
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
         (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
+        self.packs.clear();
         self.repose_all();
         self.undo.clear();
         self.redo.clear();

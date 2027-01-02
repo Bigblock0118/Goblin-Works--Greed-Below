@@ -6,9 +6,11 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const BeltView := preload("res://belt_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
@@ -38,6 +40,7 @@ var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
 var _rails := RailsView.new()
+var _belts := BeltView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -63,6 +66,7 @@ func _ready() -> void:
 	add_child(_scenery)
 	add_child(_moving)
 	add_child(_rails)
+	add_child(_belts)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -1277,7 +1281,7 @@ func _sync_workers() -> void:
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
 				load_kind = Cargo.model(int(wd.get("cargo", 0)))
-			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.carry(Basket.holding(load_kind, int(wd.carried)) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1303,6 +1307,7 @@ func _show_ground() -> void:
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		HotPools.build(_ground, _get_water_mat())
+		Ruins.build(_ground, world.land_top)
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0
@@ -1358,7 +1363,10 @@ func _sync_parts() -> void:
 					body.add_child(smesh)
 			else:
 				_fill_body(body, sz, vis_mesh)
-			if spec.k == "cart":
+			if spec.k == "slat_belt":
+				var run := Models.belt_run(sz.x)
+				BeltView.add_slats(body, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-run / 2, Models.BELT_TOP, 0)), run)
+			elif spec.k == "cart":
 				RailsView.add_wheels(body)
 			elif spec.k == "hauler":
 				HaulerView.add_wheels(body)
@@ -1366,6 +1374,13 @@ func _sync_parts() -> void:
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
+				if spec.k == "crusher":
+					moving.position = Models.CRUSHER_ROLLER
+					var back := MeshInstance3D.new()
+					back.name = "Back"
+					back.mesh = Models.piece("crusher_moving_back")
+					back.position = Models.CRUSHER_ROLLER * Vector3(1, 1, -1)
+					body.add_child(back)
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
@@ -1494,6 +1509,8 @@ func _physics_process(delta: float) -> void:
 			var aside := 0.25 if world.part(id).k == "kiln" else 0.7  # A kiln is narrow at the top.
 			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y).scaled(Vector3.ONE * SignalArm.SIZE),
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
+			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
+				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1674,6 +1691,12 @@ func _process(delta: float) -> void:
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
+		elif spec.k == "slat_belt":
+			BeltView.roll(nodes[id], world.spin_of(id), delta)
+		elif spec.k == "crusher":
+			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
+				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
+				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
@@ -1684,6 +1707,7 @@ func _process(delta: float) -> void:
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
+	_belts.tidy()
 
 
 ## How far a part has turned about its own axle.
@@ -1752,16 +1776,16 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if "bin" in [spec.k, world.part(spec.to).k] and a.distance_to(b) > 3.6:
 		return  # A bin tips its cargo out once it is near enough.
 	var st := world.state(id)
-	if spec.k != "chute":
-		_run("belt", a, b)
+	_belts.world = world
+	var belt := _belts.lay(id, spec, _delta)
 	var length := maxf(a.distance_to(b), 0.01)
 	if st.belt.is_empty():
 		return
 	var cargo := world.out_cargo(id)
 	var loads := world.loads(id)  # Belts can carry a mixture.
 	for i in st.belt.size():
-		var model := Cargo.model(loads[i] if i < loads.size() else cargo)
-		_lay(Models.cargo(model), Transform3D(_facing(b - a), a.lerp(b, st.belt[i] / length)))
+		if belt.shows(st.belt[i] / length):
+			_lay(Models.cargo(Cargo.model(loads[i] if i < loads.size() else cargo)), belt.place(st.belt[i] / length))
 
 
 ## Leans a flap gate's flap away from where the last thing went, and lays its two troughs.
@@ -1906,8 +1930,7 @@ func _run(kind: String, a: Vector3, b: Vector3) -> void:
 	var count := maxi(1, roundi(length))
 	var basis_along := _facing(b - a)
 	basis_along.z *= length / count
-	for i in count:
-		_lay(Models.run(kind), Transform3D(basis_along, a.lerp(b, float(i) / count)))
+	_lay(Models.run(kind, count), Transform3D(basis_along, a))
 
 
 func _lay(mesh: Mesh, at: Transform3D) -> void:
