@@ -67,13 +67,13 @@ static func _tidy_piles(suite: SceneTree) -> void:
 	var game: Node3D = await _game(suite)
 	var w: World = game.world
 	var piles := _piles(game)
-	suite.check(piles.size() == 10, "the tutorial has ten piles to gather, not a litter of pieces (%d)" % piles.size())
+	suite.check(piles.size() == 10 and piles.all(func(n: Node3D) -> bool: return n.has_meta("source")), "the tutorial has ten places to gather from, and nothing lies about loose (%d)" % piles.size())
 	var in_chamber := piles.filter(func(n: Node3D) -> bool: return n.position.z > 13.8)
-	suite.check(in_chamber.size() == 3, "the chamber has three")
+	suite.check(in_chamber.size() == 3, "the cave has three")
 	for pile: Node3D in in_chamber:
-		await _press_at(suite, game, pile.position, KEY_E)
+		await _press_at(suite, game, pile.position, KEY_E, pile.basis.z * 1.3 + Vector3.DOWN * (pile.position.y - 0.1))
 	await suite.frames(2)
-	suite.check(in_chamber.all(func(n: Node3D) -> bool: return not n.visible), "E takes a whole pile")
+	suite.check(in_chamber.all(func(n: Node3D) -> bool: return not n.visible), "E takes all there is at a place")
 	suite.check(w.execute({"c": "craft", "recipe": "crude_pick"}) == "" and w.execute({"c": "craft", "recipe": "crude_axe"}) == "", "the chamber's piles make the pickaxe and the hatchet")
 	var flint := 0
 	for pile: Node3D in piles:
@@ -117,7 +117,7 @@ static func _step(suite: SceneTree, game: Node3D, wanted: String, title: String)
 
 static func _take(bot: Bot, piles: Array) -> void:
 	for at: Vector3 in piles:
-		await bot.walk(at, 1.3)
+		await bot.walk(at, 1.6)
 		await bot.press(KEY_E, at)
 
 
@@ -129,7 +129,7 @@ static func _played_through(suite: SceneTree) -> void:
 	var t: Tutorial = b.tutorial
 	suite.check(t.step_id() == "gather" and b.hud._sheet_box.visible and t.sheet().toward.is_finite(), "a campaign opens on its first job, with a needle to it")
 
-	await _take(bot, [Vector3(25.2, 0.1, 25.0), Vector3(28.6, 0.1, 26.6), Vector3(18.6, 0.1, 27.4)])
+	await _take(bot, [Vector3(24.1, 0.5, 24.35), Vector3(31.8, 1.15, 26.4), Vector3(21.0, 1.3, 29.8)])
 	await _step(suite, game, "pick", "three piles, then a pickaxe")
 	await bot.craft("crude_pick")
 	await _step(suite, game, "breakout", "a pickaxe, then the rockfall")
@@ -152,7 +152,7 @@ static func _played_through(suite: SceneTree) -> void:
 				await bot.walk(child.global_position, 1.5, 1.0)
 				await bot.swing(child.global_position)
 	await _step(suite, game, "gather2", "the oak, then Splinter's piles")
-	await _take(bot, [Vector3(20.8, 0.1, 6.0), Vector3(21.7, 0.1, 5.9), Vector3(21.9, 0.1, 5.1)])
+	await _take(bot, [Vector3(21.9, 0.5, 5.45), Vector3(22.7, 1.1, 4.5), Vector3(16.6, 0.4, 5.5)])
 	await bot.craft("wooden_spade")
 	await _step(suite, game, "ditch", "a spade, then the ditch")
 
@@ -205,7 +205,7 @@ static func _played_through(suite: SceneTree) -> void:
 	await bot.walk(Vector3(18.6, 0, -8.3), 0.6, 6.0)
 	await _step(suite, game, "stores", "over the bridge into the camp")
 
-	await _take(bot, [Vector3(14.6, 0.1, -13.2), Vector3(15.6, 0.1, -13.4)])
+	await _take(bot, [Vector3(18.9, 0.5, -16.6), Vector3(12.8, 1.15, -19.0)])
 	await _step(suite, game, "ore", "the stores, then the ore")
 	await _mine(bot)
 	await _step(suite, game, "kiln", "two lumps of ore, then the kiln")

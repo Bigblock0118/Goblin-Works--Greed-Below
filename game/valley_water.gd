@@ -19,6 +19,7 @@ static func build(holder: Node3D, world: RefCounted) -> void:
 		var line := rows(stream.points, stream.width, world)
 		holder.add_child(Water.node(Water.strip(line, maxi(4, roundi(stream.width / 1.6))), Water.of(name_of)))
 		Water.wet_banks(holder, line)
+		WaterMap.put_stream("valley %d" % holder.get_child_count(), line)
 		River.dress(holder, line, world)
 	holder.add_child(Water.node(_pond(world, Geo.MARSH_WATER), Water.still()))
 
@@ -132,6 +133,7 @@ static func pond_cells(world: RefCounted, seed: Vector3) -> Dictionary:
 
 static func _pond(world: RefCounted, seed: Vector3) -> Mesh:
 	var wet := pond_cells(world, seed)
+	WaterMap.put_cells("marsh", wet.keys(), CELL, seed.y)
 	# One more cell all round, so that the water runs in under its banks.
 	var tiles: Dictionary = {}
 	for cell: Vector2i in wet:

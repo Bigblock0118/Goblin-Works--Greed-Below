@@ -1,10 +1,12 @@
 extends RefCounted
 ## What sets each kind of creature apart. Only the host runs this, as part of den.gd.
 ##
-## The Silk-Stalker is blind. It hears goblins move, creeps along the ceiling until it is over one, and
-## drops. It spins webs over machines. Steam and work-lamps send it running.
+## The Rock-Borer Grub is after machines. It walks past a goblin to get at one that runs, until it is hit.
+## The Silk-Stalker is blind. It hears goblins move, and picks on one who is alone. It follows along the
+## ceiling behind them for a while, moving when they move, then creeps over their head and drops. It spins webs over machines. Steam and work-lamps send it running.
 ## The Ironback Delver keeps to the floor. It charges in a straight line and is dazed if it hits a wall.
 ## It batters its way through plain oak, its plates turn light hits from the front, and iron stops it.
+## Once badly hurt, the first two run off to lick their wounds and come back stronger. A delver never runs.
 
 const Depths := preload("res://creatures/depths.gd")
 
@@ -26,6 +28,17 @@ const SKID_MOST := 16.0
 const DAZED := 2.5
 const BATTER := 0.9  # Seconds between its blows on oak.
 const BLOWS := 2
+const GRUDGE := 7.0  # Seconds that a hit keeps its mind on goblins.
+const WRECKER := 3.5  # A goblin this near matters more to a grub than a machine that runs.
+const COMPANY := 5.0
+const COMPANY_COSTS := 8.0  # A goblin with a friend beside them counts as this much further off.
+const STALKS := 5.0  # Seconds the stalker follows somebody before it goes for them.
+const BEHIND := 3.5
+const RUNS_AT := 2  # Strength left when it runs.
+const RUN_FAST := 1.6
+const RUNS_FOR := 7.0
+const HEAL_EVERY := 3.0
+const HEALS := 2
 const OAK := ["beam", "deck", "stairs", "guardrail", "ladder"]
 
 var den: RefCounted  # den.gd
@@ -51,7 +64,22 @@ func live(beast: Dictionary, delta: float) -> bool:
 			var lamp := lit(beast.at)
 			if lamp != Vector3.INF:
 				panic(beast, lamp)
+	if beast.kind == "stalker" and beast.mood == "hunt" and beast.prey != 0:
+		beast.stalk += delta
 	match beast.mood:
+		"flee":
+			den.go(beast, den.KINDS[beast.kind].speed * RUN_FAST * (1.0 - beast.slow) * delta)
+			if beast.next >= beast.way.size() or beast.t >= RUNS_FOR:
+				den._mood(beast, "lick")
+		"lick":
+			# It can be found and finished here. Left alone, it gets its strength back.
+			if beast.t >= HEAL_EVERY:
+				beast.hp += 1
+				beast.healed += 1
+				den._mood(beast, "lick" if beast.healed < HEALS else "hunt")
+				if beast.mood == "hunt":
+					beast.angry = GRUDGE
+					den._say("back", beast.at, 0, {"kind": beast.kind})
 		"panic":
 			den.go(beast, den.KINDS[beast.kind].speed * PANIC_FAST * delta)
 			if beast.t >= PANIC:
@@ -81,6 +109,71 @@ func notices(beast: Dictionary, who: int) -> bool:
 	return den.goblins[who].still < HUSH or den._players[who].distance_to(beast.at) < TOUCH
 
 
+## How near a goblin has to be to matter more to it than a machine.
+func minds(beast: Dictionary) -> float:
+	return WRECKER if beast.kind == "grub" and beast.angry <= 0.0 else den.SMELLS
+
+
+## How much further off a goblin seems to it than they are.
+func put_off(beast: Dictionary, who: int) -> float:
+	if beast.kind != "stalker":
+		return 0.0
+	for other: int in den._players:
+		if other != who and not den.is_down(other) and den._players[other].distance_to(den._players[who]) < COMPANY:
+			return COMPANY_COSTS
+	return 0.0
+
+
+## Badly hurt, it runs for it, once. With nowhere to run it fights on. True if it ran.
+func breaks(beast: Dictionary) -> bool:
+	if beast.kind == "delver" or beast.fled or beast.hp > RUNS_AT:
+		return false
+	beast.fled = true
+	var best := Vector3.INF
+	var worth: float = _nearest(beast.at) + 3.0
+	var spots: PackedVector3Array = den.world.crawl_spots(beast.at, 4.0, 16.0)
+	for i in range(0, spots.size(), maxi(1, spots.size() / 60)):
+		var far := _nearest(spots[i])
+		if far > worth and den.zone(spots[i]) != Depths.Zone.SAFE and dares(beast, spots[i]):
+			worth = far
+			best = spots[i]
+	if best == Vector3.INF:
+		beast.angry = GRUDGE
+		return false
+	beast.way = den.world.crawl_path(beast.at, best)
+	beast.next = 0
+	beast.prey = 0
+	beast.part = 0
+	beast.healed = 0
+	beast.stalk = 0.0
+	den._mood(beast, "flee")
+	den._say("flee", beast.at, 0, {"kind": beast.kind})
+	return true
+
+
+## How far the nearest goblin is from a place.
+func _nearest(at: Vector3) -> float:
+	var far := 40.0
+	for who: int in den._players:
+		far = minf(far, den._players[who].distance_to(at))
+	return far
+
+
+## Where the stalker hangs while it follows somebody: on the ceiling behind them.
+## INF once it has followed for long enough, or if they walk right under it.
+func _shadow(beast: Dictionary) -> Vector3:
+	var feet: Vector3 = den._players[beast.prey]
+	if beast.stalk >= STALKS or beast.angry > 0.0 or Vector2(feet.x - beast.at.x, feet.z - beast.at.z).length() < 0.8:
+		return Vector3.INF
+	if ceiling(feet) == Vector3.INF:
+		return Vector3.INF
+	for far: float in [BEHIND, BEHIND * 0.7]:
+		var spot := ceiling(feet - den.goblins[beast.prey].heads * far)
+		if spot != Vector3.INF:
+			return spot
+	return beast.at  # A wall behind them, so it waits where it is.
+
+
 ## Whether it dares to go to a place.
 func dares(beast: Dictionary, at: Vector3) -> bool:
 	return beast.kind != "stalker" or lit(at) == Vector3.INF
@@ -89,9 +182,15 @@ func dares(beast: Dictionary, at: Vector3) -> bool:
 ## The way to what it is after. The stalker goes to the ceiling over a goblin, if it can get there.
 func way_to(beast: Dictionary, goal: Vector3) -> PackedVector3Array:
 	beast.over = false
+	beast.creeps = false
 	if beast.kind == "delver":
 		return den.world.walk_path(beast.at, goal)
 	if beast.kind == "stalker" and beast.prey != 0:
+		var shadow := _shadow(beast)
+		if shadow != Vector3.INF:
+			beast.creeps = true
+			den._say("stalk", beast.at, beast.prey, {"kind": beast.kind})
+			return den.world.crawl_path(beast.at, shadow)
 		var above := ceiling(den._players[beast.prey])
 		if above != Vector3.INF:
 			var way: PackedVector3Array = den.world.crawl_path(beast.at, above)
@@ -120,6 +219,7 @@ func attacks(beast: Dictionary) -> bool:
 	var flat := Vector2(to.x, to.z).length()
 	if beast.kind == "stalker" and beast.over and flat <= OVER and to.y < -1.0 and den.arms.clear(beast.at, chest):
 		beast.mark = den._players[beast.prey]
+		beast.stalk = 0.0
 		den._mood(beast, "pounce")
 	elif beast.kind == "delver" and flat >= RUSH_FROM and flat <= RUSH_MOST - 1.0 and absf(to.y) < 1.0 and _open_floor(beast.at, chest):
 		den._face(beast, chest)
