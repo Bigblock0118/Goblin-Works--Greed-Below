@@ -23,6 +23,8 @@ var _mouse_slider := HSlider.new()
 var _mouse_val := Label.new()
 var _fov_slider := HSlider.new()
 var _fov_val := Label.new()
+var _size_slider := HSlider.new()
+var _size_val := Label.new()
 var _quality_button := UiKit.button("", 15, 34)
 var _comfort_button := UiKit.button("", 15, 34)
 var _dev_button := UiKit.button("", 15, 34)
@@ -115,6 +117,10 @@ func _build_ui() -> void:
 	_fov_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("input", "view", v))
 
+	col.add_child(UiKit.slider_row("HUD Size", _size_slider, _size_val, 0.7, 1.25, 0.05))
+	_size_slider.value_changed.connect(func(v: float) -> void:
+		if settings_manager: settings_manager.update_setting("video", "hud_size", v))
+
 	_quality_button.pressed.connect(_on_quality_pressed)
 	col.add_child(_quality_button)
 
@@ -170,6 +176,8 @@ func _sync_ui() -> void:
 	_mouse_val.text = "%.1fx" % s.input.mouse_sensitivity
 	_fov_slider.set_value_no_signal(s.input.view)
 	_fov_val.text = "%d°" % roundi(s.input.view)
+	_size_slider.set_value_no_signal(float(s.video.hud_size))
+	_size_val.text = "%d%%" % roundi(float(s.video.hud_size) * 100.0)
 	_quality_button.text = "Graphics Quality: " + str(s.video.quality).capitalize()
 	_comfort_button.text = "Lift Camera Stabilization: " + ("On" if bool(s.input.get("lift_comfort", true)) else "Off")
 	_dev_button.text = "Developer Shortcuts (F1-F6): " + ("On" if bool(s.input.get("dev_shortcuts", true)) else "Off")

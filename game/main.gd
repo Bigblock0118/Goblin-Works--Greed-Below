@@ -560,6 +560,7 @@ func _apply_settings() -> void:
 	if player.camera != null:
 		player.camera.fov = float(s.input.view)
 	_daylight.set_quality(str(s.video.quality))
+	builder.hud.set_size_factor(float(s.video.hud_size))
 	var vp := get_viewport()
 	if vp != null:
 		match str(s.video.quality):
