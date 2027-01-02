@@ -12,6 +12,7 @@ pub mod parts;
 pub mod recipes;
 mod rods;
 mod simulate;
+mod span;
 mod spin;
 mod walk;
 mod wiring;

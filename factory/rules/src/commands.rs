@@ -636,7 +636,7 @@ impl World {
 
     /// Why a new part cannot go here, if it can't.
     pub fn place_problem(&self, place: &Place) -> Outcome {
-        let part = place.part();
+        let part = self.as_strong(place);
         ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
         if self.save.stock.gated && matches!(place.kind, Kind::Wheel | Kind::Pump) {
             ensure(
@@ -649,7 +649,9 @@ impl World {
         } else {
             ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
         }
-        self.need_space(&part, &[], "Blocked")
+        self.need_space(&part, &[], "Blocked")?;
+        self.can_strengthen(part.tier)?;
+        self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
     }
 
     fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
@@ -663,7 +665,8 @@ impl World {
 
     fn place(&mut self, place: &Place) -> Outcome {
         self.place_problem(place)?;
-        let mut part = place.part();
+        let mut part = self.as_strong(place);
+        let tier = part.tier;
         if let Some(support) = self.part(place.on) {
             ensure(
                 !self.moved(place.on),
@@ -678,6 +681,7 @@ impl World {
         self.last_id = self.save.stock.next;
         self.save.stock.next += 1;
         self.commit(vec![Change { id: self.last_id, before: None, after: Some(part) }])?;
+        self.pay_to_strengthen(tier);
         self.connect_new(self.last_id);
         Ok(())
     }
@@ -808,6 +812,7 @@ impl World {
     fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
+        self.holds_up(&changes)?;
         self.apply(&changes, Way::Forward);
         let actor = self.current_actor;
         self.undo.push(HistoryEntry { actor, kind: EntryKind::Build(changes) });
@@ -906,6 +911,8 @@ impl World {
                     ensure(extra <= self.timber_left(), NO_TIMBER)?;
                 }
                 ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
+                let back = |c: &Change| Change { id: c.id, before: self.part(c.id).cloned(), after: c.target(way).cloned() };
+                self.holds_up(&changes.iter().map(back).collect::<Vec<_>>())?;
                 self.apply(changes, way);
             }
             EntryKind::Action(delta) => {
@@ -1391,7 +1398,7 @@ impl World {
         Ok(())
     }
 
-    fn stock_mat(&self, key: &str) -> i64 {
+    pub(crate) fn stock_mat(&self, key: &str) -> i64 {
         let s = &self.save.stock;
         match key {
             "clay" => s.clay,
@@ -1416,7 +1423,7 @@ impl World {
         }
     }
 
-    fn add_stock_mat(&mut self, key: &str, delta: i64) {
+    pub(crate) fn add_stock_mat(&mut self, key: &str, delta: i64) {
         let s = &mut self.save.stock;
         match key {
             "clay" => s.clay += delta,
