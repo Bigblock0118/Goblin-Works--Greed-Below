@@ -9,8 +9,10 @@ const BREATHER := 2.8
 const BROW := {"goblin": Vector3(0.0, 1.225, -0.12), "goblin_grumpy": Vector3(0.0, 1.235, -0.1),
 		"goblin_scout": Vector3(0.0, 1.215, -0.075), "goblin_tinker": Vector3(0.0, 1.21, -0.125)}
 ## The tool each job is done with.
-const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet", "sup": "spoon"}
-const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen", "sup"]
+const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet", "sup": "spoon", "chop": "axe", "split": "axe"}
+## What it can do while it walks.
+const WALKING: Array[String] = ["haul", "shoulder"]
+const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen", "sup", "chop", "split", "heave", "shoulder"]
 
 
 ## Lays one moment of a job over the pose the goblin already has.
@@ -82,6 +84,8 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 				"left_arm": Vector3(-0.1, 0, -0.8), "left_forearm": Vector3(0.2, 0, 1.4)}
 		"sup":  # Over the pot. Its spoon hand is placed by `_spoon`.
 			bends = {"spine": Vector3(-0.16, 0, 0), "head": Vector3(-0.08, sin(time * 0.6) * 0.2, 0)}
+		"chop", "split", "heave", "shoulder":
+			bends = GoblinAxe.bends(job, time)
 		_:
 			return
 	if job in HARD_WORK:
@@ -97,6 +101,7 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 	goblin.skeleton.set_bone_pose_position(hips, goblin.skeleton.get_bone_pose_position(hips) + Vector3.DOWN * goblin.sole())
 	if job == "haul":
 		goblin.hold_load()
+	GoblinAxe.hold(goblin, job)
 
 
 ## How far into a breather it is: 0 while it works, 1 while it has stopped.

@@ -8,7 +8,7 @@ const NAMES := {0: "iron ore", 1: "crushed ore", 2: "iron ingot", 3: "copper ore
 ## Where the shared stock keeps what a player can load by hand.
 const STOCK := {0: "raw_ore", 2: "iron", 8: "charcoal", 9: "coal", 10: "limestone"}
 ## These fill the shared stock until a player gives them somewhere else to put things.
-const MAKERS := {"kiln": "charcoal", "sawmill": "planks", "trip_hammer": "what it forges"}
+const MAKERS := {"kiln": "charcoal", "sawmill": "planks", "lumber_camp": "timber", "trip_hammer": "what it forges"}
 
 
 static func model(cargo: int) -> String:

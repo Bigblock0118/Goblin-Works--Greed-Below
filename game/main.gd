@@ -112,6 +112,7 @@ func _ready() -> void:
 	builder.view = view
 	builder.voices = voices
 	builder.sounds = sounds
+	CampView.heard = sounds.play_chop
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
 	builder.editor_of = func(id: int) -> int:

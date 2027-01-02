@@ -40,7 +40,7 @@ const TOOL_KEYS := ["pick", "axe", "shovel", "mallet", "wrench", ""]
 const STATION_NAMES := {"pocket": "by hand", "workbench": "at a Field Workbench", "anvil": "at a Blacksmith Anvil"}
 
 const KITS := [
-	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill", "timber": 6, "iron": 1},
+	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill, Lumberjack Camp", "timber": 6, "iron": 1},
 	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Rail, Mine Cart, Docking Clamp, Hauler, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
 	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
 	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
@@ -49,7 +49,7 @@ const KITS := [
 
 ## A part that stands for each kit, for its picture.
 const KIT_PICTURES := ["wheel", "winch", "gear", "miner", "lever"]
-const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "sawmill", "trip_hammer"]
+const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "lumber_camp", "sawmill", "trip_hammer"]
 
 const SKETCHBOOK := [
 	"Charcoal: press E on a kiln to load timber. It gives 2 charcoal every 8 seconds.",

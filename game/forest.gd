@@ -157,6 +157,16 @@ static func _keep(taken: Dictionary, from: Vector2, to: Vector2, reach: float) -
 				taken[Vector2i(column, row)] = true
 
 
+## The valley's own trees that stand this near to a place, and have not been cut.
+static func standing_near(of_world: World, at: Vector3, reach: float) -> PackedVector3Array:
+	var found: PackedVector3Array = []
+	for i in _places.size():
+		var tree := _places[i]
+		if absf(tree.x - at.x) < reach and absf(tree.z - at.z) < reach and not of_world.tree_felled(_ids[i]):
+			found.append(tree)
+	return found
+
+
 static func _yaw(id: int) -> float:
 	return Wilds.chance(id, 7) * TAU
 

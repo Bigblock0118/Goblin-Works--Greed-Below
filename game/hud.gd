@@ -47,6 +47,7 @@ const PARTS := {
 	"hopper": ["Hopper", "Buffers raw ore, crushed ore or ingots and feeds the next chute, belt or machine."],
 	"chute": ["Gravity chute", "Slides cargo downhill with no power needed. [ and ] change its length."],
 	"slat_belt": ["Powered slat belt", "Carries any mixture of cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"lumber_camp": ["Lumberjack Camp", "Its two goblins fell trees of their own, which grow back. Up to 12 timber a minute with open ground behind and beside it. Press L to send it to a sawmill by belt."],
 	"flap_gate": ["Flap gate", "Passes things on to two places within 3 m. Shares evenly, or press T to sort out what just went through. [ and ] change what it does, and a rod can work it."],
 	"tipper": ["Tipper coupler", "Catches a lifted bin at the top of a shaft and tips its cargo into a hopper, chute or machine."],
 	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
@@ -78,7 +79,7 @@ const LARGEST := 1.25
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
-	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
+	["Camp & Workshop", ["workbench", "kiln", "anvil", "lumber_camp", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock", "hauler"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],

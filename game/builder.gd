@@ -278,6 +278,19 @@ func _in_hand(xf: Transform3D, spec: Dictionary, fits: bool) -> void:
 	mesh.material_overlay = _fits if fits else _clash
 
 
+## The trees that a camp would have here.
+func _draw_stand(camp: Transform3D) -> void:
+	for tree: Array in world.stand_at(camp):
+		var node := MeshInstance3D.new()
+		node.mesh = Trees.pine(tree[0] % Trees.PINES)
+		node.position = tree[1]
+		node.scale = Vector3.ONE * CampView.SIZE
+		node.transparency = 0.45
+		node.material_overlay = _fits
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghosts.add_child(node)
+
+
 func aim(force_build := false) -> void:
 	candidate = {}
 	aimed_id = 0
@@ -1055,6 +1068,8 @@ func _draw_preview() -> void:
 					_shown = _shown.interpolate_with(xf, 0.45)
 				_shown_kind = kind
 				_in_hand(_shown, spec, problem == "")
+				if kind == "lumber_camp":
+					_draw_stand(World.base_of(spec))
 				if problem == "":
 					_draw_lines(Designs.links(_ahead))
 	if _zoop_active:
@@ -1271,6 +1286,8 @@ func aim_text() -> String:
 	if spec.k != "miner" or spec.from != 0:
 		lines.append_array(Meters.lines(world.report(aimed_id)))
 	lines.append_array(Cargo.lines(world, aimed_id))
+	if spec.k == "lumber_camp":
+		lines.append(CampView.room_says(world.camp_stand(aimed_id).size()))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
@@ -1953,6 +1970,8 @@ func hint_text() -> String:
 			base += "\n" + MinerHelp.nearest(world, candidate.p, player.rotation.y)
 	elif kind == "miner":
 		base = "\n".join([Hud.seam_line(world.seam_at(World.base_of(_candidate_spec()).origin)), _ahead_text()]).strip_edges()
+	elif kind == "lumber_camp":
+		base = CampView.room_says(world.stand_at(World.base_of(_candidate_spec())).size())
 	else:
 		var onto := world.part(aimed_id)
 		if onto.get("k") in ["hinge", "ram"] and onto.to == 0 and not kind in ["ram", "winch"]:
@@ -2448,7 +2467,7 @@ func _handle_worker_assign_target(target_id: int) -> void:
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
 		assign_worker_id = 0
-	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
+	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "lumber_camp", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
 		assign_src_id = target_id
 		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
 	else:

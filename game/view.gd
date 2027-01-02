@@ -1404,6 +1404,8 @@ func _sync_parts() -> void:
 				RailsView.add_wheels(body)
 			elif spec.k == "hauler":
 				HaulerView.add_wheels(body)
+			elif spec.k == "lumber_camp":
+				CampView.add(body)
 			elif LaterModels.MOVING.has(spec.k):
 				MachineMotion.add(body, spec.k)
 				if spec.k == "miner":
@@ -1762,6 +1764,8 @@ func _process(delta: float) -> void:
 			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
 				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
 				nodes[id].get_node("Back").rotate_x(delta * 2.4)
+		elif spec.k == "lumber_camp":
+			CampView.step(nodes[id], world, id, delta, eye())
 		elif LaterModels.MOVING.has(spec.k):
 			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
 			if spec.k == "miner":

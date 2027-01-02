@@ -166,7 +166,7 @@ func _process(delta: float) -> void:
 	_step = fposmod(_step + ahead * covered * delta * TAU, TAU)
 	_time += delta
 	_land(delta, falls, moved.y)
-	var doing := job if not climbing and not driving and not falls and (job == "haul" or _walk < 0.15) else ""
+	var doing := job if not climbing and not driving and not falls and (job in GoblinJobs.WALKING or _walk < 0.15) else ""
 	var changed := "climb" if climbing else "drive" if driving else doing
 	if changed != _doing:
 		_doing = changed
