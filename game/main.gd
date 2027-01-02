@@ -18,6 +18,7 @@ const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const Insects := preload("res://wildlife/insects.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
 var world := World.new()
@@ -34,6 +35,7 @@ var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
 var birds := Birds.new()
+var insects := Insects.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -110,6 +112,9 @@ func _ready() -> void:
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
+	insects.name = "Insects"
+	insects.game = self
+	add_child(insects)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
