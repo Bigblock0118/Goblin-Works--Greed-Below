@@ -7,6 +7,9 @@ const Geo := preload("res://geo.gd")
 enum Kind { SPIKE, HANG, RUBBLE, FUNGUS }
 const SEEN := [40.0, 64.0, 34.0, 52.0]
 const ROOF := 3.0  # Land this far above a place keeps the daylight and the rain off it.
+const DARK := Color(0.030, 0.037, 0.048)  # What the cavern fades to.
+const DARK_THICK := 0.013  # How much of that there is in a metre.
+const MIDDLE := Vector3(360, -42, 88)  # Of the cavern.
 const STEP := 2.0  # Cover is looked up on a grid this wide.
 
 static var _meshes: Array[Mesh] = []
@@ -14,6 +17,7 @@ static var _hollows: Array[AABB] = []
 
 var _shaft: SpotLight3D
 var _dark: MeshInstance3D
+var _deep := 0.0  # 1 once the eye has been in the cavern for a moment.
 
 
 ## The daylight that falls down the Roaring Sink into the cavern.
@@ -31,36 +35,45 @@ func _init() -> void:
 	_shaft.shadow_enabled = false
 	_shaft.visible = false
 	add_child(_shaft)
-	# Land is only made near the player. This stops the sky showing through where it is not made yet.
-	# Four walls that face inwards, so nobody sees them from the tunnels, and open at the top.
-	_dark = MeshInstance3D.new()
-	var walls := CylinderMesh.new()
-	walls.top_radius = 43.0 * sqrt(2.0)
-	walls.bottom_radius = walls.top_radius
-	walls.height = 28.0
-	walls.radial_segments = 4
-	walls.cap_top = false
-	walls.cap_bottom = false
-	walls.flip_faces = true
+	# Land is only made near the player. Past that is plain dark, not sky: walls and a lid that face
+	# inwards, so nobody sees them from the tunnels, with a hole for the shaft.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var far := 43.0
+	var hole := 17.0
+	for turn in 4:
+		var way := Basis(Vector3.UP, turn * PI / 2.0)
+		for corner: Vector3 in [Vector3(-far, -12, -far), Vector3(far, 15, -far), Vector3(far, -12, -far), Vector3(-far, -12, -far), Vector3(-far, 15, -far), Vector3(far, 15, -far),
+				Vector3(-far, 15, -far), Vector3(hole, 15, -hole), Vector3(far, 15, -far), Vector3(-far, 15, -far), Vector3(-hole, 15, -hole), Vector3(hole, 15, -hole)]:
+			tool.add_vertex(way * corner)
 	var black := StandardMaterial3D.new()
 	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	black.disable_fog = true
-	black.albedo_color = Color(0.004, 0.005, 0.007)
-	walls.material = black
-	_dark.mesh = walls
+	black.albedo_color = DARK
+	_dark = MeshInstance3D.new()
+	_dark.mesh = tool.commit()
+	_dark.material_override = black
 	_dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_dark.position = Vector3(360, -40, 88)
-	_dark.rotation.y = PI / 4.0
+	_dark.position = MIDDLE
 	_dark.visible = false
 	add_child(_dark)
 	_shaft.look_at_from_position(_shaft.position, Vector3(358, -46, 86), Vector3.FORWARD)
 
 
-## `under` is whether the player is in the dark, and `day` how light it is outside, from 0 to 1.
-func show_light(eye: Vector3, under: bool, day: float) -> void:
-	_shaft.visible = under and eye.distance_squared_to(Vector3(360, -40, 88)) < 90.0 * 90.0
-	_dark.visible = _shaft.visible and in_cavern(eye)
-	_shaft.light_energy = 7.0 * lerpf(0.12, 1.0, day)
+## `under` is whether the player is in the dark. Call it after Daylight.show_time().
+func show_light(eye: Vector3, under: bool, time: float, sky: Daylight, delta: float) -> void:
+	_shaft.visible = under and eye.distance_squared_to(MIDDLE) < 90.0 * 90.0
+	_shaft.light_energy = 9.0 * lerpf(0.12, 1.0, Daylight.parts(time).z)
+	var inside := in_cavern(eye)
+	_dark.visible = inside
+	_deep = move_toward(_deep, float(inside), delta * 0.8)
+	if _deep > 0.0:
+		# The dark closes in with distance, as haze does outside.
+		var air := DARK.srgb_to_linear()
+		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r, air.g, air.b, DARK_THICK * _deep))
+		RenderingServer.global_shader_parameter_set("haze_mist", Vector4.ZERO)
+		RenderingServer.global_shader_parameter_set("haze_sun", Vector4.ZERO)
+		sky.show_air()
 
 
 ## Which points of a chunk have a roof of land over them: 1 for each that does. Nothing if none do.
@@ -149,7 +162,7 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered: PackedB
 
 ## Whether a place is in the great cavern. That counts as underground even below its open shaft.
 static func in_cavern(at: Vector3) -> bool:
-	return at.y < -26.0 and absf(at.x - 360.0) < 40.0 and absf(at.z - 88.0) < 40.0
+	return at.y < -26.0 and absf(at.x - MIDDLE.x) < 40.0 and absf(at.z - MIDDLE.z) < 40.0
 
 
 static func _natural(at: Vector3) -> bool:

@@ -28,6 +28,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
 - **Water:** [`water.gd`](../game/art/water.gd) makes every stream, fall and pool, and [`water.gdshader`](../game/art/water.gdshader) colors it by how deep it is. Foam gathers by itself wherever water meets rock. Give a stream its points and width, and call `wet_banks()` to darken what stands at its edge.
+- **Underground:** [`cave.gd`](../game/art/cave.gd) finds the ground that has land over it. That ground loses its grass and turns wet and grey, and the natural caves get dripstone, rubble and dim fungus. Keep caves dark enough that lamps matter, and light enough to see the floor.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.
 
