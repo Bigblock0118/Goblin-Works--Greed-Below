@@ -13,6 +13,7 @@ mod haul;
 mod history;
 pub mod layout;
 mod links;
+pub mod lumber;
 pub mod maths;
 pub mod meters;
 pub mod orders;

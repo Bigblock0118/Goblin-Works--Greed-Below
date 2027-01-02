@@ -53,6 +53,12 @@ pub fn from_transform(xf: Transform3D) -> Pose {
 
 // ---------------------------------------------------------------- To Godot
 
+/// Each tree of a lumberjack camp as [place, spot].
+pub fn stand_array(stand: &[Option<Vec3>]) -> VarArray {
+    let trees = stand.iter().enumerate();
+    trees.filter_map(|(place, spot)| Some(varray![place as i64, vector((*spot)?)].to_variant())).collect()
+}
+
 /// Links that something new would have, each [from, to, drives, the part that is there already].
 pub fn joins_array(joins: &[Join]) -> VarArray {
     let list = |join: &Join| varray![vector(join.from), vector(join.to), join.drives, join.old].to_variant();

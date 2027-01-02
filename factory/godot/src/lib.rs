@@ -692,6 +692,18 @@ impl GoblinFactory {
         porters::says(want).into()
     }
 
+    /// Where the trees of a lumberjack camp stand, and which of its eight places each is at: [place, spot].
+    #[func]
+    fn camp_stand(&self, id: i64) -> VarArray {
+        stand_array(self.world.camp_trees(id))
+    }
+
+    /// The same for a camp that would be built here.
+    #[func]
+    fn stand_at(&self, camp: Transform3D) -> VarArray {
+        stand_array(&self.world.stand_at(&from_transform(camp)))
+    }
+
     /// How many things a porter's basket holds.
     #[func]
     fn basket_size(&self) -> i64 {

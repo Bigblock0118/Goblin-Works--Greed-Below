@@ -848,6 +848,7 @@ impl World {
             Kind::CamHammer => 18.0,
             Kind::Miner => 10.0,
             Kind::Crusher | Kind::TripHammer => 8.0,
+            Kind::LumberCamp => 4.0,
             Kind::BlastFurnace | Kind::SteamEngine => 5.0,
             Kind::CrushingRollers => 2.0,
             _ => 1.0,

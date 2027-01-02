@@ -655,7 +655,7 @@ impl World {
                 Some(from) == fresh || Some(to) == fresh || part.kind == Kind::Bin && lifted.contains(&source)
             };
             // What these make goes into the shared stock until a player links them to something.
-            let by_choice = |kind: Kind| matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::SteamEngine);
+            let by_choice = |kind: Kind| matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::SteamEngine | Kind::LumberCamp);
             let stocks = by_choice(part.kind) || part.kind == Kind::TripHammer;
             let full = part.to != 0 && (part.kind != Kind::FlapGate || part.alt != 0);
             if full || part.kind.feeds().is_empty() || stocks {

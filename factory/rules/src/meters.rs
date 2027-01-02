@@ -55,7 +55,7 @@ impl Doing {
         const BLOCKED: [&str; 6] =
             ["output full", "full", "belt ", "out of reach", "leads nowhere", "that outlet"];
         const STARVED: [&str; 4] = ["waiting for", "seam empty", "out of c", "empty"];
-        const BROKEN: [&str; 3] = ["ground dug away", "no ore here", "jammed"];
+        const BROKEN: [&str; 4] = ["ground dug away", "no ore here", "jammed", crate::lumber::NO_ROOM];
         let starts = |with: &[&str]| with.iter().any(|with| text.starts_with(with));
         if starts(&UNPOWERED) {
             Doing::Unpowered
@@ -98,6 +98,7 @@ pub struct Report {
 pub(crate) fn batch(kind: Kind, state: &State) -> i64 {
     match kind {
         Kind::Kiln | Kind::Sawmill => 2,
+        Kind::LumberCamp => crate::lumber::TREE,
         Kind::TripHammer => if state.goal == 0 { 3 } else { 1 },
         Kind::BlastFurnace => if state.goal == 1 { 2 } else { 1 },
         _ => recipes::machine_recipe(kind).map_or(1, |recipe| recipe.output_count),
@@ -107,7 +108,7 @@ pub(crate) fn batch(kind: Kind, state: &State) -> i64 {
 fn makes(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Miner | Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::BlastFurnace
+        Kind::Miner | Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::BlastFurnace | Kind::LumberCamp
     ) || recipes::machine_recipe(kind).is_some()
 }
 
@@ -169,6 +170,7 @@ impl World {
             }
             Kind::Kiln => (8.0, 1.0),
             Kind::Sawmill => (5.0, turns),
+            Kind::LumberCamp => (crate::lumber::FELLING, self.stand_share(at)),
             Kind::TripHammer => (6.0, turns),
             Kind::BlastFurnace if self.state_at(at).goal == 1 => (6.0, 1.0),
             Kind::BlastFurnace => (if self.has_bellows(at) { 5.0 } else { 10.0 }, 1.0),

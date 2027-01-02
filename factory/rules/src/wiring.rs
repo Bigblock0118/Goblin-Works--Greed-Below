@@ -122,6 +122,8 @@ pub(crate) struct Wiring {
     pub belts_cost: PartCost,
     /// What could press each trip plate.
     pub near_trips: Vec<(usize, Vec<usize>)>,
+    /// Where the trees of each lumberjack camp stand.
+    pub stands: crate::lumber::Stands,
 }
 
 impl Wiring {
@@ -191,6 +193,7 @@ impl World {
     /// Call after any change to the land.
     pub(crate) fn ground_changed(&mut self) {
         self.wire_routes();
+        self.wire_stands();
     }
 
     /// Call after any change to the build.
@@ -236,6 +239,7 @@ impl World {
         self.wire_routes();
         self.wire_obstacles();
         self.wire_gearing();
+        self.wire_stands();
     }
 
     fn wire_drives(&self, wiring: &mut Wiring) {

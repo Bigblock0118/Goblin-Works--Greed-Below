@@ -503,6 +503,7 @@ impl World {
                     Status::Says("sawing planks")
                 }
             }
+            Kind::LumberCamp => self.fell(at, delta),
             Kind::TripHammer => {
                 let make_mech = self.state_at(at).goal != 0;
                 if let Some(why) = self.stopped(at) {
@@ -709,7 +710,7 @@ impl World {
     }
 
     /// Spends time on a machine's current job. True when it finishes, which counts as made.
-    fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
+    pub(crate) fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
         let batch = crate::meters::batch(self.part_at(at).kind, self.state_at(at));
         let state = self.state_mut(at);
         state.job += delta;

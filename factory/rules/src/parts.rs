@@ -130,6 +130,8 @@ pub enum Kind {
     Hauler,
     /// Passes what comes to it on to one of two outlets.
     FlapGate,
+    /// Goblins who fell trees of their own. See `lumber`.
+    LumberCamp,
 }
 use Kind::*;
 
@@ -150,13 +152,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 55] = [
+    pub const ALL: [Kind; 56] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
-        RunicRelay, Rail, Cart, Dock, Hauler, FlapGate,
+        RunicRelay, Rail, Cart, Dock, Hauler, FlapGate, LumberCamp,
     ];
 
     pub fn name(self) -> &'static str {
@@ -216,6 +218,7 @@ impl Kind {
             Dock => "dock",
             Hauler => "hauler",
             FlapGate => "flap_gate",
+            LumberCamp => "lumber_camp",
         }
     }
 
@@ -225,6 +228,7 @@ impl Kind {
             Wheel => "waterwheel",
             Sheave => "rope pulley",
             FlapGate => "flap gate",
+            LumberCamp => "lumberjack camp",
             Bevel => "bevel gear",
             Shaft => "driveshaft",
             Joint => "universal joint",
@@ -319,6 +323,7 @@ impl Kind {
             Dock => vec3(0.5, 0.8, 0.4),
             Hauler => vec3(2.8, 0.7, 1.5),
             FlapGate => vec3(0.9, 0.8, 0.7),
+            LumberCamp => vec3(2.6, 2.0, 1.8),
         }
     }
 
@@ -365,6 +370,7 @@ impl Kind {
             Workbench => 3,
             Kiln | Anvil => 2,
             Sawmill | TripHammer => 4,
+            LumberCamp => 6,
             _ => 0,
         }
     }
@@ -400,6 +406,7 @@ impl Kind {
             }
             Miner => PartCost { timber: 3, fittings: 2, mechanisms: 2, ..PartCost::default() },
             Sawmill => PartCost { timber: 4, fittings: 2, mechanisms: 1, ..PartCost::default() },
+            LumberCamp => PartCost { timber: 6, rope: 2, fittings: 2, ..PartCost::default() },
             TripHammer => PartCost { timber: 4, flint: 4, fittings: 2, mechanisms: 2, ..PartCost::default() },
             Ladder => PartCost { timber: self.cost(len, wid).max(1), rope: 1, ..PartCost::default() },
             Stairs => PartCost { timber: 2, ..PartCost::default() },
@@ -442,7 +449,7 @@ impl Kind {
             Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron | FlapGate => 0,
-            Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
+            Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill | LumberCamp => 1,
             Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock
             | Hauler => 2,
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
@@ -532,6 +539,7 @@ impl Kind {
             ],
             Kiln => &[Smelter, BlastFurnace, SteamEngine, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
             Sawmill => &[Kiln, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            LumberCamp => &[Sawmill, Kiln, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
             TripHammer => &[Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
             _ => &[],
         }
@@ -590,6 +598,7 @@ impl Kind {
                 | Sawmill
                 | TripHammer
                 | Kiln
+                | LumberCamp
                 | Pump
                 | CamHammer
                 | CrushingRollers
@@ -666,7 +675,7 @@ impl Kind {
             Pump => (8.0, 50.0, 0.5),
             Bellows => (8.0, 50.0, 0.6),
             Winch => (5.0, 60.0, 1.0),
-            Ram | Hinge | Smelter | BlastFurnace | Kiln => (10.0, 40.0, 0.5),
+            Ram | Hinge | Smelter | BlastFurnace | Kiln | LumberCamp => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };
@@ -892,6 +901,7 @@ impl Status {
                 | "seam empty"
                 | "no ore here"
                 | "leads nowhere"
+                | crate::lumber::NO_ROOM
                 | "that outlet leads nowhere"
                 | "full — the next item has nowhere to go"
                 | "no wind underground"
@@ -936,6 +946,7 @@ impl Status {
                 | "smelting"
                 | "baking charcoal"
                 | "sawing planks"
+                | "felling timber"
                 | "forging fittings"
                 | "forging mechanism"
                 | "bubbling hot soup"

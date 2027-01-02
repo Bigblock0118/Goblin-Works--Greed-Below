@@ -19,7 +19,7 @@ pub const PLANKS: i64 = 14;
 
 /// How much charcoal and coal together, and how much limestone, a furnace keeps by it.
 const FURNACE_KEEPS: i64 = 4;
-/// How many finished items a kiln, sawmill or forge keeps before it stops.
+/// How many finished items a kiln, sawmill, forge or lumberjack camp keeps before it stops.
 const SHELF: i64 = 6;
 
 /// What players read on a bin.
@@ -60,7 +60,7 @@ fn shelf(kind: Kind, cargo: i64) -> Option<usize> {
 
 /// These make things that go into the shared stock, unless something takes them away.
 fn stocks(kind: Kind) -> bool {
-    matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::TripHammer)
+    matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::LumberCamp)
 }
 
 /// What a chest holds. Old saves don't say, and those could only hold ingots.
@@ -188,6 +188,7 @@ impl World {
             Kind::Smelter | Kind::BlastFurnace => recipes::smelts(furnace_ore(state)).unwrap_or(IRON),
             Kind::Kiln => CHARCOAL,
             Kind::Sawmill => PLANKS,
+            Kind::LumberCamp => TIMBER,
             Kind::TripHammer => if state.goal == 1 { MECHANISMS } else { FITTINGS },
             Kind::Chest => in_chest(state),
             kind if flap::mixes(kind) => state.kind_of(0),
@@ -332,7 +333,7 @@ impl World {
         match kind {
             _ if flap::mixes(kind) => goods = state.mixture().map(|cargo| (cargo, 1)).collect(),
             Kind::Kiln | Kind::Sawmill => goods.extend([(TIMBER, state.input), (out, state.output)]),
-            Kind::TripHammer => goods.push((out, state.output)),
+            Kind::TripHammer | Kind::LumberCamp => goods.push((out, state.output)),
             Kind::Miner => goods.push((out, state.output)),
             Kind::SteamEngine => goods = vec![(CHARCOAL, state.input)],
             Kind::Smelter | Kind::BlastFurnace => {
