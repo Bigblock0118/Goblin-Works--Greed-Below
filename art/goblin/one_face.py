@@ -28,10 +28,12 @@ FLUSH = np.array([1.3, 0.9, 0.88])    # How nose tips and inner ears differ from
 IRIS = np.array([0.46, 0.30, 0.04])     # Amber, linear.
 
 # eyes: where they are (the right one; the left mirrors it about `middle`), how far they reach, and how much to size them.
-# nose: its tip and root (z, y), and how much of its length to keep. taper: how much thinner to make its end. round: how much to round it off. lip: the height of the mouth and how far forward it is.
+# nose: its tip and root (z, y), and how much of its length to keep. hook: for a nose with a broad end, the bend (z, y) of the curve it should narrow along, and how thick
+# it is half way and at the tip. round: how much to round it off. lip: the height of the mouth and how far forward it is.
 # folds: how much to deepen or soften the painted creases.
 HEADS = {
-    "goblin": {"middle": 0.008, "eyes": (0.073, 1.176, 0.040, 0.72), "iris": 0.017, "lip": (1.07, 0.15), "nose": ((-0.26, 0.946), (-0.10, 1.14), 0.52), "taper": 0.55, "round": 6,
+    "goblin": {"middle": 0.008, "eyes": (0.073, 1.176, 0.040, 0.72), "iris": 0.017, "wide": 0.075, "lip": (1.07, 0.15), "nose": ((-0.26, 0.946), (-0.10, 1.14), 0.52), 
+               "hook": ((-0.172, 1.128), 0.032, 0.008), "round": 4,
                "folds": 0.6, "grin": True},
     "goblin_grumpy": {"middle": 0.0, "eyes": (0.045, 1.19, 0.018, 1.3), "iris": 0.0065, "lip": (1.115, 0.115), "nose": ((-0.154, 1.118), (-0.098, 1.20), 1.1),
                       "folds": 0.75, "smirk": True},
@@ -103,16 +105,23 @@ def reshape(head, p, faces):
     root = np.array([head["middle"], root_zy[1], root_zy[0]])
     reach = np.linalg.norm(p[tip] - root) * 1.12
     walked = along_skin(p, faces, tip)
-    nose = (1 - ramp(0.6 * reach, 1.15 * reach, walked)) * (1 - ramp(0.05, 0.075, np.abs(x)))
+    wide = head.get("wide", 0.05)  # How far from the middle the whole of the nose is.
+    nose = (1 - ramp(0.6 * reach, 1.15 * reach, walked)) * (1 - ramp(wide, wide + 0.025, np.abs(x)))
     nose *= ramp(0.0, 0.03, -(z - root_zy[0]) + np.maximum(0, root_zy[1] - y - 0.03))
     lip_y, lip_front = head["lip"]
     nose *= np.maximum(ramp(lip_front, lip_front + 0.02, -z), ramp(lip_y + 0.015, lip_y + 0.045, y))  # Not the lips under it.
     new += (root + (new - root) * keep - new) * nose[:, None]
-    if head.get("taper"):
-        axis = (p[tip] - root) * keep
-        along = np.clip((new - root) @ axis / (axis @ axis), 0, 1.2)
-        middle = root + axis * along[:, None]
-        new += (middle - new) * (head["taper"] * ramp(0.4, 1.05, along) * nose)[:, None]
+    if head.get("hook"):  # Draw the nose in around a curve that narrows to a point.
+        (bz, by), thick, thin = head["hook"]
+        end = root + (p[tip] - root) * keep
+        t = np.linspace(0, 1, 80)[:, None]
+        curve = (1 - t) ** 2 * root + 2 * t * (1 - t) * np.array([head["middle"], by, bz]) + t ** 2 * end
+        far = np.linalg.norm(new[:, None] - curve[None], axis=2)
+        nearest = far.argmin(1)
+        along, out = nearest / 79, new - curve[nearest]
+        most = thick + (thin - thick) * ramp(0.4, 1.0, along)
+        drawn = curve[nearest] + out * np.minimum(1, most / np.maximum(far.min(1), 1e-6))[:, None]
+        new += (drawn - new) * (nose * ramp(0.15, 0.5, along))[:, None]
     if head.get("round"):
         new = smooth(new, faces, nose, head["round"])
 
