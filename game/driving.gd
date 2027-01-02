@@ -53,14 +53,15 @@ func get_off() -> void:
 	# Beside it, on whichever side has room, or else standing on it.
 	for side: float in [-1.25, 1.25]:
 		var at := hauler * Vector3(SEAT.x, 0.2, side)
-		if _has_room(at):
-			game.player.position = at
+		var ground := _ground_by(at)
+		if ground != Vector3.INF:
+			game.player.position = ground
 			return
 	game.player.position = hauler * (SEAT + Vector3.UP * 0.4)
 
 
-## Is there room for the player's body with its feet here, and ground to land on?
-func _has_room(at: Vector3) -> bool:
+## The ground below a point, if the player's body has room there. Otherwise Vector3.INF.
+func _ground_by(at: Vector3) -> Vector3:
 	var body := PhysicsShapeQueryParameters3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.3
@@ -70,7 +71,8 @@ func _has_room(at: Vector3) -> bool:
 	body.exclude = [game.player.get_rid()]
 	var space: PhysicsDirectSpaceState3D = game.player.get_world_3d().direct_space_state
 	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, 0xffffffff, [game.player.get_rid()])
-	return space.intersect_shape(body, 1).is_empty() and not space.intersect_ray(down).is_empty()
+	var hit := space.intersect_ray(down)
+	return Vector3.INF if hit.is_empty() or not space.intersect_shape(body, 1).is_empty() else hit.position + Vector3.UP * 0.02
 
 
 ## Which way the player faces to look ahead along it.
