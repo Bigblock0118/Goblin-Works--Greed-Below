@@ -64,6 +64,7 @@ var _was_jammed := false
 var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
+var _crew_sync_wait := 0.0
 var look_path := GoblinLook.SAVE
 var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and Continue loads.
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
@@ -357,6 +358,7 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["crew"] = view.crew.feelings.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
 		return meta
@@ -365,6 +367,7 @@ func _bind_world_session(w: World) -> void:
 		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
+		view.crew.feelings.restore(meta.get("crew"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -424,6 +427,7 @@ func _rebind_world(new_world: World) -> void:
 	workbench_menu.builder = builder
 	order_board.world = world
 	_orders_done = -1
+	view.crew.feelings.reset()
 	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
@@ -512,6 +516,8 @@ func start_past_tutorial() -> void:
 	start_new_game()
 	builder.tutorial.skip()
 	player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
+	var left := world.components_left()
+	builder.message = "You start with what the camp could spare: %d timber and %d flint. Every machine uses some up." % [left.timber, left.flint]
 
 
 ## Grizzle's first words wait until the creator is closed.
@@ -532,7 +538,7 @@ func start_sandbox_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.unlock_sandbox_tools()
-	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+	builder.message = "Free-Build Sandbox: building is free and every machine is unlocked. In Build Mode (B), a sheet shows what it would cost in a campaign."
 
 
 ## A small burrow to try creatures in, apart from the campaign and the scored quarry.
@@ -743,6 +749,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
+	_crew_sync_wait -= delta
+	if _crew_sync_wait <= 0.0:
+		_crew_sync_wait = 5.0
+		net.send_crew(view.crew.feelings.save())
 	if not net.is_guest:
 		_last_tod = time_of_day
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)

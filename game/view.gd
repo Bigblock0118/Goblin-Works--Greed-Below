@@ -1213,11 +1213,11 @@ func _routine() -> void:
 		return
 	_last_hour = hour
 	var pot := Vector3.INF
-	if hour != "":
-		for id: int in nodes:
-			if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
-				pot = world.pose(id).origin
-				break
+	for id: int in nodes:
+		if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
+			pot = world.pose(id).origin
+			break
+	crew.pot = pot
 	var seat := 0
 	for npc: GoblinNpc in _npcs.values():
 		npc.routine = hour
@@ -1228,10 +1228,18 @@ func _routine() -> void:
 
 ## The crew keep out of the way while the tutorial needs them where they are.
 func _crew_thinks(delta: float) -> void:
-	if _npcs.is_empty() or builder == null or site == "yard" and builder.tutorial_step > 0:
+	if builder == null or builder.tutorial_step > 0 and site != "quarry":
+		return
+	var main := get_parent()
+	var net: Variant = main.get("net") if main != null else null
+	if net == null or not net.is_guest:  # The host says how they are.
+		# With nobody there to see, they fed themselves.
+		var fed: Array = crew.feelings.WHO if _npcs.is_empty() and _last_hour == "supper" else \
+				_npcs.keys().filter(func(who: String) -> bool: return _npcs[who].goblin.job == "sup")
+		crew.feelings.pass_time(delta, _last_hour, fed)
+	if _npcs.is_empty():
 		return
 	crew.voices = builder.voices
-	var main := get_parent()
 	var deep := Vector3.INF
 	if main != null and main.get("creatures") != null:
 		deep = main.creatures.stirring()
@@ -1317,6 +1325,7 @@ func _show_ground() -> void:
 		ValleyWater.build(_ground, world)
 		HotPools.build(_ground)
 		Ruins.build(_ground, world.land_top)
+		Crossing.build(_ground, world.land_top)
 		OreOutcrops.build(_ground, world.land_top)
 		_ground.add_child(Finds.new(world))
 		_forest = Forest.new(world)
