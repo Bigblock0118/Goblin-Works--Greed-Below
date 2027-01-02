@@ -539,13 +539,13 @@ func scene_checks() -> void:
 
 	# Connect by hand instead, from the deck to the hinge, with a press that misses.
 	yard.world.execute({"c": "unlink", "id": hinge})
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	player.camera.rotation.x = 1.5
 	await frames(3)
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	check(builder.link_from == bridge and hinge in builder._find_partners(), "a link survives a miss, and the hinge is marked")
 	await aim_from(player, Vector3(-6.0, 2.05, -7.5), Vector3(-4.0, 2.15, -8))
-	builder.press(KEY_L)
+	builder.press(KEY_F)
 	check(yard.world.driver_of(bridge) == hinge and builder.link_from == 0, "either part can be picked first")
 	check(builder.aim_text().contains("Moves the deck"), "the screen says what the hinge does")
 	while not yard.world.data.parts.is_empty():

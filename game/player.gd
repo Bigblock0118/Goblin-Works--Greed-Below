@@ -195,8 +195,8 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
-	# Ctrl+Z and Ctrl+Y are undo and redo, so they don't start a crouch. One already held stays.
-	var undoing := Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_Y)
+	# Undo, redo, copy and paste are on Ctrl, so they don't start a crouch. One already held stays.
+	var undoing := [KEY_Z, KEY_Y, KEY_C, KEY_V].any(Input.is_physical_key_pressed)
 	_set_crouched(not frozen and not on_ladder and Input.is_physical_key_pressed(KEY_CTRL) and (crouched or not undoing))
 	var sprinting := not frozen and not crouched and not sprint_blocked and not encumbered and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
 	var max_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else SPEED)

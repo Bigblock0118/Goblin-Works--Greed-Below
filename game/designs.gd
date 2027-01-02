@@ -128,7 +128,7 @@ func says() -> String:
 		said.append("%d outlet%s" % [feeds, "" if feeds == 1 else "s"])
 	if drives > 0:
 		said.append("%d drive belt%s" % [drives, "" if drives == 1 else "s"])
-	return "Joins %s here" % " and ".join(said) if not said.is_empty() else "Connect it to the rest with L"
+	return "Joins %s here" % " and ".join(said) if not said.is_empty() else "Connect it to the rest with F"
 
 
 ## The new links as lines with an arrow in the middle, in world space.

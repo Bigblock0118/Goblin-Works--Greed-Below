@@ -18,7 +18,7 @@ static func run_all(t: SceneTree) -> void:
 	var kiln := _place(w, "kiln", at + Vector3(0, 0.65, 2))
 	var smelter := _place(w, "smelter", at + Vector3(4, 0.5, 2))
 	t.check(w.part(kiln).to == 0, "a new kiln fills the shared stock")
-	t.check(Cargo.lines(w, kiln)[0].begins_with("Puts charcoal in your stock. Press L"), "and says so")
+	t.check(Cargo.lines(w, kiln)[0].begins_with("Puts charcoal in your stock. Press F"), "and says so")
 	t.check(w.execute({"c": "link", "from": kiln, "to": smelter}) == "" and Cargo.lines(w, kiln).is_empty(), "a player can send its charcoal to a smelter")
 	var wheel := _place(w, "wheel", at + Vector3(0, 0.75, 6))
 	if w.part(kiln).from == 0:
@@ -164,7 +164,7 @@ static func _design(t: SceneTree) -> void:
 	var chest := _place(other, "chest", at + Vector3(6, 0.4, 0))
 	again.aim(other, title, at + Vector3(0, 0.5, 0), 0, false)
 	t.check(again.look.problem == "" and again.look.parts.size() == 2, "it shows how it would stand (%s)" % again.look.problem)
-	t.check(again.says() == "Connect it to the rest with L", "and that the player connects it (%s)" % again.says())
+	t.check(again.says() == "Connect it to the rest with F", "and that the player connects it (%s)" % again.says())
 	t.check(again.lines() == null, "with no lines to what is beside it")
 	t.check(other.ids().size() == 2, "nothing is built yet")
 	t.check(other.execute({"c": "stamp", "name": title, "p": at + Vector3(0, 0.5, 0), "yaw": 0, "mirror": false}) == "", "it is put down")

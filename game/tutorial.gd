@@ -33,7 +33,7 @@ const STEPS := [
 	{"id": "rope2", "ch": 5, "name": "Twist some rope", "do": "A crusher needs rope. Press C and twist some more.", "want": "hemp_rope"},
 	{"id": "crusher", "ch": 5, "name": "Build a crusher", "do": "Press C and build a Crusher.", "want": "crusher"},
 	{"id": "smelter", "ch": 5, "name": "Build a smelter", "do": "Press C and build a Smelter right beside the crusher.", "want": "smelter"},
-	{"id": "feed", "ch": 5, "name": "Join crusher and smelter", "do": "Press L on the crusher and a belt hangs from it. Aim at the smelter and left click to fix it there.", "part": "crusher"},
+	{"id": "feed", "ch": 5, "name": "Join crusher and smelter", "do": "Press F on the crusher and a belt hangs from it. Aim at the smelter and left click to fix it there.", "part": "crusher"},
 	{"id": "crank", "ch": 5, "name": "Crush the ore by hand", "do": "Press E on the crusher to load both lumps of ore, then hold T to crank it.", "part": "crusher"},
 	{"id": "ingot", "ch": 5, "name": "Collect the ingot", "do": "The smelter needs a moment. Press E on it when the ingot is ready.", "part": "smelter"},
 	{"id": "tree", "ch": 6, "name": "Fell a tree", "do": "You need more timber. Fell a tree west of the camp and chop up its logs."},
@@ -41,7 +41,7 @@ const STEPS := [
 	{"id": "again", "ch": 6, "name": "Make another ingot", "do": "Make one more ingot by hand. Two lumps of ore, one crusher, one sore arm.", "at": Vector3(19.6, 0.7, -9.5)},
 	{"id": "fittings", "ch": 6, "name": "Forge iron fittings", "do": "Press E at the Camp Workbench and forge the ingot into Iron Fittings.", "want": "iron_fittings", "at": Vector3(19.6, 0.6, -12.8)},
 	{"id": "wheel", "ch": 6, "name": "Set a waterwheel", "do": "Press B, then 6 for the waterwheel. Set it under the water that falls from the flume.", "at": Vector3(20.4, 1.0, -16.0)},
-	{"id": "belt", "ch": 6, "name": "Join wheel and crusher", "do": "Press L on the crusher and a belt hangs from it. Aim at the waterwheel and left click to fix it there.", "part": "crusher"},
+	{"id": "belt", "ch": 6, "name": "Join wheel and crusher", "do": "Press F on the crusher and a belt hangs from it. Aim at the waterwheel and left click to fix it there.", "part": "crusher"},
 	{"id": "watch", "ch": 6, "name": "Watch it crush", "do": "Load ore into the crusher again. This time keep your hands in your pockets.", "part": "crusher"},
 	{"id": "road", "ch": 7, "name": "Walk to the quarry", "do": "Leave by the camp's east gate and follow the road to the quarry.", "at": Vector3(26.0, 1.0, -7.0)},
 ]
