@@ -1,6 +1,6 @@
 class_name GoblinEyes
 ## Eyelids. The models have open eyes sculpted on and no lids, so goblin.gdshader draws a lid over each eye
-## while a goblin blinks. It finds the eyes by where they are on the body at rest, which the mesh carries along.
+## while a goblin blinks. It finds the eyes by where they are on the body at rest (GoblinSkin.mark).
 
 ## For each body: the middle of each eye (x and y), and half its width and height.
 const ABOUT := {
@@ -10,18 +10,6 @@ const ABOUT := {
 	"goblin_tinker": [Vector2(0.058, 1.153), Vector2(-0.057, 1.153), Vector2(0.022, 0.017)],
 }
 const BLINK := 0.17  # Seconds, shut and open again.
-const FORMAT := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-
-
-## Gives every point its place at rest, for the shader.
-static func mark(arrays: Array) -> void:
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var places := PackedFloat32Array()
-	places.resize(points.size() * 3)
-	for v in points.size():
-		for k in 3:
-			places[v * 3 + k] = points[v][k]
-	arrays[Mesh.ARRAY_CUSTOM0] = places
 
 
 static func set_up(material: ShaderMaterial, kind: String) -> void:

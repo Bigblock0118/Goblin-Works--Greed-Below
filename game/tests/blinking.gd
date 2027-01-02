@@ -16,4 +16,9 @@ static func run_all(tests: Object) -> void:
 			goblin._process(1.0 / 60.0)
 			shut = maxf(shut, float(lids.get_shader_parameter("blink")))
 		tests.check(shut > 0.7, "%s blinks within a few seconds (%.2f)" % [kind, shut])
+		var far := 0.0
+		var places: PackedFloat32Array = goblin.body.mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+		for i in range(3, places.size(), 4):
+			far = maxf(far, places[i])
+		tests.check(is_equal_approx(far, 1.0), "%s has fingertips for its nails" % kind)
 		goblin.free()

@@ -76,12 +76,12 @@ static func _skinned(kind: String, source: ArrayMesh, skin: Skin, hinge: Transfo
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	var shapes := source.surface_get_blend_shape_arrays(0)
 	_part_lips(arrays, shapes, jaw, mouth, wide)
-	GoblinEyes.mark(arrays)
+	GoblinSkin.mark(arrays, skin)
 	var mesh := ArrayMesh.new()
 	mesh.blend_shape_mode = source.blend_shape_mode
 	for i in source.get_blend_shape_count():
 		mesh.add_blend_shape(source.get_blend_shape_name(i))
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, {}, GoblinEyes.FORMAT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, {}, GoblinSkin.FORMAT)
 	mesh.surface_set_material(0, source.surface_get_material(0))
 	var with_jaw: Skin = skin.duplicate()
 	with_jaw.add_named_bind("jaw", hinge.affine_inverse())
