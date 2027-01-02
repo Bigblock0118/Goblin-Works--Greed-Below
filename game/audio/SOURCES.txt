@@ -57,6 +57,8 @@ Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit aske
   https://bigsoundbank.com/s0864.html  brooklet
   https://bigsoundbank.com/s0987.html  branch fire
 
+footsteps_water and splash are cut from brooklet and the water drops by tools/audio/water_steps.py.
+
 Hear the named sounds in demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
   https://bigsoundbank.com/s0135.html  church bell
   https://bigsoundbank.com/s0840.html  flight of a pigeon

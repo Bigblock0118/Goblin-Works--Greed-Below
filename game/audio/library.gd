@@ -17,7 +17,7 @@ const NAMES: PackedStringArray = [
 	"goblin_grunts",
 ]
 
-## Creatures and weapons. tools/audio/creature_sounds.py makes these.
+## Creatures and weapons, made by tools/audio/creature_sounds.py, and wading, by water_steps.py.
 const DEEP: PackedStringArray = [
 	"deep_rumble",
 	"rock_burst",
@@ -41,6 +41,8 @@ const DEEP: PackedStringArray = [
 	"keg_blast",
 	"throw_whoosh",
 	"oak_crack",
+	"footsteps_water",
+	"splash",
 ]
 
 ## What moving things sound like as they roll.
