@@ -19,6 +19,8 @@ const CUT_REACH: f32 = 46.0;
 /// Where the ground is strewn thickest with outcrops: the middle as x and z, and how far it reaches.
 const STONY: [[f32; 3]; 5] =
     [[330.0, -470.0, 240.0], [730.0, -250.0, 220.0], [730.0, 260.0, 200.0], [-360.0, 340.0, 170.0], [300.0, -110.0, 90.0]];
+/// Where the ground rises in the stepped red mesas of the canyons: x, z and how far they reach.
+const MESAS: [[f32; 3]; 4] = [[740.0, 230.0, 190.0], [770.0, 450.0, 150.0], [800.0, 60.0, 110.0], [640.0, 120.0, 90.0]];
 /// Metres between the places where an outcrop may stand.
 const SPACING: f32 = 11.0;
 /// A cut with sides this steep is a gorge. Anything gentler is the bed of a stream.
@@ -128,6 +130,24 @@ fn outcrop(x: f32, z: f32, wild: f32) -> f32 {
         }
     }
     tall * smooth((wild - 0.12) / 0.2)
+}
+
+/// How much higher the canyon country lies at a place: flat-topped mesas that step down to winding
+/// dry floors.
+fn mesa(x: f32, z: f32, wild: f32) -> f32 {
+    let near = MESAS.iter().map(|[mx, mz, reach]| {
+        let away = ((x - mx) * (x - mx) + (z - mz) * (z - mz)).sqrt();
+        smooth((1.0 - away / reach) * 2.5)
+    });
+    let much = near.fold(0.0f32, f32::max) * wild;
+    if much <= 0.0 {
+        return 0.0;
+    }
+    let lie = noise([x * 0.016, 81.0, z * 0.016]) + noise([x * 0.045, 83.0, z * 0.045]) * 0.35
+        + noise([x * 0.16, 87.0, z * 0.16]) * 0.07;
+    // Each step is a cliff with a ledge above it.
+    let step = |from: f32| smooth((lie - from) / 0.07);
+    much * (step(-0.12) * 7.0 + step(0.10) * 8.0 + step(0.34) * 7.0)
 }
 
 fn smooth(t: f32) -> f32 {
@@ -290,6 +310,7 @@ impl Valley {
         let inside = inside - (spurs + 12.0).max(0.0) * smooth(1.6 - inside / 90.0);
         let wall = (1.0 - inside / WALL_FROM).clamp(0.0, 1.3);
         let rugged = 1.0 + 0.4 * noise([x * 0.022, 21.0, z * 0.022]) + 0.2 * noise([x * 0.08, 5.0, z * 0.08]);
+        let hills = hills + mesa(x, z, wild);
         let height = sum / total + wild * hills + wall * wall * WALL_TALL * rugged;
         // The brink of the outer walls rises and dips.
         let brink = 98.0 + noise([x * 0.014, 51.0, z * 0.014]) * 20.0 + noise([x * 0.05, 53.0, z * 0.05]) * 5.0;

@@ -9,7 +9,7 @@ use crate::{
     world::World,
 };
 
-/// How much mined ore a goblin can carry in a campaign.
+/// How much raw iron ore a goblin can carry in a campaign. Other ores are still the crew's.
 pub const ARMFUL: i64 = 8;
 /// The player whose computer runs the world.
 const HOST: i64 = 1;

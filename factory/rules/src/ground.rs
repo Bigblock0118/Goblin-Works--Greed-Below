@@ -124,10 +124,11 @@ impl World {
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 {
-                // With full arms the digging goes on, and the ore stays in the seam's count.
-                if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) && !self.arms_full() {
-                    self.take_ore(tool_pos);
-                    self.save.stock.raw_ore += 1;
+                // With full arms the digging goes on, and iron ore stays in the seam's count.
+                let no_room = self.ore_at(tool_pos) == 0 && self.arms_full();
+                if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) && !no_room {
+                    let cargo = self.take_ore(tool_pos);
+                    self.save.stock.store(cargo, 1);
                 }
                 if self.save.stock.gated {
                     self.save.stock.flint += (done.spoil / 600).clamp(1, 2);
