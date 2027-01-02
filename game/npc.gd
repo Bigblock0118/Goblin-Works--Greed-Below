@@ -285,7 +285,8 @@ func _process(delta: float) -> void:
 				if _trip_in < 0.0:
 					goblin.act("stumble")
 			goblin.go(_pos, _yaw)
-	elif dist < 1.8 and dist > 0.1:
+	# On its way to supper or bed it only stops for someone right in front of it.
+	elif dist < (1.8 if routine == "" else 0.9) and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
 		if dist < 0.9:
 			_make_way(to_player / dist, delta)
