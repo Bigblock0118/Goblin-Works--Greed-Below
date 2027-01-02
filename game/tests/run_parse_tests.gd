@@ -2,10 +2,6 @@ extends SceneTree
 ## Every script in game/ has to parse, also one that nothing loads: a broken script nobody uses
 ## passes every other test until somebody does.
 
-## Not looked at yet: scripts here do not parse, and whether to fix or remove them is undecided.
-## Take the folder off this list once they are dealt with.
-const SKIP: PackedStringArray = ["res://art/props"]
-
 
 func _init() -> void:
 	var broken: PackedStringArray = []
@@ -27,6 +23,6 @@ func _scripts(folder: String) -> PackedStringArray:
 		if name.ends_with(".gd"):
 			found.append(folder.path_join(name))
 	for name in DirAccess.get_directories_at(folder):
-		if not name.begins_with(".") and not folder.path_join(name) in SKIP:
+		if not name.begins_with("."):
 			found.append_array(_scripts(folder.path_join(name)))
 	return found
