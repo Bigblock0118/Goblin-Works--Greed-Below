@@ -102,6 +102,8 @@ pub enum Command {
         rescue_id: i64,
         at: Vec3,
     },
+    /// What a porter takes: a cargo number, or -1 for whatever fits.
+    PorterLoad { worker_id: i64, want: i64 },
     AssignWorker {
         worker_id: i64,
         role: i64,
@@ -430,6 +432,7 @@ impl World {
             Command::Zoop { places } => self.zoop(&places),
             Command::RingBell(bell_id) => self.ring_bell(bell_id),
             Command::RescueWorker { rescue_id, at } => self.rescue_worker(rescue_id, at),
+            Command::PorterLoad { worker_id, want } => self.porter_load(worker_id, want),
             Command::AssignWorker { worker_id, role, src, dst } => {
                 self.assign_worker(worker_id, role, src, dst)
             }
@@ -1283,6 +1286,9 @@ impl World {
                 dst: 0,
                 cargo: 0,
                 carried: 0,
+                want: -1,
+                loading: false,
+                wait: 0.0,
                 nap: 0.0,
                 status: "reporting for duty!".into(),
             });
@@ -1307,6 +1313,9 @@ impl World {
             dst: 0,
             cargo: 0,
             carried: 0,
+                want: -1,
+                loading: false,
+                wait: 0.0,
             nap: 0.0,
             status: "rescued! ready for orders".into(),
         });
@@ -1336,6 +1345,7 @@ impl World {
         w.src = src;
         w.dst = dst;
         w.nap = 0.0;
+        (w.want, w.loading, w.wait) = (-1, false, 0.0);
         w.status = match role {
             1 => "heading to crank".into(),
             2 => "heading to haul".into(),

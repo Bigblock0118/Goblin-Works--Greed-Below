@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, meters::Doing, parts::*};
+use factory_rules::{Command, Power, World, meters::Doing, parts::*, porters};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -577,6 +577,24 @@ impl GoblinFactory {
         workers_array(&self.world.save().workers)
     }
 
+    /// The kinds of cargo a porter could be told to carry. Empty if there is no choice.
+    #[func]
+    fn porter_choices(&self, worker_id: i64) -> Array<i64> {
+        self.world.porter_choices(worker_id).into_iter().collect()
+    }
+
+    /// What a porter told to carry `want` takes, in words.
+    #[func]
+    fn porter_says(&self, want: i64) -> GString {
+        porters::says(want).into()
+    }
+
+    /// How many things a porter's basket holds.
+    #[func]
+    fn basket_size(&self) -> i64 {
+        porters::BASKET
+    }
+
     #[func]
     fn worker_rescued(&self, rescue_id: i64) -> bool {
         self.world.save().rescued.contains(&rescue_id)
@@ -839,6 +857,7 @@ impl GoblinFactory {
                 | Command::RingBell(_)
                 | Command::RescueWorker { .. }
                 | Command::AssignWorker { .. }
+                | Command::PorterLoad { .. }
                 | Command::Blueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
