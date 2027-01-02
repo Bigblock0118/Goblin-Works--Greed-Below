@@ -622,6 +622,19 @@ impl GoblinFactory {
         self.world.unanchored_near_dig(from_vector(at), radius as f32)
     }
 
+    /// The ore in the ground at a spot: {name, pace, endless, left}. Empty if there is none.
+    /// `pace` is how fast a miner works there, next to the scored pit.
+    #[func]
+    fn seam_at(&self, at: Vector3) -> VarDictionary {
+        let (layout, at) = (self.world.layout(), from_vector(at));
+        let left = self.world.save().stock.ore;
+        match layout.seam_at(at) {
+            Some(seam) => vdict! { "name" => seam.name.as_str(), "pace" => seam.pace, "endless" => true, "left" => 0 },
+            None if layout.has_ore(at) => vdict! { "name" => "Iron Seam", "pace" => 1.0, "endless" => false, "left" => left },
+            None => VarDictionary::new(),
+        }
+    }
+
     /// Live quarry scoreboard extras: {delivered, crushed, in_flight, active, bottleneck}.
     #[func]
     fn quarry_report(&self) -> VarDictionary {
@@ -748,6 +761,7 @@ impl GoblinFactory {
     /// Applies a compact co-op delta dictionary without transmitting unchanged parts.
     #[func]
     fn apply_net_delta(&mut self, delta: VarDictionary) -> bool {
+        self.take_back();
         let mut save = self.world.save().clone();
         if let Some(stock_v) = delta.get("stock")
             && let Ok(stock_d) = stock_v.try_to::<VarDictionary>()
@@ -867,6 +881,40 @@ impl GoblinFactory {
             self.mirror_extras(true);
         }
         true
+    }
+
+    /// Applies what changed in some machines' states and some workers, as {id: {key: value}}.
+    /// Ids that are not here are skipped: the guest has yet to hear of them.
+    #[func]
+    fn apply_net_motion(&mut self, machines: VarDictionary, crew: VarDictionary) {
+        self.take_back();
+        let mut states = Vec::new();
+        for (id, change) in machines.iter_shared() {
+            let (Ok(id), Ok(change)) = (id.try_to::<i64>(), change.try_to::<VarDictionary>()) else { continue };
+            let Some(at) = self.world.find(id) else { continue };
+            self.refresh(at);
+            let mut whole = self.mirrors[at].state.duplicate_shallow();
+            whole.extend_dictionary(&change, true);
+            if let Some(state) = read_state(&whole, &self.keys)
+                && let Some(status) = read_status(&whole, &self.keys)
+            {
+                states.push((at, State { status, ..state }));
+            }
+        }
+        if !states.is_empty() {
+            self.world.set_states(states);
+        }
+        if crew.is_empty() {
+            return;
+        }
+        let workers = workers_array(&self.world.save().workers);
+        for worker in workers.iter_shared() {
+            let mut worker: VarDictionary = worker.to();
+            if let Some(change) = crew.get(&worker.at("id")).and_then(|c| c.try_to::<VarDictionary>().ok()) {
+                worker.extend_dictionary(&change, true);
+            }
+        }
+        self.world.set_workers(read_workers(&workers));
     }
 
     /// Runs the factory for `delta` seconds.

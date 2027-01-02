@@ -23,8 +23,21 @@ const SPAWNS := [
 ]
 ## Quarry floor area where a miner finds ore (local x/z).
 const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
+## Ore outside the scored pit, which never runs out. This list is all there is to change to move or add a
+## seam: the rules, the ground's colour and the loose rocks on top all follow it. `from` and `to` are
+## corners measured from the site's origin. `pace` is how fast a miner works there next to the pit, where
+## it digs 12 a minute. Only kind "iron" counts until miners can dig the rest.
+## The lean seam lies past the scored area, in reach of a wheel in the creek. The deep ones start where
+## the quarry stops being safe from what lives below.
+const SEAMS: Array[Dictionary] = [
+	{"name": "Lean Iron Seam", "kind": "iron", "site": "quarry", "from": Vector3(-14, -18, 27.5), "to": Vector3(2, 1.5, 35.5), "pace": 0.5},
+	{"name": "Deep Iron Roots", "kind": "iron", "site": "quarry", "from": Vector3(-36, -60, -36), "to": Vector3(36, -18, 36), "pace": 1.5},
+	{"name": "Iron Motherlode", "kind": "iron", "site": "quarry", "from": Vector3(-36, -88, -36), "to": Vector3(36, -60, 36), "pace": 2.0},
+]
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }
+## The camp benches that stand in the map, by site. They work like a field workbench.
+const BENCHES := {"yard": Vector3(19.6, 0.5, -12.8), "quarry": Vector3(-13.2, 0.8, 15.5)}
 const WEBS := 12
 ## What a line of trails() does. Path is a road, Guide only shapes the ground, Tunnel is dug out.
 enum Way { PATH, GUIDE, TUNNEL, CUT }
@@ -34,6 +47,16 @@ const BEDROCK := -88.0
 
 static func origin(site: String) -> Vector3:
 	return SITE_ORIGINS.get(site, Vector3.ZERO)
+
+
+## The seams that never run out, in world metres, as the rules want them.
+static func seams() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for seam in SEAMS:
+		if seam.kind == "iron":
+			var o := origin(seam.site)
+			out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace})
+	return out
 
 
 static func site_at(at: Vector3) -> String:

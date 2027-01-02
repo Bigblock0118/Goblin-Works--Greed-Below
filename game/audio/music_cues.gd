@@ -1,6 +1,6 @@
 extends Node
-## Sparse cues for dawn, dusk, crafting and ingot milestones. Anvil strikes from recordings where
-## there are some (tools/audio/actions.py), and otherwise soft synthesized chords.
+## Sparse cues for dawn, dusk, crafting and ingot milestones. A bell for dawn and dusk and an anvil
+## for the rest (tools/audio/foley_sounds.py), with soft synthesized chords if a file is missing.
 
 const RATE := 22050
 

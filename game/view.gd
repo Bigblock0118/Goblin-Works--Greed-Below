@@ -470,7 +470,7 @@ func _place_props(site_name: String) -> void:
 		_scenery.add_child(holder)
 	if site_name == "yard":
 		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
-		_add_interactive_bench(o + Vector3(19.6, 0.5, -12.8), -90.0)
+		_add_interactive_bench(o + Geo.BENCHES.yard, -90.0)
 		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
 		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
 		# Timber mine-shaft frames inside the collapsed chamber.
@@ -488,21 +488,38 @@ func _place_props(site_name: String) -> void:
 		_place_trees(o, 0)
 		_place_yard_conifers(o)
 		_add_mishap_log(o + Vector3(14.55, 0.0, 15.8), 65.0, 0, "CREW #3 MISHAP LOG #1")
+	_mark_seams(site_name)
 	if site_name == "quarry":
-		_add_interactive_bench(o + Vector3(-13.2, 0.8, 15.5), 90.0)
+		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
 		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
 		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
 		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
-			var ore := MeshInstance3D.new()
-			ore.mesh = Models.cargo("iron_ore")
-			ore.position = o + spot
-			ore.scale = Vector3.ONE * 1.6
-			ore.rotation_degrees.y = spot.x * 23.0
-			_scenery.add_child(ore)
+			_add_ore_rock(o + spot, spot.x * 23.0)
 		_place_trees(o, 4)
+
+
+## Loose ore that shows where a seam reaches the surface.
+func _mark_seams(site_name: String) -> void:
+	for seam in Geo.SEAMS:
+		if seam.site != site_name or seam.kind != "iron":
+			continue
+		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
+			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
+			spot.y = world.land_top(spot.x, spot.z)
+			if world.seam_at(spot).get("name", "") == seam.name:
+				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
+
+
+func _add_ore_rock(at: Vector3, turn: float) -> void:
+	var ore := MeshInstance3D.new()
+	ore.mesh = Models.cargo("iron_ore")
+	ore.position = at
+	ore.scale = Vector3.ONE * 1.6
+	ore.rotation_degrees.y = turn
+	_scenery.add_child(ore)
 
 
 func _make_prop_body(kind: String) -> Node3D:

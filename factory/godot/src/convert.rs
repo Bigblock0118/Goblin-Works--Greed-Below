@@ -6,6 +6,7 @@ use factory_rules::{
     layout::{Block, Footprint, Layout, Site, Solid, Trail, Way},
     maths::{self, Pose, Vec3, vec3},
     parts::*,
+    seams::Seam,
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -106,6 +107,7 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("next", stock.next);
     dict.set("ore", stock.ore);
+    dict.set("drawn", stock.drawn);
     dict.set("raw_ore", stock.raw_ore);
     dict.set("charcoal", stock.charcoal);
     dict.set("salvage", stock.salvage);
@@ -355,7 +357,7 @@ pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
     })
 }
 
-fn read_status(dict: &VarDictionary, keys: &Keys) -> Option<Status> {
+pub fn read_status(dict: &VarDictionary, keys: &Keys) -> Option<Status> {
     let status = text(&dict.get(&keys.state[8])?)?;
     Some(if status.is_empty() { Status::Blank } else { Status::Saved(status.into()) })
 }
@@ -368,6 +370,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         charcoal: get_whole(dict, "charcoal")?,
         salvage: get_whole(dict, "salvage")?,
         iron: get_whole(dict, "iron")?,
+        drawn: get_whole(dict, "drawn").unwrap_or(0),
         quarry_iron: get_whole(dict, "quarry_iron").unwrap_or(0),
         silk: get_whole(dict, "silk")?,
         // Saves from before smooth land counted whole blocks of a cubic metre.
@@ -534,6 +537,7 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
     let trails = read_list(dict, "trails", read_trail)?;
     let footprints = read_list(dict, "footprints", read_footprint)?;
     let valley: bool = get(dict, "valley").unwrap_or(false);
+    let seams = read_list(dict, "seams", read_seam)?;
     Some(Layout {
         spacing: number(&dict.get("spacing")?)?,
         ore_site: sites.iter().position(|site| site.name == ore_site)?,
@@ -545,6 +549,7 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
         valley,
         ore_from: [zone.position.x, zone.position.y],
         ore_to: [zone.position.x + zone.size.x, zone.position.y + zone.size.y],
+        seams,
         webs: get_whole(dict, "webs")?,
     })
 }
@@ -555,6 +560,16 @@ fn read_list<T>(dict: &VarDictionary, key: &str, read: fn(Variant) -> Option<T>)
         Some(list) => list.try_to::<AnyArray>().ok()?.iter_shared().map(read).collect(),
         None => Some(Vec::new()),
     }
+}
+
+fn read_seam(value: Variant) -> Option<Seam> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    Some(Seam {
+        name: text(&dict.get("name")?)?,
+        from: from_vector(get(&dict, "from")?),
+        to: from_vector(get(&dict, "to")?),
+        pace: number(&dict.get("pace")?)?,
+    })
 }
 
 fn read_trail(value: Variant) -> Option<Trail> {
