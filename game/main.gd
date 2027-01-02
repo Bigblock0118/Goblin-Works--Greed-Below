@@ -373,7 +373,7 @@ func start_creature_practice() -> void:
 	creatures.build_practice()
 	player.position = Geo.origin("grove") + Creatures.PRACTICE_START
 	player.rotation.y = PI * 0.5
-	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes it. Left click hits it."
+	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes it. Left click hits it. The lever starts a hammer that lures it, and Backspace sets the fallen gate again."
 
 
 func _apply_settings() -> void:
@@ -471,7 +471,10 @@ func run(command: Dictionary, actor := 1) -> String:
 		else:
 			Examples.drawbridge(world)
 	elif site == "quarry":
-		Examples.lift(world)
+		if Examples.has_lift(world):
+			Examples.railway(world)
+		else:
+			Examples.lift(world)
 	else:
 		return "No example for this site."
 	return "" if world.data.parts.size() > before else "No room: clear the area first."

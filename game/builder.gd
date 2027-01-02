@@ -360,7 +360,19 @@ func _joined(id: int) -> String:
 	if spec.get("k") != kind:
 		return ""  # A guest hears back from the host later.
 	var said: Array[String] = []
+	if spec.k == "rail":
+		var lone: String = world.rail_problem(id)
+		if lone != "":
+			return "Not joined to the track. " + lone
+		if spec.to != 0:
+			return "Joined to the track."
+		for other: int in world.ids():
+			if other != id and world.part(other).k == "rail":
+				return "Starts a new track."
+		return "Lay another within 10 m, and they join."
 	var driver := world.driver_of(id)
+	if spec.k == "cart" and driver != 0:
+		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it."
 	if driver != 0 and world.load_of(driver) == id:
 		said.append("Connected to the %s." % _name(driver))
 		if world.part(driver).k == "hinge":
@@ -404,10 +416,34 @@ func _power_lines(id: int) -> Array[String]:
 
 ## How T works on what this moves.
 func _how_to_move(mover: int) -> String:
-	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" else mover
+	var on_rails: bool = world.part(mover).k == "rail"
+	var engine := world.motor_of(mover) if world.part(mover).k == "hinge" or on_rails else mover
+	if on_rails and engine == 0:
+		return "hold T to push it the way you face"
 	if engine == 0:
 		return "press T to move it" if world.part(mover).from != 0 or world.speed(mover) != 0.0 else "hold T to push it"
 	return "hold T to crank it" if world.part(engine).k == "winch" and not world.turning(engine) else "press T to move it"
+
+
+## Pushes an aimed cart that no winch pulls, the way the player faces. True if that is what was aimed at.
+func _push_cart() -> bool:
+	var start := world.mover_of(aimed_id)
+	if start == 0 or world.part(start).k != "rail" or world.motor_of(start) != 0:
+		return false
+	var state := world.state(start)
+	var on: bool = -player.camera.global_basis.z.dot(world.pose(world.load_of(start)).basis.x) > 0.0
+	if state.prog == 0.0 or state.prog == 1.0:
+		on = state.prog == 0.0  # There is only one way to go.
+	if int(state.goal) != int(on):
+		return _do({"c": "toggle", "id": start}) or true
+	return _do({"c": "work", "id": start}) or true
+
+
+## A cart pushed by hand needs somebody beside it, or riding on it.
+func _keeps_up() -> bool:
+	if world.part(_pushing).get("k") != "rail" or world.motor_of(_pushing) != 0:
+		return true
+	return world.pose(world.load_of(_pushing)).origin.distance_to(player.global_position) < 4.0
 
 
 ## Is a message on screen? The next part's problems can wait until it has been read.
@@ -1128,9 +1164,15 @@ func aim_text() -> String:
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
-		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley or a hinge.")
+		lines.append("Place a deck right below it, or press L to lead its rope to a rope pulley, a hinge or a mine cart.")
 	elif spec.k == "sheave" and spec.to == 0:
 		lines.append("Place a deck right below it, or press L to choose what hangs from it.")
+	elif spec.k == "rail":
+		var alone: String = world.rail_problem(aimed_id)
+		if alone != "":
+			lines.append("Not joined to the track. " + alone)
+		elif mover == 0:
+			lines.append("Put a mine cart on the first or last rail.")
 	elif spec.k in World.FEEDS and spec.to == 0:
 		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
@@ -1139,9 +1181,12 @@ func aim_text() -> String:
 		var load := world.load_of(aimed_id)
 		if world.part(load).get("k") == "hinge":
 			load = world.load_of(load)  # What matters is what the hinge swings.
+		elif world.part(load).get("k") == "rail":
+			load = world.load_of(load)  # Or the cart on the rail.
 		lines.append("%s the %s" % ["Moves" if spec.k in ["hinge", "ram", "winch"] else "Feeds", _name(load if load != 0 else spec.to)])
 	elif mover != 0:
-		lines.append("Moved by the %s" % _name(mover))
+		var hauler := world.motor_of(mover) if world.part(mover).k == "rail" else mover
+		lines.append("Moved by the %s" % _name(hauler) if hauler != 0 else "Runs on the track")
 	if spec.k == "joint":
 		lines.append("Press L on this and another universal joint to run a driveshaft between them." if not _has_driveshaft(aimed_id) else "Holds one end of a driveshaft")
 	elif spec.from != 0:
@@ -1269,7 +1314,7 @@ func _physics_process(delta: float) -> void:
 	if _pushing != 0:
 		if not Input.is_physical_key_pressed(KEY_T) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_pushing = 0
-		elif _next_push <= 0.0:
+		elif _next_push <= 0.0 and _keeps_up():
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
 	var stock := world.stock()
@@ -1673,7 +1718,8 @@ func press(code: Key, ctrl := false) -> void:
 					link_from = 0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
-			_do({"c": "toggle", "id": aimed_id})
+			if not _push_cart():
+				_do({"c": "toggle", "id": aimed_id})
 			var tk: String = world.part(aimed_id).get("k", "")
 			if tk == "crusher":
 				_pushing = aimed_id

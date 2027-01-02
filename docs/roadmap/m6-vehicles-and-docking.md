@@ -1,6 +1,6 @@
 # M6 · Put the Factory on Wheels (Player-Built Vehicles & Docking)
 
-**Status:** Planned
+**Status:** Started. Rails and mine carts hauled by hand or winch are built ([rules](../../factory/rules/src/rails.rs), [checks](../../game/tests/rails.gd)). Docking, free-driving haulers and the M6.4 gate are not.
 **Goal:** Prove that the exact same construction kit builds working wheeled vehicles and outpost logistics — and run the Go/No-Go headroom gate before committing to giant late-game engineering experiments.
 **Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed *([M5](m5-progression-and-blueprints.md) blueprints and steel/hydraulics recommended first)*
 **Decisions:** [001 Engine & Physics](../decisions/001-engine-and-physics.md) · [002 Building & Parts](../decisions/002-building-and-parts.md)

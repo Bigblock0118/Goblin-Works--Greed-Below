@@ -134,3 +134,15 @@ fn posts_from_below_hold_a_bridge_and_loose_fill_does_not() {
     let fill = Tool::Fill { at: [-22_500, -500, 0], radius: 1500 };
     assert!(world.execute(Command::Dig(fill)).unwrap_err().contains("bridge"));
 }
+
+#[test]
+fn rails_cross_on_a_bridge_but_not_on_air() {
+    let mut world = gorge();
+    let rail = |x: f32, on: Id| {
+        let at = vec3(x, 0.3, 0.0);
+        Command::Place(Place { kind: Kind::Rail, at, yaw: 90, up: false, len: None, wid: None, on })
+    };
+    let first = deck(&mut world, -25.0, -18.0, 0).unwrap();
+    world.execute(rail(-20.0, first)).unwrap();
+    assert!(world.execute(rail(-14.0, 0)).is_err());
+}

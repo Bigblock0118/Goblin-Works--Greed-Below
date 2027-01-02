@@ -401,6 +401,31 @@ impl GoblinFactory {
         self.world.line(id).0.into_iter().map(vector).collect()
     }
 
+    /// Every track, as the line its carts follow.
+    #[func]
+    fn tracks(&self) -> Array<PackedVector3Array> {
+        self.world.tracks().into_iter().map(|line| line.into_iter().map(vector).collect()).collect()
+    }
+
+    /// How far a cart has rolled, in metres, and how steeply it climbs, in radians.
+    #[func]
+    fn cart_ride(&self, id: i64) -> Vector2 {
+        let (far, climb) = self.world.cart_ride(id);
+        Vector2::new(far as f32, climb as f32)
+    }
+
+    /// Why a rail on its own could not join the nearest track, or "".
+    #[func]
+    fn rail_problem(&self, id: i64) -> String {
+        self.world.rail_problem(id)
+    }
+
+    /// The weight that a winch has to move, and for a cart, how hard that is to roll.
+    #[func]
+    fn strain_of(&self, winch: i64) -> i64 {
+        self.world.strain_of(winch)
+    }
+
     /// The corners that a hanging load is slung by. Empty if nothing hangs from it.
     #[func]
     fn slings(&self, id: i64) -> PackedVector3Array {
@@ -623,6 +648,24 @@ impl GoblinFactory {
     #[func]
     fn is_jammed(&self, id: i64) -> bool {
         self.world.is_jammed(id)
+    }
+
+    /// Where creatures are, for trip plates. Only the host's creatures may call this.
+    #[func]
+    fn set_creatures(&mut self, at: PackedVector3Array) {
+        self.world.set_creatures(at.as_slice().iter().map(|&at| from_vector(at)).collect());
+    }
+
+    /// The parts within `half` metres of a point along each axis.
+    #[func]
+    fn parts_around(&self, at: Vector3, half: f32) -> PackedInt64Array {
+        self.world.parts_around(from_vector(at), half).into_iter().collect()
+    }
+
+    /// How many times a second a hammer comes down. 0 if it is still, wedged or no hammer.
+    #[func]
+    fn beats(&self, id: i64) -> f64 {
+        self.world.beats(id)
     }
 
     /// A creature wedges a machine. Only the host's creatures may call this.
