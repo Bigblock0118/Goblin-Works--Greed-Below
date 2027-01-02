@@ -184,6 +184,7 @@ var _row_held := false  # The row follows the mouse until left click is let go.
 var _turned := false  # The player has turned the part in hand, so it no longer faces by itself.
 var _taking := -1.0  # How long right click has been held, or -1.
 var _taking_id := 0
+var _ahead_near := ""  # What the part in hand could be connected to by hand.
 var _ahead: Array = []  # What the part in hand would be joined to here.
 var _ahead_of: Array = []
 var _ahead_in := 0.0
@@ -1112,7 +1113,7 @@ func _draw_stretch() -> void:
 	var long := from.distance_to(to)
 	if long < 0.3:
 		return
-	var fits := long <= LONGEST if aimed_id == 0 or aimed_id == link_from else world.link_problem(link_from, aimed_id) == ""
+	var fits := long <= _belt_reach() if aimed_id == 0 or aimed_id == link_from else world.link_problem(link_from, aimed_id) == ""
 	var side := (to - from).cross(Vector3.UP)
 	side = (Vector3.RIGHT if side.length() < 0.01 else side.normalized()) * 0.06
 	var strap := ImmediateMesh.new()
@@ -1130,6 +1131,11 @@ func _draw_stretch() -> void:
 	node.material_override = _strap if fits else _strap_bad
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ghosts.add_child(node)
+
+
+## How far a belt from the first part can go at most.
+func _belt_reach() -> float:
+	return LONGEST if World.FEEDS.has(world.part(link_from).get("k", "")) else 15.0
 
 
 func _draw_grading_preview() -> void:
@@ -1199,7 +1205,7 @@ func aim_text() -> String:
 			lines.append("Connecting the %s" % _name(link_from))
 			lines.append("Nothing in reach can take it." if _find_partners().is_empty() else "Aim at a green part, then click or press L.")
 			if aimed_id == 0 and aimed_node != null:
-				lines.append("%.0f m. A drive belt reaches 15 m, a conveyor 25 m." % world.pose(link_from).origin.distance_to(hit_point))
+				lines.append("%.0f m of %.0f m" % [world.pose(link_from).origin.distance_to(hit_point), _belt_reach()])
 			lines.append("Right click   cancel")
 		else:
 			var why := world.link_problem(link_from, aimed_id)
@@ -2007,17 +2013,37 @@ func _ahead_text() -> String:
 			line = "join the track"
 		if not line in said:
 			said.append(line)
-	return "" if said.is_empty() else "Click: it will " + " and ".join(said)
+	if said.is_empty():
+		return "" if _ahead_near == "" else "Once it stands, press L on it to connect it to the %s." % _ahead_near
+	return "Click: it will " + " and ".join(said)
+
+
+## The nearest part that the one in hand could send things to or get them from, once it stands.
+func _near_partner() -> String:
+	var at: Vector3 = candidate.p
+	var best := LONGEST
+	var name := ""
+	for other: int in world.ids():
+		var next := world.part(other)
+		var far := at.distance_to(world.pose(other).origin)
+		var feeds: bool = World.FEEDS.has(kind) and next.k in World.FEEDS[kind]
+		var fed: bool = World.FEEDS.has(next.k) and next.to == 0 and kind in World.FEEDS[next.k]
+		if far < best and (feeds or fed):
+			best = far
+			name = _name(other)
+	return name
 
 
 ## Works out what the part in hand would be joined to, when it has come to rest somewhere new.
 func _look_ahead(delta: float) -> void:
 	if not build_mode or stamping or _zoop_active or candidate.is_empty() or problem != "":
 		_ahead = []
+		_ahead_near = ""
 		_ahead_of = []
 		return
 	var now := [candidate, world.revision]
 	if now != _ahead_of:
+		_ahead_near = ""
 		_ahead = []  # Never lines to where it no longer is.
 		_ahead_of = now
 		_ahead_in = REST
@@ -2025,6 +2051,7 @@ func _look_ahead(delta: float) -> void:
 		_ahead_in -= delta
 		if _ahead_in <= 0.0:
 			_ahead = world.look_at_place(candidate)  # 3 ms with 600 parts, so not while it moves.
+			_ahead_near = _near_partner()
 
 
 ## The result of the last thing done, for a few seconds.

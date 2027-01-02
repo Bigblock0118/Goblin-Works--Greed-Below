@@ -125,7 +125,7 @@ static func run_all(suite: SceneTree) -> void:
 	b.message = ""
 	await at.call(Vector3(-2, 0.05, 6), Vector3(-2, 0, 3))
 	await suite.frames(12)
-	suite.check(b.hint_text().contains("feed the smelter"), "the screen says what a crusher would feed (%s)" % b.hint_text())
+	suite.check(b.hint_text().contains("press L on it to connect it to the smelter"), "the screen says what a crusher could be connected to (%s)" % b.hint_text())
 	b.hold("beam")
 	var long: float = b.length
 	await at.call(Vector3(0, 0.05, 5), Vector3(0, 0.5, 2))
@@ -134,5 +134,33 @@ static func run_all(suite: SceneTree) -> void:
 	w.execute({"c": "place", "k": "beam", "p": Vector3(4, 0.1, 3), "yaw": 45, "len": 2.0})
 	b._hold_one_like(w.last_id)
 	suite.check(b.kind == "beam" and b.length == 2.0 and b.yaw == 45, "middle click holds another just like it")
+	await clear.call()
+
+	# Belts are run by hand.
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(1.5, 0.6, 2), "yaw": 0})
+	var smelter: int = w.last_id
+	b.hold("crusher")
+	await at.call(Vector3(-1.5, 0.05, 6), Vector3(-1.5, 0, 2.8))
+	b.try_place()
+	var crusher: int = w.last_id
+	suite.check(w.part(crusher).k == "crusher" and w.part(crusher).to == 0, "a crusher beside a smelter is not connected by itself")
+	suite.check(b.message.contains("Press L on it to connect it to the smelter"), "but the screen says how (%s)" % b.message)
+	b.build_mode = false
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	b.press(KEY_L)
+	await at.call(Vector3(0, 0.05, 6), Vector3(0, 0, 4.5))
+	suite.check(b.link_from == crusher and smelter in b._find_partners() and b._ghosts.get_child_count() > 0, "a belt hangs from it and the smelter glows")
+	suite.check(b.aim_text().contains("of 25 m"), "and the screen gives its length (%s)" % b.aim_text())
+	b._let_go_of_link()
+	suite.check(b.link_from == crusher, "letting go of L over nothing keeps the belt in hand")
+	await at.call(Vector3(0, 0.05, 6), w.pose(smelter).origin)
+	b._link_since = Time.get_ticks_msec() - 1000
+	b._let_go_of_link()
+	suite.check(w.part(crusher).to == smelter and b.link_from == 0, "holding L and letting go on the smelter connects them (%s)" % b.message)
+	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	b.press(KEY_O)
+	suite.check(w.part(crusher).to == 0, "O takes the belt off (%s)" % b.message)
+	w.execute({"c": "place", "k": "smelter", "p": Vector3(-1.5, 0.6, -28), "yaw": 0})
+	suite.check(w.link_problem(crusher, w.last_id) != "", "a belt that is too long says why (%s)" % w.link_problem(crusher, w.last_id))
 	apart.queue_free()
 	await suite.frames(2)
