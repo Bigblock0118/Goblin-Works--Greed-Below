@@ -12,19 +12,21 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 	var bends := {}
 	match job:
 		"crank":  # Bent to the handle, winding it round with both hands.
-			var turn := time * 5.0
+			var turn := time * 5.0 + sin(time * 5.0) * 0.35  # Quicker on the way down.
 			bends = {"spine": Vector3(-0.3 + sin(turn) * 0.1, 0, 0), "head": Vector3(0.25, 0, 0),
 				"left_arm": Vector3(1.0 + sin(turn) * 0.45, 0, -0.25 - cos(turn) * 0.15), "left_forearm": Vector3(0.5 + cos(turn) * 0.3, 0, 0),
 				"right_arm": Vector3(1.0 + sin(turn) * 0.45, 0, 0.25 - cos(turn) * 0.15), "right_forearm": Vector3(0.5 + cos(turn) * 0.3, 0, 0)}
 		"stoke", "dig":  # Scoop low, then heave.
-			var heave := smoothstep(-0.2, 0.8, sin(time * 2.6))
+			var beat := fposmod(time / 2.3, 1.0)  # Push in, heave, throw, back for more.
+			var heave := smoothstep(0.25, 0.55, beat) - smoothstep(0.7, 1.0, beat)
 			bends = {"spine": Vector3(-0.55 + heave * 0.5, 0.35 * heave, 0), "head": Vector3(0.2, 0, 0),
 				"right_arm": Vector3(0.5 + heave * 1.1, 0, 0.15), "right_forearm": Vector3(0.5, 0, 0),
 				"left_arm": Vector3(0.7 + heave * 0.8, 0.5, 0.1), "left_forearm": Vector3(0.7, 0, 0),
 				"left_leg": Vector3(0.35, 0, -0.08), "left_shin": Vector3(-0.5, 0, 0), "right_leg": Vector3(-0.2, 0, 0.08)}
 		"hammer":  # Three taps and a look at the work.
 			var beat := fposmod(time, 3.2)
-			var tap := absf(sin(beat * 6.0)) if beat < 1.6 else 0.15
+			var stroke := fposmod(beat / 0.55, 1.0)  # Lifts slowly and comes down hard.
+			var tap := smoothstep(0.0, 0.75, stroke) - smoothstep(0.78, 0.9, stroke) if beat < 1.65 else 0.15
 			bends = {"spine": Vector3(-0.25, 0, 0), "head": Vector3(-0.15 if beat < 2.2 else 0.15, 0.3 if beat > 2.2 else 0.0, 0),
 				"right_arm": Vector3(0.7 + tap * 0.5, 0, 0.2), "right_forearm": Vector3(0.4 + tap * 0.9, 0, 0),
 				"left_arm": Vector3(0.8, 0, -0.2), "left_forearm": Vector3(0.6, 0, 0)}
