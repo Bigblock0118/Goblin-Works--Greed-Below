@@ -83,7 +83,45 @@ func _flume(water: Material) -> void:
 	# Down the cliff into the trough, along it, over the end, and away in a shallow pool.
 	_stream(water, [[far + Vector3(0, 2.6, -0.25), 0.42, 0.7], [far + Vector3(0, 0.25, -0.05), 0.5, 0.95], [near + Vector3(0, 0.15, 0), 0.5, 0.75],
 		[near + Vector3(0, -0.15, 0.18), 0.5, 0.95], [near + Vector3(0, -2.3, 0.36), 0.58, 1.0]])
-	_stream(water, [[Vector3(20.4, 0.05, -17.6), 1.3, 0.4], [Vector3(20.4, 0.05, -16.0), 1.5, 0.8], [Vector3(20.4, 0.04, -14.9), 0.9, 0.3]])
+	_pool(water, Vector3(20.4, 0.05, -16.3))
+
+
+## A round, uneven pool with stones about its rim.
+func _pool(water: Material, middle: Vector3) -> void:
+	const AROUND := 28
+	var rim: Array[Vector3] = []
+	for i in AROUND:
+		var turn := TAU * i / AROUND
+		var wide := 1.45 + 0.14 * sin(turn * 3.0 + 0.6) + 0.08 * sin(turn * 5.0 + 2.0)
+		rim.append(Vector3(cos(turn) * wide, 0, sin(turn) * wide * 0.95))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in 3:
+		for i in AROUND:
+			for corner: Array in [[i, 0], [i + 1, 1], [i, 1], [i, 0], [i + 1, 0], [i + 1, 1]]:
+				var out := (ring + int(corner[1])) / 3.0
+				var at := rim[int(corner[0]) % AROUND] * out
+				st.set_normal(Vector3.UP)
+				st.set_color(Color(lerpf(0.7, 0.15, out), 0, 0))
+				# The shader thins water out toward either side of a stream: here, toward the rim.
+				st.set_uv(Vector2(0.5 + 0.5 * out, at.z * 0.22))
+				st.add_vertex(at)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = st.commit()
+	mesh.material_override = water
+	mesh.position = middle
+	add_child(mesh)
+	var kit := Shapes.new(hash("pool"))
+	for i in AROUND:
+		if i % 7 == 3:
+			continue
+		var size := 0.12 + 0.13 * absf(sin(i * 2.7))
+		var at := rim[i] * (1.0 + 0.06 * sin(i * 1.9)) + Vector3.UP * (size * 0.15 - 0.05)
+		kit.stone(at, Vector3(size * 1.3, size * 0.7, size), "loose_rock", 0.3, 0.22, Basis(Vector3.UP, i * 1.7), 3)
+	var stones := MeshInstance3D.new()
+	stones.mesh = kit.build()
+	stones.position = middle
+	add_child(stones)
 
 
 ## A ribbon of water through points of [middle, half its width, how white it is].
