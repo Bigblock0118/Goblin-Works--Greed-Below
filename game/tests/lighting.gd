@@ -1,0 +1,70 @@
+extends RefCounted
+## The light through the day, and that scenery stays out of the players' way. Called from run_tests.gd.
+
+const Geo := preload("res://geo.gd")
+const World := preload("res://world.gd")
+
+
+static func run_all(suite: SceneTree) -> void:
+	print("-- Light and scenery")
+	_day(suite)
+	_works(suite)
+	_undergrowth(suite)
+
+
+static func _day(suite: SceneTree) -> void:
+	var light := Daylight.new(true)
+	suite.root.add_child(light)
+	var low := true
+	for i in 12:
+		light.show_time(0.2 + i * 0.05, false, 1000.0)
+		low = low and light.sun.rotation_degrees.x <= -18.0 and light.sun.rotation_degrees.x >= -36.0
+		low = low and light.sun.light_color.r > light.sun.light_color.b
+	suite.check(low, "the sun stays low and warm through the working day")
+	light.show_time(0.98, false, 1000.0)
+	suite.check(light.sun.light_energy > 1.0 and light.env.ambient_light_energy > 2.0, "night keeps moonlight to see by")
+	light.show_time(0.5, true, 1000.0)
+	suite.check(light.sun.light_energy < 0.6 and light.env.ambient_light_energy < 0.2, "caves are dark at noon")
+	for quality: String in ["low", "medium", "high"]:
+		light.set_quality(quality)
+		suite.check(light.env.sdfgi_enabled == (quality == "high") and light.env.ssao_enabled == (quality != "low"), "%s quality pays for what it says" % quality)
+	light.set_quality("medium")
+	light.free()
+
+
+static func _works(suite: SceneTree) -> void:
+	var holder := Node3D.new()
+	suite.root.add_child(holder)
+	Works.raise(holder, "quarry", Callable())
+	var o := Geo.origin("quarry")
+	# The ore floor, the face, the rim behind it and the middle of the brook belong to the players.
+	var kept := [AABB(o + Vector3(-16, -1, -16), Vector3(32, 30, 27)), AABB(o + Vector3(-22, -2, -11), Vector3(4, 5, 45))]
+	var clear := true
+	for body in holder.get_children():
+		for shape in body.find_children("*", "CollisionShape3D", true, false):
+			var at: Transform3D = body.transform * shape.transform
+			var half: Vector3 = shape.shape.size / 2.0
+			for space: AABB in kept:
+				clear = clear and not space.intersects(at * AABB(-half, half * 2.0))
+	suite.check(holder.get_child_count() == 7 and clear, "old works leave the ore floor, the face, the rim and the brook clear")
+	holder.free()
+
+
+static func _undergrowth(suite: SceneTree) -> void:
+	var world: World = suite.new_world()
+	var grown := 0
+	var on_road := 0
+	for chunk: Vector3i in world.valley_chunks_around(Vector3(130, 0, 47), 3):
+		var surface := world.land_surface(chunk)
+		if surface.is_empty():
+			continue
+		var body := Node3D.new()
+		Undergrowth.strew(body, surface[0], chunk)
+		for node: MultiMeshInstance3D in body.get_children():
+			for i in node.multimesh.instance_count:
+				grown += 1
+				var at := node.position + node.multimesh.get_instance_transform(i).origin
+				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(70, 45), Vector2(205, 50))
+				on_road += 1 if near.distance_to(Vector2(at.x, at.z)) < 1.9 else 0
+		body.free()
+	suite.check(grown > 500 and on_road == 0, "turf and stones grow beside the road, not on it (%d, %d on it)" % [grown, on_road])

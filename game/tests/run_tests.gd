@@ -11,6 +11,7 @@ const CreatureGates := preload("res://tests/creature_gates.gd")
 const Rails := preload("res://tests/rails.gd")
 const Slapstick := preload("res://tests/slapstick.gd")
 const Walking := preload("res://tests/walking.gd")
+const Lighting := preload("res://tests/lighting.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
@@ -99,6 +100,7 @@ func _run() -> void:
 	await Rails.run_all(self)
 	await Slapstick.run_all(self)
 	await Walking.run_all(self)
+	Lighting.run_all(self)
 	await Wildlife.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")

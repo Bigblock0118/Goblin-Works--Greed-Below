@@ -84,6 +84,7 @@ static func sun_angles(day: float) -> Vector3:
 	return Vector3(lerpf(-20.0, -34.0, sin(clampf(day, 0.0, 1.0) * PI)), lerpf(66.0, -24.0, day), 0.0)
 
 
+## The light for pictures of items in the HUD. The valley has its own, in daylight.gd.
 const SUN_ROTATION := Vector3(-42, 38, 0)
 const SUN_COLOR := Color(1.0, 0.91, 0.78)
 const SUN_ENERGY := 1.9

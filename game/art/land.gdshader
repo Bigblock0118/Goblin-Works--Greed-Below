@@ -239,7 +239,7 @@ void fragment() {
 	float ochre = smoothstep(0.82, 0.96, texture(patches, vec2(along / 14.0, spot.y / 11.0)).g);
 	albedo = mix(albedo, albedo * vec3(1.12, 0.96, 0.82), ochre * cliff * 0.5);
 	float run = smoothstep(0.86, 0.97, texture(patches, vec2(along / 5.0, spot.y / 38.0)).g);
-	albedo *= 1.0 - run * cliff * 0.28;
+	albedo *= 1.0 - run * cliff * 0.28 * close_up;
 	// Splashed earth and scree colour at the foot.
 	float foot = cliff * (1.0 - smoothstep(0.2, 2.4, spot.y + (blotch - 0.85) * 4.0)) * step(-0.05, spot.y);
 	albedo = mix(albedo, albedo * vec3(0.72, 0.67, 0.60), foot * 0.5);
@@ -247,7 +247,7 @@ void fragment() {
 	vec2 split_at = vec2(along / 9.0 + warp * 0.012, spot.y / 47.0);
 	float split_here = texture(patches, split_at).g;
 	float split = smoothstep(0.815, 0.755, split_here + (texture(patches, vec2(along / 2.1, spot.y / 3.7)).g - 0.85) * 0.22);
-	albedo *= 1.0 - split * cliff * 0.62;
+	albedo *= 1.0 - split * cliff * 0.62 * close_up;
 	float split_lean = (texture(patches, split_at + vec2(0.012, 0.0)).g - split_here) * 5.0 * cliff;
 	bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(split_lean, -0.6, 0.6);
 	bump.y += (seam - 0.5) * 0.45 * cliff;

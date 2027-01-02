@@ -3,7 +3,7 @@ render_mode cull_disabled;
 // Weathered goblin banner cloth with gentle wind ripple.
 
 uniform sampler2D cloth_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 tint_color : source_color = vec3(0.43, 0.28, 0.20);
+uniform vec3 tint_color : source_color = vec3(0.36, 0.16, 0.13);
 
 void vertex() {
 	float hang = clamp(1.0 - UV.y, 0.0, 1.0);

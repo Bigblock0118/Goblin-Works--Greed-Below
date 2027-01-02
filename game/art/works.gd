@@ -52,7 +52,7 @@ static func _stand(parent: Node3D, kind: String, at: Vector3, yaw: float, lamps:
 	for spot: Array in _lamps(kind):
 		var lamp := OmniLight3D.new()
 		lamp.position = spot[0]
-		lamp.light_color = Color(1.0, 0.60, 0.27)
+		lamp.light_color = Color(1.0, 0.68, 0.40)
 		lamp.light_energy = spot[1]
 		lamp.omni_range = spot[2]
 		lamp.light_volumetric_fog_energy = 0.6
@@ -93,8 +93,6 @@ static func _lamps(kind: String) -> Array:
 			return [[Vector3(0.55, 1.9, 0.0), 2.6, 6.5]]
 		"walk":
 			return [[Vector3(0.95, 1.55, -2.0), 1.3, 6.0]]
-		"tent":
-			return [[Vector3(0.0, 1.35, 1.9), 0.55, 4.5]]
 	return []
 
 
