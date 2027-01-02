@@ -49,5 +49,21 @@ static func lines(world: Object, id: int) -> Array[String]:
 	return out
 
 
+## What a flap gate does, and where its two outlets lead. `name_of` gives the name of a part.
+static func gate_lines(world: Object, id: int, name_of: Callable) -> Array[String]:
+	var spec: Dictionary = world.part(id)
+	var out: Array[String] = []
+	if spec.to == 0:
+		out.append("Put a chest, belt or machine within 3 m, or press L to choose where things go.")
+		return out
+	var second := "Nothing yet. Press L to choose one" if spec.alt == 0 else str(name_of.call(spec.alt))
+	out.append("First outlet: %s. Second: %s" % [name_of.call(spec.to), second])
+	if spec.rods.is_empty():
+		out.append("It %s" % world.flap_says(spec.set))
+	else:
+		out.append("A rod works it: everything goes to the second outlet while it is pulled")
+	return out
+
+
 static func _have(world: Object, cargo: int) -> int:
 	return world.timber_left() if cargo == 11 else int(world.stock().get(STOCK.get(cargo, ""), 0))

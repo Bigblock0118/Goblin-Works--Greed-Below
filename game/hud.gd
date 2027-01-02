@@ -40,7 +40,8 @@ const PARTS := {
 	"bin": ["Bin", "Carries raw ore, crushed ore or ingots (one kind at a time). Lifts when full and returns empty."],
 	"hopper": ["Hopper", "Buffers raw ore, crushed ore or ingots and feeds the next chute, belt or machine."],
 	"chute": ["Gravity chute", "Slides cargo downhill with no power needed. [ and ] change its length."],
-	"slat_belt": ["Powered slat belt", "Carries cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"slat_belt": ["Powered slat belt", "Carries any mixture of cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"flap_gate": ["Flap gate", "Passes things on to two places within 3 m. Shares evenly, or press T to sort out what just went through. [ and ] change what it does, and a rod can work it."],
 	"tipper": ["Tipper coupler", "Catches a lifted bin at the top of a shaft and tips its cargo into a hopper, chute or machine."],
 	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
 	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
@@ -73,7 +74,7 @@ const CATEGORIES := [
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock", "hauler"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],
-	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],
+	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt", "flap_gate"]],
 ]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
