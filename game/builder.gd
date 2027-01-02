@@ -543,7 +543,7 @@ func restore_session(meta: Dictionary, is_gated: bool) -> void:
 		else:
 			var any_kit: bool = _any_kit_unlocked()
 			tutorial_step = -1 if any_kit else 1
-			unlocked_tools = ["dig"] if any_kit else []
+			unlocked_tools.assign(["dig"] if any_kit else [])
 			build_unlocked = any_kit
 			build_mode = false
 			tool = "dig" if any_kit else ""
