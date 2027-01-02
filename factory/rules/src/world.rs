@@ -58,6 +58,16 @@ pub struct Stock {
     pub iron: i64,
     /// Ingots collected specifically from Quarry upper receiving chests (scoreboard isolation).
     pub quarry_iron: i64,
+    /// The order being filled, or 0. See orders.rs.
+    pub order: i64,
+    /// One bit for each order that is filled.
+    pub orders_done: i64,
+    /// Ingots that came up in the last minute with no hands on anything.
+    pub order_steady: i64,
+    pub order_planks: i64,
+    pub order_ingots: i64,
+    pub order_fittings: i64,
+    pub order_mechanisms: i64,
     pub silk: i64,
     /// Rock dug and not yet used, in litres.
     pub stone: i64,
@@ -149,6 +159,13 @@ impl Default for Save {
                 salvage: 0,
                 iron: 0,
                 quarry_iron: 0,
+                order: 0,
+                orders_done: 0,
+                order_steady: 0,
+                order_planks: 0,
+                order_ingots: 0,
+                order_fittings: 0,
+                order_mechanisms: 0,
                 silk: 0,
                 stone: 0,
                 wood: 0,
@@ -246,6 +263,8 @@ pub struct World {
     /// What each machine did in the last minute, and the seconds since anyone looked.
     pub(crate) meters: HashMap<Id, crate::meters::Meter>,
     pub(crate) since_look: f64,
+    /// Seconds since each ingot of the steady order came up. Not saved.
+    pub(crate) load: std::collections::VecDeque<f64>,
     /// What machines gave back to the stock as the last command took them away. Undo leaves it be.
     pub(crate) given_back: Vec<(&'static str, i64)>,
 }
@@ -274,6 +293,7 @@ impl World {
             && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);
         self.save = save;
         self.packs.clear();
+        self.load.clear();
         self.revision += 1;
         if same {
             self.repose_all();

@@ -16,6 +16,7 @@ const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
+const OrderBoard := preload("res://menus/order_board.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
@@ -41,6 +42,7 @@ var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
+var order_board := OrderBoard.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
 var birds := Birds.new()
@@ -49,6 +51,7 @@ var insects := Insects.new()
 var critters := Critters.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
+var _orders_done := -1  # As last seen, or -1 before the first look at a world.
 var _last_milestone := 0
 var _last_tod := 0.34
 var _time_sync_wait := 0.0
@@ -107,6 +110,7 @@ func _ready() -> void:
 		return peer if peer != multiplayer.get_unique_id() else 0
 	builder.game_waits = func() -> bool: return _creator != null
 	builder.open_workbench = open_workbench
+	builder.open_orders = open_orders
 	builder.open_crafting = open_crafting
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
@@ -187,6 +191,10 @@ func _ready() -> void:
 		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
 	add_child(workbench_menu)
+	order_board.world = world
+	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.closed.connect(func() -> void: _pause_player(false))
+	add_child(order_board)
 	main_menu.settings_manager = settings_manager
 	main_menu.continue_pressed.connect(_continue_game)
 	main_menu.new_game_pressed.connect(_begin.bind(start_new_game))
@@ -244,7 +252,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_F7:
 		open_creator()
-	elif key.physical_keycode == KEY_ESCAPE and not main_menu.is_open() and not workbench_menu.is_open() and _creator == null and not builder.hud.is_open():
+	elif key.physical_keycode == KEY_ESCAPE and not main_menu.is_open() and not workbench_menu.is_open() and not order_board.is_open() and _creator == null and not builder.hud.is_open():
 		var open := not pause_menu.is_open()
 		pause_menu.set_open(open)
 		_pause_player(open)
@@ -253,6 +261,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open_workbench() -> void:
 	open_crafting("workbench")
+
+
+func open_orders() -> void:
+	order_board.world = world
+	_pause_player(true)
+	order_board.open()
 
 
 func open_crafting(mode := "pocket") -> void:
@@ -290,7 +304,7 @@ func stations_near(at: Vector3, reach := 6.5) -> Array[bool]:
 
 
 func _in_a_menu() -> bool:
-	return _menu_active or pause_menu.is_open() or workbench_menu.is_open() or _creator != null or builder.hud.is_open()
+	return _menu_active or pause_menu.is_open() or workbench_menu.is_open() or order_board.is_open() or _creator != null or builder.hud.is_open()
 
 
 func _ensure_menu_cam() -> Camera3D:
@@ -405,6 +419,8 @@ func _rebind_world(new_world: World) -> void:
 	creatures.bind(world)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
+	order_board.world = world
+	_orders_done = -1
 	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
@@ -685,10 +701,17 @@ func _physics_process(delta: float) -> void:
 				voices.play_npc(grizzle, "qm_complete")
 			else:
 				voices.play_2d("qm_complete")
-			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat."
+			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat. There are letters on the order board."
 			_equip_crafted_gear("top_hat_trophy")
 		else:
 			builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
+	var filled := int(st.get("orders_done", 0))
+	if _orders_done >= 0 and filled > _orders_done:
+		for order: Dictionary in world.orders():
+			if order.done and not _orders_done & (1 << int(order.id)):
+				music_cues.play_cue("milestone")
+				builder.message = "%s's order is filled! You get %s." % [Orders.letter(order.id).from, Orders.pay(order).left(1).to_lower() + Orders.pay(order).substr(1)]
+	_orders_done = filled
 	var jammed := false
 	if world.revision != _jam_checked_rev or _jam_check_wait <= 0.0:
 		_jam_checked_rev = world.revision
