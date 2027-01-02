@@ -38,6 +38,7 @@ func _init(of_world: World) -> void:
 	distance.position.y = -FAR_DROP
 	distance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(distance)
+	add_child(Horizon.make(_far_mesh))
 
 
 ## Makes the land of a site that the player has come to, and keeps it while they are there.

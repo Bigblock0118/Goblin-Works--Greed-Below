@@ -6,7 +6,7 @@
 
 [resource]
 resource_name = "goblin_red_wood"
-albedo_color = Color(0.76, 0.28, 0.22, 1)
+albedo_color = Color(0.86, 0.55, 0.43, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
