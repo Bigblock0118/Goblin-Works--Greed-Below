@@ -1212,11 +1212,11 @@ func _routine() -> void:
 		return
 	_last_hour = hour
 	var pot := Vector3.INF
-	if hour != "":
-		for id: int in nodes:
-			if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
-				pot = world.pose(id).origin
-				break
+	for id: int in nodes:
+		if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
+			pot = world.pose(id).origin
+			break
+	crew.pot = pot
 	var seat := 0
 	for npc: GoblinNpc in _npcs.values():
 		npc.routine = hour
@@ -1227,10 +1227,18 @@ func _routine() -> void:
 
 ## The crew keep out of the way while the tutorial needs them where they are.
 func _crew_thinks(delta: float) -> void:
-	if _npcs.is_empty() or builder == null or site == "yard" and builder.tutorial_step > 0:
+	if builder == null or builder.tutorial_step > 0 and site != "quarry":
+		return
+	var main := get_parent()
+	var net: Variant = main.get("net") if main != null else null
+	if net == null or not net.is_guest:  # The host says how they are.
+		# With nobody there to see, they fed themselves.
+		var fed: Array = crew.feelings.WHO if _npcs.is_empty() and _last_hour == "supper" else \
+				_npcs.keys().filter(func(who: String) -> bool: return _npcs[who].goblin.job == "sup")
+		crew.feelings.pass_time(delta, _last_hour, fed)
+	if _npcs.is_empty():
 		return
 	crew.voices = builder.voices
-	var main := get_parent()
 	var deep := Vector3.INF
 	if main != null and main.get("creatures") != null:
 		deep = main.creatures.stirring()
@@ -1382,6 +1390,8 @@ func _sync_parts() -> void:
 				HaulerView.add_wheels(body)
 			elif LaterModels.MOVING.has(spec.k):
 				MachineMotion.add(body, spec.k)
+				if spec.k == "miner":
+					MinerView.add(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1545,6 +1555,8 @@ func _physics_process(delta: float) -> void:
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
 			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
 				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
+			elif world.part(id).k == "miner":  # On a back corner of its frame, which is lower than its pipe.
+				arm.global_position = target * Vector3(0.35, -0.04, 0.35)
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1736,6 +1748,8 @@ func _process(delta: float) -> void:
 				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif LaterModels.MOVING.has(spec.k):
 			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
+			if spec.k == "miner":
+				MinerView.step(nodes[id], world, id, delta)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
