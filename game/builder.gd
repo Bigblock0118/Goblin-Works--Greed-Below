@@ -1398,9 +1398,9 @@ func _physics_process(delta: float) -> void:
 	if build_mode:
 		hud.show_part(kind, shape_text())
 	elif unlocked_tools.is_empty():
-		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
+		hud.show_tool("", unlocked_tools, "Empty hands", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
 	else:
-		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
+		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)

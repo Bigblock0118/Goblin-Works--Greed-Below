@@ -15,6 +15,10 @@ func _ready() -> void:
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(60, 60)
 	floor_mesh.material = Art.material("gallery_floor") if ResourceLoader.exists(Art.FOLDER % "gallery_floor") else StandardMaterial3D.new()
+	if floor_mesh.material is BaseMaterial3D:  # Gravel at its real size across the whole floor.
+		var ground: BaseMaterial3D = floor_mesh.material.duplicate()
+		ground.uv1_scale = Vector3(floor_mesh.size.x * ground.uv1_scale.x, floor_mesh.size.y * ground.uv1_scale.y, 1)
+		floor_mesh.material = ground
 	_show(floor_mesh, Vector3.ZERO, "")
 	var names := Array(DirAccess.get_files_at("res://art/materials")).map(func(file: String) -> String: return file.get_slice(".", 0))
 	for i in names.size():

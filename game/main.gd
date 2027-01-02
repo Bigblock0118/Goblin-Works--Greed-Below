@@ -72,6 +72,7 @@ func _ready() -> void:
 	sounds.name = "Sounds"
 	sounds.world = world
 	sounds.player = player
+	sounds.clock = self
 	add_child(sounds)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
@@ -595,24 +596,24 @@ func _physics_process(delta: float) -> void:
 			day_f = 0.0
 	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
 	dusk_f = clampf(dusk_f, 0.0, 1.0)
-	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Color(1.0, 0.92, 0.80), day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
-	var sun_e: float = lerpf(0.55, 1.7, day_f) * (0.14 if in_cave else 1.0)
+	Horizon.set_daylight(day_f)
+	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Art.SUN_COLOR, day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
+	var sun_e: float = lerpf(0.55, Art.SUN_ENERGY, day_f) * (0.14 if in_cave else 1.0)
 	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		var elev: float = lerpf(-38.0, -64.0, sin(clampf((time_of_day - 0.16) / 0.66, 0.0, 1.0) * PI))
-		var azim: float = lerpf(-72.0, 78.0, time_of_day)
-		sun.rotation_degrees = Vector3(elev, azim, 0.0)
+		sun.rotation_degrees = Art.sun_angles((time_of_day - 0.16) / 0.66)
 		sun.light_color = sun_col
 		sun.light_energy = lerpf(sun.light_energy, sun_e, 1.0 - exp(-6.0 * delta))
 	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
 		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
-		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Color(0.72, 0.70, 0.64), day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
+		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Art.HAZE_COLOR, day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
 		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
 		if sky_mat != null:
-			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Color(0.25, 0.43, 0.63), day_f)
-			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Color(0.78, 0.76, 0.68), day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
+			sky_mat.sky_cover_modulate = Color(0.12, 0.15, 0.24).lerp(Color.WHITE, day_f).lerp(Color(1.0, 0.72, 0.55), dusk_f * 0.6)
+			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Art.SKY_TOP, day_f)
+			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Art.SKY_HORIZON, day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
 	player.sprint_blocked = builder.build_mode
 
 

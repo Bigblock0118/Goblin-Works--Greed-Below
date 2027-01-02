@@ -64,7 +64,14 @@ void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_
 		vec2 uv = axis == 0 ? vec2(p.z, -p.y) : (axis == 1 ? p.xz : vec2(p.x, -p.y));
 		vec2 ux = axis == 0 ? vec2(dx.z, -dx.y) : (axis == 1 ? dx.xz : vec2(dx.x, -dx.y));
 		vec2 uy = axis == 0 ? vec2(dy.z, -dy.y) : (axis == 1 ? dy.xz : vec2(dy.x, -dy.y));
-		albedo += textureGrad(albedo_map, uv, ux, uy).rgb * tint * share;
+		vec3 color = textureGrad(albedo_map, uv, ux, uy).rgb;
+		// A second, larger and turned copy takes over in patches, so a wide face never repeats.
+		float other = smoothstep(0.80, 0.92, texture(patches, (axis == 1 ? spot.xz : vec2(spot.x + spot.z, spot.y * 1.6)) / 17.0).r);
+		if (other > 0.01) {
+			mat2 turn = mat2(vec2(0.54, 0.84), vec2(-0.84, 0.54));
+			color = mix(color, textureGrad(albedo_map, turn * uv * 0.61 + vec2(0.37, 0.71), turn * ux * 0.61, turn * uy * 0.61).rgb, other);
+		}
+		albedo += color * tint * share;
 		orm += textureGrad(orm_map, uv, ux, uy).rgb * share;
 		vec2 n = textureGrad(normal_map, uv, ux, uy).rg * 2.0 - 1.0;
 		bump += (axis == 0 ? vec3(0.0, n.y, n.x) : (axis == 1 ? vec3(n.x, 0.0, -n.y) : vec3(n.x, n.y, 0.0))) * share;
@@ -95,9 +102,14 @@ void fragment() {
 	k.a += worn;
 	float ore = 0.0;
 	if (ore_zone.z > 0.0) {
-		vec2 edge = ore_zone.zw - abs(spot.xz - ore_zone.xy) + (blotch - 0.85) * 6.0;
-		ore = smoothstep(-0.5, 0.7, min(edge.x, edge.y)) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
+		float ragged = texture(patches, spot.xz / 13.0).g;
+		vec2 edge = ore_zone.zw - abs(spot.xz - ore_zone.xy) + (blotch - 0.85) * 8.0 + (ragged - 0.85) * 10.0;
+		ore = smoothstep(-1.5, 2.0, min(edge.x, edge.y)) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
 		k *= 1.0 - ore;
+		// Rusty ground shows through trodden grit rather than lying like a carpet.
+		float grit = ore * smoothstep(0.93, 0.80, texture(patches, spot.zx / 19.0).g) * 0.45;
+		ore -= grit;
+		k.b += grit;
 	}
 	float total = k.r + k.g + k.b + k.a + ore;
 	k /= total;
@@ -111,9 +123,24 @@ void fragment() {
 	layer(earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
 	layer(ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	float cliff = k.g * (1.0 - level);
-	float strata = sin(spot.y * 2.5 + blotch * 2.8) * 0.5 + sin(spot.y * 7.8 + wide * 3.5) * 0.25;
-	albedo *= mix(1.0, 0.88 + 0.22 * (strata * 0.5 + 0.5), cliff * 0.75);
-	bump.y += cos(spot.y * 7.8 + wide * 3.5) * 0.14 * cliff;
+	// Beds of rock: uneven, tipped and broken off, never ruled lines.
+	float along = spot.x + spot.z;
+	float warp = texture(patches, vec2(along / 23.0, spot.y / 31.0)).g * 9.0 + blotch * 2.0;
+	float bed = texture(patches, vec2(along / 67.0, (spot.y + along * 0.07 + warp * 0.9) / 7.5)).g;
+	float seam = smoothstep(0.80, 0.96, bed);
+	albedo *= mix(1.0, mix(0.80, 1.14, seam), cliff);
+	// Moss and turf cling in patches, thickest where the rock leans back.
+	float moss = smoothstep(0.86, 0.95, texture(patches, vec2(along / 9.0, spot.y / 6.0)).g * 0.6 + texture(patches, vec2(along / 2.3, spot.y / 1.9)).g * 0.4 + up.y * 0.12);
+	albedo = mix(albedo, albedo * vec3(0.52, 0.66, 0.30), moss * k.g * 0.85);
+	// Rusty stain in places, and dark runs where water has trickled down.
+	float ochre = smoothstep(0.82, 0.96, texture(patches, vec2(along / 14.0, spot.y / 11.0)).g);
+	albedo = mix(albedo, albedo * vec3(1.12, 0.96, 0.82), ochre * cliff * 0.5);
+	float run = smoothstep(0.86, 0.97, texture(patches, vec2(along / 5.0, spot.y / 38.0)).g);
+	albedo *= 1.0 - run * cliff * 0.28;
+	// Splashed earth and scree colour at the foot.
+	float foot = cliff * (1.0 - smoothstep(0.2, 2.4, spot.y + (blotch - 0.85) * 4.0)) * step(-0.05, spot.y);
+	albedo = mix(albedo, albedo * vec3(0.92, 0.80, 0.66), foot * 0.7);
+	bump.y += (seam - 0.5) * 0.18 * cliff;
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(up + bump), 0.0)).xyz);
 	AO = orm.r;
