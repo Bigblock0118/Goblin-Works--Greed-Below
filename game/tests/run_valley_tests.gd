@@ -8,6 +8,7 @@ const CreatureWits := preload("res://tests/creature_wits.gd")
 
 func checks() -> void:
 	preload("res://tests/wreckage.gd").run_all(self)
+	preload("res://tests/far_growth.gd").run_all(self)
 	await ValleyWalk.run_all(self)
 	await Tutorial.run_all(self)
 	await CreatureGates.run_all(self)
