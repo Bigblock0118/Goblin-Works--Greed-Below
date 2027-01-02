@@ -1,0 +1,41 @@
+## Free-Build charges nothing for building, and says what a campaign would.
+extends RefCounted
+
+const Guide := preload("res://guide.gd")
+const World := preload("res://world.gd")
+
+
+## The crafting menu said "Free" beside every machine, because it asked for a price without a place.
+static func campaign_menu(suite: SceneTree) -> void:
+	var w: World = suite.new_world()
+	w.execute({"c": "start_campaign"})
+	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
+	craft.world = w
+	suite.root.add_child(craft)
+	if not craft.is_node_ready():
+		await craft.ready
+	craft.open()
+	var free: Array = craft._station_rows.filter(func(row: Dictionary) -> bool: return not row.status.text.contains("timber")).map(func(row: Dictionary) -> String: return "%s: %s" % [row.k, row.status.text])
+	suite.check(craft._station_rows.size() > 3 and free.is_empty(), "the crafting menu prices every machine in a campaign %s" % [free])
+	craft.queue_free()
+	var unpriced: Array = World.KINDS.keys().filter(func(kind: String) -> bool: return Guide.cost_text(GoblinFactory.part_cost_of({"k": kind}, true), {}) == "")
+	suite.check(unpriced.is_empty(), "and so does anything else that asks for a price %s" % [unpriced])
+
+
+static func run(suite: SceneTree) -> void:
+	await campaign_menu(suite)
+	print("-- Free-Build costs")
+	var w: World = suite.new_world()
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.6, -3)})
+	w.execute({"c": "place", "k": "wheel", "p": Vector3(0, 1.5, -12)})
+	w.execute({"c": "place", "k": "deck", "p": Vector3(60, 0.075, -3)})
+	suite.check(w.ids().size() == 3 and w.timber_left() == World.TIMBER, "building uses nothing up in Free-Build")
+	var bill := w.bill_near(Vector3.ZERO, Bill.NEAR)
+	suite.check(bill.parts == 2 and bill.timber == 7 and bill.flint == 4 and bill.rope == 1 and bill.fittings == 2 and bill.kits == [1], "the sheet adds up what stands nearby (%s)" % bill)
+	suite.check(GoblinFactory.bill_of([w.part(w.ids()[0]), w.part(w.ids()[1])]) == bill, "and a copy of it costs the same")
+	var recipes: Array = GoblinFactory.catalog().craft_recipes
+	suite.check(Bill.raw(bill, recipes) == {"timber": 7, "flint": 4, "fiber": 2, "iron": 1}, "down to what must be gathered (%s)" % Bill.raw(bill, recipes))
+	suite.check(Bill.text(bill, recipes).contains("Water & Wind Power (6 timber, 1 iron ingots)"), "with the kit it needs")
+	suite.check(Bill.text(w.bill_near(Vector3(0, 0, 500), Bill.NEAR), recipes) == "", "and no sheet where nothing stands")
+	var cost := GoblinFactory.part_cost_of({"k": "deck", "p": Vector3.ZERO}, true)
+	suite.check(Guide.price(cost, {}, false).ends_with(" in a campaign") and Guide.price(cost, {"timber": 5}, true).contains("have 5"), "a price says whether it is charged")

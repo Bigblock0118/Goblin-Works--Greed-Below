@@ -512,6 +512,8 @@ func start_past_tutorial() -> void:
 	start_new_game()
 	builder.tutorial.skip()
 	player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
+	var left := world.components_left()
+	builder.message = "You start with what the camp could spare: %d timber and %d flint. Every machine uses some up." % [left.timber, left.flint]
 
 
 ## Grizzle's first words wait until the creator is closed.
@@ -532,7 +534,7 @@ func start_sandbox_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.unlock_sandbox_tools()
-	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+	builder.message = "Free-Build Sandbox: building is free and every machine is unlocked. In Build Mode (B), a sheet shows what it would cost in a campaign."
 
 
 ## A small burrow to try creatures in, apart from the campaign and the scored quarry.
