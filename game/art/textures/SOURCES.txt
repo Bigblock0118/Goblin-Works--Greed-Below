@@ -106,6 +106,21 @@ oak_spray (cut out and laid out by art/trees/make_sprays.py)
   Asset:  Leaf Set 016 (LeafSet016), 2K JPG, from ambientCG, licence CC0
   Page:   https://ambientcg.com/view?id=LeafSet016
 
+fern (and the ferns in art/plants.glb, by art/plants/make_plants.py; 1K)
+  Asset:  Fern 02 (fern_02)
+  Page:   https://polyhaven.com/a/fern_02
+  Author: Rob Tuytel (scanning), Rico Cilliers (modeling)
+
+dock (and the docks in art/plants.glb; 1K)
+  Asset:  Weed Plant 02 (weed_plant_02)
+  Page:   https://polyhaven.com/a/weed_plant_02
+  Author: Rob Tuytel (Photography), Rico Cilliers (Modeling)
+
+art/boulders.glb (shapes only, by art/rocks/make_boulders.py)
+  Asset:  Rock Moss Set 01 (rock_moss_set_01)
+  Page:   https://polyhaven.com/a/rock_moss_set_01
+  Author: Kless Gyzen (All)
+
 far_pine is a picture of our own pines, taken by art/trees/bake_far.gd.
 
 oak_beam is turned a quarter turn so that its grain runs along u. Every other texture here

@@ -4,6 +4,9 @@ extends RefCounted
 ## gorge. It is only to look at. Where a waterwheel turns is up to the rules.
 
 const Geo := preload("res://geo.gd")
+## One step of a stream on a slope: how far along, how far down, and how white.
+const STAIR := [Vector3(0.0, 0.0, 0.46), Vector3(0.14, 0.05, 0.34), Vector3(0.36, 0.12, 0.16), Vector3(0.58, 0.20, 0.14), Vector3(0.74, 0.45, 0.40), Vector3(0.88, 0.82, 0.56)]
+const STEP_BEND := 1.0  # Metres that a step wanders up and down the stream from bank to bank.
 const CELL := 2.0
 ## More cells than the marsh could ever need, in case its banks ever leak.
 const MOST_CELLS := 6000
@@ -11,30 +14,87 @@ const MOST_CELLS := 6000
 
 static func build(holder: Node3D, world: RefCounted) -> void:
 	for stream: Dictionary in Geo.streams():
-		var line := rows(stream.points, stream.width)
-		holder.add_child(Water.node(Water.strip(line, maxi(4, roundi(stream.width / 2.0))), Water.brown() if stream.get("dark", false) else Water.look()))
+		var name_of: String = stream.get("name", "")
+		var line := rows(stream.points, stream.width, world)
+		holder.add_child(Water.node(Water.strip(line, maxi(4, roundi(stream.width / 1.6))), Water.of(name_of)))
 		Water.wet_banks(holder, line)
+		River.dress(holder, line, world)
 	holder.add_child(Water.node(_pond(world, Geo.MARSH_WATER), Water.still()))
 
 
-## Running water along some points, as rows for Water.strip(). It foams where it is steep, and where
-## it drops over an edge it shoots out, falls and frays.
-static func rows(points: Array, width: float) -> Array:
+## Running water along some points, as rows for Water.strip(). On a slope it runs down in small
+## steps, smooth and then white. With a world, it pours over the real edge of a cliff and down its
+## face.
+static func rows(points: Array, width: float, world: RefCounted = null) -> Array:
 	var out: Array = []
-	for i in points.size() - 1:
+	var sunk := 0.0  # Below a fall the pool lies a little lower, inside its banks.
+	var i := 0
+	while i < points.size() - 1:
+		var from: Vector3 = points[i] - Vector3.UP * sunk
 		var run: Vector3 = points[i + 1] - points[i]
 		var steep := absf(run.y) / maxf(run.length(), 0.01)
-		var falls := steep > 0.7
-		var steps := maxi(1, roundi(run.length() / (1.6 if falls else 4.0)))
-		for step in steps:
-			var f := float(step) / steps
-			if falls:
-				var wide := width * (0.42 + 0.16 * f + 0.05 * sin(step * 1.7))
-				out.append([points[i] + Vector3(run.x * f, run.y * f * f, run.z * f), wide, lerpf(0.72, 1.0, minf(f * 4.0, 1.0))])
-			else:
-				out.append([points[i] + run * f, width, clampf(steep * 2.2 + 0.12, 0.0, 0.5)])
-	out.append([points[-1], width, out[-1][2]])
+		if steep > 0.7:
+			_pour(out, from, points[i + 1] - Vector3.UP * 0.35, width, world)
+			sunk = 0.35
+		elif steep < 0.05:
+			var steps := maxi(1, roundi(run.length() / 4.0))
+			for step in steps:
+				out.append([from + run * step / steps, width, clampf(steep * 2.2 + 0.12, 0.0, 0.5)])
+		else:
+			var stairs := maxi(1, roundi(run.length() / clampf(0.75 / steep, 2.8, 11.0)))
+			var strong := smoothstep(0.04, 0.2, steep)
+			for stair in stairs:
+				for part: Vector3 in STAIR:
+					var at := from + Vector3(run.x, 0, run.z) * (stair + part.x) / stairs
+					at.y += run.y * (stair + part.y) / stairs
+					out.append([at, width, lerpf(0.14, part.z, strong), STEP_BEND * strong])
+		i += 1
+	var last: Vector3 = points[-1] - Vector3.UP * sunk
+	out.append([last, width, out[-1][2] if sunk == 0.0 else 0.2])
+	if sunk > 0.0:
+		# Run in under the bank, so that the land draws the end as well.
+		var way: Vector3 = (last - out[-2][0]) * Vector3(1, 0, 1)
+		out.append([last + way.normalized() * width * 0.6, width * 0.7, 0.14])
 	return out
+
+
+## Over the edge and down. `out` ends with the water that runs up to it.
+static func _pour(out: Array, from: Vector3, to: Vector3, width: float, world: RefCounted) -> void:
+	var lip := from
+	if world != null:
+		# The strip may already hang in the air: go back to where there is land under it.
+		while out.size() > 1 and world.land_top(lip.x, lip.z) < lip.y - 2.5:
+			lip = out.pop_back()[0]
+	var flat := (to - lip) * Vector3(1, 0, 1)
+	var way := flat.normalized()
+	out.append([lip, width * 0.8, 0.35])
+	var far := 0.0
+	var bump := 0.0  # White where it has just struck the rock.
+	var y := lip.y
+	var tall := maxf(lip.y - to.y, 0.1)
+	while y > to.y + 0.6:
+		var gone := lip.y - y
+		y -= 0.45 if gone < 2.0 else 1.5
+		var leap := 0.9 * sqrt(lip.y - y)  # It leaves the edge at about two metres a second.
+		far = maxf(far, minf(leap, flat.length()))
+		bump = maxf(bump - 0.25, 0.0)
+		if world != null:
+			while far < flat.length() and world.land_top(lip.x + way.x * far, lip.z + way.z * far) > y - 0.5:
+				far += 0.35
+				bump = 1.0
+		var part := clampf((lip.y - y) / tall, 0.0, 1.0)
+		var wide := width * (0.40 + 0.22 * part + 0.08 * bump + 0.04 * sin(y * 0.9))
+		out.append([Vector3(lip.x + way.x * far, maxf(y, to.y), lip.z + way.z * far), wide, lerpf(0.66, 1.0, minf((lip.y - y) / 2.5, 1.0))])
+	# It churns where it lands, and quietens on its way out.
+	var foot: Vector3 = out[-1][0]
+	foot.y = to.y
+	out.append([foot + way * 0.5, width * 0.72, 0.64])
+	out.append([foot + way * 2.5, width * 0.95, 0.60])
+	var rest := (to - foot).dot(way)
+	var at := 5.5
+	while at < rest:
+		out.append([foot + way * at, width, lerpf(0.5, 0.2, minf(at / 16.0, 1.0))])
+		at += 3.5
 
 
 ## The cells that still water reaches from a place, over land as it was before anyone dug.

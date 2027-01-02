@@ -11,6 +11,14 @@ const LAYER := 1 << 1
 const WET_ABOVE := 0.35  # How far up from the water the bank stays wet.
 const WET_EACH := 9.0  # Metres of bank to one mark.
 
+const KINDS := {
+	"Coldrush": {"murk": 0.55, "deep_color": Color(0.060, 0.100, 0.100), "shallow_color": Color(0.130, 0.175, 0.165)},
+	"Blackwater": {"murk": 1.5, "chop": 0.5, "deep_color": Color(0.040, 0.042, 0.030), "shallow_color": Color(0.120, 0.100, 0.060)},
+	"The Roar": {"murk": 0.8},
+	"Sootwater": {"murk": 2.1, "chop": 0.7, "deep_color": Color(0.028, 0.030, 0.028), "shallow_color": Color(0.085, 0.080, 0.066), "foam_color": Color(0.40, 0.41, 0.38)},
+	"Veil Beck": {"murk": 0.6, "deep_color": Color(0.050, 0.082, 0.078), "shallow_color": Color(0.130, 0.160, 0.140)},
+}
+
 static var _look: ShaderMaterial
 static var _wet: ImageTexture
 static var _wet_shine: ImageTexture
@@ -24,13 +32,13 @@ static func look() -> ShaderMaterial:
 	return _look
 
 
-## Deep forest water, stained brown by the leaves that lie in it.
-static func brown() -> ShaderMaterial:
+## The water of one river, by name: clear off the mountain, brown in the pines, black with soot.
+static func of(river: String) -> ShaderMaterial:
+	if not KINDS.has(river):
+		return look()
 	var out: ShaderMaterial = look().duplicate()
-	out.set_shader_parameter("chop", 0.55)
-	out.set_shader_parameter("murk", 1.3)
-	out.set_shader_parameter("deep_color", Color(0.050, 0.055, 0.042))
-	out.set_shader_parameter("shallow_color", Color(0.135, 0.125, 0.085))
+	for what: String in KINDS[river]:
+		out.set_shader_parameter(what, KINDS[river][what])
 	return out
 
 
@@ -54,7 +62,8 @@ static func node(mesh: Mesh, material: Material) -> MeshInstance3D:
 	return out
 
 
-## A strip of water through `rows`, each [middle, width, white water]. Where it falls, it bulges
+## A strip of water through `rows`, each [middle, width, white water] and perhaps how many metres
+## the row bends up and down the stream, so that no step lies straight across. Where it falls, it bulges
 ## and a second, thinner sheet hangs in front.
 static func strip(rows: Array, across := 6) -> Mesh:
 	var tool := SurfaceTool.new()
@@ -82,11 +91,14 @@ static func strip(rows: Array, across := 6) -> Mesh:
 				var bulge := 0.0
 				if white > 0.7:
 					bulge = (0.10 + 0.14 * sheet) * (1.0 + sin(part * 17.0 + sheet * 2.0) * 0.6 + sin(far * 1.3 + part * 9.0) * 0.4)
+				var bend := Vector3.ZERO
+				if rows[i].size() > 3:
+					bend = Vector3(way.x, 0, way.z) * (sin(part * 5.3 + far * 0.05) + 0.6 * sin(part * 11.0 - far * 0.11)) * 0.6 * rows[i][3]
 				tool.set_color(Color(white, sheet, 0))
 				tool.set_uv(Vector2(part * wide, far))
 				tool.set_uv2(Vector2(part, wide))
 				tool.set_normal(out)
-				tool.add_vertex(at + side * (part - 0.5) * wide + out * bulge)
+				tool.add_vertex(at + side * (part - 0.5) * wide + out * bulge + bend)
 			if open:
 				for k in across:
 					var a := made - across - 1 + k
