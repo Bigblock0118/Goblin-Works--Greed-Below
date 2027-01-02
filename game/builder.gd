@@ -28,6 +28,7 @@ const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)
 
 var world: World
 var player: CharacterBody3D
+var voices
 var send: Callable  # Sends a command to the world (or to the co-op host).
 
 var build_mode := false
@@ -332,6 +333,9 @@ func tutorial_text() -> String:
 func _talk_npc(npc_name: String) -> void:
 	if aimed_node != null and aimed_node.has_method("speak"):
 		aimed_node.speak()
+	if npc_name in ["quartermaster", "scout", "tinker"] and voices != null and aimed_node != null:
+		voices.talk_to(npc_name, aimed_node)
+		return
 	match npc_name:
 		"grizzle":
 			if not ("dig" in unlocked_tools):
@@ -374,6 +378,8 @@ func _dig() -> void:
 			player.add_kick(feel.kick, feel.shake)
 		_spawn_debris(hit_point, hit_normal, 8, true)
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
+		if voices != null and Geo.site_at(hit_point) == "quarry":
+			voices.trigger_bark("on_ore_mined")
 		if tutorial_step == 1 and player.position.z < 9.5:
 			tutorial_step = 2
 

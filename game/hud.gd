@@ -89,6 +89,7 @@ var _tool_bar := HBoxContainer.new()
 var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
 var _tutorial := _label("", 17, GOLD)
+var _subtitle := _label("", 17, TEXT)
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
@@ -215,6 +216,11 @@ func show_tutorial(text: String) -> void:
 	_tutorial.get_parent().visible = text != "" and not is_open()
 
 
+func show_subtitle(speaker: String, text: String) -> void:
+	_subtitle.text = "" if text == "" else "%s: \"%s\"" % [speaker, text]
+	_subtitle.get_parent().visible = text != "" and not is_open()
+
+
 func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float) -> void:
 	_quarry_box.visible = visible_now and not is_open()
 	if not _quarry_box.visible:
@@ -294,6 +300,13 @@ func _make_centre() -> void:
 	tut_box.offset_top = 64
 	tut_box.visible = false
 	_centre.add_child(tut_box)
+	var sub_box := _boxed(_subtitle, 10)
+	sub_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	sub_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	sub_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	sub_box.offset_bottom = -200
+	sub_box.visible = false
+	_centre.add_child(sub_box)
 	for size: float in [8.0, 4.0]:  # A light dot with a dark rim shows on any ground.
 		var dot := Panel.new()
 		var look := StyleBoxFlat.new()

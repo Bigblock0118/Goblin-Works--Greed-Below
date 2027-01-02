@@ -71,6 +71,9 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-30, -10, -15), Vector3(-20, 4.5, -5), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
+		# Ruined camp terrace (Foreman's Apron) and eastern valley rim.
+		out.append(_block(Vector3(-28, -10, 6), Vector3(-11, 0.3, 22), Soil.GRAVEL, 0.5, 0.6))
+		out.append(_block(Vector3(18, -10, -10), Vector3(32, 3.5, 16), Soil.ROCK, 0.9, 0.8))
 	elif site == "grove":
 		# Rocky karst walls framing the silk hollow.
 		out.append(_block(Vector3(-24, -10, -28), Vector3(24, 9, -15), Soil.ROCK, 1.0, 0.4))

@@ -140,6 +140,60 @@ func _place_props(site_name: String) -> void:
 			ore.scale = Vector3.ONE * 1.6
 			ore.rotation_degrees.y = spot.x * 23.0
 			_scenery.add_child(ore)
+		_place_camp_npcs(o)
+		_place_trees(o)
+
+
+func _place_camp_npcs(o: Vector3) -> void:
+	var npcs: Array = [
+		["quartermaster", Vector3(-13.5, 0.3, 12.5), 35.0, {"skin": 1, "shirt": 1, "hat": "top_hat", "beard": "bushy"}],
+		["scout", Vector3(-15.5, 0.3, 15.2), 65.0, {"skin": 0, "shirt": 4, "eyewear": "goggles", "hat": "cap"}],
+		["tinker", Vector3(-11.2, 0.3, 14.8), -25.0, {"skin": 2, "shirt": 3, "eyewear": "monocle", "hat": "bandana"}],
+	]
+	for entry: Array in npcs:
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "npc:" + entry[0])
+		body.position = o + entry[1]
+		body.rotation_degrees.y = entry[2]
+		var shape := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.38
+		cap.height = 1.35
+		shape.shape = cap
+		shape.position.y = 0.68
+		body.add_child(shape)
+		var gob := Goblin.new()
+		var look := GoblinLook.plain().merged(entry[3], true)
+		GoblinLook.dress(gob, look)
+		gob.pose(0.0, 0.0, 0.0, 0.0)
+		body.add_child(gob)
+		_scenery.add_child(body)
+
+
+func _place_trees(o: Vector3) -> void:
+	var trunk_mat := Art.material("oak_board")
+	var leaf_mat := Art.material("grass")
+	for spot: Vector3 in [Vector3(-22.0, 0.3, 10.5), Vector3(-24.5, 0.3, 17.0), Vector3(-19.0, 0.3, 20.5), Vector3(14.5, 0.0, 14.0)]:
+		var tree := Node3D.new()
+		tree.position = o + spot
+		var trunk := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.24
+		cyl.bottom_radius = 0.36
+		cyl.height = 3.2
+		trunk.mesh = cyl
+		trunk.material_override = trunk_mat
+		trunk.position.y = 1.6
+		tree.add_child(trunk)
+		var crown := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 1.65
+		sph.height = 2.6
+		crown.mesh = sph
+		crown.material_override = leaf_mat
+		crown.position.y = 3.6
+		tree.add_child(crown)
+		_scenery.add_child(tree)
 
 
 func _place_pickups() -> void:

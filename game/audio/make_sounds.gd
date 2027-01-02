@@ -22,7 +22,11 @@ func _initialize() -> void:
 	_write(folder.path_join("furnace.wav"), _furnace())
 	_write(folder.path_join("blocked_machine.wav"), _blocked_machine())
 	_write(folder.path_join("goblin_grunts.wav"), _goblin_grunts())
-	print("Wrote 11 sounds to ", folder)
+	_write(folder.path_join("ambient_cave.wav"), _ambient_cave())
+	_write(folder.path_join("ambient_yard.wav"), _ambient_yard())
+	_write(folder.path_join("ambient_quarry.wav"), _ambient_quarry())
+	_write(folder.path_join("ambient_grove.wav"), _ambient_grove())
+	print("Wrote 15 sounds to ", folder)
 	quit()
 
 
@@ -440,3 +444,136 @@ func _write(path: String, samples: PackedFloat32Array) -> void:
 	file.store_buffer("data".to_ascii_buffer())
 	file.store_32(data_size)
 	file.store_buffer(data)
+
+
+func _amb_loop(src: PackedFloat32Array) -> PackedFloat32Array:
+	var n := src.size()
+	var fade := mini(int(0.45 * RATE), n / 4)
+	var out := src.duplicate()
+	for i in fade:
+		var w := float(i) / float(fade)
+		var a := src[i]
+		var b := src[n - fade + i]
+		out[i] = b * (1.0 - w) + a * w
+		out[n - fade + i] = a * (1.0 - w) + b * w
+	return _normalize(out)
+
+
+func _add_drip(out: PackedFloat32Array, start_sec: float, freq: float, vol: float) -> void:
+	var start := int(start_sec * RATE)
+	var dur := int(0.45 * RATE)
+	var phase := 0.0
+	for k in dur:
+		var idx := start + k
+		if idx >= out.size():
+			break
+		var t := float(k) / float(RATE)
+		var env := exp(-t * 14.0) * (1.0 - exp(-t * 220.0))
+		phase += TAU * (freq * (1.0 + 0.35 * exp(-t * 28.0))) / float(RATE)
+		out[idx] += sin(phase) * env * vol
+	# Faint echo.
+	var echo_start := start + int(0.19 * RATE)
+	phase = 0.0
+	for k in int(0.32 * RATE):
+		var idx := echo_start + k
+		if idx >= out.size():
+			break
+		var t := float(k) / float(RATE)
+		var env := exp(-t * 12.0) * (1.0 - exp(-t * 160.0))
+		phase += TAU * (freq * 0.98) / float(RATE)
+		out[idx] += sin(phase) * env * vol * 0.32
+
+
+func _ambient_cave() -> PackedFloat32Array:
+	rng.seed = 201
+	var n := int(6.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp1 := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp1 = lp1 * 0.985 + white * 0.015
+		lp2 = lp2 * 0.96 + lp1 * 0.04
+		var draft := 0.75 + 0.25 * sin(t * TAU / 6.0)
+		var hum := sin(t * TAU * 48.0) * 0.08 + sin(t * TAU * 72.0) * 0.04
+		out[i] = lp2 * 1.8 * draft + hum * 0.25
+	_add_drip(out, 0.75, 1180.0, 0.32)
+	_add_drip(out, 2.20, 940.0, 0.24)
+	_add_drip(out, 3.85, 1340.0, 0.28)
+	_add_drip(out, 5.10, 1060.0, 0.20)
+	return _amb_loop(out)
+
+
+func _ambient_yard() -> PackedFloat32Array:
+	rng.seed = 202
+	var n := int(6.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var hp := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp = lp * 0.93 + white * 0.07
+		hp = hp * 0.992 + lp * 0.008
+		var breeze := 0.45 + 0.45 * sin(t * TAU / 6.0) + 0.15 * sin(t * TAU * 2.0 / 6.0 + 1.1)
+		out[i] = (lp - hp) * breeze * 0.9
+	# Three distant birdsong chirps.
+	for chirp: Array in [[1.1, 2400.0, 0.16], [2.9, 2850.0, 0.13], [4.5, 2250.0, 0.15]]:
+		var start := int(float(chirp[0]) * RATE)
+		var base_f := float(chirp[1])
+		var vol := float(chirp[2])
+		var phase := 0.0
+		for k in int(0.18 * RATE):
+			var idx := start + k
+			if idx >= n:
+				break
+			var t := float(k) / float(RATE)
+			var env := sin(PI * t / 0.18)
+			var f := base_f + 420.0 * sin(t * 42.0) + 280.0 * (t / 0.18)
+			phase += TAU * f / float(RATE)
+			out[idx] += sin(phase) * env * vol
+	return _amb_loop(out)
+
+
+func _ambient_quarry() -> PackedFloat32Array:
+	rng.seed = 203
+	var n := int(6.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp_stream := 0.0
+	var lp_breeze := 0.0
+	var hp_stream := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp_stream = lp_stream * 0.82 + white * 0.18
+		hp_stream = hp_stream * 0.985 + lp_stream * 0.015
+		lp_breeze = lp_breeze * 0.96 + white * 0.04
+		var babble := 0.72 + 0.18 * sin(t * TAU * 3.0 / 6.0) + 0.10 * sin(t * TAU * 7.0 / 6.0 + 0.7)
+		var wind := 0.4 + 0.35 * sin(t * TAU / 6.0 + 1.4)
+		out[i] = (lp_stream - hp_stream) * babble * 0.85 + lp_breeze * wind * 0.6
+	return _amb_loop(out)
+
+
+func _ambient_grove() -> PackedFloat32Array:
+	rng.seed = 204
+	var n := int(6.0 * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp1 := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / float(RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		lp1 = lp1 * 0.97 + white * 0.03
+		lp2 = lp2 * 0.94 + lp1 * 0.06
+		var swell := 0.65 + 0.35 * sin(t * TAU / 6.0 + 0.8)
+		var hum := sin(t * TAU * 62.0) * 0.05 + sin(t * TAU * 93.0) * 0.03
+		out[i] = lp2 * 1.4 * swell + hum * 0.2
+	_add_drip(out, 0.9, 880.0, 0.22)
+	_add_drip(out, 2.7, 1120.0, 0.18)
+	_add_drip(out, 4.4, 960.0, 0.24)
+	return _amb_loop(out)

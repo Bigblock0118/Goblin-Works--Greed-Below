@@ -10,6 +10,7 @@ const Builder := preload("res://builder.gd")
 const Player := preload("res://player.gd")
 const Net := preload("res://net.gd")
 const GameSounds := preload("res://audio/game_sounds.gd")
+const Voices := preload("res://audio/voices.gd")
 const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
 
@@ -19,8 +20,11 @@ var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
 var sounds := GameSounds.new()
+var voices := Voices.new()
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
+var _last_iron := -1
+var _was_jammed := false
 var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
@@ -41,8 +45,11 @@ func _ready() -> void:
 	add_child(view)
 	builder.world = world
 	builder.player = player
+	builder.voices = voices
 	builder.send = send
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
+	voices.subtitle_changed.connect(builder.hud.show_subtitle)
+	add_child(voices)
 	net.name = "Net"
 	net.main = self
 	net.refused.connect(func(reason: String) -> void: builder.message = reason)
@@ -179,6 +186,19 @@ func run(command: Dictionary) -> String:
 func _physics_process(delta: float) -> void:
 	world.step(delta)  # Guests predict between updates; the host's state overrides.
 	net.send_position(player.position, player.rotation.y)
+	var iron_now := int(world.stock().get("iron", 0))
+	if _last_iron >= 0 and iron_now > _last_iron:
+		voices.trigger_bark("on_ingot_delivered")
+	_last_iron = iron_now
+	var jammed := false
+	for id: int in world.ids():
+		var st: String = str(world.state(id).get("status", ""))
+		if st.begins_with("blocked") or st.begins_with("stalled") or st.begins_with("stuck"):
+			jammed = true
+			break
+	if jammed and not _was_jammed:
+		voices.trigger_bark("on_machine_jammed")
+	_was_jammed = jammed
 	# Ground that was filled in around the player lifts them out.
 	if world.land_distance(player.position + Vector3.UP * 0.5) < 0.0:
 		player.position.y += 0.15

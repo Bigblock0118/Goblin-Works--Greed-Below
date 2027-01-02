@@ -34,6 +34,11 @@ var play_counts: Dictionary = {}
 var _streams: Dictionary = {}
 var _oneshots: Array[AudioStreamPlayer] = []
 var _oneshot_until: Array[float] = []
+var _amb_a: AudioStreamPlayer
+var _amb_b: AudioStreamPlayer
+var _amb_name := ""
+var _amb_fade := 1.0
+var _amb_active := 0
 var _loops: Dictionary = {}  # part id -> AudioStreamPlayer3D
 var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
@@ -59,11 +64,21 @@ func _ready() -> void:
 		add_child(one)
 		_oneshots.append(one)
 		_oneshot_until.append(0.0)
+	_amb_a = AudioStreamPlayer.new()
+	_amb_a.name = "AmbientA"
+	add_child(_amb_a)
+	_amb_b = AudioStreamPlayer.new()
+	_amb_b.name = "AmbientB"
+	add_child(_amb_b)
 	_apply_volumes()
 
 
 func _exit_tree() -> void:
 	_stop_all_loops()
+	if _amb_a != null:
+		_amb_a.stop()
+	if _amb_b != null:
+		_amb_b.stop()
 	for one in _oneshots:
 		one.stop()
 	for i in _oneshot_until.size():
@@ -157,6 +172,7 @@ func _physics_process(delta: float) -> void:
 	_step_wait = maxf(_step_wait - delta, 0.0)
 	_dig_wait = maxf(_dig_wait - delta, 0.0)
 	_place_wait = maxf(_place_wait - delta, 0.0)
+	_update_ambient(delta)
 	_cut_slices()
 	if not is_inside_tree() or world == null:
 		_stop_all_loops()
@@ -462,6 +478,38 @@ func _mark(sound_name: String) -> void:
 	play_counts[sound_name] = heard(sound_name) + 1
 
 
+func _ambient_for_player() -> String:
+	if player == null:
+		return ""
+	var p := player.position
+	var site := Geo.site_at(p)
+	if p.y < -2.0 or (site == "yard" and p.x >= 9.5 and p.x <= 22.5 and p.z >= 8.5 and p.z <= 22.0 and p.y < 3.5):
+		return "ambient_cave"
+	match site:
+		"quarry": return "ambient_quarry"
+		"grove": return "ambient_grove"
+		_: return "ambient_yard"
+
+
+func _update_ambient(delta: float) -> void:
+	if _amb_a == null or _amb_b == null:
+		return
+	var wanted := _ambient_for_player()
+	if wanted != _amb_name:
+		_amb_name = wanted
+		_amb_active = 1 - _amb_active
+		_amb_fade = 0.0
+		var active := _amb_a if _amb_active == 0 else _amb_b
+		var stream := stream_for(wanted)
+		active.stop()
+		if stream != null:
+			active.stream = stream
+			active.volume_db = -80.0
+			active.play()
+	_amb_fade = minf(1.0, _amb_fade + delta * 0.8)
+	_apply_volumes()
+
+
 func _apply_volumes() -> void:
 	var effects_db := _db(master_volume * effects_volume)
 	var machine_db := _db(master_volume * machine_volume)
@@ -471,6 +519,14 @@ func _apply_volumes() -> void:
 		var voice: AudioStreamPlayer3D = _loops[id]
 		if voice != null and is_instance_valid(voice):
 			voice.volume_db = machine_db
+	if _amb_a != null and _amb_b != null:
+		var active := _amb_a if _amb_active == 0 else _amb_b
+		var fading := _amb_b if _amb_active == 0 else _amb_a
+		var amb_base := master_volume * 0.35
+		active.volume_db = _db(amb_base * _amb_fade)
+		fading.volume_db = _db(amb_base * (1.0 - _amb_fade))
+		if _amb_fade >= 1.0 and fading.playing:
+			fading.stop()
 
 
 func _db(linear: float) -> float:

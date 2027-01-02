@@ -15,12 +15,20 @@ const NAMES: PackedStringArray = [
 	"furnace",
 	"blocked_machine",
 	"goblin_grunts",
+	"ambient_cave",
+	"ambient_yard",
+	"ambient_quarry",
+	"ambient_grove",
 ]
 
 const LOOPS: PackedStringArray = [
 	"waterwheel",
 	"crusher",
 	"furnace",
+	"ambient_cave",
+	"ambient_yard",
+	"ambient_quarry",
+	"ambient_grove",
 ]
 
 
