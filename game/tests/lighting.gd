@@ -10,6 +10,7 @@ static func run_all(suite: SceneTree) -> void:
 	_day(suite)
 	_works(suite)
 	_undergrowth(suite)
+	_trees(suite)
 
 
 static func _day(suite: SceneTree) -> void:
@@ -68,3 +69,25 @@ static func _undergrowth(suite: SceneTree) -> void:
 				on_road += 1 if near.distance_to(Vector2(at.x, at.z)) < 1.9 else 0
 		body.free()
 	suite.check(grown > 500 and on_road == 0, "turf and stones grow beside the road, not on it (%d, %d on it)" % [grown, on_road])
+
+
+static func _trees(suite: SceneTree) -> void:
+	var cheap := true
+	var rooted := true
+	var meshes: Array[Mesh] = []
+	for i in Trees.PINES:
+		meshes.append(Trees.pine(i))
+	for i in Trees.OAKS:
+		meshes.append(Trees.oak(i))
+	for mesh in meshes:
+		var corners := 0
+		for surface in mesh.get_surface_count():
+			corners += mesh.surface_get_array_len(surface)
+		cheap = cheap and corners / 3 < 3000 and mesh.get_surface_count() == 2
+		rooted = rooted and mesh.get_aabb().position.y < Trees.STUMP_HIGH and mesh.get_aabb().size.y > 4.0
+	suite.check(cheap, "a tree stays under 3000 triangles and two materials")
+	suite.check(rooted, "trees stand on the ground or on their stump")
+	var node := Trees.pine_node(1)
+	var far: GeometryInstance3D = node.get_child(0)
+	suite.check(node.visibility_range_end == far.visibility_range_begin and far.mesh.surface_get_array_len(0) <= 18, "far pines turn into flat pictures")
+	node.free()
