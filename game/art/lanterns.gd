@@ -12,6 +12,8 @@ const FLAME := Vector3(0, -0.285, 0)
 const CAMP_HOOK := Vector3(0.36, 1.38, 0)
 const POST_HOOK := Vector3(0.1, 0.535, 0)
 const POST_SIZE := 0.9
+const SET_HOOK := Vector3(0, 0.421, 0)
+const SPIKE_HOOK := Vector3(0, 0.0, 0.3)
 const WORK_FLAME := Vector3(0, -0.1, 0)
 const TORCH_FLAME := Vector3(0, 0.25, 0)
 
@@ -94,6 +96,18 @@ static func post(kit: Worn) -> void:
 static func hung(kit: Worn) -> void:
 	_chain(kit, Vector3.ZERO, Vector3(0, -0.1, 0))
 	candle(kit, Vector3(0, -0.1, 0), 1.15)
+
+
+## A lantern set down on a crate, a barrel or the ground. Its feet stand on the origin.
+static func set_down(kit: Worn) -> void:
+	candle(kit, SET_HOOK, 1.0, 0.6)
+
+
+## An iron spike driven into rock, with a lantern on its hooked end. The origin is the face of the rock, and +Z is out of it.
+static func spike(kit: Worn) -> void:
+	kit.forged([Vector3(0, -0.02, -0.12), Vector3(0.003, 0.0, 0.1), Vector3(0, 0.022, SPIKE_HOOK.z - 0.03), Vector3(0, 0.03, SPIKE_HOOK.z + 0.02)], [Vector2(0.012, 0.012), Vector2(0.016, 0.014), Vector2(0.013, 0.012), Vector2(0.009, 0.009)], Y, "iron_bar", 0.6)
+	_wire(kit, [Vector3(0, 0.022, SPIKE_HOOK.z - 0.02), Vector3(0, 0.006, SPIKE_HOOK.z - 0.012), Vector3(0, -0.004, SPIKE_HOOK.z), Vector3(0, 0.008, SPIKE_HOOK.z + 0.014)], 0.0045)
+	candle(kit, SPIKE_HOOK, 1.0, 0.3)
 
 
 ## A miner's oil lamp: a brass fount, a glass chimney in a wire cage, and a beaten copper hood that

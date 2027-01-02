@@ -1231,7 +1231,7 @@ static func fitting(kind: String) -> Mesh:
 
 ## Every one of those.
 const FITTINGS := ["belt_wheel", "lace", "rail_tie", "rail_leg", "hauler_wheel", "hauler_axle", "hauler_steering", "cart_truck", "cart_axle", "hook", "rod_end",
-	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle", "belt_frame", "belt_slats", "belt_drum", "belt_end", "belt_leg", "belt_trough", "camp_lantern", "hung_lantern"]
+	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle", "belt_frame", "belt_slats", "belt_drum", "belt_end", "belt_leg", "belt_trough", "camp_lantern", "hung_lantern", "set_lantern", "spike_lantern"]
 
 
 static func _fitting(kind: String) -> Mesh:
@@ -1240,6 +1240,8 @@ static func _fitting(kind: String) -> Mesh:
 	match kind:
 		"camp_lantern": Lanterns.camp_post(kit)
 		"hung_lantern": Lanterns.hung(kit)
+		"set_lantern": Lanterns.set_down(kit)
+		"spike_lantern": Lanterns.spike(kit)
 		"belt_wheel":
 			# Built up of oak cheeks on an iron-bound hub, with a groove worn smooth by the belt.
 			kit.turned(-X * 0.05, X, [Vector2(0, 0.045), Vector2(0, 0.148), Vector2(0.008, 0.158), Vector2(0.016, 0.158), Vector2(0.02, 0.138), Vector2(0.08, 0.138), Vector2(0.084, 0.158), Vector2(0.092, 0.158), Vector2(0.1, 0.148), Vector2(0.1, 0.045)], "oak_board", 24, 0.0015)
