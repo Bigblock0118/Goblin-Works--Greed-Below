@@ -1,6 +1,7 @@
 //! The state of the whole game, and questions about it.
 use crate::{
     ground,
+    goods::in_chest,
     history::HistoryEntry,
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
@@ -233,6 +234,8 @@ pub struct World {
     /// What each machine did in the last minute, and the seconds since anyone looked.
     pub(crate) meters: HashMap<Id, crate::meters::Meter>,
     pub(crate) since_look: f64,
+    /// What machines gave back to the stock as the last command took them away. Undo leaves it be.
+    pub(crate) given_back: Vec<(&'static str, i64)>,
 }
 
 impl World {
@@ -654,7 +657,7 @@ impl World {
                 any_powered = true;
             }
             if k == Kind::Chest && (pose_origin.y - quarry_origin.y) >= 6.0 {
-                delivered += s.input;
+                delivered += if matches!(in_chest(s), 2 | 5) { s.input } else { 0 };
             }
             match k {
                 Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
@@ -680,7 +683,7 @@ impl World {
                     if s.cargo == 1 {
                         crushed += count;
                     }
-                    let each = if s.cargo == 2 { 2 } else { 1 };
+                    let each = crate::recipes::cargo_iron_equiv(s.cargo);
                     in_flight += count * each;
                 }
                 _ => {}
@@ -856,7 +859,8 @@ pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
             let in_eq = if state.cargo == 2 { 2 } else { 1 };
             in_eq * state.input + 2 * (state.output + belt)
         }
-        Kind::Chest | Kind::TripHammer => 2 * state.input,
+        Kind::Chest => recipes::cargo_iron_equiv(in_chest(state)) * state.input,
+        Kind::TripHammer => 2 * state.input,
         _ => 0,
     }
 }
