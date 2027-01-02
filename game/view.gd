@@ -359,6 +359,8 @@ func _place_props(site_name: String) -> void:
 			_lantern_lights.append(fire)
 			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
 			body.add_child(SiteFx.flame(Vector3(0.0, 0.30, 0.0)))
+			Grime.trodden(_scenery, body.position, 4.6, world.land_top)
+			_scenery.add_child(Grime.mark(Grime.Kind.SOOT, body.position, 3.2, 2.8, body.rotation.y))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
@@ -1363,11 +1365,26 @@ func _sync_parts() -> void:
 				body.add_child(dial)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest", "hopper", "tipper"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
+			if Grime.UNDER.has(spec.k) and body.basis.y.y > 0.95 and absf(world.land_distance(body.position - Vector3(0, sz.y * 0.5, 0))) < 0.4:
+				Grime.under(body, spec.k, sz.y)
 			if spec.k in ["smelter", "blast_furnace"]:
 				var smoke := _make_puff_particles(Vector3(0.0, 0.56 if spec.k == "smelter" else 0.92, 0.0), false, 12)
 				smoke.emitting = false
 				smoke.name = "Smoke"
 				body.add_child(smoke)
+				# The fire inside lights the ground before it while it burns.
+				var blaze := OmniLight3D.new()
+				blaze.name = "Blaze"
+				blaze.position = Vector3(0.0, -sz.y * 0.15, sz.z * 0.5 + 0.45)
+				blaze.light_color = Color(1.0, 0.50, 0.18)
+				blaze.light_energy = 4.5
+				blaze.omni_range = 7.0
+				blaze.distance_fade_enabled = true
+				blaze.distance_fade_begin = 40.0
+				blaze.visible = false
+				blaze.set_meta("base_energy", blaze.light_energy)
+				body.add_child(blaze)
+				_lantern_lights.append(blaze)
 				_smelter_smoke[id] = smoke
 			elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"]:
 				var dust := SiteFx.dust(Vector3(0.0, 0.45, 0.0))
@@ -1482,6 +1499,9 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = str(pst.get("status", "")).contains("crushing")
 				else:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
+				var blaze := nodes[id].get_node_or_null("Blaze") as OmniLight3D
+				if blaze != null:
+					blaze.visible = smoke.emitting
 
 
 func spark_look() -> StandardMaterial3D:

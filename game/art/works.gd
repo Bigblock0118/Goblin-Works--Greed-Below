@@ -13,6 +13,7 @@ static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniL
 	var lamps: Array[OmniLight3D] = []
 	var o := Geo.origin("quarry")
 	if site == "quarry":
+		_soil(parent, [["hoist", o + Vector3(-22.6, 0, 1.0), 6.0], ["tent", o + Vector3(-5.6, 0, 26.0), 7.0], ["timber", o + Vector3(-11.5, 0, 25.0), 5.0], ["hoist", o + Vector3(24.5, 0, 2.0), 6.0]], height)
 		_stand(parent, "hoist", o + Vector3(-24.9, 0.35, 1.0), 0.0, lamps)
 		_stand(parent, "mine", o + Vector3(-28.9, 5.35, -4.2), 0.0, lamps)
 		_stand(parent, "walk", o + Vector3(-26.9, 5.4, 4.4), 0.0, lamps)
@@ -30,7 +31,18 @@ static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniL
 			var at: Vector3 = spot[1]
 			at.y = height.call(at.x, at.z) - 0.05
 			_stand(parent, spot[0], at, spot[2], lamps)
+			_soil(parent, [[spot[0], at, 7.0]], height)
 	return lamps
+
+
+## The ground that the people who work here have spoiled, as [what stands there, where, how wide].
+static func _soil(parent: Node3D, spots: Array, height: Callable) -> void:
+	for spot: Array in spots:
+		Grime.trodden(parent, spot[1], spot[2], height)
+		if spot[0] in ["hoist", "crane"]:
+			var at: Vector3 = spot[1] + Vector3(0.6, 0, 0.8)
+			at.y = height.call(at.x, at.z)
+			parent.add_child(Grime.mark(Grime.Kind.OIL, at, 2.6, 2.0, at.x))
 
 
 static func _stand(parent: Node3D, kind: String, at: Vector3, yaw: float, lamps: Array[OmniLight3D]) -> void:
@@ -90,9 +102,11 @@ static func _lamps(kind: String) -> Array:
 		"hoist":
 			return [[Vector3(1.45, 9.9, 1.3), 1.6, 7.0]]
 		"mine":
-			return [[Vector3(0.55, 1.9, 0.0), 2.6, 6.5]]
+			return [[Vector3(0.55, 1.9, 0.0), 3.4, 8.0]]
 		"walk":
 			return [[Vector3(0.95, 1.55, -2.0), 1.3, 6.0]]
+		"tent":
+			return [[Vector3(0, 1.55, 1.2), 2.2, 7.5]]  # Canvas lit from inside shows far across the valley.
 	return []
 
 
