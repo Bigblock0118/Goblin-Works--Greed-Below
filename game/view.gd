@@ -5,6 +5,7 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const GoblinNpc := preload("res://npc.gd")
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
@@ -18,6 +19,7 @@ var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
 var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
 var _scenery := Node3D.new()
+var _lantern_lights: Array[OmniLight3D] = []
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -95,6 +97,7 @@ func _place_props(site_name: String) -> void:
 			light.light_energy = 1.6
 			light.omni_range = 8.0
 			mesh.add_child(light)
+			_lantern_lights.append(light)
 		elif item[0] == "sign":
 			var lbl := Label3D.new()
 			lbl.text = "Get the iron up here.\nHow is your problem."
@@ -165,28 +168,23 @@ func _place_pickups() -> void:
 		_scenery.add_child(body)
 
 
-func _place_npcs() -> void:
-	var o := Geo.origin("yard")
-	var npcs: Array = [
-		["grizzle", Vector3(14.8, 0.0, 13.5), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
-		["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4}],
-		["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4}],
-	]
+func _place_npcs(site_name: String) -> void:
+	var o := Geo.origin(site_name)
+	var npcs: Array = []
+	if site_name == "yard":
+		npcs = [
+			["grizzle", Vector3(14.8, 0.0, 13.5), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
+			["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4}],
+			["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4}],
+		]
+	elif site_name == "quarry":
+		npcs = [
+			["grizzle", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
+		]
 	for entry: Array in npcs:
-		var body := StaticBody3D.new()
-		body.set_meta("tag", "npc:" + entry[0])
-		body.position = o + entry[1]
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(0.7, 1.4, 0.7)
-		shape.shape = box
-		shape.position.y = 0.7
-		body.add_child(shape)
-		var gob := Goblin.new()
-		GoblinLook.dress(gob, GoblinLook.plain().merged(entry[3], true))
-		gob.go(Vector3.ZERO, entry[2])
-		body.add_child(gob)
-		_scenery.add_child(body)
+		var npc := GoblinNpc.new()
+		npc.setup(entry[0], o + entry[1], entry[2], entry[3], player)
+		_scenery.add_child(npc)
 
 
 func _clear(parent: Node) -> void:
@@ -199,13 +197,16 @@ func refresh() -> void:
 	var here := Geo.site_at(player.position)
 	if here != site:
 		site = here
+		_lantern_lights.clear()
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
 		_place_props(site)
 		if site == "yard":
 			_place_pickups()
-			_place_npcs()
+			_place_npcs("yard")
+		elif site == "quarry":
+			_place_npcs("quarry")
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:
@@ -292,6 +293,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	for i in _lantern_lights.size():
+		var light := _lantern_lights[i]
+		if is_instance_valid(light):
+			light.light_energy = 1.5 + sin(t * 7.3 + i * 2.1) * 0.14 + cos(t * 13.1 + i) * 0.08
 	_laid = 0
 	_advanced.clear()
 	_delta = delta
