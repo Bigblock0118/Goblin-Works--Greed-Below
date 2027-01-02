@@ -226,7 +226,6 @@ static func _trip_hammer(kit: Worn, size: Vector3) -> void:
 	for high: float in [0.1, 0.29]:
 		kit.hoop(Vector3(-0.42, low + high, 0), Y, 0.226, 0.045, 0.016, "iron_bar", 18)
 	kit.forged([Vector3(-0.42, low + 0.34, 0), Vector3(-0.42, low + 0.4, 0), Vector3(-0.42, low + 0.49, 0), Vector3(-0.42, low + 0.52, 0)], [Vector2(0.15, 0.15), Vector2(0.12, 0.12), Vector2(0.115, 0.115), Vector2(0.11, 0.11)], Z, "iron_plate", 0.3, 0.0, 0.0, 0.9)
-	kit.bar(Vector3(-0.47, low + 0.542, 0.0), Vector3(-0.37, low + 0.542, 0.02), 0.08, 0.04, Y, "embers", 0.003)
 	# Scale knocked off the work.
 	for i in 12:
 		var way := Basis(Y, i * 2.4) * Vector3(0.16 + 0.05 * kit._luck.randf(), 0, 0)

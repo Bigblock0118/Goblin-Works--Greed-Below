@@ -26,7 +26,7 @@ const OUT := {
 	"sawmill": {"hub": Vector3.ZERO, "back": Vector2(0.1, -0.15), "lip": Vector2(0.62, -0.28), "wide": 0.36, "hid": 0.1,
 			"faces": {Vector3.BACK: 0.0, Vector3.FORWARD: 0.0, Vector3.RIGHT: 0.19, Vector3.LEFT: 0.19}},
 	"trip_hammer": {"hub": Vector3(-0.42, 0, 0), "back": Vector2(-0.1, -0.12), "lip": Vector2(0.33, -0.22), "wide": 0.22, "hid": 0.05,
-			"faces": {Vector3.BACK: 0.21, Vector3.FORWARD: 0.21, Vector3.LEFT: 0.0}},
+			"faces": {Vector3.BACK: 0.21, Vector3.FORWARD: 0.21}},
 	"hopper": {"hub": Vector3.ZERO, "back": Vector2(-0.08, -0.22), "lip": Vector2(0.46, -0.29), "wide": 0.2, "hid": 0.1,
 			"faces": {Vector3.BACK: 0.0, Vector3.FORWARD: 0.0, Vector3.RIGHT: 0.0, Vector3.LEFT: 0.0}},
 }

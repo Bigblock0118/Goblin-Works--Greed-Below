@@ -47,6 +47,7 @@ var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
 var _rails := RailsView.new()
 var _belts := BeltView.new()
+var _sorters := SorterView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -1361,6 +1362,7 @@ func _sync_parts() -> void:
 		if wanted.get(id) != _signatures.get(id):
 			_let_go(self, nodes[id])
 			nodes.erase(id)
+			_sorters.forget(id)
 			_signatures.erase(id)
 			_smelter_smoke.erase(id)
 	var from := Time.get_ticks_usec()
@@ -1752,8 +1754,6 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
-		elif spec.k == "flap_gate":
-			_flap(id, spec, delta)
 		elif spec.k == "dock":
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
@@ -1774,6 +1774,10 @@ func _process(delta: float) -> void:
 			HaulerView.roll(id, nodes[id], world, delta)
 		if Ports.OUT.has(spec.k):
 			OutletView.step(nodes[id], world, id, delta)
+		if MachineHands.POSTS.has(spec.k):
+			MachineHands.step(nodes[id], id, spec.k, str(world.machine_state(id)), eye(), delta, world)
+		if spec.k == "flap_gate":
+			_sort(id, spec, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and spec.k != "flap_gate" and not world.part(spec.to).is_empty():
@@ -1863,25 +1867,24 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 			_lay(Models.cargo(Cargo.model(loads[i] if i < loads.size() else cargo)), belt.place(st.belt[i] / length))
 
 
-## Leans a flap gate's flap away from where the last thing went, and lays its two troughs.
-func _flap(id: int, spec: Dictionary, delta: float) -> void:
+## The goblin at a sorting table, what it throws, and the two troughs that take that on.
+func _sort(id: int, spec: Dictionary, delta: float) -> void:
 	var pose := world.pose(id)
-	var side := 0.0
+	var troughs: Array = [null, null]
 	for outlet: int in [spec.to, spec.alt]:
 		if world.part(outlet).is_empty():
 			continue
 		var there := world.pose(outlet).origin + Vector3.UP * World.size_of(world.part(outlet)).y * 0.5
 		var way := 1.0 if (pose.affine_inverse() * there).x >= 0.0 else -1.0
-		if (outlet == spec.to) == (int(world.state(id).goal) == 0):
-			side = way
-		var mouth := pose * Vector3(way * 0.42, -0.26, 0)
-		var end := Vector3(there.x, minf(there.y + 0.1, mouth.y), there.z)
-		_run("trough", mouth, end.move_toward(mouth, 0.35))
-	var flap: Node3D = nodes[id].get_node("Moving")
-	flap.position = Models.FlapGate.PIVOT
-	flap.rotation.z = move_toward(flap.rotation.z, side * Models.FlapGate.LEAN, delta * 6.0)
+		var mouth := pose * (Models.SortingTable.MOUTH * Vector3(way, 1, 1) + Vector3(way * 0.01, -0.02, 0))
+		var end := Vector3(there.x, minf(there.y + 0.1, mouth.y), there.z).move_toward(mouth, 0.35)
+		_run("trough", mouth, end)
+		troughs[1 if way > 0.0 else 0] = pose.affine_inverse() * end + Vector3.UP * 0.06
+	if nodes[id].global_position.distance_to(eye()) < MachineHands.SEEN:
+		for each: Array in _sorters.step(nodes[id], world, id, troughs, delta):
+			_lay(Models.cargo(Cargo.model(each[0])), pose * (each[1] as Transform3D))
 	if spec.set >= 2:
-		_lay(Models.cargo(Cargo.model(int(spec.set) - 2)), pose * Transform3D(Basis.from_scale(Vector3.ONE * 0.7), Models.FlapGate.SAMPLE))
+		_lay(Models.cargo(Cargo.model(int(spec.set) - 2)), pose * Transform3D(Basis.from_scale(Vector3.ONE * 0.7), Models.SortingTable.SAMPLE * Vector3(1, 1, -_sorters.behind(id))))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.

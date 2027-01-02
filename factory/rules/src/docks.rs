@@ -35,11 +35,11 @@ impl World {
     /// Where a clamp really goes: beside the rail aimed at, on the side aimed at.
     pub(crate) fn dock_spot(&self, place: &Place) -> Result<Place, String> {
         let rail = self.find(place.on).filter(|&at| self.part_at(at).kind == Kind::Rail);
-        let Some(rail) = rail else { return Err("A docking clamp goes on a rail partway along a track.".into()) };
+        let Some(rail) = rail else { return Err("A cart catch goes on a rail partway along a track.".into()) };
         let inner = self.wiring.beside(rail).len() > 1;
         ensure(inner, "Carts stop at the ends by themselves. Aim at a rail in between.")?;
         let taken = self.save.machines.iter().any(|m| m.part.kind == Kind::Dock && m.part.on == place.on);
-        ensure(!taken, "That rail already has a docking clamp.")?;
+        ensure(!taken, "That rail already has a cart catch.")?;
         let whole = self.wiring.whole_track(rail);
         let track = self.wiring.track_from(whole[0]);
         let base = self.wiring.nodes[rail].base.origin;

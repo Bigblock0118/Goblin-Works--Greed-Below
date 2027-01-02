@@ -82,7 +82,7 @@ static func _gate(t: SceneTree) -> void:
 	for i in 11:
 		w.execute({"c": "adjust", "id": gate, "dir": 1})
 	var said := "\n".join(Cargo.gate_lines(w, gate, func(id: int) -> String: return "#%d" % id))
-	t.check(said == "First outlet: #%d. Second: #%d\nIt sends coal to the first outlet, the rest to the second" % [left, right], "the panel says what it sorts (%s)" % said)
+	t.check(said == "First outlet: #%d. Second: #%d\nThe goblin sends coal to the first outlet, the rest to the second" % [left, right], "the panel says what it sorts (%s)" % said)
 	for i in int(5.0 / TICK):
 		w.step(TICK)
 	t.check(w.state(left).in == 1 and w.state(left).cargo == 9 and w.state(right).in == 2, "coal goes one way and ingots the other")

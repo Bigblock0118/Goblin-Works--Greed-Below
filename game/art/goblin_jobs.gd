@@ -10,7 +10,7 @@ const BROW := {"goblin": Vector3(0.0, 1.225, -0.12), "goblin_grumpy": Vector3(0.
 		"goblin_scout": Vector3(0.0, 1.215, -0.075), "goblin_tinker": Vector3(0.0, 1.21, -0.125)}
 ## The tool each job is done with.
 const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet", "sup": "spoon"}
-const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen", "sup"]
+const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen", "sup", "sort", "smith"]
 
 
 ## Lays one moment of a job over the pose the goblin already has.
@@ -80,6 +80,13 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 		"listen":  # Nods along, one hand on a hip.
 			bends = {"head": Vector3(-0.05 + maxf(0.0, sin(time * 7.0)) * -0.18, 0, 0.1),
 				"left_arm": Vector3(-0.1, 0, -0.8), "left_forearm": Vector3(0.2, 0, 1.4)}
+		"sort":  # Bent over the tray, turning with what it throws. `_toss` places its hands.
+			var at := _tossed(goblin)
+			bends = {"spine": Vector3(-0.3, clampf(-at.x * 1.1, -0.5, 0.5), 0), "head": Vector3(-0.1, clampf(-at.x * 1.2, -0.6, 0.6), 0)}
+		"smith":  # Holds iron under a hammer, leans back from each blow and turns it over between them.
+			var iron := iron(goblin)
+			bends = {"spine": Vector3(-0.22 + iron.origin.z * 0.5 + 0.15, 0, 0), "head": Vector3(-0.15, sin(time * 0.7) * 0.15, 0),
+				"left_leg": Vector3(0.3, 0, -0.1), "left_shin": Vector3(-0.35, 0, 0), "right_leg": Vector3(-0.2, 0, 0.1)}
 		"sup":  # Over the pot. Its spoon hand is placed by `_spoon`.
 			bends = {"spine": Vector3(-0.16, 0, 0), "head": Vector3(-0.08, sin(time * 0.6) * 0.2, 0)}
 		_:
@@ -92,11 +99,40 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 		_wipe_brow(goblin, resting(time), time)
 	if job == "sup":
 		_spoon(goblin, time)
+	elif job == "sort":
+		_toss(goblin)
+	elif job == "smith":
+		for side: String in ["left", "right"]:
+			var out := -1.0 if side == "left" else 1.0
+			GoblinGrip.reach(goblin, side, iron(goblin) * Vector3(out * 0.05, 0.0, 0.27), Vector3(-out * 0.3, 0.1, -1.0), Vector3(-out, -0.1, 0.0), Vector3(out, -0.7, 0.3))
 	# Whatever the legs are doing, the lowest boot stays on the ground.
 	var hips := goblin.skeleton.find_bone("hips")
 	goblin.skeleton.set_bone_pose_position(hips, goblin.skeleton.get_bone_pose_position(hips) + Vector3.DOWN * goblin.sole())
 	if job == "haul":
 		goblin.hold_load()
+
+
+## The tongs with the hot iron in them, from a smith's feet. They turn over and shift a little on the anvil.
+static func iron(goblin: Goblin) -> Transform3D:
+	var beat := fposmod(goblin._time / 3.3, 1.0)
+	var turn := floorf(goblin._time / 3.3) * PI / 2 + smoothstep(0.55, 0.75, beat) * PI / 2
+	var shift := sin(floorf(goblin._time / 3.3) * 2.1) * 0.04
+	return Transform3D(Basis(Vector3.RIGHT, -0.24) * Basis(Vector3.BACK, turn), Vector3(shift, 0.67, -0.41 + 0.03 * sin(beat * TAU)))
+
+
+## Where the thing is that it sorts, as it sees it. SorterView says so in "sorts": where that is from its
+## feet, and whether it still has hold of it.
+static func _tossed(goblin: Goblin) -> Vector3:
+	return Basis(Vector3.UP, goblin.rotation.y).inverse() * (goblin.get_meta("sorts", [Vector3.ZERO])[0] as Vector3)
+
+
+## A hand on each side of it, and flung open once it is let go.
+static func _toss(goblin: Goblin) -> void:
+	var at := _tossed(goblin)
+	var apart := 0.1 if goblin.get_meta("sorts", [Vector3.ZERO, false])[1] else 0.2
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		GoblinGrip.reach(goblin, side, at + Vector3(out * apart, 0.0, 0.03), Vector3(-out * 0.2, -0.25, -1.0), Vector3(-out, -0.1, 0.0), Vector3(out, -0.6, 0.3))
 
 
 ## How far into a breather it is: 0 while it works, 1 while it has stopped.

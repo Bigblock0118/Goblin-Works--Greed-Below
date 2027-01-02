@@ -137,11 +137,11 @@ impl World {
             return Ok(Vec::new());
         };
         let near = self.route(at, end).is_ok();
-        ensure(near, "A flap gate drops things into what is within 3 m and no higher. Put a belt or chute there.")?;
+        ensure(near, "A sorting table drops things into what is within 3 m and no higher. Put a belt or chute there.")?;
         if [part.to, part.alt].contains(&to) {
             return Ok(vec![self.change(gate, |_| ())]);
         }
-        ensure(part.to == 0 || part.alt == 0, "Both outlets are in use. Press O on the flap gate to clear them.")?;
+        ensure(part.to == 0 || part.alt == 0, "Both outlets are in use. Press O on the sorting table to clear them.")?;
         Ok(vec![self.change(gate, |part| if part.to == 0 { part.to = to } else { part.alt = to })])
     }
 

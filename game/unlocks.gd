@@ -17,7 +17,7 @@ const GROUPS := {
 		"why": "For a crew that somebody has paid at least once."},
 	6: {"title": "Steam", "part": "steam_engine", "parts": "the Steam Boiler",
 		"why": "Pipes want copper, and gauges want brass. The marsh has the copper."},
-	7: {"title": "Rails & Haulers", "part": "cart", "parts": "Rail, Mine Cart, Docking Clamp and Hauler",
+	7: {"title": "Rails & Haulers", "part": "cart", "parts": "Rail, Mine Cart, Cart Catch and Hauler",
 		"why": "Marta Spann wants a steady load, and rails are how you keep it steady."},
 	8: {"title": "Blast Furnace", "part": "blast_furnace", "parts": "the Blast Furnace",
 		"why": "It needs a lining that won't melt: brick from marsh clay, and limestone from the mountain."},

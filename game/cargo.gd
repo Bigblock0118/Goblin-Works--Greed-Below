@@ -63,7 +63,7 @@ static func gate_lines(world: Object, id: int, name_of: Callable) -> Array[Strin
 	var second := "Nothing yet. Press L to choose one" if spec.alt == 0 else str(name_of.call(spec.alt))
 	out.append("First outlet: %s. Second: %s" % [name_of.call(spec.to), second])
 	if spec.rods.is_empty():
-		out.append("It %s" % world.flap_says(spec.set))
+		out.append("The goblin %s" % world.flap_says(spec.set))
 	else:
 		out.append("A rod works it: everything goes to the second outlet while it is pulled")
 	return out

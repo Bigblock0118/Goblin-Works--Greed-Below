@@ -17,7 +17,7 @@ Three orders go up on the order board once the quarry has sent 20 ingots to the 
 Sell from the camp's stores by hand, or switch a rim cart on. It empties the chests on the quarry rim of that one good by itself, unless an order wants it. Each sale lowers that price a little, and ten a minute is as much as it can bear.
 
 Coin buys supplies and room for more goblins. It never buys a machine."""
-const LOGIC := "A lever, trip plate, governor, linkage or timer pulls rods. Press L on it and on a clutch, winch, ram or hinge to join them. T pulls a lever by hand. A governor pulls while its driveshaft turns fast enough, and a timer passes a pull on after a few seconds."
+const LOGIC := "A lever, trip plate, governor, linkage or hourglass pulls rods. Press L on it and on a clutch, winch, ram or hinge to join them. T pulls a lever by hand. A governor pulls while its driveshaft turns fast enough, and an hourglass passes a pull on once its sand has run through."
 
 
 ## The pages, each {title, text}.

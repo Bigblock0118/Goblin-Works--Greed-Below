@@ -212,7 +212,7 @@ impl Kind {
         match self {
             Wheel => "waterwheel",
             Sheave => "rope pulley",
-            FlapGate => "flap gate",
+            FlapGate => "sorting table",
             Bevel => "bevel gear",
             Shaft => "driveshaft",
             Joint => "universal joint",
@@ -244,7 +244,7 @@ impl Kind {
             BlastFurnace => "blast furnace",
             RunicRelay => "runic relay",
             Cart => "mine cart",
-            Dock => "docking clamp",
+            Dock => "cart catch",
             _ => self.name(),
         }
     }

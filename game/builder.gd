@@ -1347,7 +1347,7 @@ func aim_text() -> String:
 		keys.append("E   load 1 ingot (%d/4)" % int(world.state(aimed_id).get("in", 0)))
 		keys.append("T   mode (%s)" % ("Mechanisms" if int(world.state(aimed_id).get("goal", 0)) != 0 else "Fittings x3"))
 	elif spec.k == "water_pipe":
-		keys.append("E   caulk leaky joint (Marsh Slime)" if int(spec.get("tier", 0)) == 0 else "Sealed pipe (%d PSI)" % int(world.state(aimed_id).get("out", 0)))
+		keys.append("E   caulk leaky joint (Marsh Slime)" if int(spec.get("tier", 0)) == 0 else "Sealed. Water pushes at %d of 100 here" % int(world.state(aimed_id).get("out", 0)))
 	elif spec.k == "steam_engine":
 		keys.append("E   load charcoal/coal (%d/6)" % int(world.state(aimed_id).get("in", 0)))
 	elif spec.k == "blast_furnace":
@@ -1436,7 +1436,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 		if not pulled.is_empty():
 			lines.append("Pulls the %s%s" % [", ".join(pulled), " when full" if spec.k in ["bin", "chest"] else ""])
 		elif spec.k in PULLS:
-			lines.append("Press L on it and a clutch, winch, ram, hinge, linkage or timer to join them with a rod.")
+			lines.append("Press L on it and a clutch, winch, ram, hinge, linkage or hourglass to join them with a rod.")
 	return lines
 
 
