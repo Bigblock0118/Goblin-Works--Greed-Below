@@ -24,6 +24,7 @@ const SOURCES := {
 	"brass": ["Brass", "make 2 from 1 copper and 1 ingot at a Field Workbench"],
 	"silk": ["Silk", "gather it from webs in the grove with E"],
 	"steel": ["Steel", "smelt it in a Blast Furnace with Bellows"],
+	"buttons": ["Buttons", "tip made goods at Old Tolliver's cart, by the order board"],
 	"raw_crystal": ["Raw crystal", "pick it up in the old workshop"],
 	"crystal": ["Cut crystal", "cut it from raw crystal at a Blacksmith Anvil"],
 	"brick": ["Brick", "bake 2 from 2 clay and 1 charcoal at a Field Workbench"],
@@ -111,6 +112,8 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 	if problem.begins_with("Reverse-engineer"):
 		var kit := GoblinFactory.part_kit(kind)
 		return "Press E on the Camp Workbench and unlock the %s." % Unlocks.title(kit) if kit > 0 else ""
+	if problem.begins_with("Old Tolliver"):
+		return "%s, for buttons. His cart stands by the order board, and made goods earn buttons." % Unlocks.title(GoblinFactory.part_kit(kind))
 	if problem.begins_with("Place waterwheels"):
 		return "Aim down into running water: the brook, the gorge river or a waterfall."
 	if problem.begins_with("Blocked by ground"):

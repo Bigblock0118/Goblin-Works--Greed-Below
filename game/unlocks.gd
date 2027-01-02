@@ -23,6 +23,19 @@ const GROUPS := {
 		"why": "It needs a lining that won't melt: brick from marsh clay, and limestone from the mountain."},
 	9: {"title": "Runestones", "part": "runic_relay", "parts": "the Runic Relay",
 		"why": "Dwarf work. The deep has the silver, and the old workshop has the crystal."},
+	10: {"title": "Bins & Hoppers", "part": "hopper", "parts": "Bin and Hopper",
+		"why": "For a crew with more than one basket to fill."},
+}
+## What Old Tolliver sells for buttons. Nobody needs any of it to get on.
+const WARES := {
+	21: {"title": "Stairs", "image": "stairs", "why": "Kinder on the knees than a ladder."},
+	22: {"title": "Guardrails", "image": "guardrail", "why": "Fewer goblins over the edge."},
+	23: {"title": "Posts & Work-Lamps", "image": "post_lantern", "why": "Lantern posts, and lamps to hang."},
+	24: {"title": "Flap Gate", "image": "flap_gate", "why": "Sends a belt two ways in turn."},
+	25: {"title": "Slime Pads", "image": "slime_pad", "why": "Bounce up, or land soft."},
+	41: {"title": "Crew Cooking Pots", "image": "gear_pot", "why": "Your workers wear them. Mostly clean.", "hat": "pot"},
+	42: {"title": "Crew Pointy Hats", "image": "gear_pointy", "why": "Your workers look wise from afar.", "hat": "pointy"},
+	43: {"title": "Crew Top Hats", "image": "gear_top_hat", "why": "For workers who have arrived.", "hat": "top_hat"},
 }
 const DEEDS := {
 	"pick_up": "Take %d ingots out by hand",
@@ -34,7 +47,21 @@ const DEEDS := {
 
 
 static func title(kit: int) -> String:
-	return GROUPS.get(kit, {"title": "Group %d" % kit}).title
+	return GROUPS.get(kit, WARES.get(kit, {"title": "Group %d" % kit})).title
+
+
+## Why a part can't be built yet.
+static func locked(kit: int) -> String:
+	return ("Locked. Old Tolliver sells %s for buttons" if WARES.has(kit) else "Locked. Unlock the %s at the Camp Workbench") % title(kit)
+
+
+## The hats that the crew has for its workers.
+static func hats(groups: Array) -> Array[String]:
+	var out: Array[String] = []
+	for group: Dictionary in groups:
+		if group.bought and WARES.get(int(group.kit), {}).has("hat"):
+			out.append(WARES[int(group.kit)].hat)
+	return out
 
 
 ## "Crush 12 ore with nobody cranking: 7 of 12", or "" for a group that only wants goods.

@@ -229,7 +229,7 @@ func _state(entry: Dictionary, have: Dictionary) -> Dictionary:
 			if int(cost.get(id, 0)) > 0:
 				out.cost[id] = int(cost[id])
 		if world != null and not bool(world.kind_unlocked(entry.key)):
-			out.blocked = "Locked"
+			out.blocked = Unlocks.locked(GoblinFactory.part_kit(entry.key))
 	return out
 
 

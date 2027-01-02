@@ -277,11 +277,11 @@ func open_workbench() -> void:
 	open_crafting("workbench")
 
 
-func open_orders() -> void:
+func open_orders(at := 0) -> void:
 	order_board.world = world
 	_pause_player(true)
 	order_board.pictures = builder.hud.pictures()
-	order_board.open()
+	order_board.open(at)
 
 
 func open_crafting(mode := "pocket") -> void:

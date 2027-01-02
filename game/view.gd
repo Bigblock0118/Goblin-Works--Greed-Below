@@ -37,6 +37,7 @@ var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
 var _incident_boards: Array[Node3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
+var _crew_hats: Array[String] = []
 var _last_hour := ""
 var _yard_grizzle: GoblinNpc = null
 var social := GoblinSocial.new()
@@ -266,6 +267,7 @@ func _place_props(site_name: String) -> void:
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
 			["order_board", Vector3(13.4, 0.0, -8.2), 70.0],
+			["button_cart", Vector3(12.2, 0.0, -5.6), 80.0],
 			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
 			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
 			["stone_wall", Vector3(16.0, -1.75, -3.72), 0.0], ["stone_wall", Vector3(19.5, -1.75, -3.74), 180.0],
@@ -285,6 +287,7 @@ func _place_props(site_name: String) -> void:
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
 			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0, false],
 			["order_board", Vector3(-10.4, 12.0, -12.4), 160.0],
+			["button_cart", Vector3(-7.7, 12.0, -12.7), 172.0],
 			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0, true],
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
@@ -385,7 +388,7 @@ func _place_props(site_name: String) -> void:
 			holder.add_child(SiteProps.model(kind))
 		else:
 			var mesh := MeshInstance3D.new()
-			mesh.mesh = Models.prop(kind)
+			mesh.mesh = ButtonCart.mesh() if kind == "button_cart" else Models.prop(kind)
 			holder.add_child(mesh)
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
@@ -403,6 +406,8 @@ func _place_props(site_name: String) -> void:
 			holder.add_child(Signs.lettering([["Get the iron up here", Vector3(0, 1.18, 0.0875), 0.2, 1.25], ["How is your problem", Vector3(0, 0.92, 0.0875), 0.2, 1.25]]))
 		elif kind == "order_board":
 			holder.add_child(Signs.lettering([["Orders", Vector3(0, 1.62, 0.0875), 0.25, 1.1]]))
+		elif kind == "button_cart":
+			holder.add_child(Signs.lettering(ButtonCart.SIGN))
 		elif kind == "incident_board":
 			_incident_boards.append(holder)
 			_chalk_up(holder, 0)
@@ -501,6 +506,11 @@ func _make_prop_body(kind: String) -> Node3D:
 			b.size = Vector3(2.3, 3.6, 1.15)
 			col.shape = b
 			col.position.y = 1.8
+		"button_cart":
+			var b := BoxShape3D.new()
+			b.size = ButtonCart.SOLID[0]
+			col.shape = b
+			col.position = ButtonCart.SOLID[1]
 		"sign", "incident_board", "order_board":
 			var b := BoxShape3D.new()
 			b.size = Vector3(1.5, 1.85, 0.22)
@@ -523,7 +533,7 @@ func _make_prop_body(kind: String) -> Node3D:
 		_:
 			col.queue_free()
 			return body
-	if kind == "order_board":
+	if kind in ["order_board", "button_cart"]:
 		body.set_meta("tag", kind)
 	body.add_child(col)
 	return body
@@ -1261,9 +1271,21 @@ func _crew_thinks(delta: float) -> void:
 	crew.think(delta, _npcs.values(), world, player.position, deep)
 
 
+## Each worker wears one of the hats that the crew bought from Old Tolliver.
+func _give_hat(worker: Goblin, id: int) -> void:
+	var look: Dictionary = worker.get_meta("look")
+	GoblinLook.dress(worker, look if _crew_hats.is_empty() else look.merged({"hat": _crew_hats[id % _crew_hats.size()]}, true))
+
+
 func _sync_workers() -> void:
 	if world == null:
 		return
+	if Engine.get_process_frames() % 30 == 0:
+		var hats := Unlocks.hats(world.unlocks())
+		if hats != _crew_hats:
+			_crew_hats = hats
+			for id: int in _worker_nodes:
+				_give_hat(_worker_nodes[id].get_node("Goblin"), id)
 	var list: Array = world.workers_list()
 	var seen: Dictionary = {}
 	for item: Variant in list:
@@ -1288,7 +1310,8 @@ func _sync_workers() -> void:
 			gob.name = "Goblin"
 			gob.top_level = true  # It moves itself, so that its legs see how far it has gone.
 			var seed_v: int = int(wd.get("look_seed", 1))
-			GoblinLook.dress(gob, GoblinLook.plain().merged({"body": GoblinBody.KINDS.keys()[posmod(seed_v, GoblinBody.KINDS.size())], "skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
+			gob.set_meta("look", GoblinLook.plain().merged({"body": GoblinBody.KINDS.keys()[posmod(seed_v, GoblinBody.KINDS.size())], "skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
+			_give_hat(gob, wid)
 			body.add_child(gob)
 			add_child(body)
 			_worker_nodes[wid] = body

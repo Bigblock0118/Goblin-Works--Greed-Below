@@ -59,7 +59,7 @@ static func menu(suite: SceneTree) -> void:
 static func _hurdles(suite: SceneTree, craft: CanvasLayer) -> void:
 	var world: RefCounted = preload("res://world.gd").new()
 	world.execute({"c": "start_campaign"})
-	suite.check(world.unlocks().size() == Unlocks.GROUPS.size() and world.unlocks().all(func(group: Dictionary) -> bool: return Unlocks.GROUPS.has(int(group.kit)) and (group.deed == "" or Unlocks.DEEDS.has(group.deed)) and group.goods.all(func(good: Array) -> bool: return Guide.SOURCES.has(good[0]))), "every group of machines has a name, words for its hurdle and somewhere to get its materials")
+	suite.check(world.unlocks().size() == Unlocks.GROUPS.size() + Unlocks.WARES.size() and world.unlocks().all(func(group: Dictionary) -> bool: return (Unlocks.GROUPS.has(int(group.kit)) or Unlocks.WARES.has(int(group.kit))) and (group.deed == "" or Unlocks.DEEDS.has(group.deed)) and group.goods.all(func(good: Array) -> bool: return Guide.SOURCES.has(good[0]))), "every group of machines has a name, words for its hurdle and somewhere to get its materials")
 	var all: Dictionary = world.data
 	all.crushed_alone = 7
 	all.wood = 50

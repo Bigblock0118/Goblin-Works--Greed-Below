@@ -1210,6 +1210,9 @@ func aim_text() -> String:
 		elif aimed_tag == "order_board":
 			lines.append("Order Board")
 			lines.append("E   Read the letters")
+		elif aimed_tag == "button_cart":
+			lines.append("Old Tolliver's Button Cart")
+			lines.append("E   See what he sells")
 		elif aimed_tag == "motherlode_hoist":
 			lines.append("Grand Motherlode Hoist (Act 5)")
 			lines.append("E   Commission Hoist (2 Steel, 1 Crystal, 1 Silver)")
@@ -1444,7 +1447,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 func _glow_on_aimed() -> void:
 	var now: Node = null
 	if aimed_id == 0 and is_instance_valid(aimed_node):
-		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "order_board", "mishap_log:", "brazier", "web:", "motherlode"]:
+		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "order_board", "button_cart", "mishap_log:", "brazier", "web:", "motherlode"]:
 			if aimed_tag.begins_with(start):
 				now = aimed_node as Node
 	if now == _glowing:
@@ -2131,10 +2134,13 @@ func press(code: Key, ctrl := false) -> void:
 			if aimed_id != 0 and not hologram_locked and not mine:
 				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
 			elif wide:
-				width = clampf(width + direction * size_step, 0.5, 6.0)
+				width = clampf(width + direction * size_step, 0.5, 6.0 if world == null else minf(6.0, world.longest(kind)))
 			else:
 				var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
-				length = clampf(length + direction * size_step, limits[0], limits[1])
+				var most: float = minf(limits[1], world.longest(kind)) if world != null else limits[1]
+				length = clampf(length + direction * size_step, limits[0], most)
+				if direction > 0 and length >= most and most < float(limits[1]):
+					message = "Longer ones come with Winches & Lifts."
 		KEY_BACKSPACE:
 			if aimed_id != 0:
 				_do({"c": "safe_reset", "id": aimed_id}, "Safe reset: machine parked at start, cargo intact.")
@@ -2271,6 +2277,8 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "morning"}, "Rested by the fire until crisp morning.")
 			elif aimed_tag == "order_board":
 				open_orders.call()
+			elif aimed_tag == "button_cart":
+				open_orders.call(3)
 			elif aimed_tag == "camp_bench":
 				if open_workbench.is_valid():
 					open_workbench.call()
@@ -2778,5 +2786,7 @@ func _ping_aimed() -> void:
 		label = "Camp Workbench"
 	elif aimed_tag == "order_board":
 		label = "Order Board"
+	elif aimed_tag == "button_cart":
+		label = "Button Cart"
 	send_ping.call(hit_point, label)
 	message = "Pinged: " + label

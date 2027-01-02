@@ -6,7 +6,9 @@ extends CanvasLayer
 signal closed
 
 const MarketPage := preload("res://menus/market_page.gd")
-const PAGES := ["Orders", "Sell", "Buy"]
+const ButtonPage := preload("res://menus/button_page.gd")
+const PAGES := ["Orders", "Sell", "Buy", "Button Cart"]
+const CART := 3
 
 var world
 var on_take: Callable  # Takes an order's number, or 0 to put it back. Returns why not, or "".
@@ -17,6 +19,8 @@ var page := 0
 
 var _panel := Control.new()
 var _market := MarketPage.new()
+var _cart := ButtonPage.new()
+var _title := UiKit.heading("Order Board", 28)
 var _tabs: Array[Button] = []
 var _coin := UiKit.label("", 17, UiKit.GOLD)
 var _letters := HBoxContainer.new()
@@ -37,10 +41,9 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 12)
 	middle.add_child(UiKit.boxed(column, "satchel"))
 	var top := HBoxContainer.new()
-	var title := UiKit.heading("Order Board", 28)
-	title.custom_minimum_size.x = 210
+	_title.custom_minimum_size.x = 210
 	top.add_theme_constant_override("separation", 8)
-	top.add_child(title)
+	top.add_child(_title)
 	for i in PAGES.size():
 		var tab := UiKit.button(PAGES[i], 16, 36)
 		tab.custom_minimum_size.x = 110
@@ -58,8 +61,10 @@ func _ready() -> void:
 	column.add_child(_letters)
 	_market.add_theme_constant_override("separation", 10)
 	column.add_child(_market)
+	column.add_child(_cart)
 	column.add_child(_message)
 	column.add_child(_market.said)
+	column.add_child(_cart.said)
 	_panel.hide()
 
 
@@ -67,8 +72,8 @@ func is_open() -> bool:
 	return _panel.visible
 
 
-func open() -> void:
-	turn_to(0)
+func open(at := 0) -> void:
+	turn_to(at)
 	_panel.show()
 
 
@@ -94,21 +99,30 @@ func turn_to(to: int) -> void:
 	page = to
 	_message.text = ""
 	_market.said.text = ""
+	_cart.said.text = ""
 	refresh()
 
 
 ## Changes whenever something on the open page does.
 func _seen() -> int:
-	return hash([page, world.orders() if page == 0 else world.market()])
+	return hash([page, world.orders() if page == 0 else world.market() if page < CART else [world.button_cart(), world.unlocks()]])
 
 
 func refresh() -> void:
 	for i in _tabs.size():
 		_tabs[i].add_theme_stylebox_override("normal", UiKit.box("button_on" if i == page else "button"))
 	_shown = _seen()
-	_coin.text = "%d coin" % int(world.stock().get("coin", 0))
+	_coin.text = "%d coin" % int(world.stock().get("coin", 0)) if page != CART else ""
 	_letters.visible = page == 0
-	_market.visible = page > 0
+	_market.visible = page in [1, 2]
+	_cart.visible = page == CART
+	_title.text = "Tolliver's Cart" if page == CART else "Order Board"
+	if page == CART:
+		_cart.world = world
+		_cart.send = send
+		_cart.pictures = pictures
+		_cart.fill()
+		return
 	if page > 0:
 		_market.world = world
 		_market.send = send

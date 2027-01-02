@@ -217,6 +217,9 @@ func _ready() -> void:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 2.0, 0.7)
 	for gear: String in ["miner_cap", "goggles", "pot"]:
 		_pictures["gear_" + gear] = _picture(GoblinGear.model(gear), 1.5)
+	for hat: String in ["pointy", "top_hat"]:
+		_pictures["gear_" + hat] = _picture(GoblinGear.model(hat), 1.5)
+	_pictures.buttons = _picture(ButtonCart.buttons(), 1.6)
 	for weapon: String in Arms.ALL:
 		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 2.0, 0.5 if weapon in ["skillet", "kettle"] else 0.0)
 	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0, 0.6)

@@ -16,7 +16,9 @@ Three orders go up on the order board once the quarry has sent 20 ingots to the 
 
 Sell from the camp's stores by hand, or switch a rim cart on. It empties the chests on the quarry rim of that one good by itself, unless an order wants it. Each sale lowers that price a little, and ten a minute is as much as it can bear.
 
-Coin buys supplies and room for more goblins. It never buys a machine."""
+Coin buys supplies and room for more goblins. It never buys a machine.
+
+Old Tolliver's cart stands by the order board. Tip him made goods and he leaves you buttons, by hand or from the rim like a sale. Each button takes a little more than the last, up to a point. Buttons buy nicer building parts and hats for your workers, and nothing you need to get on."""
 const LOGIC := "A lever, trip plate, governor, linkage or timer pulls rods. Press L on it and on a clutch, winch, ram or hinge to join them. T pulls a lever by hand. A governor pulls while its driveshaft turns fast enough, and a timer passes a pull on after a few seconds."
 
 
