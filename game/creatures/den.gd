@@ -634,7 +634,7 @@ func picture() -> Dictionary:
 	var hearts := {}
 	for who: int in goblins:
 		hearts[who] = [goblins[who].hp, goblins[who].down]
-	var out := {"warning": warning, "pressure": pressure, "hearts": hearts, "grub": {}, "beasts": [], "webs": habits.webs.keys()}
+	var out := {"warning": warning, "focus": focus, "pressure": pressure, "hearts": hearts, "grub": {}, "beasts": [], "webs": habits.webs.keys()}
 	for beast: Dictionary in beasts:
 		out.beasts.append({"id": beast.id, "kind": beast.kind, "at": beast.at, "face": beast.face, "mood": beast.mood, "hp": beast.hp})
 	if not out.beasts.is_empty():
