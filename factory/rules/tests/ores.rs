@@ -69,11 +69,6 @@ fn run(world: &mut World, seconds: f64) {
     }
 }
 
-fn status(world: &World, id: Id) -> String {
-    state(world, id).status.to_string()
-}
-
-
 #[test]
 fn a_miner_digs_what_its_seam_holds() {
     for (seam, cargo) in [COPPER, SILVER, COAL, LIMESTONE].into_iter().enumerate() {
