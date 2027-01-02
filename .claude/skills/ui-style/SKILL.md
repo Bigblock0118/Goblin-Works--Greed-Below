@@ -19,5 +19,5 @@ The rules and the table of which piece is for what are in `docs/art-style.md`, "
 Add it to `art/ui/make_ui.py` (its `ALL` table) and to `PIECES` in `game/art/ui.gd`. Run `python3 art/ui/make_ui.py <name>` (needs numpy, pillow, scipy). Never edit the PNGs by hand.
 
 ## Check
-- Add a new screen, panel or tab to `game/tests/ui_look.gd`, which only checks what it lists (the tutorial sheet is `hud.show_tutorial`, given a dictionary). It runs as part of `tests/run_tests.gd`.
+- Add a new screen, panel or tab to `game/tests/ui_look.gd`, which only checks what it lists (the tutorial sheet is `hud.show_tutorial`, given a dictionary). It runs as part of the game suites (running-tests skill).
 - Picture it and look (taking-pictures skill, `--hud`).
