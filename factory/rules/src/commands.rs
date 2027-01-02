@@ -45,6 +45,9 @@ pub enum Command {
     Harvest {
         web: i64,
     },
+    Chop {
+        tree: i64,
+    },
     Collect(Id),
     Feed(Id),
     Unlock,
@@ -189,6 +192,12 @@ impl World {
                 let new = (0..self.layout.webs).contains(&web) && self.save.webs.insert(web);
                 ensure(new, "Already harvested.")?;
                 self.save.stock.silk += 1;
+                Ok(())
+            }
+            Command::Chop { tree } => {
+                let new = (0..16).contains(&tree) && self.save.trees.insert(tree);
+                ensure(new, "Already chopped.")?;
+                self.save.stock.wood += 12;
                 Ok(())
             }
             Command::Collect(id) => {

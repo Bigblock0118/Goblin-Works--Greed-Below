@@ -743,5 +743,9 @@ static func tool(kind: String) -> Mesh:
 			"build":
 				kit.bar(Vector3(0, 0.26, -0.12), Vector3(0, 0.26, 0.14), 0.08, 0.10, Y, "iron_bar")
 				kit.bar(Vector3(0, 0.30, 0.07), Vector3(0, 0.30, 0.16), 0.055, 0.04, Y, "brass")
+			"axe":
+				kit.bar(Vector3(0, 0.26, -0.06), Vector3(0, 0.26, 0.06), 0.065, 0.065, Y, "iron_bar")
+				kit.bar(Vector3(0, 0.26, 0.04), Vector3(0, 0.26, 0.23), 0.032, 0.18, Y, "iron_bar")
+				kit.bar(Vector3(0, 0.26, 0.22), Vector3(0, 0.26, 0.25), 0.016, 0.21, Y, "brass")
 		_made[key] = kit.build()
 	return _made[key]

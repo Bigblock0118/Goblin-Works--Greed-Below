@@ -14,6 +14,7 @@ const DIG_EVERY := 0.52  # Seconds between strikes while digging.
 const TOOL_FEEL := {
 	"dig": {"speed": 2.1, "lag": 1.35, "kick": -2.4, "shake": 0.022},
 	"fill": {"speed": 2.5, "lag": 1.15, "kick": -1.4, "shake": 0.012},
+	"axe": {"speed": 2.4, "lag": 1.2, "kick": -2.0, "shake": 0.018},
 	"level": {"speed": 2.8, "lag": 1.0, "kick": -1.0, "shake": 0.008},
 	"ramp": {"speed": 2.3, "lag": 1.25, "kick": -1.8, "shake": 0.016},
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
@@ -23,8 +24,8 @@ const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
-const TOOLS := ["dig", "fill", "level", "ramp"]
-const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
+const TOOLS := ["dig", "fill", "axe", "level", "ramp"]
+const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
 
 var world: World
 var player: CharacterBody3D
@@ -33,7 +34,7 @@ var send: Callable  # Sends a command to the world (or to the co-op host).
 
 var build_mode := false
 var tool := "dig"
-var unlocked_tools: Array[String] = ["dig", "fill", "level", "ramp"]
+var unlocked_tools: Array[String] = ["dig", "fill", "axe", "level", "ramp"]
 var build_unlocked := true
 var tutorial_step := -1  # -1 = off (all unlocked), 0..5 = active tutorial steps
 var kind := "deck"
@@ -86,6 +87,9 @@ var _debris_root := Node3D.new()
 var _debris: Array[Dictionary] = []
 var _rock_mat: Material
 var _dirt_mat: Material
+var _wood_mat: Material
+var _wire_good := StandardMaterial3D.new()
+var _wire_bad := StandardMaterial3D.new()
 
 
 func _ready() -> void:
@@ -97,6 +101,10 @@ func _ready() -> void:
 	add_child(_debris_root)
 	_rock_mat = Art.material("quarry_rock")
 	_dirt_mat = Art.material("earth")
+	_wood_mat = Art.material("oak_board")
+	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)], [_wire_bad, Color(1.0, 0.3, 0.25, 0.9)]]:
+		wp[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		wp[0].albedo_color = wp[1]
 	add_child(hud)
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
@@ -165,12 +173,32 @@ func aim(force_build := false) -> void:
 		var seat := -0.025 if aimed_id == 0 and not upright else 0.0
 		var at: Vector3 = sides[normal] + normal * (extent + seat)
 		if snap:
-			# Line up with the part being built on. Parts are rarely on the world's own grid.
-			var grid := FINE_GRID if Input.is_physical_key_pressed(KEY_SHIFT) else GRID
+			# Edge-to-edge / corner snapping when building on a deck or beam without Shift.
+			var fine := Input.is_physical_key_pressed(KEY_SHIFT)
+			var grid := FINE_GRID if fine else GRID
 			var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
-			for axis in 3:
-				if absf(normal[axis]) < 0.5:
-					at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], grid)
+			var snapped_edge := false
+			if not fine and aimed_id != 0 and kind in ["deck", "beam", "hinge"]:
+				var onto := world.part(aimed_id)
+				if onto.get("k") in ["deck", "beam"] and absf(normal.y) > 0.5:
+					var onto_xf := world.pose(aimed_id)
+					var onto_sz := World.size_of(onto)
+					var local_hit := onto_xf.affine_inverse() * hit_point
+					var edge_x := absf(absf(local_hit.x) - onto_sz.x * 0.5)
+					var edge_z := absf(absf(local_hit.z) - onto_sz.z * 0.5)
+					if edge_x < 0.45 and edge_x <= edge_z:
+						var sgn := 1.0 if local_hit.x >= 0.0 else -1.0
+						if kind == "deck":
+							at = onto_xf * Vector3(sgn * (onto_sz.x + size.x) * 0.5, 0.0, 0.0)
+							snapped_edge = true
+					elif edge_z < 0.45 and kind == "deck":
+						var sgn := 1.0 if local_hit.z >= 0.0 else -1.0
+						at = onto_xf * Vector3(0.0, 0.0, sgn * (onto_sz.z + size.z) * 0.5)
+						snapped_edge = true
+			if not snapped_edge:
+				for axis in 3:
+					if absf(normal[axis]) < 0.5:
+						at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], grid)
 		command.p = at
 		candidate = command
 		problem = world.place_problem(command)
@@ -314,7 +342,7 @@ func start_tutorial() -> void:
 
 
 func unlock_all() -> void:
-	unlocked_tools = ["dig", "fill", "level", "ramp"]
+	unlocked_tools = ["dig", "fill", "axe", "level", "ramp"]
 	build_unlocked = true
 	if tool == "":
 		tool = "dig"
@@ -335,32 +363,29 @@ func tutorial_text() -> String:
 func _talk_npc(npc_name: String) -> void:
 	if aimed_node != null and aimed_node.has_method("speak"):
 		aimed_node.speak()
-	if npc_name in ["quartermaster", "scout", "tinker"] and voices != null and aimed_node != null:
-		voices.talk_to(npc_name, aimed_node)
-		return
 	match npc_name:
-		"grizzle":
+		"grizzle", "quartermaster":
 			if not ("dig" in unlocked_tools):
 				unlocked_tools.append("dig")
 				tool = "dig"
 				build_mode = false
 				if tutorial_step == 0:
 					tutorial_step = 1
-				message = "Grizzle: \"Here's me Pickaxe! Whack that dirt mound (Left-click)!\""
+				message = "Grizzle: \"Here's me Pickaxe! Whack that cave-in rock (Left-click)!\""
 			elif tutorial_step == 1:
-				message = "Grizzle: \"Don't look at me, whack that dirt mound with Left-click!\""
+				message = "Grizzle: \"Don't look at me, whack that cave-in rock with Left-click!\""
 			else:
 				message = "Grizzle: \"I'm supervising! Go see Splinter or hit F2 for the Quarry!\""
-		"splinter":
-			for t: String in ["fill", "level", "ramp"]:
+		"splinter", "scout":
+			for t: String in ["fill", "axe", "level", "ramp"]:
 				if not (t in unlocked_tools):
 					unlocked_tools.append(t)
 			tool = "fill"
 			build_mode = false
 			if tutorial_step >= 0 and tutorial_step <= 2:
 				tutorial_step = 3
-			message = "Splinter: \"Dropped the Shovel, Rake & Grader—they're yours! Move some dirt!\""
-		"clank":
+			message = "Splinter: \"Take the Shovel, Axe, Rake & Grader! Move dirt or chop oak!\""
+		"clank", "tinker":
 			build_unlocked = true
 			build_mode = true
 			if tutorial_step >= 0 and tutorial_step <= 4:
@@ -399,8 +424,6 @@ func _execute_tool_impact(action: String) -> void:
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			_do({"c": "dig", "p": hit_point, "size": dig_size})
-			if voices != null and Geo.site_at(hit_point) == "quarry":
-				voices.trigger_bark("on_ore_mined")
 			if tutorial_step == 1 and player.position.z < 9.5:
 				tutorial_step = 2
 		"fill":
@@ -429,6 +452,18 @@ func _execute_tool_impact(action: String) -> void:
 			_do({"c": "fill", "p": hit_point, "size": dig_size})
 			if tutorial_step == 3:
 				tutorial_step = 4
+		"axe":
+			if not aimed_tag.begins_with("tree:"):
+				message = "Aim at an oak tree to chop timber!"
+				return
+			var feel: Dictionary = TOOL_FEEL.axe
+			if player.has_method("add_kick"):
+				player.add_kick(feel.kick, feel.shake)
+			_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
+			var tree_idx := int(aimed_tag.get_slice(":", 1))
+			_do({"c": "chop", "tree": tree_idx}, "+12 Timber!")
+			if voices != null:
+				voices.trigger_bark("on_tree_chopped")
 		"level":
 			if not _on_land():
 				return
@@ -468,8 +503,6 @@ func _dig() -> void:
 			player.add_kick(feel.kick, feel.shake)
 		_spawn_debris(hit_point, hit_normal, 8, true)
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
-		if voices != null and Geo.site_at(hit_point) == "quarry":
-			voices.trigger_bark("on_ore_mined")
 		if tutorial_step == 1 and player.position.z < 9.5:
 			tutorial_step = 2
 
@@ -480,8 +513,8 @@ func _use_tool() -> void:
 	_start_tool_swing(tool)
 
 
-func _spawn_debris(at: Vector3, normal: Vector3, count: int, is_rock: bool) -> void:
-	var mat := _rock_mat if is_rock else _dirt_mat
+func _spawn_debris(at: Vector3, normal: Vector3, count: int, is_rock: bool, mat_override: Material = null) -> void:
+	var mat := mat_override if mat_override != null else (_rock_mat if is_rock else _dirt_mat)
 	for i in count:
 		var mesh := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -538,6 +571,33 @@ func _draw_preview() -> void:
 			foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			foot.transform = Transform3D(xf.basis, xf.origin - xf.basis.y * (sz.y * 0.5))
 			_ghosts.add_child(foot)
+			# Crisp wireframe outline + forward facing arrow.
+			var wire := ImmediateMesh.new()
+			wire.surface_begin(Mesh.PRIMITIVE_LINES)
+			var h := sz * 0.5
+			var corners: Array[Vector3] = [
+				Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z),
+				Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
+			]
+			for edge: Array in [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]:
+				wire.surface_add_vertex(corners[edge[0]])
+				wire.surface_add_vertex(corners[edge[1]])
+			# Forward facing arrow on top (-Z).
+			var top_y := h.y + 0.06
+			var arrow_len := maxf(h.z * 0.8, 0.35)
+			wire.surface_add_vertex(Vector3(0, top_y, 0))
+			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+			wire.surface_add_vertex(Vector3(-0.16, top_y, -arrow_len + 0.18))
+			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+			wire.surface_add_vertex(Vector3(0.16, top_y, -arrow_len + 0.18))
+			wire.surface_end()
+			var wnode := MeshInstance3D.new()
+			wnode.mesh = wire
+			wnode.material_override = _wire_good if problem == "" else _wire_bad
+			wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wnode.transform = xf
+			_ghosts.add_child(wnode)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
@@ -708,7 +768,7 @@ func _physics_process(delta: float) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if Input.is_physical_key_pressed(KEY_X) and _next_dig <= 0.0:
 			_dig()
-		elif not build_mode and tool in ["dig", "fill"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
+		elif not build_mode and tool in ["dig", "fill", "axe"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
 			_start_tool_swing(tool)
 	_message_left -= delta
 	_next_push -= delta
@@ -815,21 +875,52 @@ func set_look(look: Dictionary) -> void:
 
 
 func _build_arms() -> void:
-	_skin_mat.albedo_color = GoblinLook.COLORS.skin[0][1]
-	_skin_mat.roughness = 0.78
+	var canvas_base := Art.material("canvas")
+	if canvas_base is StandardMaterial3D:
+		_shirt_mat = (canvas_base as StandardMaterial3D).duplicate()
 	_shirt_mat.albedo_color = GoblinLook.COLORS.shirt[0][1]
-	_shirt_mat.roughness = 0.9
+	_skin_mat.albedo_color = GoblinLook.COLORS.skin[0][1]
+	_skin_mat.roughness = 0.72
+	var leather_mat := Art.material("leather")
+	var brass_mat := Art.material("brass")
 	for pair: Array in [[_right_arm, true], [_left_arm, false]]:
 		var arm: Node3D = pair[0]
 		var is_right: bool = pair[1]
 		_arms.add_child(arm)
-		_add_capsule(arm, Vector3(0, -0.04, 0.13), 0.048, 0.24, _shirt_mat)
-		_add_capsule(arm, Vector3(0, -0.01, -0.03), 0.034, 0.18, _skin_mat)
-		_add_hand(arm, Vector3(0, 0.0, -0.14), Vector3(0.045, 0.036, 0.05), _skin_mat)
-		var thumb_x := -0.042 if is_right else 0.042
-		_add_hand(arm, Vector3(thumb_x, 0.025, -0.13), Vector3(0.018, 0.022, 0.028), _skin_mat)
+		# Rolled cloth sleeve.
+		_add_capsule(arm, Vector3(0, -0.04, 0.14), 0.052, 0.25, _shirt_mat)
+		# Leather wrist cuff / bracer with two brass rivets and cross-laces.
+		_add_capsule(arm, Vector3(0, -0.02, 0.03), 0.044, 0.075, leather_mat)
+		var rside := -0.044 if is_right else 0.044
+		_add_hand(arm, Vector3(rside, -0.01, 0.03), Vector3(0.010, 0.010, 0.010), brass_mat)
+		_add_hand(arm, Vector3(0.0, 0.022, 0.03), Vector3(0.010, 0.010, 0.010), brass_mat)
+		var rope_mat := Art.material("rope")
+		for li in 3:
+			var lz := 0.006 + li * 0.022
+			var lace := MeshInstance3D.new()
+			var lbox := BoxMesh.new()
+			lbox.size = Vector3(0.028, 0.008, 0.007)
+			lace.mesh = lbox
+			lace.material_override = rope_mat
+			lace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lace.position = Vector3(rside * 0.35, 0.028, lz)
+			lace.rotation_degrees = Vector3(0, 28.0 if li % 2 == 0 else -28.0, 0)
+			arm.add_child(lace)
+		# Tapered green goblin forearm + palm.
+		_add_capsule(arm, Vector3(0, -0.01, -0.055), 0.033, 0.14, _skin_mat)
+		_add_hand(arm, Vector3(0, 0.0, -0.14), Vector3(0.046, 0.032, 0.052), _skin_mat)
+		# 4 articulated curled fingers wrapping toward the tool grip.
+		for fi in 4:
+			var fx := (-0.030 + fi * 0.020) * (1.0 if is_right else -1.0)
+			var curl_off := -0.012 if fi in [1, 2] else -0.008
+			_add_hand(arm, Vector3(fx, 0.012, -0.182 + curl_off * 0.5), Vector3(0.012, 0.014, 0.024), _skin_mat)
+			_add_hand(arm, Vector3(fx, -0.008, -0.195), Vector3(0.011, 0.013, 0.018), _skin_mat)
+		# Angled thumb with knuckle joint.
+		var thumb_x := -0.044 if is_right else 0.044
+		_add_hand(arm, Vector3(thumb_x, 0.016, -0.135), Vector3(0.016, 0.016, 0.024), _skin_mat)
+		_add_hand(arm, Vector3(thumb_x * 0.85, 0.032, -0.155), Vector3(0.014, 0.015, 0.020), _skin_mat)
 	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_tool.position = Vector3(0, 0.04, -0.15)
+	_hand_tool.position = Vector3(0, 0.04, -0.16)
 	_hand_tool.rotation_degrees = Vector3(-8, 0, 0)
 	_right_arm.add_child(_hand_tool)
 
@@ -892,7 +983,10 @@ func shape_text() -> String:
 		size = "%.1f x %.1f m   " % [length, width]
 	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
 	var snap_text := "fine" if snap and Input.is_physical_key_pressed(KEY_SHIFT) else ("on" if snap else "off")
-	return "%s%s%s   turned %d°   snapping %s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text]
+	var dist_text := ""
+	if not candidate.is_empty() and player != null:
+		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
+	return "%s%s%s   turned %d°   snapping %s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text]
 
 
 ## What a click would do here, or why it can't.
@@ -1034,6 +1128,10 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_Z:
 			if ctrl:
 				_do({"c": "undo"})
+			elif "axe" in unlocked_tools:
+				tool = "axe"
+				build_mode = false
+				_start_tool_swing("axe")
 		KEY_Y:
 			if ctrl:
 				_do({"c": "redo"})

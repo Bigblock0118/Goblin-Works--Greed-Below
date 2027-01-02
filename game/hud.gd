@@ -33,7 +33,14 @@ const PARTS := {
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
 }
-const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH]
+const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
+const CATEGORIES := [
+	["Structure", ["beam", "deck", "chest", "bin"]],
+	["Motion & Lifting", ["hinge", "ram", "winch", "sheave"]],
+	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
+	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
+	["Quarry Machines", ["miner", "crusher", "smelter"]],
+]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
@@ -65,7 +72,7 @@ const RED := Color(1.0, 0.58, 0.48)
 const BACK := Color(0.08, 0.06, 0.045, 0.82)
 
 ## The part on each of SLOT_KEYS. The others are only in the inventory.
-var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner", "crusher", "smelter", "bin"]
+var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
 
 var _chosen := ""
@@ -86,10 +93,14 @@ var _slot_boxes: Array[PanelContainer] = []
 var _slot_pictures: Array[TextureRect] = []
 var _slot_names: Array[Label] = []
 var _tool_bar := HBoxContainer.new()
+var _part_bar := HBoxContainer.new()
 var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
 var _tutorial := _label("", 17, GOLD)
-var _subtitle := _label("", 17, TEXT)
+var _dialogue_box: PanelContainer
+var _dialogue_speaker := _label("", 16, GOLD)
+var _dialogue_text := _label("", 17, TEXT)
+var _dialogue_hint := _label("Press E to continue", 13, SOFT)
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
@@ -113,7 +124,7 @@ func _ready() -> void:
 	_pictures.ore = _picture(Models.cargo("iron_ore"))
 	_pictures.raw_ore = _pictures.ore
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
-	for t: String in ["dig", "fill", "level", "ramp"]:
+	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
 	_make_inventory()
 	_make_stock_bar()
@@ -192,6 +203,7 @@ func refresh_slots() -> void:
 
 func show_part(kind: String, shape: String) -> void:
 	_tool_bar.hide()
+	_part_bar.visible = not is_open()
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
@@ -199,6 +211,7 @@ func show_part(kind: String, shape: String) -> void:
 
 
 func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String) -> void:
+	_part_bar.hide()
 	if _chosen != "":
 		_chosen = ""
 		refresh_slots()
@@ -217,8 +230,18 @@ func show_tutorial(text: String) -> void:
 
 
 func show_subtitle(speaker: String, text: String) -> void:
-	_subtitle.text = "" if text == "" else "%s: \"%s\"" % [speaker, text]
-	_subtitle.get_parent().visible = text != "" and not is_open()
+	if text == "" or is_open():
+		_dialogue_box.hide()
+		return
+	var display_speaker := speaker
+	match speaker.to_lower():
+		"quartermaster": display_speaker = "Foreman Grizzle · Quartermaster"
+		"scout": display_speaker = "Splinter · Scout"
+		"tinker": display_speaker = "Clank · Tinker"
+	_dialogue_speaker.text = display_speaker
+	_dialogue_text.text = "\"%s\"" % text
+	_dialogue_hint.visible = speaker.to_lower() != "you"
+	_dialogue_box.show()
 
 
 func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float) -> void:
@@ -300,13 +323,21 @@ func _make_centre() -> void:
 	tut_box.offset_top = 64
 	tut_box.visible = false
 	_centre.add_child(tut_box)
-	var sub_box := _boxed(_subtitle, 10)
-	sub_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	sub_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	sub_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	sub_box.offset_bottom = -200
-	sub_box.visible = false
-	_centre.add_child(sub_box)
+	var dcol := VBoxContainer.new()
+	dcol.add_theme_constant_override("separation", 4)
+	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue_text.custom_minimum_size.x = 520
+	_dialogue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dcol.add_child(_dialogue_speaker)
+	dcol.add_child(_dialogue_text)
+	dcol.add_child(_dialogue_hint)
+	_dialogue_box = _boxed(dcol, 14, GOLD)
+	_dialogue_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dialogue_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_dialogue_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dialogue_box.offset_bottom = -195
+	_dialogue_box.visible = false
+	_centre.add_child(_dialogue_box)
 	for size: float in [8.0, 4.0]:  # A light dot with a dark rim shows on any ground.
 		var dot := Panel.new()
 		var look := StyleBoxFlat.new()
@@ -348,7 +379,7 @@ func _make_hotbar() -> void:
 	_tool_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_tool_bar.add_theme_constant_override("separation", 6)
 	bottom.add_child(_tool_bar)
-	for entry: Array in [["dig", "X", "Pickaxe"], ["fill", "C", "Shovel"], ["level", "M", "Rake"], ["ramp", "Q", "Grader"]]:
+	for entry: Array in [["dig", "X", "Pickaxe"], ["fill", "C", "Shovel"], ["axe", "Z", "Axe"], ["level", "M", "Rake"], ["ramp", "Q", "Grader"]]:
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
 		stack.custom_minimum_size.x = 68
@@ -365,10 +396,9 @@ func _make_hotbar() -> void:
 	_about.add_theme_color_override("font_outline_color", Color.BLACK)
 	_about.add_theme_constant_override("outline_size", 7)
 	bottom.add_child(_about)
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 5)
-	bottom.add_child(bar)
+	_part_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_part_bar.add_theme_constant_override("separation", 5)
+	bottom.add_child(_part_bar)
 	for i in SLOT_KEYS.size():
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
@@ -380,14 +410,14 @@ func _make_hotbar() -> void:
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(text)
 		var box := _boxed(stack, 6)
-		bar.add_child(box)
+		_part_bar.add_child(box)
 		_slot_boxes.append(box)
 		_slot_pictures.append(image)
 		_slot_names.append(text)
 	var more := _label("Tab\nInventory\nand controls", 14)
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	bar.add_child(_boxed(more, 8))
+	_part_bar.add_child(_boxed(more, 8))
 
 
 func _make_inventory() -> void:
@@ -434,28 +464,33 @@ func _make_items() -> HBoxContainer:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
 	columns.add_child(left)
-	left.add_child(_label("Parts", 20, GOLD))
-	var grid := GridContainer.new()
-	grid.columns = 6
-	for kind: String in PARTS:
-		var button := _button("")
-		button.custom_minimum_size = Vector2(97, 92)
-		button.mouse_entered.connect(_point.bind(kind))
-		button.mouse_exited.connect(func() -> void:
-			if pointed == kind:
-				pointed = "")
-		button.pressed.connect(func() -> void: part_picked.emit(kind))
-		var stack := VBoxContainer.new()
-		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
-		stack.alignment = BoxContainer.ALIGNMENT_CENTER
-		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stack.add_child(_image(kind, 50))
-		var text := _label(PARTS[kind][0], 13)
-		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stack.add_child(text)
-		button.add_child(stack)
-		grid.add_child(button)
-	left.add_child(grid)
+	left.add_child(_label("Parts by Category", 20, GOLD))
+	var cats_box := VBoxContainer.new()
+	cats_box.add_theme_constant_override("separation", 6)
+	for cat: Array in CATEGORIES:
+		cats_box.add_child(_label(cat[0], 14, SOFT))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		for kind: String in cat[1]:
+			var button := _button("")
+			button.custom_minimum_size = Vector2(82, 74)
+			button.mouse_entered.connect(_point.bind(kind))
+			button.mouse_exited.connect(func() -> void:
+				if pointed == kind:
+					pointed = "")
+			button.pressed.connect(func() -> void: part_picked.emit(kind))
+			var stack := VBoxContainer.new()
+			stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+			stack.alignment = BoxContainer.ALIGNMENT_CENTER
+			stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			stack.add_child(_image(kind, 38))
+			var text := _label(PARTS[kind][0], 12)
+			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stack.add_child(text)
+			button.add_child(stack)
+			row.add_child(button)
+		cats_box.add_child(row)
+	left.add_child(cats_box)
 	left.add_child(_label("Click a part to hold it. To move it on the hotbar,\npoint at it and press the slot's key.", 15, SOFT))
 
 	var right := VBoxContainer.new()

@@ -15,6 +15,7 @@ const AIR_ACCEL := 5.5
 var camera: Camera3D
 var frozen := false  # Ignores the keyboard, for example while a screen is open.
 var sensitivity_scale := 1.0
+var sprint_blocked := false
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -69,8 +70,8 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
-	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL)
-	var sprinting := not frozen and not crouching and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
+	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL) and not Input.is_physical_key_pressed(KEY_Z) and not Input.is_physical_key_pressed(KEY_Y)
+	var sprinting := not frozen and not crouching and not sprint_blocked and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
 	var max_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else SPEED)
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
 	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)

@@ -20,6 +20,7 @@ var _signatures: Dictionary = {}
 var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
+var _yard_grizzle: GoblinNpc = null
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -119,6 +120,7 @@ func _place_props(site_name: String) -> void:
 			cap.mesh = Models.part("beam", Vector3(5.0, 0.24, 0.24))
 			cap.position = o + Vector3(16.0, 2.85, z)
 			_scenery.add_child(cap)
+		_place_trees(o, 0)
 	if site_name == "quarry":
 		# Stream feeding the quarry's western power takeoff and exiting south.
 		var stream := MeshInstance3D.new()
@@ -126,12 +128,33 @@ func _place_props(site_name: String) -> void:
 		plane.size = Vector3(2.4, 0.06, 38.0)
 		var water := StandardMaterial3D.new()
 		water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		water.albedo_color = Color(0.16, 0.36, 0.42, 0.75)
+		water.albedo_color = Color(0.18, 0.48, 0.50, 0.82)
 		water.roughness = 0.12
 		stream.mesh = plane
 		stream.material_override = water
-		stream.position = o + Vector3(-16.5, 0.05, 4.0)
+		stream.position = o + Vector3(-19.8, 0.05, 4.0)
 		_scenery.add_child(stream)
+		# Vertical waterfall cascade + foam pool dropping off the western cliff shoulder.
+		var fall := MeshInstance3D.new()
+		var fbox := BoxMesh.new()
+		fbox.size = Vector3(2.2, 12.2, 0.45)
+		var foam := StandardMaterial3D.new()
+		foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		foam.albedo_color = Color(0.82, 0.93, 0.95, 0.78)
+		foam.roughness = 0.3
+		fall.mesh = fbox
+		fall.material_override = foam
+		fall.position = o + Vector3(-19.8, 6.0, -10.2)
+		_scenery.add_child(fall)
+		var pool := MeshInstance3D.new()
+		var pbox := BoxMesh.new()
+		pbox.size = Vector3(3.6, 0.12, 3.2)
+		pool.mesh = pbox
+		pool.material_override = foam
+		pool.position = o + Vector3(-19.8, 0.1, -9.8)
+		_scenery.add_child(pool)
+		# Pine/conifer trees framing the +12 m quarry cliff rim.
+		_place_conifers(o)
 		# Exposed iron ore outcrops on the quarry floor.
 		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
 			var ore := MeshInstance3D.new()
@@ -140,42 +163,47 @@ func _place_props(site_name: String) -> void:
 			ore.scale = Vector3.ONE * 1.6
 			ore.rotation_degrees.y = spot.x * 23.0
 			_scenery.add_child(ore)
-		_place_camp_npcs(o)
-		_place_trees(o)
+		_place_trees(o, 4)
 
 
-func _place_camp_npcs(o: Vector3) -> void:
-	var npcs: Array = [
-		["quartermaster", Vector3(-13.5, 0.3, 12.5), 35.0, {"skin": 1, "shirt": 1, "hat": "top_hat", "beard": "bushy"}],
-		["scout", Vector3(-15.5, 0.3, 15.2), 65.0, {"skin": 0, "shirt": 4, "eyewear": "goggles", "hat": "cap"}],
-		["tinker", Vector3(-11.2, 0.3, 14.8), -25.0, {"skin": 2, "shirt": 3, "eyewear": "monocle", "hat": "bandana"}],
-	]
-	for entry: Array in npcs:
-		var body := StaticBody3D.new()
-		body.set_meta("tag", "npc:" + entry[0])
-		body.position = o + entry[1]
-		body.rotation_degrees.y = entry[2]
-		var shape := CollisionShape3D.new()
-		var cap := CapsuleShape3D.new()
-		cap.radius = 0.38
-		cap.height = 1.35
-		shape.shape = cap
-		shape.position.y = 0.68
-		body.add_child(shape)
-		var gob := Goblin.new()
-		var look := GoblinLook.plain().merged(entry[3], true)
-		GoblinLook.dress(gob, look)
-		gob.pose(0.0, 0.0, 0.0, 0.0)
-		body.add_child(gob)
-		_scenery.add_child(body)
-
-
-func _place_trees(o: Vector3) -> void:
+func _place_trees(o: Vector3, base_idx: int) -> void:
+	var spots: Array[Vector3] = []
+	if base_idx == 0:
+		spots = [Vector3(-18.0, 0.0, -2.5), Vector3(-14.0, 0.0, 8.0), Vector3(8.5, 0.0, -6.0), Vector3(10.5, 0.0, 3.0)]
+	else:
+		spots = [Vector3(-22.5, 0.0, 10.5), Vector3(-24.5, 0.0, 17.0), Vector3(-19.5, 0.0, 20.5), Vector3(14.5, 0.0, 14.0)]
 	var trunk_mat := Art.material("oak_board")
 	var leaf_mat := Art.material("grass")
-	for spot: Vector3 in [Vector3(-22.0, 0.3, 10.5), Vector3(-24.5, 0.3, 17.0), Vector3(-19.0, 0.3, 20.5), Vector3(14.5, 0.0, 14.0)]:
-		var tree := Node3D.new()
-		tree.position = o + spot
+	for i in spots.size():
+		var idx := base_idx + i
+		var at := o + spots[i]
+		# Snap base Y to actual SDF terrain surface.
+		var d: float = world.land_distance(at)
+		if absf(d) < 1.5:
+			at.y -= d
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "tree:%d" % idx)
+		body.position = at
+		var shape := CollisionShape3D.new()
+		var cyl_col := CylinderShape3D.new()
+		cyl_col.radius = 0.42
+		cyl_col.height = 3.2
+		shape.shape = cyl_col
+		shape.position.y = 1.6
+		body.add_child(shape)
+		# Persistent stump (always visible even after chopping).
+		var stump := MeshInstance3D.new()
+		var smesh := CylinderMesh.new()
+		smesh.top_radius = 0.36
+		smesh.bottom_radius = 0.44
+		smesh.height = 0.45
+		stump.mesh = smesh
+		stump.material_override = trunk_mat
+		stump.position.y = 0.22
+		body.add_child(stump)
+		# Standing trunk + layered oak crown (hidden when chopped).
+		var canopy := Node3D.new()
+		canopy.name = "Canopy"
 		var trunk := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.24
@@ -184,15 +212,47 @@ func _place_trees(o: Vector3) -> void:
 		trunk.mesh = cyl
 		trunk.material_override = trunk_mat
 		trunk.position.y = 1.6
+		canopy.add_child(trunk)
+		for puff: Array in [[Vector3(0, 3.6, 0), 1.65, 2.5], [Vector3(0.9, 3.2, 0.5), 1.15, 1.8], [Vector3(-0.85, 3.1, -0.45), 1.1, 1.7]]:
+			var crown := MeshInstance3D.new()
+			var sph := SphereMesh.new()
+			sph.radius = puff[1]
+			sph.height = puff[2]
+			crown.mesh = sph
+			crown.material_override = leaf_mat
+			crown.position = puff[0]
+			canopy.add_child(crown)
+		body.add_child(canopy)
+		_scenery.add_child(body)
+
+
+func _place_conifers(o: Vector3) -> void:
+	var trunk_mat := Art.material("oak_board")
+	var pine_mat := StandardMaterial3D.new()
+	pine_mat.albedo_color = Color(0.14, 0.27, 0.16)
+	pine_mat.roughness = 0.95
+	for spot: Vector3 in [Vector3(-14.0, 12.0, -16.0), Vector3(-18.0, 12.0, -13.0), Vector3(12.0, 12.0, -15.0), Vector3(17.0, 12.0, -12.0)]:
+		var tree := Node3D.new()
+		tree.position = o + spot
+		var trunk := MeshInstance3D.new()
+		var tc := CylinderMesh.new()
+		tc.top_radius = 0.18
+		tc.bottom_radius = 0.28
+		tc.height = 2.6
+		trunk.mesh = tc
+		trunk.material_override = trunk_mat
+		trunk.position.y = 1.3
 		tree.add_child(trunk)
-		var crown := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 1.65
-		sph.height = 2.6
-		crown.mesh = sph
-		crown.material_override = leaf_mat
-		crown.position.y = 3.6
-		tree.add_child(crown)
+		for tier: Array in [[2.6, 1.85, 2.4], [4.1, 1.4, 2.2], [5.4, 0.9, 1.9]]:
+			var cone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.05
+			cm.bottom_radius = tier[1]
+			cm.height = tier[2]
+			cone.mesh = cm
+			cone.material_override = pine_mat
+			cone.position.y = tier[0]
+			tree.add_child(cone)
 		_scenery.add_child(tree)
 
 
@@ -201,6 +261,7 @@ func _place_pickups() -> void:
 	var pickups: Array = [
 		["dig", Vector3(16.6, 0.35, 13.2), Vector3(0, 20, 35)],
 		["fill", Vector3(-6.2, 0.35, 2.8), Vector3(0, -30, 30)],
+		["axe", Vector3(-4.4, 0.35, 3.2), Vector3(0, 12, -25)],
 		["level", Vector3(-7.4, 0.35, 3.6), Vector3(0, 15, 25)],
 		["ramp", Vector3(-8.2, 0.35, 2.2), Vector3(0, 45, 20)],
 		["build", Vector3(-2.6, 0.65, 2.1), Vector3(85, 15, 0)],
@@ -225,25 +286,33 @@ func _place_pickups() -> void:
 func _place_npcs(site_name: String) -> void:
 	var o := Geo.origin(site_name)
 	var npcs: Array = []
+	var voice_sys: Node = builder.voices if builder != null else null
+	_yard_grizzle = null
 	if site_name == "yard":
 		npcs = [
-			["grizzle", Vector3(15.2, 0.0, 13.4), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5},
+			["grizzle", "quartermaster", Vector3(15.2, 0.0, 13.4), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
 				[Vector3.ZERO, Vector3(1.8, 0.0, -0.3), Vector3(1.6, 0.0, 1.4), Vector3(-0.4, 0.0, 1.2)]],
-			["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4},
+			["splinter", "scout", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4, "eyewear": "goggles", "hat": "cap"},
 				[Vector3.ZERO, Vector3(2.4, 0.0, 0.6), Vector3(1.5, 0.0, 2.6), Vector3(-1.2, 0.0, 1.8)]],
-			["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4},
+			["clank", "tinker", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "bandana"},
 				[Vector3.ZERO, Vector3(2.5, 0.0, -1.2), Vector3(1.2, 0.0, 2.2), Vector3(-1.5, 0.0, 0.8)]],
 		]
 	elif site_name == "quarry":
 		npcs = [
-			["grizzle", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5},
+			["grizzle", "quartermaster", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
 				[Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(1.5, 0.0, -1.5), Vector3(-2.0, 0.0, -0.5)]],
+			["splinter", "scout", Vector3(-15.0, 0.3, 14.5), 1.1, {"skin": 0, "shirt": 4, "eyewear": "goggles", "hat": "cap"},
+				[Vector3.ZERO, Vector3(1.8, 0.0, 0.5), Vector3(0.8, 0.0, 1.8), Vector3(-1.0, 0.0, 1.0)]],
+			["clank", "tinker", Vector3(-11.2, 0.3, 14.2), -0.4, {"skin": 2, "shirt": 3, "eyewear": "monocle", "hat": "bandana"},
+				[Vector3.ZERO, Vector3(2.0, 0.0, -0.6), Vector3(1.2, 0.0, 1.6), Vector3(-0.8, 0.0, 0.8)]],
 		]
 	for entry: Array in npcs:
 		var npc := GoblinNpc.new()
 		var patrol: Array[Vector3] = []
-		patrol.assign(entry[4])
-		npc.setup(entry[0], o + entry[1], entry[2], entry[3], player, patrol)
+		patrol.assign(entry[5])
+		npc.setup(entry[0], o + entry[2], entry[3], entry[4], player, patrol, entry[1], voice_sys)
+		if site_name == "yard" and entry[0] == "grizzle":
+			_yard_grizzle = npc
 		_scenery.add_child(npc)
 
 
@@ -278,11 +347,19 @@ func refresh() -> void:
 			var gone: bool = world.harvested(int(tag.get_slice(":", 1)))
 			child.visible = not gone
 			child.get_child(0).disabled = gone
+		elif tag.begins_with("tree:"):
+			var gone: bool = world.tree_chopped(int(tag.get_slice(":", 1)))
+			var canopy := child.get_node_or_null("Canopy") as Node3D
+			if canopy != null:
+				canopy.visible = not gone
+			child.get_child(0).disabled = gone
 		elif tag.begins_with("pickup:") and builder != null:
 			var item_key := tag.get_slice(":", 1)
 			var taken: bool = builder.build_unlocked if item_key == "build" else (item_key in builder.unlocked_tools)
 			child.visible = not taken
 			child.get_child(0).disabled = taken
+	if site == "yard" and _yard_grizzle != null and is_instance_valid(_yard_grizzle) and builder != null and builder.tutorial_step >= 2:
+		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
 
 
 func _show_ground() -> void:
@@ -329,9 +406,32 @@ func _sync_parts() -> void:
 				label.name = "Status"
 				label.visibility_range_begin = 3.5  # Any closer, and the crosshair says it instead.
 				body.add_child(label)
+			if spec.k in ["deck", "miner", "crusher", "smelter", "chest"] and world.mover_of(id) == 0 and not spec.get("up", false):
+				_add_support_legs(body, world.pose(id), World.size_of(spec))
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
+
+
+func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
+	for sx: float in [-0.42, 0.42]:
+		for sz_f: float in [-0.42, 0.42]:
+			var local_top := Vector3(sz.x * sx, -sz.y * 0.5, sz.z * sz_f)
+			var world_top := xf * local_top
+			var dist := world.land_distance(world_top)
+			if dist <= 0.08:
+				continue
+			var drop := 0.0
+			while drop < 2.2:
+				drop += 0.25
+				if world.land_distance(world_top + Vector3.DOWN * drop) <= 0.0:
+					break
+			if drop >= 0.15 and drop <= 2.2 and world.land_distance(world_top + Vector3.DOWN * drop) <= 0.05:
+				var leg_h := drop + 0.15
+				var leg := MeshInstance3D.new()
+				leg.mesh = Models.part("beam", Vector3(0.18, leg_h, 0.18))
+				leg.position = local_top + Vector3.DOWN * (leg_h * 0.5 - 0.05)
+				body.add_child(leg)
 
 
 func _physics_process(_delta: float) -> void:

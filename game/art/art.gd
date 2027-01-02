@@ -24,6 +24,7 @@ static func material(name: String) -> Material:
 ## Late-afternoon quarry light: a warm low sun, cool shade and a little haze.
 static func light(parent: Node) -> void:
 	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-42, 38, 0)
 	sun.light_color = Color(1.0, 0.92, 0.8)
 	sun.light_energy = 1.7
@@ -49,5 +50,6 @@ static func light(parent: Node) -> void:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	var world := WorldEnvironment.new()
+	world.name = "WorldEnv"
 	world.environment = env
 	parent.add_child(world)

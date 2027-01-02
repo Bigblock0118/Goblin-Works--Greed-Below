@@ -402,6 +402,11 @@ impl GoblinFactory {
         self.world.save().webs.contains(&web)
     }
 
+    #[func]
+    fn tree_chopped(&self, tree: i64) -> bool {
+        self.world.chopped(tree)
+    }
+
     // ------------------------------------------------------------ Changes
 
     /// Applies one player command. Returns "" on success, otherwise the reason it was refused.

@@ -24,7 +24,11 @@ var voices := Voices.new()
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var _last_iron := -1
+var _last_raw_ore := 0
 var _was_jammed := false
+var _skip_next_ingot_bark := false
+var _jam_checked_rev := -1
+var _jam_check_wait := 0.0
 var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
@@ -71,6 +75,7 @@ func _ready() -> void:
 		pause_menu.set_open(false)
 		_pause_player(false))
 	pause_menu.load_requested.connect(func() -> void:
+		_skip_next_ingot_bark = true
 		builder.message = send.call({"c": "load"})
 		if builder.message == "": builder.message = "Loaded."
 		pause_menu.set_open(false)
@@ -186,26 +191,53 @@ func run(command: Dictionary) -> String:
 func _physics_process(delta: float) -> void:
 	world.step(delta)  # Guests predict between updates; the host's state overrides.
 	net.send_position(player.position, player.rotation.y)
-	var iron_now := int(world.stock().get("iron", 0))
-	if _last_iron >= 0 and iron_now > _last_iron:
+	var st := world.stock()
+	var raw_now := int(st.get("raw_ore", 0))
+	if raw_now > _last_raw_ore:
+		voices.trigger_bark("on_ore_mined")
+	_last_raw_ore = raw_now
+	var iron_now := int(st.get("iron", 0))
+	if _skip_next_ingot_bark:
+		_skip_next_ingot_bark = false
+		_last_iron = iron_now
+	elif _last_iron >= 0 and iron_now > _last_iron:
 		voices.trigger_bark("on_ingot_delivered")
 	_last_iron = iron_now
 	var jammed := false
-	for id: int in world.ids():
-		var st: String = str(world.state(id).get("status", ""))
-		if st.begins_with("blocked") or st.begins_with("stalled") or st.begins_with("stuck"):
-			jammed = true
-			break
-	if jammed and not _was_jammed:
-		voices.trigger_bark("on_machine_jammed")
-	_was_jammed = jammed
+	if world.revision != _jam_checked_rev or _jam_check_wait <= 0.0:
+		_jam_checked_rev = world.revision
+		_jam_check_wait = 0.5
+		for id: int in world.ids():
+			var status: String = str(world.state(id).get("status", ""))
+			if status in ["output full", "full", "no belt", "ground dug away", "seam empty", "out of charcoal"] \
+					or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") \
+					or status.begins_with("too slow") or status.begins_with("too fast"):
+				jammed = true
+				break
+		if jammed and not _was_jammed:
+			voices.trigger_bark("on_machine_jammed")
+		_was_jammed = jammed
+	else:
+		_jam_check_wait -= delta
 	# Ground that was filled in around the player lifts them out.
 	if world.land_distance(player.position + Vector3.UP * 0.5) < 0.0:
 		player.position.y += 0.15
 		player.velocity.y = 0.0
 	if player.position.y < -20.0:
-		player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
+		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 0:
+			player.position = Vector3(16.0, 0.1, 15.0)
+		else:
+			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
+	# Darken sunlight and sky ambient while inside the collapsed mine cave.
+	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 10.5 and player.position.x <= 21.5 and player.position.z >= 9.2 and player.position.z <= 20.5 and player.position.y < 3.1
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null:
+		sun.light_energy = lerpf(sun.light_energy, 0.18 if in_cave else 1.7, 1.0 - exp(-6.0 * delta))
+	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
+	if world_env != null and world_env.environment != null:
+		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, 0.12 if in_cave else 1.0, 1.0 - exp(-6.0 * delta))
+	player.sprint_blocked = builder.build_mode
 
 
 func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:

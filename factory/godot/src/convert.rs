@@ -109,6 +109,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("iron", stock.iron);
     dict.set("silk", stock.silk);
     dict.set("stone", stock.stone);
+    dict.set("wood", stock.wood);
     dict.set("spent", stock.spent);
     dict.set("unlocked", stock.unlocked);
     dict.set("power", stock.power);
@@ -135,6 +136,7 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     write_stock(&mut dict, &save.stock);
     dict.set("loose", &loose_array(&save.loose));
     dict.set("webs", &webs_dict(&save.webs));
+    dict.set("trees", &webs_dict(&save.trees));
     dict.set("blueprints", &blueprints_dict(&save.blueprints, keys));
     dict
 }
@@ -262,6 +264,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         silk: get_whole(dict, "silk")?,
         // Saves from before smooth land counted whole blocks of a cubic metre.
         stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
+        wood: get_whole(dict, "wood").unwrap_or(0),
         spent: get_whole(dict, "spent")?,
         unlocked: get(dict, "unlocked")?,
         power: get(dict, "power")?,
@@ -295,6 +298,10 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
         loose: get::<AnyArray>(dict, "loose")
             .map_or(Some(BTreeSet::new()), |ids| ids.iter_shared().map(|id| whole(&id)).collect())?,
         webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
+        trees: dict
+            .get("trees")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
         blueprints: get::<VarDictionary>(dict, "blueprints")?
             .iter_shared()
             .map(blueprint)
@@ -400,6 +407,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "level" => Command::Dig(Tool::Flatten { at: place("p")?, radius: size()? }),
         "grade" => Command::Dig(Tool::Grade { from: place("from")?, to: place("to")?, width: size()? }),
         "harvest" => Command::Harvest { web: get_whole(c, "web")? },
+        "chop" => Command::Chop { tree: get_whole(c, "tree")? },
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),
         "unlock" => Command::Unlock,

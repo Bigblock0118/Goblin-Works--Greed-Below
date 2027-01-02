@@ -1,9 +1,7 @@
 class_name GoblinNpc
 extends StaticBody3D
-## An animated goblin NPC that patrols its area with full walk animation,
-## turns to face nearby players, and plays recorded .ogg voice lines & barks.
-
-const VOICE_DIR := "res://audio/voices/%s.ogg"
+## Unified animated goblin NPC: patrols waypoints, leads players when requested,
+## turns to face nearby players, and speaks through the shared Voices 3D system.
 
 const BARKS := {
 	"grizzle": [
@@ -26,33 +24,29 @@ const BARKS := {
 	],
 }
 
-const TALK_LINES := {
-	"grizzle": ["qm_intro", "qm_steam", "qm_complete"],
-	"splinter": ["scout_camp", "scout_marsh", "scout_deep"],
-	"clank": ["tinker_tools", "tinker_lift", "tinker_water"],
-}
-
-const BARK_CLIPS := ["bark_ore", "bark_wood", "bark_ingot", "bark_jam", "bark_leak"]
-
 var npc_id := ""
+var voice_role := ""
+var voices: Node = null
 var player: Node3D
 var goblin: Goblin
 var _shape: CollisionShape3D
 var _bubble: Label3D
-var _voice: AudioStreamPlayer3D
 var _waypoints: Array[Vector3] = []
 var _wp_idx := 0
 var _wait := 0.4
 var _talk_pause := 0.0
 var _bark_timer := 3.0
 var _bark_idx := 0
-var _talk_idx := 0
 var _pos := Vector3.ZERO
 var _yaw := 0.0
+var _lead_target := Vector3.INF
+var _led_arrived := false
 
 
-func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_player: Node3D, patrol: Array[Vector3] = []) -> void:
+func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_player: Node3D, patrol: Array[Vector3] = [], role := "", voice_sys: Node = null) -> void:
 	npc_id = id
+	voice_role = role
+	voices = voice_sys
 	player = target_player
 	position = home
 	_yaw = yaw
@@ -71,7 +65,7 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	add_child(goblin)
 
 	_bubble = Label3D.new()
-	_bubble.position = Vector3(0, 1.65, 0)
+	_bubble.position = Vector3(0, 1.68, 0)
 	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_bubble.pixel_size = 0.0042
 	_bubble.modulate = Color(1.0, 0.92, 0.72)
@@ -79,11 +73,6 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	_bubble.visibility_range_end = 12.0
 	_bubble.text = ""
 	add_child(_bubble)
-
-	_voice = AudioStreamPlayer3D.new()
-	_voice.max_distance = 18.0
-	_voice.unit_size = 4.0
-	add_child(_voice)
 
 	if not patrol.is_empty():
 		_waypoints = patrol
@@ -97,28 +86,17 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	_bark_idx = abs(id.hash()) % BARKS.get(id, [""]).size()
 
 
-func speak(clip_override := "") -> void:
-	_talk_pause = 3.5
-	var clip := clip_override
-	if clip == "":
-		var list: Array = TALK_LINES.get(npc_id, [])
-		if not list.is_empty():
-			clip = list[_talk_idx % list.size()]
-			_talk_idx += 1
-	_play_voice(clip)
+func lead_to(local_offset: Vector3) -> void:
+	if _lead_target != local_offset:
+		_lead_target = local_offset
+		_led_arrived = false
 
 
-func _play_voice(clip_name: String) -> void:
-	if clip_name == "" or _voice == null:
-		return
-	var path := VOICE_DIR % clip_name
-	if not ResourceLoader.exists(path):
-		return
-	var stream := load(path) as AudioStream
-	if stream != null:
-		_voice.stream = stream
-		_voice.pitch_scale = randf_range(0.95, 1.06)
-		_voice.play()
+func speak() -> void:
+	_talk_pause = 4.0
+	_bubble.text = ""
+	if voices != null and voice_role != "":
+		voices.talk_to(voice_role, self)
 
 
 func _process(delta: float) -> void:
@@ -132,8 +110,22 @@ func _process(delta: float) -> void:
 	if _talk_pause > 0.0:
 		_talk_pause -= delta
 
-	# Stop and turn to face player only when talking or standing very close (< 1.8 m).
-	if (_talk_pause > 0.0 or dist < 1.8) and dist > 0.1:
+	if _talk_pause > 0.0 and dist > 0.1:
+		_yaw = atan2(-to_player.x, -to_player.z)
+		goblin.go(_pos, _yaw)
+	elif _lead_target != Vector3.INF:
+		var step := _lead_target - _pos
+		step.y = 0.0
+		if step.length() < 0.18:
+			_led_arrived = true
+			if dist > 0.1:
+				_yaw = atan2(-to_player.x, -to_player.z)
+			goblin.go(_pos, _yaw)
+		else:
+			_yaw = atan2(-step.x, -step.z)
+			_pos = _pos.move_toward(_lead_target, delta * 1.9)
+			goblin.go(_pos, _yaw)
+	elif dist < 1.8 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
 		goblin.go(_pos, _yaw)
 	else:
@@ -152,22 +144,23 @@ func _process(delta: float) -> void:
 				_pos = _pos.move_toward(target, delta * 1.65)
 				goblin.go(_pos, _yaw)
 
-	# Keep hitbox, speech bubble, and 3D voice synced to the walking goblin.
 	_shape.position = Vector3(goblin.position.x, 0.72, goblin.position.z)
 	_bubble.position = Vector3(goblin.position.x, 1.68, goblin.position.z)
-	_voice.position = Vector3(goblin.position.x, 1.2, goblin.position.z)
 
-	# Speech bubble + ambient voice barks when player is within earshot.
-	if dist < 6.5:
+	# Keep Voice3D synced to walking goblin if present.
+	var v3d := get_node_or_null("Voice3D") as Node3D
+	if v3d != null:
+		v3d.position = Vector3(goblin.position.x, 1.2, goblin.position.z)
+
+	# Silent floating goofy idle barks (no random player bark audio).
+	if dist < 6.5 and _talk_pause <= 0.0:
 		_bark_timer -= delta
 		if _bark_timer <= 0.0:
 			var lines: Array = BARKS.get(npc_id, [])
 			if not lines.is_empty():
 				_bubble.text = lines[_bark_idx % lines.size()]
 				_bark_idx += 1
-			if not _voice.playing:
-				_play_voice(BARK_CLIPS[randi() % BARK_CLIPS.size()])
 			_bark_timer = randf_range(5.5, 8.5)
-	else:
+	elif dist >= 6.5:
 		_bubble.text = ""
 		_bark_timer = 1.2

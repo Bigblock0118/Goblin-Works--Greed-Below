@@ -31,6 +31,7 @@ pub struct Stock {
     pub silk: i64,
     /// Rock dug and not yet used, in litres.
     pub stone: i64,
+    pub wood: i64,
     pub spent: i64,
     pub unlocked: bool,
     pub power: bool,
@@ -45,6 +46,7 @@ pub struct Save {
     /// Parts that stood on ground which was then dug away.
     pub loose: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
+    pub trees: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
 }
@@ -62,12 +64,14 @@ impl Default for Save {
                 iron: 0,
                 silk: 0,
                 stone: 0,
+                wood: 0,
                 spent: 0,
                 unlocked: false,
                 power: true,
             },
             loose: BTreeSet::new(),
             webs: BTreeSet::new(),
+            trees: BTreeSet::new(),
             blueprints: Vec::new(),
         }
     }
@@ -259,7 +263,11 @@ impl World {
     }
 
     pub fn timber_left(&self) -> i64 {
-        TIMBER - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+        TIMBER + self.save.stock.wood - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+    }
+
+    pub fn chopped(&self, tree: i64) -> bool {
+        self.save.trees.contains(&tree)
     }
 
     /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.
