@@ -191,3 +191,9 @@ func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -
 	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 0.6, part.z))
 	_sky.set_shader_parameter("sun_from", sun.basis.z)
 	_sky.set_shader_parameter("drift", Vector2(time * 0.9, time * 0.35))
+
+
+## Underground the valley's air is left out. cave.gd brings its own, and asks for it here.
+func show_air() -> void:
+	if _mist != null:
+		_mist.visible = true

@@ -40,6 +40,7 @@ func _init(of_world: World) -> void:
 	if _far_mesh == null:
 		_far_mesh = ArrayMesh.new()
 		var valley := world.valley_far(FAR_STEP)
+		River.open_beds(valley, FAR_STEP)
 		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, valley)
 		var points: PackedVector3Array = valley[Mesh.ARRAY_VERTEX]
 		var across := 1
@@ -170,12 +171,14 @@ func _make(chunk: Vector3i) -> void:
 		body.add_child(MeshInstance3D.new())
 		add_child(body)
 		_chunks[chunk] = body
+	var covered := Cave.shelter(world, surface[0], chunk)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface[0])
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
-	Undergrowth.strew(body, surface[0], chunk)
+	Undergrowth.strew(body, surface[0], chunk, covered)
+	Cave.strew(body, surface[0], chunk, covered)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
