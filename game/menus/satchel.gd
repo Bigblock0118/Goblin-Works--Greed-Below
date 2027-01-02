@@ -240,10 +240,10 @@ class Pocket extends Button:
 			costs.add_child(UiKit.label("%d/%d" % [one[1], one[2]] if short else str(one[2]), 12 if needs.size() < 4 else 11, UiKit.BAD if short else UiKit.SOFT))
 
 	## One word where the costs would be, for something you have already.
-	func say_instead(words: String) -> void:
+	func say_instead(words: String, color := UiKit.GOOD) -> void:
 		show_costs([])
 		(costs.get_child(0) as Label).text = words
-		(costs.get_child(0) as Label).add_theme_color_override("font_color", UiKit.GOOD)
+		(costs.get_child(0) as Label).add_theme_color_override("font_color", color)
 
 
 ## The sheet on the right that says more about one thing. Every page with pockets has one.

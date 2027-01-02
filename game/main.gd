@@ -173,6 +173,7 @@ func _ready() -> void:
 	settings_manager.settings_changed.connect(_apply_settings)
 	add_child(settings_manager)
 	pause_menu.settings_manager = settings_manager
+	pause_menu.creatures = creatures
 	pause_menu.resumed.connect(func() -> void: _pause_player(false))
 	pause_menu.save_requested.connect(func() -> void:
 		builder.message = send.call({"c": "save"})
@@ -211,6 +212,7 @@ func _ready() -> void:
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.send = send
 	order_board.closed.connect(func() -> void: _pause_player(false))
 	add_child(order_board)
 	main_menu.settings_manager = settings_manager
@@ -284,6 +286,7 @@ func open_workbench() -> void:
 func open_orders() -> void:
 	order_board.world = world
 	_pause_player(true)
+	order_board.pictures = builder.hud.pictures()
 	order_board.open()
 
 

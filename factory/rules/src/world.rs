@@ -120,6 +120,20 @@ pub struct Stock {
     pub gated: bool,
     /// False in a save from before belts had a price.
     pub belts_paid: bool,
+    /// Which changes to the groups of parts this save has been through. See unlocks.rs.
+    pub unlock_rules: i64,
+    /// Ingots taken out of smelters and chests by hand, ever.
+    pub picked_up: i64,
+    /// Ore that crushers worked with nobody cranking, ever.
+    pub crushed_alone: i64,
+    /// What selling brought in. See market.rs.
+    pub coin: i64,
+    /// Goblins hired for coin.
+    pub hired: i64,
+    /// One bit for each offer that empties the chests on the rim by itself.
+    pub selling: i64,
+    /// How many of each offer were sold lately, which wears its price down.
+    pub glut: [i64; crate::market::ROOM],
     pub power: bool,
 }
 
@@ -142,7 +156,7 @@ pub struct Save {
     pub tree_logs: BTreeSet<i64>,
     /// Authoritative axe hit counts: `tree * 8` (1..=3) for standing oaks, `tree * 8 + seg` (1) for fallen logs.
     pub tree_hits: BTreeMap<i64, i64>,
-    /// Unlocked Act 1 Camp Workbench machine kits (1..=5).
+    /// The machine groups that are unlocked. See unlocks.rs.
     pub kits: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
@@ -217,6 +231,13 @@ impl Default for Save {
                 unlocked: false,
                 gated: false,
                 belts_paid: true,
+                unlock_rules: crate::unlocks::RULES,
+                picked_up: 0,
+                crushed_alone: 0,
+                coin: 0,
+                hired: 0,
+                selling: 0,
+                glut: [0; crate::market::ROOM],
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -270,6 +291,8 @@ pub struct World {
     pub(crate) since_look: f64,
     /// Seconds since each ingot of the steady order came up. Not saved.
     pub(crate) load: std::collections::VecDeque<f64>,
+    /// Seconds since prices climbed, and since the buyers' carts loaded. Not saved.
+    pub(crate) market_wait: (f64, f64),
     /// What machines gave back to the stock as the last command took them away. Undo leaves it be.
     pub(crate) given_back: Vec<(&'static str, i64)>,
 }
@@ -307,6 +330,7 @@ impl World {
             self.rewire();
         }
         self.settle_old_belts();
+        self.split_old_kits();
         self.respin();
         !same
     }

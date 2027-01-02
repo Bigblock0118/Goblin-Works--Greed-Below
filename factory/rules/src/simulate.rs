@@ -40,6 +40,7 @@ impl World {
         }
         self.step_workers(delta);
         self.step_orders(delta);
+        self.step_market(delta);
     }
 
     fn step_hydraulics_and_boilers(&mut self, delta: f64) {
@@ -446,6 +447,7 @@ impl World {
                         let state = self.state_mut(at);
                         state.input -= recipe.input_count;
                         state.output += recipe.output_count;
+                        self.save.stock.crushed_alone += recipe.input_count;
                     }
                     Status::Says("crushing")
                 }
