@@ -4,7 +4,8 @@ use crate::{
     parts::*,
     world::{Machine, World, iron_in},
 };
-use factory_land::Tool;
+use factory_land::{Cell, Land, Tool};
+use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -56,6 +57,18 @@ pub enum Command {
         seg: i64,
     },
     MineVein,
+    MineVeinAt {
+        at: Vec3,
+    },
+    StrikeTree {
+        tree: i64,
+        at: Vec3,
+    },
+    StrikeLog {
+        tree: i64,
+        seg: i64,
+        at: Vec3,
+    },
     StartCampaign,
     UnlockKit {
         kit: i64,
@@ -111,6 +124,42 @@ pub(crate) struct Change {
     pub after: Option<Part>,
 }
 
+/// Undoable terrain/stock/progression delta.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WorldDelta {
+    pub land_before: Option<Land>,
+    pub land_after: Option<Land>,
+    pub chunks: Vec<Cell>,
+    pub loose_before: Option<BTreeSet<Id>>,
+    pub loose_after: Option<BTreeSet<Id>>,
+    pub d_ore: i64,
+    pub d_raw_ore: i64,
+    pub d_stone: i64,
+    pub d_wood: i64,
+    pub d_silk: i64,
+    pub d_iron: i64,
+    pub d_timber_spent: i64,
+    pub d_spent: i64,
+    pub web_added: Option<i64>,
+    pub tree_added: Option<i64>,
+    pub logs_added: Vec<i64>,
+    pub hit_before: Option<(i64, Option<i64>)>,
+    pub hit_after: Option<(i64, Option<i64>)>,
+    pub kit_added: Option<i64>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum EntryKind {
+    Build(Vec<Change>),
+    Action(WorldDelta),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct HistoryEntry {
+    pub actor: i64,
+    pub kind: EntryKind,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Way {
     Back,
@@ -143,8 +192,14 @@ const LOCK_SNAP: f64 = 0.15;
 const NO_TIMBER: &str = "Not enough timber.";
 
 impl World {
-    /// Applies one player command.
+    /// Applies one player command as the local/host actor (`1`).
     pub fn execute(&mut self, command: Command) -> Outcome {
+        self.execute_as(command, 1)
+    }
+
+    /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
+    pub fn execute_as(&mut self, command: Command, actor: i64) -> Outcome {
+        self.current_actor = if actor <= 0 { 1 } else { actor };
         let outcome = self.obey(command);
         self.respin();
         outcome
@@ -210,27 +265,111 @@ impl World {
                 let new = (0..self.layout.webs).contains(&web) && self.save.webs.insert(web);
                 ensure(new, "Already harvested.")?;
                 self.save.stock.silk += 1;
+                self.push_delta(WorldDelta { d_silk: 1, web_added: Some(web), ..WorldDelta::default() });
                 Ok(())
             }
             Command::Chop { tree } => {
                 let new = (0..16).contains(&tree) && self.save.trees.insert(tree);
                 ensure(new, "Already chopped.")?;
                 self.save.stock.wood += 12;
+                self.push_delta(WorldDelta { d_wood: 12, tree_added: Some(tree), ..WorldDelta::default() });
                 Ok(())
             }
             Command::FellTree { tree } => {
                 ensure((0..16).contains(&tree), "No tree there.")?;
-                self.save.tree_logs.insert(tree * 8);
+                ensure(!self.tree_felled(tree), "Tree is already felled.")?;
+                let key = tree * 8;
+                let prev_hit = self.save.tree_hits.remove(&key);
+                self.save.tree_logs.insert(key);
+                self.push_delta(WorldDelta {
+                    logs_added: vec![key],
+                    hit_before: Some((key, prev_hit)),
+                    hit_after: Some((key, None)),
+                    ..WorldDelta::default()
+                });
                 Ok(())
             }
             Command::ChopLog { tree, seg } => {
                 ensure((0..16).contains(&tree) && (1..=3).contains(&seg), "No log there.")?;
+                ensure(self.tree_felled(tree), "Fell the tree before chopping its logs.")?;
                 ensure(!self.log_chopped(tree, seg), "Already chopped.")?;
-                self.save.tree_logs.insert(tree * 8);
-                self.save.tree_logs.insert(tree * 8 + seg);
+                let key = tree * 8 + seg;
+                let prev_hit = self.save.tree_hits.remove(&key);
+                self.save.tree_logs.insert(key);
                 self.save.stock.wood += 4;
-                if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) {
-                    self.save.trees.insert(tree);
+                let mut tree_added = None;
+                if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) && self.save.trees.insert(tree) {
+                    tree_added = Some(tree);
+                }
+                self.push_delta(WorldDelta {
+                    d_wood: 4,
+                    tree_added,
+                    logs_added: vec![key],
+                    hit_before: Some((key, prev_hit)),
+                    hit_after: Some((key, None)),
+                    ..WorldDelta::default()
+                });
+                Ok(())
+            }
+            Command::StrikeTree { tree, at } => {
+                ensure((0..16).contains(&tree), "No tree there.")?;
+                ensure(!self.tree_felled(tree), "Tree is already felled.")?;
+                ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
+                let key = tree * 8;
+                let prev_hit = self.save.tree_hits.get(&key).copied();
+                let next_hit = prev_hit.unwrap_or(0) + 1;
+                if next_hit >= 4 {
+                    self.save.tree_hits.remove(&key);
+                    self.save.tree_logs.insert(key);
+                    self.push_delta(WorldDelta {
+                        logs_added: vec![key],
+                        hit_before: Some((key, prev_hit)),
+                        hit_after: Some((key, None)),
+                        ..WorldDelta::default()
+                    });
+                } else {
+                    self.save.tree_hits.insert(key, next_hit);
+                    self.push_delta(WorldDelta {
+                        hit_before: Some((key, prev_hit)),
+                        hit_after: Some((key, Some(next_hit))),
+                        ..WorldDelta::default()
+                    });
+                }
+                Ok(())
+            }
+            Command::StrikeLog { tree, seg, at } => {
+                ensure((0..16).contains(&tree) && (1..=3).contains(&seg), "No log there.")?;
+                ensure(self.tree_felled(tree), "Fell the tree before chopping its logs.")?;
+                ensure(!self.log_chopped(tree, seg), "Already chopped.")?;
+                ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
+                let key = tree * 8 + seg;
+                let prev_hit = self.save.tree_hits.get(&key).copied();
+                let next_hit = prev_hit.unwrap_or(0) + 1;
+                if next_hit >= 2 {
+                    self.save.tree_hits.remove(&key);
+                    self.save.tree_logs.insert(key);
+                    self.save.stock.wood += 4;
+                    let mut tree_added = None;
+                    if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s)))
+                        && self.save.trees.insert(tree)
+                    {
+                        tree_added = Some(tree);
+                    }
+                    self.push_delta(WorldDelta {
+                        d_wood: 4,
+                        tree_added,
+                        logs_added: vec![key],
+                        hit_before: Some((key, prev_hit)),
+                        hit_after: Some((key, None)),
+                        ..WorldDelta::default()
+                    });
+                } else {
+                    self.save.tree_hits.insert(key, next_hit);
+                    self.push_delta(WorldDelta {
+                        hit_before: Some((key, prev_hit)),
+                        hit_after: Some((key, Some(next_hit))),
+                        ..WorldDelta::default()
+                    });
                 }
                 Ok(())
             }
@@ -238,6 +377,15 @@ impl World {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
+                self.push_delta(WorldDelta { d_ore: -1, d_raw_ore: 1, ..WorldDelta::default() });
+                Ok(())
+            }
+            Command::MineVeinAt { at } => {
+                ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
+                ensure(self.save.stock.ore > 0, "Seam empty.")?;
+                self.save.stock.ore -= 1;
+                self.save.stock.raw_ore += 1;
+                self.push_delta(WorldDelta { d_ore: -1, d_raw_ore: 1, ..WorldDelta::default() });
                 Ok(())
             }
             Command::StartCampaign => {
@@ -257,6 +405,13 @@ impl World {
                 self.save.stock.iron -= iron_cost;
                 self.save.stock.spent += iron_cost;
                 self.save.kits.insert(kit);
+                self.push_delta(WorldDelta {
+                    d_timber_spent: timber_cost,
+                    d_iron: -iron_cost,
+                    d_spent: iron_cost,
+                    kit_added: Some(kit),
+                    ..WorldDelta::default()
+                });
                 Ok(())
             }
             Command::UnlockAllKits => {
@@ -269,7 +424,18 @@ impl World {
             Command::Collect(id) => {
                 let chest = self.find(id).filter(|&at| self.part_at(at).kind == Kind::Chest);
                 let Some(chest) = chest else { return refuse("That is not a chest.") };
-                self.save.stock.iron += std::mem::take(&mut self.state_mut(chest).input);
+                let pose = self.wiring.nodes[chest].pose;
+                let sidx = self.layout.site_at(pose.origin);
+                let is_quarry_rim = self
+                    .layout
+                    .sites
+                    .get(sidx)
+                    .is_some_and(|s| s.name == "quarry" && (pose.origin.y - s.origin.y) >= 6.0);
+                let taken = std::mem::take(&mut self.state_mut(chest).input);
+                self.save.stock.iron += taken;
+                if is_quarry_rim {
+                    self.save.stock.quarry_iron += taken;
+                }
                 Ok(())
             }
             Command::Feed(id) => {
@@ -295,10 +461,7 @@ impl World {
             }
             Command::SafeReset(id) => self.safe_reset(id),
             Command::Unlock => self.unlock(),
-            Command::ResetTest => {
-                self.reset_test();
-                Ok(())
-            }
+            Command::ResetTest => self.reset_test(),
         }
     }
 
@@ -452,19 +615,28 @@ impl World {
         self.find(id).is_some_and(|at| away(at) || self.wiring.drivers(at).any(away))
     }
 
+    pub(crate) fn push_delta(&mut self, delta: WorldDelta) {
+        let actor = self.current_actor;
+        self.undo.push(HistoryEntry { actor, kind: EntryKind::Action(delta) });
+        self.redo.retain(|entry| entry.actor != actor);
+    }
+
     fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
         self.apply(&changes, Way::Forward);
-        self.undo.push(changes);
-        self.redo.clear();
+        let actor = self.current_actor;
+        self.undo.push(HistoryEntry { actor, kind: EntryKind::Build(changes) });
+        self.redo.retain(|entry| entry.actor != actor);
         Ok(())
     }
 
     /// Makes more edits as a piece of the last command, so that one undo takes back both.
     pub(crate) fn extend_last(&mut self, changes: Vec<Change>) {
         self.apply(&changes, Way::Forward);
-        let Some(last) = self.undo.last_mut() else { return };
+        let actor = self.current_actor;
+        let Some(entry) = self.undo.iter_mut().rev().find(|e| e.actor == actor) else { return };
+        let EntryKind::Build(last) = &mut entry.kind else { return };
         for change in changes {
             match last.iter_mut().find(|earlier| earlier.id == change.id) {
                 Some(earlier) => earlier.after = change.after,
@@ -510,23 +682,129 @@ impl World {
     }
 
     fn step_history(&mut self, way: Way) -> Outcome {
+        let actor = self.current_actor;
         let (stack, word) = match way {
             Way::Back => (&self.undo, "undo"),
             Way::Forward => (&self.redo, "redo"),
         };
-        let Some(changes) = stack.last() else { return refuse(format!("Nothing to {word}.")) };
-        let cost = |part: Option<&Part>| part.map_or(0, Part::cost);
-        let extra: i64 = changes.iter().map(|c| cost(c.target(way)) - cost(self.part(c.id))).sum();
-        ensure(extra <= self.timber_left(), NO_TIMBER)?;
-        ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
-        let changes = changes.clone();
-        self.apply(&changes, way);
+        let Some(idx) = stack.iter().rposition(|entry| entry.actor == actor) else {
+            return refuse(format!("Nothing to {word}."));
+        };
+        let entry = stack[idx].clone();
+        match &entry.kind {
+            EntryKind::Build(changes) => {
+                // Ensure another player hasn't mutated or removed the same part since this edit.
+                if changes.iter().any(|c| {
+                    let expected = match way {
+                        Way::Back => c.after.as_ref(),
+                        Way::Forward => c.before.as_ref(),
+                    };
+                    self.part(c.id) != expected
+                }) {
+                    return refuse("Another builder changed that part.");
+                }
+                let cost = |part: Option<&Part>| part.map_or(0, Part::cost);
+                let extra: i64 = changes.iter().map(|c| cost(c.target(way)) - cost(self.part(c.id))).sum();
+                ensure(extra <= self.timber_left(), NO_TIMBER)?;
+                ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
+                self.apply(changes, way);
+            }
+            EntryKind::Action(delta) => {
+                let sign = if way == Way::Back { -1 } else { 1 };
+                let stock = &self.save.stock;
+                if way == Way::Back {
+                    ensure(stock.stone - delta.d_stone >= 0, "Already used resources from that action.")?;
+                    ensure(stock.raw_ore - delta.d_raw_ore >= 0, "Already used resources from that action.")?;
+                    ensure(stock.silk - delta.d_silk >= 0, "Already used resources from that action.")?;
+                    ensure(stock.iron - delta.d_iron >= 0, "Already used resources from that action.")?;
+                    ensure(
+                        self.timber_left() - delta.d_wood + delta.d_timber_spent >= 0,
+                        "Already used resources from that action.",
+                    )?;
+                    if let Some(kit) = delta.kit_added
+                        && self.save.stock.gated
+                    {
+                        ensure(
+                            !self.save.machines.iter().any(|m| m.part.kind.kit() == kit),
+                            "Remove parts from that kit before undoing the unlock.",
+                        )?;
+                    }
+                }
+                self.save.stock.ore += sign * delta.d_ore;
+                self.save.stock.raw_ore += sign * delta.d_raw_ore;
+                self.save.stock.stone += sign * delta.d_stone;
+                self.save.stock.wood += sign * delta.d_wood;
+                self.save.stock.silk += sign * delta.d_silk;
+                self.save.stock.iron += sign * delta.d_iron;
+                self.save.stock.timber_spent += sign * delta.d_timber_spent;
+                self.save.stock.spent += sign * delta.d_spent;
+                if let Some(web) = delta.web_added {
+                    if way == Way::Back {
+                        self.save.webs.remove(&web);
+                    } else {
+                        self.save.webs.insert(web);
+                    }
+                }
+                if let Some(tree) = delta.tree_added {
+                    if way == Way::Back {
+                        self.save.trees.remove(&tree);
+                    } else {
+                        self.save.trees.insert(tree);
+                    }
+                }
+                for &key in &delta.logs_added {
+                    if way == Way::Back {
+                        self.save.tree_logs.remove(&key);
+                    } else {
+                        self.save.tree_logs.insert(key);
+                    }
+                }
+                let hit_state = if way == Way::Back { &delta.hit_before } else { &delta.hit_after };
+                if let Some((key, val)) = hit_state {
+                    match val {
+                        Some(v) => {
+                            self.save.tree_hits.insert(*key, *v);
+                        }
+                        None => {
+                            self.save.tree_hits.remove(key);
+                        }
+                    }
+                }
+                if let Some(kit) = delta.kit_added {
+                    if way == Way::Back {
+                        self.save.kits.remove(&kit);
+                    } else {
+                        self.save.kits.insert(kit);
+                    }
+                }
+                let target_land = if way == Way::Back { &delta.land_before } else { &delta.land_after };
+                if let Some(land) = target_land {
+                    self.land = land.clone();
+                    for &chunk in &delta.chunks {
+                        for i in 0..27 {
+                            self.remake.insert([
+                                chunk[0] + i % 3 - 1,
+                                chunk[1] + i / 3 % 3 - 1,
+                                chunk[2] + i / 9 - 1,
+                            ]);
+                        }
+                    }
+                    self.land_rewound = true;
+                    self.ground_changed();
+                }
+                let target_loose = if way == Way::Back { &delta.loose_before } else { &delta.loose_after };
+                if let Some(loose) = target_loose {
+                    self.save.loose = loose.clone();
+                }
+                self.revision += 1;
+            }
+        }
         let (from, to) = match way {
             Way::Back => (&mut self.undo, &mut self.redo),
             Way::Forward => (&mut self.redo, &mut self.undo),
         };
-        from.pop();
-        to.push(changes);
+        from.remove(idx);
+        to.push(entry);
         Ok(())
     }
 
@@ -630,6 +908,9 @@ impl World {
         state.speed = 0.0;
         state.goal = 0;
         state.wait = 0.0;
+        if matches!(state.status.canonical(), "Blocked" | "Stalled") {
+            state.status = Status::Says("ready");
+        }
         if drives && clear_home && state.progress != 0.0 {
             state.progress = 0.0;
             self.repose(at);
@@ -713,15 +994,20 @@ impl World {
     }
 
     /// Restores the quarry test's starting stock without touching the build.
-    fn reset_test(&mut self) {
+    fn reset_test(&mut self) -> Outcome {
+        ensure(!self.save.stock.gated, "Quarry test reset is only available in free-build mode.")?;
         for Machine { part, state, .. } in &mut self.save.machines {
-            let progress = if part.kind.drives() { state.progress } else { 0.0 };
             let keeps = part.kind == Kind::Clutch || part.kind.pulls();
             let goal = if keeps { state.goal } else { 0 };
-            *state = State { progress, goal, free: state.free, ..State::default() };
+            *state = State { progress: 0.0, goal, free: state.free, ..State::default() };
         }
         let stock = &mut self.save.stock;
-        (stock.ore, stock.charcoal) = (ORE, CHARCOAL);
-        (stock.salvage, stock.iron, stock.spent) = (0, 0, 0);
+        (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
+        (stock.salvage, stock.iron, stock.quarry_iron, stock.spent) = (0, 0, 0, 0);
+        self.repose_all();
+        self.undo.clear();
+        self.redo.clear();
+        self.revision += 1;
+        Ok(())
     }
 }

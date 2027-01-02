@@ -33,12 +33,12 @@ var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
 var _mist_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
-var _tree_hits: Dictionary = {}  # tree idx -> chop count
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
-var _log_hits: Dictionary = {}  # tree*8+seg -> chop count
+var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
 var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
 var _log_nodes: Dictionary = {}  # tree*8+seg -> StaticBody3D
+var _pings: Array[Dictionary] = []  # {node, life}
 
 
 func _ready() -> void:
@@ -809,18 +809,17 @@ func _clear(parent: Node) -> void:
 
 
 func tree_hits(idx: int) -> int:
-	return int(_tree_hits.get(idx, 0))
+	return int(world.tree_hit_count(idx)) if world != null else 0
 
 
-func hit_tree(idx: int, from_pos: Vector3) -> bool:
-	var count: int = int(_tree_hits.get(idx, 0)) + 1
-	_tree_hits[idx] = count
+func shudder_tree(idx: int, from_pos: Vector3, start_fall: bool) -> void:
 	_tree_shudder[idx] = 1.0
-	if count >= 4:
+	if start_fall:
+		_seen_felled[idx] = true
 		for child in _scenery.get_children():
 			if str(child.get_meta("tag", "")) == "tree:%d" % idx:
 				var canopy := child.get_node_or_null("Canopy") as Node3D
-				if canopy != null:
+				if canopy != null and not _falling_trees.has(idx):
 					var away: Vector3 = (child.global_position - from_pos)
 					away.y = 0.0
 					if away.length_squared() < 0.01:
@@ -828,16 +827,10 @@ func hit_tree(idx: int, from_pos: Vector3) -> bool:
 					var fall_axis := Vector3.UP.cross(away.normalized()).normalized()
 					_falling_trees[idx] = {"node": canopy, "axis": fall_axis, "t": 0.0}
 				break
-		return true
-	return false
 
 
-func hit_log(idx: int, seg: int) -> bool:
-	var key: int = idx * 8 + seg
-	var count: int = int(_log_hits.get(key, 0)) + 1
-	_log_hits[key] = count
-	_log_shudder[key] = 1.0
-	return count >= 2
+func shudder_log(idx: int, seg: int) -> void:
+	_log_shudder[idx * 8 + seg] = 1.0
 
 
 func refresh() -> void:
@@ -870,6 +863,10 @@ func refresh() -> void:
 		elif tag.begins_with("tree:"):
 			var idx: int = int(tag.get_slice(":", 1))
 			var felled: bool = world.tree_felled(idx)
+			var was_seen: bool = bool(_seen_felled.get(idx, felled))
+			if felled and not was_seen:
+				shudder_tree(idx, player.global_position, true)
+			_seen_felled[idx] = felled
 			var canopy := child.get_node_or_null("Canopy") as Node3D
 			if canopy != null and not _falling_trees.has(idx):
 				canopy.visible = not felled
@@ -1016,14 +1013,15 @@ func _physics_process(_delta: float) -> void:
 			var kind: String = world.part(id).k
 			var s := world.state(id)
 			var st_txt := str(s.status)
-			var state_info := _machine_state_badge(st_txt)
+			var canon: String = str(world.machine_state(id))
+			var state_info := _machine_state_badge(canon)
 			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
 			label.modulate = state_info[1]
 			var wrench_out: bool = builder == null or bool(builder.build_mode)
 			var urgent: bool = state_info[2]
 			label.visible = wrench_out or urgent or kind == "chest"
-			label.text = "%s %s" % [state_info[0], World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
-			if state_info[0] == "[⚡]":
+			label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+			if canon == "Stalled":
 				var jitter := sin(Time.get_ticks_msec() * 0.045 + float(id)) * 0.012
 				body.global_position = target.origin + Vector3(jitter, 0.0, -jitter)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
@@ -1050,7 +1048,37 @@ func _physics_process(_delta: float) -> void:
 				smoke.emitting = str(world.state(id).get("status", "")) == "smelting"
 
 
+func show_ping(at: Vector3, label_text: String) -> void:
+	var marker := Node3D.new()
+	marker.position = at + Vector3.UP * 0.65
+	var lbl := Label3D.new()
+	lbl.text = "◆ " + label_text
+	lbl.font = Art.ui_font()
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.modulate = Color(1.0, 0.86, 0.36)
+	lbl.outline_modulate = Color(0.12, 0.08, 0.04)
+	lbl.outline_size = 10
+	lbl.pixel_size = 0.0055
+	marker.add_child(lbl)
+	add_child(marker)
+	_pings.append({"node": marker, "life": 6.0})
+
+
 func _process(delta: float) -> void:
+	var pi_i: int = _pings.size() - 1
+	while pi_i >= 0:
+		var pinfo: Dictionary = _pings[pi_i]
+		var left: float = float(pinfo.life) - delta
+		var pnode: Node3D = pinfo.node
+		if left <= 0.0 or not is_instance_valid(pnode):
+			if is_instance_valid(pnode):
+				pnode.queue_free()
+			_pings.remove_at(pi_i)
+		else:
+			pinfo.life = left
+			pnode.position.y += sin(left * 4.0) * 0.002
+		pi_i -= 1
 	var t := Time.get_ticks_msec() * 0.001
 	for i in _lantern_lights.size():
 		var light := _lantern_lights[i]
@@ -1186,14 +1214,12 @@ func _driveshaft(from: int, to: int) -> void:
 	_lay(Models.fitting("yoke"), Transform3D(turn * Basis(Vector3.UP, PI), b.origin))
 
 
-func _machine_state_badge(st: String) -> Array:
-	if st == "" or st.begins_with("ready") or st.begins_with("waiting") or st in ["locked", "unlocked", "let out"] or st.ends_with("ore") or st.ends_with("ingots"):
-		return ["[◯]", Color(0.92, 0.88, 0.78), false]
-	if st.begins_with("overloaded") or st.begins_with("too heavy") or st.begins_with("too slow") or st.begins_with("too fast") or st in ["no power", "no belt", "conveyor is not turning"] or st.begins_with("stuck"):
-		return ["[⚡]", Color(1.0, 0.76, 0.28), true]
-	if st.begins_with("jammed") or st.begins_with("Blocked") or st in ["output full", "full", "out of charcoal", "ground dug away", "seam empty", "no ore here"] or st.begins_with("belt ") or st == "out of reach":
-		return ["[✖]", Color(1.0, 0.50, 0.44), true]
-	return ["[▶]", Color(0.58, 0.96, 0.62), false]
+func _machine_state_badge(canon: String) -> Array:
+	match canon:
+		"Powered": return ["[▶]", Color(0.58, 0.96, 0.62), false]
+		"Stalled": return ["[⚡]", Color(1.0, 0.76, 0.28), true]
+		"Blocked": return ["[✖]", Color(1.0, 0.50, 0.44), true]
+		_: return ["[◯]", Color(0.92, 0.88, 0.78), false]
 
 
 func _conveyor(id: int, spec: Dictionary) -> void:

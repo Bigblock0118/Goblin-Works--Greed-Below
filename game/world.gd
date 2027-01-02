@@ -29,6 +29,9 @@ var data: Dictionary:
 ## Goes up when all digging is replaced at once, so that guests get the new land.
 var land_epoch := 0
 var save_path := "user://goblinworks.json"
+var session: Dictionary = {}
+var write_session: Callable
+var apply_session: Callable
 
 
 func _init() -> void:
@@ -54,11 +57,14 @@ static func title(kind: String) -> String:
 
 
 ## Applies one player command. Returns "" on success, otherwise the reason it was refused.
-func execute(c: Dictionary) -> String:
+func execute(c: Dictionary, actor := 1) -> String:
 	match c.get("c", ""):
 		"save": return "" if save_game() else "Save failed."
 		"load": return "" if load_game() else "No usable save found."
-	return run_command(c)
+	var err: String = run_command_as(c, actor)
+	if take_land_rewound():
+		land_epoch += 1
+	return err
 
 
 func save_game() -> bool:
@@ -66,6 +72,12 @@ func save_game() -> bool:
 	if file == null:
 		return false
 	var save := data.duplicate()
+	if write_session.is_valid():
+		var captured: Variant = write_session.call()
+		if captured is Dictionary:
+			session = (captured as Dictionary).duplicate(true)
+	if not session.is_empty():
+		save.session = session.duplicate(true)
 	var land := pack_land()
 	if not land.is_empty():
 		save.land = Marshalls.raw_to_base64(land)
@@ -101,7 +113,10 @@ func _load_from(path: String) -> bool:
 		return false
 	var land := PackedByteArray()
 	if json.data.has("land"):
-		land = Marshalls.base64_to_raw(str(json.data.land))
+		var raw_b64 := str(json.data.land)
+		if not _valid_base64(raw_b64):
+			return false
+		land = Marshalls.base64_to_raw(raw_b64)
 		if land.is_empty():
 			return false
 	var before := land_save()
@@ -110,8 +125,58 @@ func _load_from(path: String) -> bool:
 	if not restore(json.data):
 		land_restore(before)
 		return false
+	session = (json.data.get("session", {}) as Dictionary).duplicate(true) if json.data.get("session") is Dictionary else {}
+	if apply_session.is_valid():
+		apply_session.call(session)
 	land_epoch += 1
 	forget_history()
+	return true
+
+
+## Pre-validates Base64 before calling Marshalls so damaged saves don't emit C++ errors.
+static func _valid_base64(text: String) -> bool:
+	var n: int = text.length()
+	if n == 0 or n % 4 != 0:
+		return false
+	var pad: int = 0
+	if text.ends_with("=="):
+		pad = 2
+	elif text.ends_with("="):
+		pad = 1
+	for i: int in n - pad:
+		var ch: int = text.unicode_at(i)
+		var ok: bool = (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or (ch >= 48 and ch <= 57) or ch == 43 or ch == 47
+		if not ok:
+			return false
+	if pad > 0:
+		var prev: int = _b64_val(text.unicode_at(n - pad - 1))
+		if prev < 0:
+			return false
+		if pad == 2 and (prev & 0x0f) != 0:
+			return false
+		if pad == 1 and (prev & 0x03) != 0:
+			return false
+	return true
+
+
+static func _b64_val(ch: int) -> int:
+	if ch >= 65 and ch <= 90: return ch - 65
+	if ch >= 97 and ch <= 122: return ch - 71
+	if ch >= 48 and ch <= 57: return ch + 4
+	if ch == 43: return 62
+	if ch == 47: return 63
+	return -1
+
+
+## Pre-validates gzip header and Land::save() trailer size (multiple of 4108 bytes).
+static func _valid_gzip_land(packed: PackedByteArray) -> bool:
+	if packed.size() < 18:
+		return false
+	if packed[0] != 0x1f or packed[1] != 0x8b or packed[2] != 0x08:
+		return false
+	var isize: int = packed.decode_u32(packed.size() - 4)
+	if isize <= 0 or isize > LAND_LIMIT or (isize % 4108) != 0:
+		return false
 	return true
 
 
@@ -125,5 +190,7 @@ func pack_land() -> PackedByteArray:
 func unpack_land(packed: PackedByteArray) -> bool:
 	if packed.is_empty():
 		return land_restore(packed)
+	if not _valid_gzip_land(packed):
+		return false
 	var all := packed.decompress_dynamic(LAND_LIMIT, FileAccess.COMPRESSION_GZIP)
 	return not all.is_empty() and land_restore(all)

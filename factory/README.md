@@ -6,6 +6,8 @@ Everything the factory does, in Rust: machines, power, belts, lifts, collisions,
 
 The game needs the built library in `game/bin/`, which is not in the repo. Without it, Godot says it cannot find `GoblinFactory`.
 
+Building requires **Rust 1.85 or newer** (Rust 2024 edition; pinned via `rust-toolchain.toml` at the repo root).
+
 On Windows, install Rust from [rustup.rs](https://rustup.rs) with the Visual Studio C++ build tools it asks for. Then, from the repo folder:
 
 ```
@@ -33,7 +35,8 @@ In this folder:
 
 ```
 cargo test -p factory-rules -p factory-land
+godot --headless --fixed-fps 60 --path ../game --script res://tests/run_audio_tests.gd
 godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
 ```
 
-The first needs no Godot and takes seconds. The second is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.
+The first needs no Godot and takes seconds. The second checks the audio and voice banks (`AUDIO RESULT: PASS`). The third is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.

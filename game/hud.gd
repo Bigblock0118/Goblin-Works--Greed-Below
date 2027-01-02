@@ -64,12 +64,12 @@ const CONTROLS := [
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
-	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
-	["Hand tools (B)", [["Left click", "Use active hand tool (hold to keep digging)"], ["Wheel", "Switch tool: Pickaxe, Shovel, Level, Ramp"],
-		["X, C, M, Q", "Quick-use Dig, Fill, Level, Ramp"], [",  .", "Tool size"]]],
-	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"],
-		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
+	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
+	["Hand tools (B)", [["Left click", "Use active hand tool (hold to keep digging)"], ["Wheel", "Switch tool: Pickaxe, Shovel, Axe, Rake, Grader"],
+		["X, C, Z, M, Q", "Quick-use Pickaxe, Shovel, Axe, Rake, Grader"], [",  .", "Tool size"]]],
+	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
+		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
 ]
 
 const TEXT := Color(0.95, 0.90, 0.78)

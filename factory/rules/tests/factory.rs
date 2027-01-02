@@ -258,15 +258,15 @@ fn campaign_gating_manual_crusher_and_workbench_unlock_conserve_iron() {
 fn logistics_parts_multi_cargo_safe_reset_and_warnings() {
     let mut world = quarry();
     // Crushing on the pit floor, lifting crushed ore in a bin, tipping through hopper + chute to a rim smelter.
-    let miner = place(&mut world, Kind::Miner, -6.0, 0.5, -8.5, 0);
-    let crusher = place(&mut world, Kind::Crusher, -6.0, 0.5, -6.5, 0);
-    let pit_wheel = place(&mut world, Kind::Wheel, -8.5, 0.75, -7.5, 0);
+    let miner = place(&mut world, Kind::Miner, -7.2, 0.5, -8.5, 0);
+    let crusher = place(&mut world, Kind::Crusher, -5.6, 0.5, -8.5, 0);
+    let pit_wheel = place(&mut world, Kind::Wheel, -7.2, 0.75, -6.0, 0);
     let deck = place(&mut world, Kind::Deck, -3.5, 0.075, -8.5, 0);
     let bin = place(&mut world, Kind::Bin, -3.5, 0.55, -8.5, deck);
     assert_eq!(world.unanchored_if_removed(&[deck]), 1);
 
     let sheave = place(&mut world, Kind::Sheave, -3.5, 14.3, -8.5, 0);
-    let winch = place(&mut world, Kind::Winch, -1.5, 12.3, -11.5, 0);
+    let winch = place(&mut world, Kind::Winch, -1.5, 12.3, -13.5, 0);
     let rim_wheel = place(&mut world, Kind::Wheel, 1.0, 12.75, -13.5, 0);
     let tipper = place(&mut world, Kind::Tipper, -3.5, 12.35, -10.6, 0);
     let hopper = place(&mut world, Kind::Hopper, -3.5, 12.4, -12.0, 0);
@@ -303,6 +303,51 @@ fn logistics_parts_multi_cargo_safe_reset_and_warnings() {
     // Locked boundary feedback contract.
     let edge_err = world.execute(Command::Dig(Tool::Carve { at: [30_000, 0, 0], radius: 1_000 })).unwrap_err();
     assert!(edge_err.contains("Valley wall"));
-    let bed_err = world.execute(Command::Dig(Tool::Carve { at: [0, -16_000, 0], radius: 1_000 })).unwrap_err();
+    let bed_err = world.execute(Command::Dig(Tool::Carve { at: [0, -17_000, 0], radius: 1_000 })).unwrap_err();
     assert!(bed_err.contains("Bedrock"));
+}
+
+#[test]
+fn review_gates_reset_per_actor_undo_tree_strikes_vein_and_canonical_states() {
+    let mut world = quarry();
+    world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    assert_eq!(world.save().stock.raw_ore, 2);
+    assert_eq!(world.iron_total(), ORE);
+    world.execute(Command::ResetTest).unwrap();
+    assert_eq!(world.save().stock.raw_ore, 0);
+    assert_eq!(world.save().stock.ore, ORE);
+    assert_eq!(world.iron_total(), ORE);
+
+    // Position validation on MineVeinAt.
+    assert!(world.execute(Command::MineVeinAt { at: vec3(20.0, 0.5, 20.0) }).is_err());
+
+    // Authoritative multi-step tree felling.
+    assert!(world.execute(Command::ChopLog { tree: 1, seg: 1 }).is_err());
+    for _ in 0..3 {
+        world.execute(Command::StrikeTree { tree: 1, at: vec3(0.0, 0.5, 0.0) }).unwrap();
+        assert!(!world.tree_felled(1));
+    }
+    world.execute(Command::StrikeTree { tree: 1, at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    assert!(world.tree_felled(1));
+    assert!(world.execute(Command::FellTree { tree: 1 }).is_err());
+    world.execute(Command::StrikeLog { tree: 1, seg: 1, at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    assert_eq!(world.save().stock.wood, 0);
+    world.execute(Command::StrikeLog { tree: 1, seg: 1, at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    assert_eq!(world.save().stock.wood, 4);
+
+    // Per-actor undo isolation.
+    world.execute_as(Command::Place(Place { kind: Kind::Beam, at: vec3(-4.0, 0.1, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 }), 1).unwrap();
+    let host_beam = world.last_id;
+    world.execute_as(Command::Place(Place { kind: Kind::Beam, at: vec3(4.0, 0.1, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 }), 2).unwrap();
+    let guest_beam = world.last_id;
+    world.execute_as(Command::Undo, 2).unwrap();
+    assert!(world.part(host_beam).is_some());
+    assert!(world.part(guest_beam).is_none());
+
+    // Canonical state check.
+    assert_eq!(world.machine_state(host_beam), "Idle");
+    assert_eq!(factory_rules::parts::Status::Jammed(factory_rules::parts::Blocker::Part(Kind::Beam)).canonical(), "Blocked");
+    assert_eq!(factory_rules::parts::Status::Overloaded { load: 20, capacity: 12 }.canonical(), "Stalled");
+    assert_eq!(factory_rules::parts::Status::Turning(1.0).canonical(), "Powered");
 }

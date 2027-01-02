@@ -1,0 +1,252 @@
+extends RefCounted
+## Code-review regression gates (C1-C2, H1-H8, M1-M7, M12, L5, L7).
+## Called additively from run_tests.gd so existing test lines stay untouched.
+
+const Geo := preload("res://geo.gd")
+const World := preload("res://world.gd")
+const Examples := preload("res://examples.gd")
+const Voices := preload("res://audio/voices.gd")
+const SLOT_PATH := "user://test_slot_2.json"
+const GATE_PATH := "user://test_review_gate.json"
+const GATE_LOOK := "user://test_review_look.json"
+const TICK := 1.0 / 60.0
+
+
+static func run_all(suite: SceneTree) -> void:
+	print("-- Code-review regression gates")
+	await _campaign_save_load_and_travel(suite)
+	_reset_conservation_and_hand_crank(suite)
+	await _mine_vein_tree_felling_and_dig_rules(suite)
+	_terrain_undo_canonical_states_and_stamp_time(suite)
+	_quarry_scoreboard_isolation(suite)
+	await _coop_security_per_player_undo_and_locks(suite)
+	_audio_bank_sanity(suite)
+	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
+		DirAccess.remove_absolute(p)
+
+
+static func _sim(w: World, seconds: float) -> void:
+	for i in roundi(seconds * 60.0):
+		w.step(TICK)
+
+
+static func _campaign_save_load_and_travel(suite: SceneTree) -> void:
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = GATE_LOOK
+	suite.root.add_child(game)
+	await suite.frames(5)
+	game.start_new_game()
+	await suite.frames(3)
+	suite.check(bool(game.world.stock().get("gated", false)), "C1: start_new_game enables Act 1 gating")
+	suite.check(not bool(game.world.kit_unlocked(1)) and not bool(game.world.kit_unlocked(5)), "C1: kits 1 and 5 start locked")
+	suite.check(int(game.builder.tutorial_step) == 1 and game.builder.unlocked_tools.is_empty(), "M2: tutorial starts at step 1 with empty hands")
+
+	# Simulate picking up Pickaxe and moving to a custom position, then save to slot 2.
+	game.builder.unlocked_tools.assign(["dig"])
+	game.builder.tool = "dig"
+	game.builder.tutorial_step = 2
+	var saved_pos := Vector3(15.5, 0.1, 8.2)
+	game.player.position = saved_pos
+	game._save_slot(SLOT_PATH)
+
+	# Mutate session and load back from slot 2.
+	game.builder.unlocked_tools.assign(["dig", "fill", "axe", "level", "ramp"])
+	game.builder.build_unlocked = true
+	game.builder.tutorial_step = -1
+	game.player.position = Vector3(0.0, 0.1, 0.0)
+	game._load_slot(SLOT_PATH)
+
+	suite.check(game.world.save_path == SLOT_PATH, "H7: _load_slot keeps world.save_path on loaded slot")
+	suite.check(bool(game.world.stock().get("gated", false)) and not bool(game.world.kit_unlocked(1)) and not bool(game.world.kit_unlocked(5)), "C1: loading a gated campaign preserves gating and locked kits")
+	suite.check(int(game.builder.tutorial_step) == 2 and game.builder.unlocked_tools == ["dig"] and not bool(game.builder.build_unlocked), "M2: loading restores tutorial_step and unlocked_tools")
+	suite.check(game.player.position.distance_to(saved_pos) < 0.05, "H7: loading restores player position")
+
+	# F2 and F3 must teleport ONLY without unlocking kits or tools.
+	game.builder.press(KEY_F2)
+	suite.check(Geo.site_at(game.player.position) == "quarry" and bool(game.world.stock().get("gated", false)) and not bool(game.world.kit_unlocked(1)), "C1: F2 teleports to quarry without disabling gating")
+	game.builder.press(KEY_F3)
+	suite.check(Geo.site_at(game.player.position) == "grove" and bool(game.world.stock().get("gated", false)) and not bool(game.world.kit_unlocked(1)), "C1: F3 teleports to grove without disabling gating")
+
+	# Close any creator opened by start_new_game on first run.
+	if game._creator != null:
+		game._creator.queue_free()
+		game._creator = null
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+static func _reset_conservation_and_hand_crank(suite: SceneTree) -> void:
+	var gated := World.new()
+	gated.execute({"c": "start_campaign"})
+	suite.check(gated.execute({"c": "reset_test"}) != "", "M8: reset_test is refused in gated campaign")
+
+	var w := World.new()
+	var vein := Geo.origin("quarry") + Vector3(0.0, 0.5, 0.0)
+	suite.check(w.execute({"c": "mine_vein", "p": vein}) == "" and w.execute({"c": "mine_vein", "p": vein}) == "", "C2: mine 2 raw ore from quarry vein")
+	suite.check(int(w.stock().get("raw_ore", 0)) == 2 and int(w.stock().get("ore", 0)) == 58 and w.iron_total() == World.ORE, "C2: iron conserved after mining before reset")
+	suite.check(w.execute({"c": "reset_test"}) == "", "C2: reset_test succeeds in free-build mode")
+	suite.check(int(w.stock().get("raw_ore", 0)) == 0 and int(w.stock().get("ore", 0)) == 60 and w.iron_total() == World.ORE, "C2: reset_test clears raw_ore and keeps iron_total == 60")
+
+	# L7: hand-crank crusher rate matches 20 rpm powered crusher (5.0 s per ore = 12 ore/min).
+	var cw := World.new()
+	cw.execute({"c": "place", "k": "crusher", "p": Vector3(0.0, 0.5, 0.0)})
+	var crusher: int = cw.last_id
+	cw.execute({"c": "mine_vein", "p": Geo.origin("yard") + Vector3(19.6, 0.5, -9.5)})
+	cw.execute({"c": "feed", "id": crusher})
+	for i in 16:
+		cw.execute({"c": "work", "id": crusher})
+		_sim(cw, 0.25)
+	suite.check(int(cw.state(crusher).get("out", 0)) == 0, "L7: hand-cranked crusher has not finished 1 ore at 4.0 s")
+	for i in 6:
+		cw.execute({"c": "work", "id": crusher})
+		_sim(cw, 0.25)
+	suite.check(int(cw.state(crusher).get("out", 0)) == 1, "L7: hand-cranked crusher finishes 1 ore by 5.5 s (12 ore/min)")
+
+
+static func _mine_vein_tree_felling_and_dig_rules(suite: SceneTree) -> void:
+	var w := World.new()
+	w.save_path = GATE_PATH
+	suite.check(w.execute({"c": "mine_vein"}) != "", "H3: mine_vein without position is refused")
+	suite.check(w.execute({"c": "mine_vein", "p": Vector3(0.0, 0.5, 0.0)}) != "", "H3: mine_vein outside ore zone/camp vein is refused")
+	suite.check(w.execute({"c": "mine_vein", "p": Geo.origin("yard") + Vector3(19.6, 0.5, -9.5)}) == "", "H3: mine_vein at camp vein succeeds")
+	suite.check(w.execute({"c": "chop", "tree": 0}) != "", "H4: retired instant chop command is refused")
+	suite.check(w.execute({"c": "chop_log", "tree": 0, "seg": 1}) != "", "H4: chop_log on standing unfelled tree is refused")
+
+	# Authoritative 4-hit felling persisted across save/load.
+	for i in 3:
+		suite.check(w.execute({"c": "strike_tree", "tree": 0, "p": Vector3(-16.0, 0.5, -2.5)}) == "", "H4: strike_tree hit %d accepted" % (i + 1))
+	suite.check(not bool(w.tree_felled(0)) and int(w.tree_hit_count(0)) == 3, "H4: 3 hits leave tree standing with hit_count == 3")
+	suite.check(w.save_game() and w.load_game() and int(w.tree_hit_count(0)) == 3 and not bool(w.tree_felled(0)), "H4: tree_hits persist across save and load")
+	suite.check(w.execute({"c": "strike_tree", "tree": 0, "p": Vector3(-16.0, 0.5, -2.5)}) == "" and bool(w.tree_felled(0)), "H4: 4th strike_tree fells tree 0")
+	suite.check(w.execute({"c": "fell_tree", "tree": 0}) != "", "H4: second fell_tree on already-felled tree is refused")
+	var wood_before: int = int(w.stock().get("wood", 0))
+	suite.check(w.execute({"c": "strike_log", "tree": 0, "seg": 1, "p": Vector3(-16.0, 0.3, -1.2)}) == "" and int(w.stock().get("wood", 0)) == wood_before, "H4: first strike_log leaves log intact")
+	suite.check(w.execute({"c": "strike_log", "tree": 0, "seg": 1, "p": Vector3(-16.0, 0.3, -1.2)}) == "" and int(w.stock().get("wood", 0)) == wood_before + 4, "H4: second strike_log splits log for +4 wood")
+
+	# M6: KEY_X enforces Soil.ROCK outside quarry just like Left-click.
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = GATE_LOOK
+	suite.root.add_child(game)
+	await suite.frames(5)
+	game.builder.unlock_sandbox_tools()
+	var earth_spot := Geo.origin("yard") + Vector3(-12.0, 0.5, 4.0)
+	var before_sum: String = game.world.land_checksum()
+	await suite.aim_from(game.player, Geo.origin("yard") + Vector3(-7.0, 0.1, 4.0), earth_spot)
+	game.builder.press(KEY_X)
+	suite.check(game.world.land_checksum() == before_sum and str(game.builder.message).contains("Shovel"), "M6: KEY_X refuses soft dirt outside quarry and suggests Shovel")
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+static func _terrain_undo_canonical_states_and_stamp_time(suite: SceneTree) -> void:
+	var w := World.new()
+	var before_sum: String = w.land_checksum()
+	var before_stone: int = int(w.stock().get("stone", 0))
+	var wall := Geo.origin("quarry") + Vector3(-9.0, 1.0, -10.0)
+	suite.check(w.execute({"c": "dig", "p": wall, "size": 1.25}) == "", "M1: dig quarry cliff")
+	var dug_sum: String = w.land_checksum()
+	suite.check(dug_sum != before_sum, "M1: dig changed land checksum")
+	suite.check(w.execute({"c": "undo"}) == "" and w.land_checksum() == before_sum and int(w.stock().get("stone", 0)) == before_stone, "M1: undo restores land checksum and stone")
+	suite.check(w.execute({"c": "redo"}) == "" and w.land_checksum() == dug_sum, "M1: redo reapplies dug land")
+
+	# Canonical 4 machine states & <= 2 tick obstruction stall + blueprint stamp timing.
+	var bw := World.new()
+	var b := Examples.drawbridge(bw)
+	suite.check(str(bw.machine_state(b.hinge)) == "Idle", "M12: idle hinge reports Idle")
+	suite.check(bw.execute({"c": "place", "k": "beam", "p": Vector3(0.45, 2.251, -8.0), "yaw": 90}) == "", "M2: place immediate obstacle above bridge tip")
+	bw.execute({"c": "toggle", "id": b.hinge})
+	bw.step(TICK)
+	bw.step(TICK)
+	suite.check(str(bw.machine_state(b.hinge)) == "Blocked", "M2/M12: immediate obstruction stalls to Blocked in <= 2 ticks (%s)" % str(bw.state(b.hinge).get("status", "")))
+	suite.check(str(bw.machine_state(b.wheel)) == "Powered", "M12: running wheel reports Powered")
+
+	# Stamp timing <= 8.0 ms.
+	var sw := World.new()
+	var sb := Examples.drawbridge(sw)
+	sw.execute({"c": "blueprint", "name": "gate_bridge", "ids": [sb.deck, sb.hinge, sb.ram, sb.wheel]})
+	var t0: int = Time.get_ticks_usec()
+	var err: String = sw.execute({"c": "stamp", "name": "gate_bridge", "p": Vector3(0.0, 0.075, 12.0), "yaw": 0})
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	suite.check(err == "" and ms <= 8.0, "M5: blueprint stamp completes in <= 8.0 ms (%.2f ms)" % ms)
+
+
+static func _quarry_scoreboard_isolation(suite: SceneTree) -> void:
+	var w := World.new()
+	# Place a tutorial chest on the yard site and collect 1 ingot from it.
+	w.execute({"c": "place", "k": "chest", "p": Geo.origin("yard") + Vector3(16.3, 0.4, -13.0)})
+	var camp_chest: int = w.last_id
+	w.state(camp_chest)["in"] = 1
+	w.execute({"c": "collect", "id": camp_chest})
+	var rep0: Dictionary = w.quarry_report()
+	suite.check(int(w.stock().get("iron", 0)) == 1 and int(rep0.get("delivered", 0)) == 0, "H6: camp tutorial ingot does not count toward quarry scoreboard")
+
+	# Place a quarry rim chest at Y = 12.4 and collect 1 ingot from it.
+	w.execute({"c": "place", "k": "chest", "p": Geo.origin("quarry") + Vector3(-4.0, 12.4, -14.0)})
+	var rim_chest: int = w.last_id
+	w.state(rim_chest)["in"] = 1
+	w.execute({"c": "collect", "id": rim_chest})
+	var rep1: Dictionary = w.quarry_report()
+	suite.check(int(w.stock().get("iron", 0)) == 2 and int(rep1.get("delivered", 0)) == 1, "H6: quarry rim ingot counts toward quarry scoreboard")
+
+
+static func _coop_security_per_player_undo_and_locks(suite: SceneTree) -> void:
+	var games: Array[Node3D] = []
+	for title: String in ["SecHost", "SecGuest"]:
+		var holder := Node.new()
+		holder.name = title
+		suite.root.add_child(holder)
+		suite.set_multiplayer(SceneMultiplayer.new(), holder.get_path())
+		var g: Node3D = load("res://main.tscn").instantiate()
+		g.world.save_path = GATE_PATH
+		g.look_path = GATE_LOOK
+		holder.add_child(g)
+		games.append(g)
+	var host: Node3D = games[0]
+	var guest: Node3D = games[1]
+	host.world.execute({"c": "start_campaign"})
+	suite.check(host.net.host(24601) == OK and guest.net.join("127.0.0.1", 24601) == OK, "H1: security co-op pair connects")
+	await suite.frames(60)
+	suite.check(guest.net.connected() and bool(guest.net.synced), "M3: guest completes checksum-gated welcome sync")
+
+	# H1: guest attempts privileged commands.
+	for bad_cmd: Dictionary in [
+		{"c": "unlock_all_kits"},
+		{"c": "reset_test"},
+		{"c": "save"},
+		{"c": "chop", "tree": 0},
+	]:
+		guest.send(bad_cmd)
+	await suite.frames(20)
+	suite.check(bool(host.world.stock().get("gated", false)) and not bool(host.world.kit_unlocked(1)), "H1: host rejects guest unlock_all_kits, reset_test, save, and chop")
+
+	# H2: per-player undo and per-assembly soft lock.
+	suite.check(host.run({"c": "place", "k": "beam", "p": Vector3(-4.0, 0.1, -3.0)}, 1) == "", "H2: host places beam")
+	var host_beam: int = host.world.last_id
+	guest.send({"c": "place", "k": "beam", "p": Vector3(4.0, 0.1, -3.0)})
+	await suite.frames(20)
+	suite.check(host.world.ids().size() == 2 and guest.world.ids().size() == 2, "H2/H5: guest delta-synced host and guest beams")
+
+	guest.send({"c": "undo"})
+	await suite.frames(20)
+	suite.check(not host.world.part(host_beam).is_empty() and host.world.ids().size() == 1, "H2: guest undo only removes guest beam, leaving host beam intact")
+
+	# Soft lock: host edits its beam, guest tries to remove it immediately.
+	suite.check(host.run({"c": "adjust", "id": host_beam, "dir": 1}, 1) == "", "H2: host adjusts its beam and holds soft lock")
+	guest.send({"c": "remove", "ids": [host_beam]})
+	await suite.frames(20)
+	suite.check(not host.world.part(host_beam).is_empty(), "H2: guest edit on host-locked assembly is refused")
+
+	guest.net.leave()
+	host.net.leave()
+	for g: Node3D in games:
+		var h: Node = g.get_parent()
+		suite.root.remove_child(h)
+		h.free()
+
+
+static func _audio_bank_sanity(suite: SceneTree) -> void:
+	var v: Node = Voices.new()
+	suite.root.add_child(v)
+	suite.check(v._lines.size() >= 20, "L5: voice bank loaded >= 20 lines (%d)" % v._lines.size())
+	suite.root.remove_child(v)
+	v.free()

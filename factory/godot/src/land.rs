@@ -62,12 +62,20 @@ impl GoblinFactory {
         self.world.take_digs().into_iter().map(|tool| PackedByteArray::from(tool.write())).collect()
     }
 
-    /// Repeats a dig that the host accepted.
+    /// Repeats a dig that the host accepted. Returns false if the packet is unreadable.
     #[func]
-    fn follow_dig(&mut self, tool: PackedByteArray) {
-        if let Some(tool) = Tool::read(tool.as_slice()) {
-            self.world.follow(tool);
-        }
+    fn follow_dig(&mut self, tool: PackedByteArray) -> bool {
+        let Some(tool) = Tool::read(tool.as_slice()) else {
+            return false;
+        };
+        self.world.follow(tool);
+        true
+    }
+
+    /// True if Undo/Redo rewound terrain chunks since last check.
+    #[func]
+    fn take_land_rewound(&mut self) -> bool {
+        std::mem::take(&mut self.world.land_rewound)
     }
 
     /// Everything that was dug or filled. Compress it before saving or sending.

@@ -176,13 +176,14 @@ impl GoblinFactory {
         self.world.last_id
     }
 
-    /// Replaces the whole state. False, with nothing changed, if it is damaged.
+    /// Replaces the whole state. Returns false, with nothing changed, if the dictionary is damaged.
     #[func]
     fn restore(&mut self, data: VarDictionary) -> bool {
         let Some(save) = read_save(&data, &self.keys) else {
             return false;
         };
-        if self.world.restore(save) {
+        let build_changed = self.world.restore(save);
+        if build_changed {
             self.mirror_all();
         } else {
             self.nothing_lent();
@@ -418,6 +419,21 @@ impl GoblinFactory {
     }
 
     #[func]
+    fn tree_hit_count(&self, tree: i64) -> i64 {
+        self.world.tree_hit_count(tree)
+    }
+
+    #[func]
+    fn log_hit_count(&self, tree: i64, seg: i64) -> i64 {
+        self.world.log_hit_count(tree, seg)
+    }
+
+    #[func]
+    fn machine_state(&self, id: i64) -> GString {
+        GString::from(self.world.machine_state(id))
+    }
+
+    #[func]
     fn kit_unlocked(&self, kit: i64) -> bool {
         self.world.kit_unlocked(kit)
     }
@@ -440,18 +456,30 @@ impl GoblinFactory {
         self.world.unanchored_near_dig(from_vector(at), radius as f32)
     }
 
-    /// Live quarry scoreboard extras: {crushed, in_flight, bottleneck}.
+    /// Live quarry scoreboard extras: {delivered, crushed, in_flight, active, bottleneck}.
     #[func]
     fn quarry_report(&self) -> VarDictionary {
-        let (crushed, in_flight, bottleneck) = self.world.quarry_report();
-        vdict! { "crushed" => crushed, "in_flight" => in_flight, "bottleneck" => bottleneck }
+        let (delivered, crushed, in_flight, active, bottleneck) = self.world.quarry_scoreboard();
+        vdict! {
+            "delivered" => delivered,
+            "crushed" => crushed,
+            "in_flight" => in_flight,
+            "active" => active,
+            "bottleneck" => bottleneck,
+        }
     }
 
     // ------------------------------------------------------------ Changes
 
-    /// Applies one player command. Returns "" on success, otherwise the reason it was refused.
+    /// Applies one player command as local/host actor (`1`). Returns "" on success, otherwise the reason.
     #[func]
     fn run_command(&mut self, command: VarDictionary) -> String {
+        self.run_command_as(command, 1)
+    }
+
+    /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
+    #[func]
+    fn run_command_as(&mut self, command: VarDictionary, actor: i64) -> String {
         let is_place = command.get("c").is_some_and(|name| name == "place".to_variant());
         let Some(command) = read_command(&command) else {
             return if is_place { "Unknown part." } else { "Unknown command." }.into();
@@ -463,15 +491,130 @@ impl GoblinFactory {
                 | Command::Chop { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
+                | Command::StrikeTree { .. }
+                | Command::StrikeLog { .. }
                 | Command::StartCampaign
                 | Command::UnlockKit { .. }
                 | Command::UnlockAllKits
+                | Command::Undo
+                | Command::Redo
+                | Command::ResetTest
         );
         self.take_back();
-        let outcome = self.world.execute(command);
+        let outcome = self.world.execute_as(command, actor);
         self.mirror_build();
         self.mirror_extras(extras);
         outcome.err().unwrap_or_default()
+    }
+
+    /// Applies a compact co-op delta dictionary without transmitting unchanged parts.
+    #[func]
+    fn apply_net_delta(&mut self, delta: VarDictionary) -> bool {
+        let mut save = self.world.save().clone();
+        if let Some(stock_v) = delta.get("stock")
+            && let Ok(stock_d) = stock_v.try_to::<VarDictionary>()
+            && let Some(stock) = read_stock(&stock_d)
+        {
+            save.stock = stock;
+        }
+        if let Some(removed_v) = delta.get("removed")
+            && let Ok(removed) = removed_v.try_to::<AnyArray>()
+        {
+            let gone: Vec<Id> = removed.iter_shared().filter_map(|id| id.try_to().ok()).collect();
+            save.machines.retain(|m| !gone.contains(&m.id));
+        }
+        if let Some(parts_v) = delta.get("parts")
+            && let Ok(parts_d) = parts_v.try_to::<VarDictionary>()
+        {
+            for (k, v) in parts_d.iter_shared() {
+                let Ok(id) = k.try_to::<GString>().map(|s| s.to_string()).unwrap_or_default().parse::<Id>() else {
+                    continue;
+                };
+                let Ok(pd) = v.try_to::<VarDictionary>() else { continue };
+                let Some(part) = read_part(&pd, &self.keys) else { return false };
+                if let Some(m) = save.machines.iter_mut().find(|m| m.id == id) {
+                    m.part = part;
+                } else {
+                    save.machines.push(factory_rules::Machine { id, part, state: State::default() });
+                }
+            }
+        }
+        if let Some(states_v) = delta.get("states")
+            && let Ok(states_d) = states_v.try_to::<VarDictionary>()
+        {
+            for (k, v) in states_d.iter_shared() {
+                let Ok(id) = k.try_to::<GString>().map(|s| s.to_string()).unwrap_or_default().parse::<Id>() else {
+                    continue;
+                };
+                let Ok(sd) = v.try_to::<VarDictionary>() else { continue };
+                if let Some(state) = read_state(&sd, &self.keys)
+                    && let Some(m) = save.machines.iter_mut().find(|m| m.id == id)
+                {
+                    let status = sd
+                        .get("status")
+                        .and_then(|s| s.try_to::<GString>().ok())
+                        .map_or(Status::Blank, |s| {
+                            let st = s.to_string();
+                            if st.is_empty() { Status::Blank } else { Status::Saved(st.into()) }
+                        });
+                    m.state = State { status, ..state };
+                }
+            }
+        }
+        if let Some(extras_v) = delta.get("extras")
+            && let Ok(ed) = extras_v.try_to::<VarDictionary>()
+        {
+            let web_key = |key: Variant| key.try_to::<GString>().ok()?.to_string().parse().ok();
+            if let Some(loose_v) = ed.get("loose")
+                && let Ok(ids) = loose_v.try_to::<AnyArray>()
+            {
+                save.loose = ids.iter_shared().filter_map(|v| v.try_to::<i64>().ok()).collect();
+            }
+            if let Some(d) = ed.get("webs").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.webs = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("trees").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.trees = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("tree_logs").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.tree_logs = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("tree_hits").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.tree_hits = d
+                    .iter_shared()
+                    .filter_map(|(k, v)| {
+                        let id = k.try_to::<GString>().ok()?.to_string().parse::<i64>().ok()?;
+                        let n = v.try_to::<i64>().ok()?;
+                        Some((id, n))
+                    })
+                    .collect();
+            }
+            if let Some(d) = ed.get("kits").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.kits = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("blueprints").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.blueprints = d
+                    .iter_shared()
+                    .filter_map(|(name, parts_v)| {
+                        let name_s = name.try_to::<GString>().ok()?.to_string();
+                        let arr = parts_v.try_to::<VarArray>().ok()?;
+                        let parts: Vec<Part> = arr
+                            .iter_shared()
+                            .map(|p| read_part(&p.try_to().ok()?, &self.keys))
+                            .collect::<Option<_>>()?;
+                        Some((name_s, parts))
+                    })
+                    .collect();
+            }
+        }
+        let build_changed = self.world.restore(save);
+        if build_changed {
+            self.mirror_all();
+        } else {
+            self.nothing_lent();
+            self.mirror_extras(true);
+        }
+        true
     }
 
     /// Runs the factory for `delta` seconds.
@@ -587,6 +730,7 @@ impl GoblinFactory {
             self.data.set("webs", &webs_dict(&save.webs));
             self.data.set("trees", &webs_dict(&save.trees));
             self.data.set("tree_logs", &webs_dict(&save.tree_logs));
+            self.data.set("tree_hits", &hits_dict(&save.tree_hits));
             self.data.set("kits", &webs_dict(&save.kits));
             self.data.set("blueprints", &blueprints_dict(&save.blueprints, &self.keys));
         }

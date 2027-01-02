@@ -8,7 +8,7 @@ use factory_rules::{
     parts::*,
 };
 use godot::prelude::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const VERSION: i64 = 2;
 
@@ -109,6 +109,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("charcoal", stock.charcoal);
     dict.set("salvage", stock.salvage);
     dict.set("iron", stock.iron);
+    dict.set("quarry_iron", stock.quarry_iron);
     dict.set("silk", stock.silk);
     dict.set("stone", stock.stone);
     dict.set("wood", stock.wood);
@@ -127,6 +128,10 @@ pub fn webs_dict(webs: &BTreeSet<i64>) -> VarDictionary {
     webs.iter().map(|web| (web.to_string().to_variant(), true.to_variant())).collect()
 }
 
+pub fn hits_dict(hits: &BTreeMap<i64, i64>) -> VarDictionary {
+    hits.iter().map(|(k, v)| (k.to_string().to_variant(), (*v).to_variant())).collect()
+}
+
 pub fn blueprints_dict(blueprints: &[(String, Vec<Part>)], keys: &Keys) -> VarDictionary {
     let parts =
         |parts: &[Part]| -> VarArray { parts.iter().map(|p| part_dict(p, keys).to_variant()).collect() };
@@ -142,6 +147,7 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     dict.set("webs", &webs_dict(&save.webs));
     dict.set("trees", &webs_dict(&save.trees));
     dict.set("tree_logs", &webs_dict(&save.tree_logs));
+    dict.set("tree_hits", &hits_dict(&save.tree_hits));
     dict.set("kits", &webs_dict(&save.kits));
     dict.set("blueprints", &blueprints_dict(&save.blueprints, keys));
     dict
@@ -268,6 +274,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         charcoal: get_whole(dict, "charcoal")?,
         salvage: get_whole(dict, "salvage")?,
         iron: get_whole(dict, "iron")?,
+        quarry_iron: get_whole(dict, "quarry_iron").unwrap_or(0),
         silk: get_whole(dict, "silk")?,
         // Saves from before smooth land counted whole blocks of a cubic metre.
         stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
@@ -315,6 +322,14 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
             .get("tree_logs")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
             .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
+        tree_hits: dict
+            .get("tree_hits")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeMap::new()), |d| {
+                d.iter_shared()
+                    .map(|(k, v)| Some((text(&k)?.parse().ok()?, whole(&v)?)))
+                    .collect::<Option<_>>()
+            })?,
         kits: dict
             .get("kits")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
@@ -424,10 +439,15 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "level" => Command::Dig(Tool::Flatten { at: place("p")?, radius: size()? }),
         "grade" => Command::Dig(Tool::Grade { from: place("from")?, to: place("to")?, width: size()? }),
         "harvest" => Command::Harvest { web: get_whole(c, "web")? },
-        "chop" => Command::Chop { tree: get_whole(c, "tree")? },
         "fell_tree" => Command::FellTree { tree: get_whole(c, "tree")? },
         "chop_log" => Command::ChopLog { tree: get_whole(c, "tree")?, seg: get_whole(c, "seg")? },
-        "mine_vein" => Command::MineVein,
+        "strike_tree" => Command::StrikeTree { tree: get_whole(c, "tree")?, at: from_vector(get(c, "p")?) },
+        "strike_log" => Command::StrikeLog {
+            tree: get_whole(c, "tree")?,
+            seg: get_whole(c, "seg")?,
+            at: from_vector(get(c, "p")?),
+        },
+        "mine_vein" => Command::MineVeinAt { at: from_vector(get(c, "p")?) },
         "start_campaign" => Command::StartCampaign,
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
         "unlock_all_kits" => Command::UnlockAllKits,

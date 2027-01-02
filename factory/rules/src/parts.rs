@@ -492,6 +492,62 @@ fn neat(number: f64) -> f64 {
     (number.abs() * 10.0).round() / 10.0
 }
 
+impl Status {
+    /// One of the four canonical machine states (Decision 002 §4):
+    /// `Idle`, `Powered`, `Stalled`, or `Blocked`.
+    pub fn canonical(&self) -> &'static str {
+        match self {
+            Status::Overloaded { .. } | Status::TooSlow { .. } | Status::TooFast { .. } => "Stalled",
+            Status::Driving { needs, gives, .. } if *needs > *gives => "Stalled",
+            Status::Says(s) if s.starts_with("stuck") => "Stalled",
+            Status::Jammed(_) | Status::NoRoute(_) => "Blocked",
+            Status::Says(
+                "output full" | "full" | "out of charcoal" | "ground dug away" | "seam empty" | "no ore here",
+            ) => "Blocked",
+            Status::Saved(s)
+                if s.starts_with("overloaded")
+                    || s.starts_with("too heavy")
+                    || s.starts_with("too slow")
+                    || s.starts_with("too fast")
+                    || s.starts_with("stuck") =>
+            {
+                "Stalled"
+            }
+            Status::Saved(s)
+                if s.starts_with("jammed")
+                    || s.starts_with("belt ")
+                    || matches!(
+                        s.as_ref(),
+                        "output full"
+                            | "full"
+                            | "out of charcoal"
+                            | "ground dug away"
+                            | "seam empty"
+                            | "no ore here"
+                            | "out of reach"
+                    ) =>
+            {
+                "Blocked"
+            }
+            Status::Turning(_) | Status::Driving { .. } => "Powered",
+            Status::Says(
+                "moving"
+                | "swinging"
+                | "being pushed"
+                | "mining"
+                | "crushing"
+                | "crushing (by hand)"
+                | "smelting"
+                | "turning"
+                | "carrying"
+                | "pulled",
+            ) => "Powered",
+            Status::Saved(s) if s.starts_with("turning") || s.contains("rpm") => "Powered",
+            _ => "Idle",
+        }
+    }
+}
+
 impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {

@@ -1,6 +1,6 @@
 //! The state of the whole game, and questions about it.
 use crate::{
-    commands::Change,
+    commands::HistoryEntry,
     ground,
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
@@ -9,7 +9,7 @@ use crate::{
     wiring::Wiring,
 };
 use factory_land::{Cell, Land, Tool};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Clone, Debug)]
 pub struct Machine {
@@ -28,6 +28,8 @@ pub struct Stock {
     pub charcoal: i64,
     pub salvage: i64,
     pub iron: i64,
+    /// Ingots collected specifically from Quarry upper receiving chests (scoreboard isolation).
+    pub quarry_iron: i64,
     pub silk: i64,
     /// Rock dug and not yet used, in litres.
     pub stone: i64,
@@ -51,6 +53,8 @@ pub struct Save {
     pub trees: BTreeSet<i64>,
     /// Encoded as `tree * 8` (felled) and `tree * 8 + seg` (`seg` 1..=3 chopped).
     pub tree_logs: BTreeSet<i64>,
+    /// Authoritative axe hit counts: `tree * 8` (1..=3) for standing oaks, `tree * 8 + seg` (1) for fallen logs.
+    pub tree_hits: BTreeMap<i64, i64>,
     /// Unlocked Act 1 Camp Workbench machine kits (1..=5).
     pub kits: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
@@ -68,6 +72,7 @@ impl Default for Save {
                 charcoal: CHARCOAL,
                 salvage: 0,
                 iron: 0,
+                quarry_iron: 0,
                 silk: 0,
                 stone: 0,
                 wood: 0,
@@ -81,6 +86,7 @@ impl Default for Save {
             webs: BTreeSet::new(),
             trees: BTreeSet::new(),
             tree_logs: BTreeSet::new(),
+            tree_hits: BTreeMap::new(),
             kits: BTreeSet::new(),
             blueprints: Vec::new(),
         }
@@ -95,11 +101,14 @@ pub struct World {
     /// For the view and the other players, until they ask for them.
     pub(crate) remake: BTreeSet<Cell>,
     pub(crate) digs: Vec<Tool>,
+    /// Set when Undo/Redo restores land chunks so callers can bump `land_epoch` and resync peers.
+    pub land_rewound: bool,
     /// Goes up whenever the build changes.
     pub revision: i64,
     pub last_id: Id,
-    pub(crate) undo: Vec<Vec<Change>>,
-    pub(crate) redo: Vec<Vec<Change>>,
+    pub(crate) current_actor: i64,
+    pub(crate) undo: Vec<HistoryEntry>,
+    pub(crate) redo: Vec<HistoryEntry>,
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
@@ -121,7 +130,8 @@ impl World {
         &self.layout
     }
 
-    /// Replaces the whole state, as loading and co-op updates do. True if the build differs.
+    /// Replaces the whole saved state. Returns true if the placed parts list changed (requiring a rewire),
+    /// false if only machine states/stock changed.
     pub fn restore(&mut self, save: Save) -> bool {
         let (new, old) = (&save.machines, &self.save.machines);
         let same = new.len() == old.len()
@@ -296,6 +306,18 @@ impl World {
         self.save.trees.contains(&tree) || self.save.tree_logs.contains(&(tree * 8 + seg))
     }
 
+    pub fn tree_hit_count(&self, tree: i64) -> i64 {
+        self.save.tree_hits.get(&(tree * 8)).copied().unwrap_or(0)
+    }
+
+    pub fn log_hit_count(&self, tree: i64, seg: i64) -> i64 {
+        self.save.tree_hits.get(&(tree * 8 + seg)).copied().unwrap_or(0)
+    }
+
+    pub fn machine_state(&self, id: Id) -> &'static str {
+        self.find(id).map_or("Idle", |at| self.state_at(at).status.canonical())
+    }
+
     pub fn kit_unlocked(&self, kit: i64) -> bool {
         !self.save.stock.gated || kit <= 0 || self.save.kits.contains(&kit)
     }
@@ -322,9 +344,19 @@ impl World {
 
     /// Live quarry summary: (crushed_ore_total, in_flight_iron_equivalents, bottleneck_hint).
     pub fn quarry_report(&self) -> (i64, i64, String) {
+        let (_delivered, crushed, in_flight, _active, bottleneck) = self.quarry_scoreboard();
+        (crushed, in_flight, bottleneck)
+    }
+
+    /// Full quarry scoreboard: (delivered_ingots, crushed_ore_total, in_flight_iron_equivalents, active, bottleneck_hint).
+    pub fn quarry_scoreboard(&self) -> (i64, i64, i64, bool, String) {
+        let mut delivered = self.save.stock.quarry_iron;
         let mut crushed = 0;
         let mut in_flight = 0;
+        let mut any_powered = false;
         let mut bottleneck = String::new();
+        let quarry_idx = self.layout.site_named("quarry");
+        let quarry_origin = quarry_idx.map(|idx| self.layout.sites[idx].origin).unwrap_or_default();
         let pick_hint = |cur: &mut String, rank: i32, best: &mut i32, msg: &str| {
             if rank > *best {
                 *best = rank;
@@ -335,10 +367,22 @@ impl World {
         if !self.save.stock.power {
             pick_hint(&mut bottleneck, 100, &mut best_rank, "Wheels stopped — press P to turn power on");
         }
-        for m in &self.save.machines {
+        for (idx, m) in self.save.machines.iter().enumerate() {
+            let pose_origin = self.wiring.nodes[idx].pose.origin;
+            if let Some(q) = quarry_idx
+                && self.layout.site_at(pose_origin) != q
+            {
+                continue;
+            }
             let k = m.part.kind;
             let s = &m.state;
             let belt = s.belt.len() as i64;
+            if s.status.canonical() == "Powered" {
+                any_powered = true;
+            }
+            if k == Kind::Chest && (pose_origin.y - quarry_origin.y) >= 6.0 {
+                delivered += s.input;
+            }
             match k {
                 Kind::Crusher => {
                     crushed += s.output + belt;
@@ -411,6 +455,7 @@ impl World {
                 _ => {}
             }
         }
+        let active = self.save.stock.power && (delivered > 0 || in_flight > 0 || any_powered);
         if bottleneck.is_empty() {
             bottleneck = if self.save.machines.is_empty() {
                 "No quarry line built yet".to_string()
@@ -418,7 +463,7 @@ impl World {
                 "Line running smoothly".to_string()
             };
         }
-        (crushed, in_flight, bottleneck)
+        (delivered, crushed, in_flight, active, bottleneck)
     }
 
     /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.

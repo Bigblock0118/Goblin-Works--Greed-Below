@@ -90,6 +90,7 @@ var _pending_tool := ""
 var _pending_fired := false
 var _bob := 0.0
 var _quarry_time := 0.0
+var _quarry_running := false
 var _debris_root := Node3D.new()
 var _debris: Array[Dictionary] = []
 var _debris_meshes: Array[Mesh] = []
@@ -414,14 +415,66 @@ func start_tutorial() -> void:
 	tutorial_step = 1
 
 
-func unlock_all() -> void:
+func unlock_sandbox_tools() -> void:
 	unlocked_tools = ["dig", "fill", "axe", "level", "ramp"]
 	build_unlocked = true
 	if tool == "":
 		tool = "dig"
 	tutorial_step = -1
-	if world != null and bool(world.stock().get("gated", false)):
-		send.call({"c": "unlock_all_kits"})
+
+
+## Preserves legacy callers without turning off campaign gating.
+func unlock_all() -> void:
+	unlock_sandbox_tools()
+
+
+func export_session() -> Dictionary:
+	return {
+		"tutorial_step": tutorial_step,
+		"unlocked_tools": unlocked_tools.duplicate(),
+		"build_unlocked": build_unlocked,
+		"build_mode": build_mode,
+		"tool": tool,
+		"kind": kind,
+		"quarry_time": _quarry_time,
+		"quarry_running": _quarry_running,
+	}
+
+
+func restore_session(meta: Dictionary, is_gated: bool) -> void:
+	if meta.is_empty():
+		if not is_gated:
+			unlock_sandbox_tools()
+		else:
+			var any_kit: bool = _any_kit_unlocked()
+			tutorial_step = -1 if any_kit else 1
+			unlocked_tools = ["dig"] if any_kit else []
+			build_unlocked = any_kit
+			build_mode = false
+			tool = "dig" if any_kit else ""
+		return
+	if meta.has("tutorial_step"):
+		tutorial_step = int(meta["tutorial_step"])
+	if meta.has("unlocked_tools") and meta["unlocked_tools"] is Array:
+		var restored: Array[String] = []
+		for t: Variant in meta["unlocked_tools"]:
+			var ts: String = str(t)
+			if ts in TOOLS and not (ts in restored):
+				restored.append(ts)
+		unlocked_tools = restored
+	if meta.has("build_unlocked"):
+		build_unlocked = bool(meta["build_unlocked"])
+	if meta.has("build_mode"):
+		build_mode = bool(meta["build_mode"]) and build_unlocked
+	if meta.has("tool"):
+		var tval: String = str(meta["tool"])
+		tool = tval if (tval in unlocked_tools) else (unlocked_tools[0] if not unlocked_tools.is_empty() else "")
+	if meta.has("kind") and World.KINDS.has(str(meta["kind"])):
+		kind = str(meta["kind"])
+	if meta.has("quarry_time"):
+		_quarry_time = maxf(0.0, float(meta["quarry_time"]))
+	if meta.has("quarry_running"):
+		_quarry_running = bool(meta["quarry_running"])
 
 
 func _oak_barrier_cleared() -> int:
@@ -530,7 +583,7 @@ func _execute_tool_impact(action: String) -> void:
 				if player.has_method("add_kick"):
 					player.add_kick(feel_ore.kick, feel_ore.shake)
 				_spawn_debris(hit_point, hit_normal, 8, true)
-				_do({"c": "mine_vein"}, "+1 Iron Ore! Feed it into the Crusher (E)!")
+				_do({"c": "mine_vein", "p": hit_point}, "+1 Iron Ore! Feed it into the Crusher (E)!")
 				return
 			if not _on_land():
 				return
@@ -545,6 +598,8 @@ func _execute_tool_impact(action: String) -> void:
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			_do({"c": "dig", "p": hit_point, "size": dig_size})
+			if tutorial_step == 1 and player.position.z < 9.5:
+				tutorial_step = 2
 		"fill":
 			if not _on_land():
 				return
@@ -578,13 +633,20 @@ func _execute_tool_impact(action: String) -> void:
 					player.add_kick(feel.kick, feel.shake)
 				_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
 				var tree_idx: int = int(aimed_tag.get_slice(":", 1))
-				var felled_now: bool = view.hit_tree(tree_idx, player.global_position) if view != null else true
-				if not felled_now:
-					message = "Chopping oak... (%d/4)" % (view.tree_hits(tree_idx) if view != null else 1)
-				else:
-					_do({"c": "fell_tree", "tree": tree_idx}, "TIMBER! Chop the fallen logs for wood!")
+				var was_felled: bool = bool(world.tree_felled(tree_idx))
+				var err: String = send.call({"c": "strike_tree", "tree": tree_idx, "p": hit_point})
+				if err != "":
+					message = err
+				elif bool(world.tree_felled(tree_idx)):
+					if view != null and view.has_method("shudder_tree"):
+						view.shudder_tree(tree_idx, player.global_position, not was_felled)
+					message = "TIMBER! Chop the fallen logs for wood!"
 					if voices != null:
 						voices.trigger_bark("on_tree_chopped")
+				else:
+					if view != null and view.has_method("shudder_tree"):
+						view.shudder_tree(tree_idx, player.global_position, false)
+					message = "Chopping oak... (%d/4)" % int(world.tree_hit_count(tree_idx))
 			elif aimed_tag.begins_with("log:"):
 				var feel_l: Dictionary = TOOL_FEEL.axe
 				if player.has_method("add_kick"):
@@ -592,11 +654,15 @@ func _execute_tool_impact(action: String) -> void:
 				_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
 				var tidx: int = int(aimed_tag.get_slice(":", 1))
 				var seg: int = int(aimed_tag.get_slice(":", 2))
-				var split_now: bool = view.hit_log(tidx, seg) if view != null else true
-				if not split_now:
-					message = "Splitting log... (1/2)"
+				var err_l: String = send.call({"c": "strike_log", "tree": tidx, "seg": seg, "p": hit_point})
+				if view != null and view.has_method("shudder_log"):
+					view.shudder_log(tidx, seg)
+				if err_l != "":
+					message = err_l
+				elif bool(world.log_chopped(tidx, seg)):
+					message = "+4 Timber!"
 				else:
-					_do({"c": "chop_log", "tree": tidx, "seg": seg}, "+4 Timber!")
+					message = "Splitting log... (%d/2)" % int(world.log_hit_count(tidx, seg))
 			else:
 				message = "Aim at an oak tree or fallen log with the Axe!"
 		"level":
@@ -630,16 +696,9 @@ func _dig() -> void:
 	if not ("dig" in unlocked_tools):
 		message = "Pick up the Pickaxe first."
 		return
-	if _on_land():
-		_next_dig = DIG_EVERY
-		_swing = 1.0
-		var feel: Dictionary = TOOL_FEEL.dig
-		if player.has_method("add_kick"):
-			player.add_kick(feel.kick, feel.shake)
-		_spawn_debris(hit_point, hit_normal, 8, true)
-		_do({"c": "dig", "p": hit_point, "size": dig_size})
-		if tutorial_step == 1 and player.position.z < 9.5:
-			tutorial_step = 2
+	_next_dig = DIG_EVERY
+	_swing = 1.0
+	_execute_tool_impact("dig")
 
 
 func _check_pickup_assist(camera: Camera3D) -> void:
@@ -813,13 +872,13 @@ func _draw_preview() -> void:
 	# Target plane / slope preview for Rake (level) and Grader (ramp).
 	if not build_mode and aimed_tag == "land" and tool in ["level", "ramp"]:
 		_draw_grading_preview()
-	# 4-step stop-to-stop motion-sweep trail: where an aimed hinge, winch or ram carries its load.
+	# 8-step stop-to-stop motion-sweep trail: where an aimed hinge, winch or ram carries its load.
 	_sweep_warning = ""
 	var driver := world.mover_of(aimed_id)
 	if driver != 0 and (world.part(aimed_id).get("k", "") in ["hinge", "winch", "ram", "sheave"] or build_mode):
 		var moves := world.moves(driver)
 		var ignore := Array(moves) + [driver, world.motor_of(driver)]
-		for step_t: float in [0.25, 0.5, 0.75, 1.0]:
+		for step_t: float in [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]:
 			for id in moves:
 				var xf := world.pose_if(id, driver, step_t)
 				var why: String = world.blocker(xf, World.size_of(world.part(id)) / 2.0, ignore)
@@ -941,11 +1000,12 @@ func aim_text() -> String:
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
+	var canon: String = str(world.machine_state(aimed_id))
 	var mover := world.mover_of(aimed_id)
 	var power: bool = world.stock().power
 	var hinge := world.hinge_of(aimed_id)
 	var locked: bool = hinge != 0 and not world.state(hinge).free
-	lines.append(Hud.PARTS[spec.k][0] + ("" if status == "" else ": " + status))
+	lines.append("[%s] %s%s" % [canon, Hud.PARTS[spec.k][0], "" if status == "" else ": " + status])
 	if build_mode:
 		var rem_ids: Array = selected if aimed_id in selected else [aimed_id]
 		var lost: int = int(world.unanchored_if_removed(rem_ids))
@@ -1070,13 +1130,13 @@ func _physics_process(delta: float) -> void:
 	var stock := world.stock()
 	hud.show_stock(stock, world.timber_left())
 	var in_quarry := Geo.site_at(player.position) == "quarry"
-	if in_quarry:
+	var qrep: Dictionary = world.quarry_report()
+	var delivered: int = int(qrep.get("delivered", 0))
+	if bool(qrep.get("active", false)):
+		_quarry_running = true
+	if _quarry_running and delivered < 20 and bool(stock.get("power", false)):
 		_quarry_time += delta
-	var delivered: int = stock.iron
-	for id in world.ids():
-		if world.part(id).get("k") == "chest":
-			delivered += int(world.state(id).get("input", 0))
-	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time, world.quarry_report())
+	hud.show_quarry(in_quarry, delivered, int(stock.get("ore", 0)), int(stock.get("charcoal", 0)), _quarry_time, qrep)
 	if tutorial_step == 1 and "dig" in unlocked_tools and player.position.z < 10.1:
 		tutorial_step = 2
 		message = "Daylight! Grab the Axe from the stump and chop the fallen oak barrier!"
@@ -1503,15 +1563,24 @@ func press(code: Key, ctrl := false) -> void:
 			tool = "dig"
 			_dig()
 		KEY_C:
+			if not ("fill" in unlocked_tools):
+				message = "Pick up the Shovel first."
+				return
 			tool = "fill"
 			if _on_land():
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
 		KEY_M:
+			if not ("level" in unlocked_tools):
+				message = "Pick up the Shovel & Grading Kit first."
+				return
 			tool = "level"
 			if _on_land():
 				# At the height you stand on, so it also cuts a level way into a slope.
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
 		KEY_Q:
+			if not ("ramp" in unlocked_tools):
+				message = "Pick up the Shovel & Grading Kit first."
+				return
 			tool = "ramp"
 			if not _on_land():
 				pass
@@ -1527,11 +1596,11 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_F1, KEY_F2, KEY_F3:
 			player.position = Geo.SPAWNS[code - KEY_F1]
 			player.velocity = Vector3.ZERO
-			if code != KEY_F1:
-				unlock_all()
 		KEY_F4:
-			_quarry_time = 0.0
 			_do({"c": "reset_test"}, "Quarry test stock reset.")
+			if message == "Quarry test stock reset.":
+				_quarry_time = 0.0
+				_quarry_running = false
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6: _do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")

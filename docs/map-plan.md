@@ -1,6 +1,9 @@
 # Goblinworks · One-World Map Plan
 
 **Status:** Design plan (authoring guide for `M3`–`M6`)
+
+> [!NOTE]
+> Current prototype milestones (`M3`–`M5`) run on the three-site prototype layout (`yard` at `X = 0`, `quarry` at `X = 200`, `grove` at `X = 400`, with a `±27 m` horizontal / `15 m` vertical dig envelope per site in `game/geo.gd` and `factory/land/src/map.rs`). Unification onto the single continuous `1,024 × 1,024 m` valley grid below follows once regional gameplay slices are locked.
 **Related:** [Game Outline](game-outline.md) · [Art Style](art-style.md) · [The Goblin Quarry](quarry-test.md) · [ROADMAP](../ROADMAP.md) · [Decision 004: Dig Anywhere](decisions/004-dig-anywhere.md) · [M5 Progression](roadmap/m5-progression-and-blueprints.md) · [M5b Something Lurks Below](roadmap/m5b-something-lurks-below.md)
 
 ---

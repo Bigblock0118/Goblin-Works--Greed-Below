@@ -255,7 +255,7 @@ impl World {
                     } else if output >= 2 {
                         Status::Says("output full")
                     } else {
-                        if self.job_done(at, delta * 2.0, 5.0 - 0.001) {
+                        if self.job_done(at, delta, 5.0 - 0.001) {
                             let state = self.state_mut(at);
                             state.input -= 1;
                             state.output += 1;

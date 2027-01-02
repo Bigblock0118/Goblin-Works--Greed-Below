@@ -69,6 +69,8 @@ Keep earlier tests in each new build. See [The Goblin Quarry](docs/quarry-test.m
 
 ## Architectural spine (built once in M1, reused through M7)
 
+*Implementation note:* `World` (`game/world.gd` backed by `factory/rules/src/commands.rs`) implements `WorldAuthority` and `WorldLedger`. Saves currently use `version = 2` (with automatic v1 block-terrain migration on load and a rolling `.bak` backup on save).
+
 1. **Single-authority command pipeline (`WorldAuthority`):** Every build, resize, carve, lever, item transfer and blueprint action flows through one validated, serializable command layer powering Undo/Redo, Save/Load, Blueprints and 4P Co-op.
 2. **Compound `Assembly` + controlled `Actuator` physics:** Rigidly joined parts compile into one body with multiple collision shapes; actuators drive child assemblies parametrically with torque limits and swept obstruction probes (extending [`trials/gw-001/elevator.gd`](trials/gw-001/elevator.gd)). Dynamic `RigidBody3D` is reserved for loose cargo and `M6` vehicles.
 3. **Separate power & control graphs:** Power tracks RPM, torque, load and overload stall; control tracks clean state transitions (`extend`, `retract`, `reverse`, `toggle`, `stop`). Every powered part displays four accessible states: **`Idle`**, **`Powered`**, **`Stalled`** and **`Blocked`**.

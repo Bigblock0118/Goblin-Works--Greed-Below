@@ -1,7 +1,7 @@
 //! The land as the rules see it: what digging costs, what it is refused for, and which
 //! machines lose the ground they stand on.
 use crate::{
-    commands::Outcome,
+    commands::{Outcome, WorldDelta},
     layout::Layout,
     maths::{Bounds, Pose, Vec3, vec3},
     parts::Id,
@@ -94,6 +94,10 @@ impl World {
             self.land = before;
             return Err(problem.into());
         }
+        let loose_before = self.save.loose.clone();
+        let stone_before = self.save.stock.stone;
+        let ore_before = self.save.stock.ore;
+        let raw_before = self.save.stock.raw_ore;
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 && self.save.stock.ore > 0 && self.layout.has_ore(tool_pos) {
@@ -110,6 +114,17 @@ impl World {
                 self.save.loose.insert(id);
             }
         }
+        self.push_delta(WorldDelta {
+            land_before: Some(before),
+            land_after: Some(self.land.clone()),
+            chunks: done.chunks.iter().copied().collect(),
+            loose_before: Some(loose_before),
+            loose_after: Some(self.save.loose.clone()),
+            d_ore: self.save.stock.ore - ore_before,
+            d_raw_ore: self.save.stock.raw_ore - raw_before,
+            d_stone: self.save.stock.stone - stone_before,
+            ..WorldDelta::default()
+        });
         self.remake.extend(done.chunks);
         self.digs.push(tool);
         self.ground_changed();

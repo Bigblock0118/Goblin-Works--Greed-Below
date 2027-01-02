@@ -64,4 +64,16 @@ impl Layout {
             && local.z < self.ore_to[1]
             && f64::from(local.y) <= 1.5
     }
+
+    /// True if `at` is inside the quarry ore zone or within reach of the Camp Exposed Iron Vein.
+    pub fn can_mine_vein(&self, at: Vec3) -> bool {
+        if self.has_ore(at) {
+            return true;
+        }
+        if let Some(yard_idx) = self.site_named("yard") {
+            let vein = self.sites[yard_idx].origin + vec3(19.6, 0.5, -9.5);
+            return (at - vein).length() <= 3.5;
+        }
+        false
+    }
 }

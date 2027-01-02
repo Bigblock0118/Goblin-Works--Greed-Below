@@ -73,12 +73,17 @@ func _ready() -> void:
 	net.peer_moved.connect(_on_peer_moved)
 	net.peer_left.connect(_on_peer_left)
 	net.peer_dressed.connect(_on_peer_dressed)
+	net.welcome_completed.connect(_on_welcome_completed)
+	net.join_failed.connect(func(reason: String) -> void:
+		main_menu.set_coop_status(reason)
+		builder.message = reason)
 	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
 		view.show_ping(at, label_text)
 		sounds.play_named("placing_part"))
 	net.look = GoblinLook.load_saved(look_path)
 	builder.set_look(net.look)
 	add_child(net)
+	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
 	settings_manager.settings_changed.connect(_apply_settings)
@@ -118,9 +123,7 @@ func _ready() -> void:
 			start_new_game())
 	main_menu.join_pressed.connect(func(addr: String) -> void:
 		var err := net.join(addr)
-		main_menu.set_coop_status("Joining %s..." % addr if err == OK else "Join failed (%d)" % err)
-		if err == OK:
-			_leave_menu_to_player())
+		main_menu.set_coop_status("Connecting to %s..." % addr if err == OK else "Join failed (%d)" % err))
 	add_child(main_menu)
 	_apply_settings()
 	var has_net_arg := false
@@ -202,8 +205,40 @@ func _leave_menu_to_player() -> void:
 	_pause_player(false)
 
 
+func _bind_world_session(w: World) -> void:
+	w.write_session = func() -> Dictionary:
+		var meta: Dictionary = builder.export_session()
+		meta["pos"] = [player.position.x, player.position.y, player.position.z]
+		meta["yaw"] = player.rotation.y
+		meta["pitch"] = player.camera.rotation.x if player.camera != null else 0.0
+		meta["time_of_day"] = time_of_day
+		return meta
+	w.apply_session = func(meta: Dictionary) -> void:
+		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
+			var p: Array = meta.pos
+			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+			player.velocity = Vector3.ZERO
+		if meta.has("yaw"):
+			player.rotation.y = float(meta.yaw)
+		if meta.has("pitch") and player.camera != null:
+			player.camera.rotation.x = float(meta.pitch)
+		if meta.has("time_of_day"):
+			time_of_day = clampf(float(meta.time_of_day), 0.0, 1.0)
+		builder.restore_session(meta, bool(w.stock().get("gated", false)))
+
+
+func _on_welcome_completed(host_meta: Dictionary) -> void:
+	var is_gated: bool = bool(world.stock().get("gated", false))
+	builder.restore_session(host_meta, is_gated)
+	if _menu_active:
+		_leave_menu_to_player()
+	else:
+		player.frozen = false
+
+
 func _rebind_world(new_world: World) -> void:
 	world = new_world
+	_bind_world_session(world)
 	view.world = world
 	builder.world = world
 	sounds.world = world
@@ -221,9 +256,7 @@ func _continue_game() -> void:
 	_skip_next_ingot_bark = true
 	world.save_path = "user://goblinworks.json"
 	if world.load_game():
-		builder.unlock_all()
 		_leave_menu_to_player()
-		player.position = Vector3(16.3, 0.1, -10.0)
 		builder.message = "Welcome back!"
 	else:
 		start_new_game()
@@ -233,18 +266,13 @@ func _load_slot(path: String) -> void:
 	_skip_next_ingot_bark = true
 	world.save_path = path
 	if world.load_game():
-		world.save_path = "user://goblinworks.json"
-		builder.unlock_all()
 		_leave_menu_to_player()
-		player.position = Vector3(16.3, 0.1, -10.0)
 		builder.message = "Loaded save slot."
 
 
 func _save_slot(path: String) -> void:
-	var prev: String = world.save_path
 	world.save_path = path
 	world.save_game()
-	world.save_path = prev
 
 
 func start_new_game() -> void:
@@ -328,17 +356,21 @@ func _pause_player(paused: bool) -> void:
 
 ## Used by the local player's tools.
 func send(command: Dictionary) -> String:
-	return net.request(command) if net.is_guest else run(command)
+	return net.request(command) if net.is_guest else run(command, 1)
 
 
 ## Applies a command to the authoritative world.
-func run(command: Dictionary) -> String:
+func run(command: Dictionary, actor := 1) -> String:
 	if command.get("c") == "morning":
 		time_of_day = 0.28
 		net.send_time(time_of_day)
 		return ""
+	if net != null and not net.is_guest and net.online:
+		var lock_err: String = net.claim_edit_lock(actor, command)
+		if lock_err != "":
+			return lock_err
 	if command.get("c") != "example":
-		return world.execute(command)
+		return world.execute(command, actor)
 	var before: int = world.data.parts.size()
 	var site: String = command.get("site", "")
 	if site == "yard":
@@ -354,7 +386,8 @@ func run(command: Dictionary) -> String:
 
 
 func _physics_process(delta: float) -> void:
-	world.step(delta)  # Guests predict between updates; the host's state overrides.
+	if not net.is_guest:
+		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
 	net.send_position(player.position, player.rotation.y)
 	var st := world.stock()
 	var raw_now := int(st.get("raw_ore", 0))
@@ -373,10 +406,8 @@ func _physics_process(delta: float) -> void:
 		_jam_checked_rev = world.revision
 		_jam_check_wait = 0.5
 		for id: int in world.ids():
-			var status: String = str(world.state(id).get("status", ""))
-			if status in ["output full", "full", "no belt", "ground dug away", "seam empty", "out of charcoal"] \
-					or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") \
-					or status.begins_with("too slow") or status.begins_with("too fast"):
+			var cstate: String = str(world.machine_state(id))
+			if cstate == "Blocked" or cstate == "Stalled":
 				jammed = true
 				break
 		if jammed and not _was_jammed:
