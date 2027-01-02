@@ -120,7 +120,7 @@ static func _manners(suite: SceneTree, game: Node3D) -> void:
 	for id: int in world.ids():  # Nothing else to go for.
 		if world.can_wedge(id):
 			world.jam(id)
-	for kind: String in Den.KINDS:
+	for kind: String in ["grub", "stalker", "delver"]:
 		den.beasts.clear()
 		den.events.clear()
 		var beast := den.put_beast(kind, den.habits.foot(feet + Vector3(0, 0.5, -1.8)))

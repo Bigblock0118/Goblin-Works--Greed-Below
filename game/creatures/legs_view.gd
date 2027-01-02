@@ -1,10 +1,16 @@
 extends Node3D
-## Draws a creature with legs: the Silk-Stalker or the Ironback Delver. Its feet stay where they are
+## Draws a creature with legs: the Silk-Stalker, the Ironback Delver or the Swagback. Its feet stay where they are
 ## put, on whatever surface is there, and step after the body when it has moved on.
 ## art/creatures/make_beasts.py makes the models and says how their bones lie.
 
 const World := preload("res://world.gd")
-const MODELS := {"stalker": "res://art/models/stalker.glb", "delver": "res://art/models/delver.glb"}
+const MODELS := {"stalker": "res://art/models/stalker.glb", "delver": "res://art/models/delver.glb", "swagback": "res://art/models/delver.glb"}
+## The Swagback is a small, sandy cousin of the delver, with what it stole in a basket on its back.
+const SMALL := {"swagback": 0.5}
+const HIDE := {"swagback": Color(0.86, 0.68, 0.46)}
+const BACK := Vector3(0.0, 0.93, 0.34)
+const Basket := preload("res://art/basket.gd")
+const Cargo := preload("res://cargo.gd")
 const CATCH_UP := 12.0
 
 var world: World
@@ -23,6 +29,8 @@ var _size := 0.6
 var _bob := 0.0
 var _pitch := 0.0
 var _going := 0.0  # Metres a second
+var _whole := 1.0  # How big it is next to its model.
+var _load: MeshInstance3D
 
 
 func _ready() -> void:
@@ -42,9 +50,30 @@ func _ready() -> void:
 				# Legs next to each other, and across from each other, take turns.
 				"turn": (["feel", "fore", "mid", "hind"].find(base.get_slice("_", 0)) + int(base.ends_with("_r"))) % 2,
 				"fore": base.begins_with("fore"),
-				"front": base.begins_with("feel") or kind == "delver" and base.begins_with("fore"),
+				"front": base.begins_with("feel") or kind in ["delver", "swagback"] and base.begins_with("fore"),
 			})
+	_whole = SMALL.get(kind, 1.0)
+	if HIDE.has(kind):
+		for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+			var hide: StandardMaterial3D = part.get_active_material(0).duplicate()
+			hide.albedo_color = HIDE[kind]
+			part.material_override = hide
+		var back := BoneAttachment3D.new()
+		back.bone_name = "body"
+		_bones.add_child(back)
+		_load = MeshInstance3D.new()
+		_load.position = BACK - _rest[0]
+		_load.rotation.x = 0.16
+		_load.scale = Vector3.ONE * 1.55
+		back.add_child(_load)
 	visible = false
+
+
+## What it has on its back: (kind of cargo, how much).
+func carries(loot: Vector2i) -> void:
+	_load.visible = loot.y > 0
+	if loot.y > 0:
+		_load.mesh = Basket.holding(Cargo.model(loot.x), loot.y)
 
 
 func beast_at() -> Vector3:
@@ -89,7 +118,7 @@ func show_beast(beast: Dictionary, delta: float) -> void:
 	var gap := world.land_distance(_at)
 	var ground := _at - _up * clampf(gap, 0.0, 0.5)
 	var squash := Vector3(1.0 + _flinch * 0.12, 1.0 - _flinch * 0.2, 1.0 + _flinch * 0.05)
-	_model.global_transform = Transform3D(Basis.looking_at(ahead, _up).scaled_local(squash * _size), ground)
+	_model.global_transform = Transform3D(Basis.looking_at(ahead, _up).scaled_local(squash * _size * _whole), ground)
 	_pose(beast.mood, fresh, delta)
 
 
@@ -110,9 +139,9 @@ func _mood_of(mood: String) -> Dictionary:
 		"rush":
 			out.pitch = -0.12 + sin(_time * 22.0) * 0.1
 			out.lift = absf(sin(_time * 11.0)) * 0.1
-		"gnaw", "batter":
+		"gnaw", "batter", "rummage":
 			out.pitch = sin(_time * (16.0 if kind == "stalker" else 9.0)) * 0.2
-		"recover", "lick": out.lift = -0.07
+		"recover", "lick", "hoard": out.lift = -0.07
 		"stunned":
 			out.lift = -0.16
 			out.pitch = -0.08
@@ -121,7 +150,7 @@ func _mood_of(mood: String) -> Dictionary:
 
 func _pose(mood: String, fresh: bool, delta: float) -> void:
 	var breath := sin(_time * 3.0) * 0.012
-	var shiver := sin(_time * 50.0) * 0.012 if mood in ["panic", "flee", "lick"] else 0.0
+	var shiver := sin(_time * 50.0) * 0.012 if mood in ["panic", "flee", "lick", "hoard"] else 0.0
 	var body_at := _rest[0] + Vector3(shiver, _bob + breath, 0.0)
 	var body := Transform3D(Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, sin(_time * 7.0) * 0.12 if mood == "stunned" else 0.0), body_at)
 	_bones.set_bone_global_pose(0, body)
@@ -141,12 +170,12 @@ func _pose(mood: String, fresh: bool, delta: float) -> void:
 			busy[leg.turn] = true
 	for leg in _legs:
 		var home: Vector3 = space * _rest[leg.foot]
-		home += (_face.normalized() * _going * 0.12).limit_length(0.25)
+		home += (_face.normalized() * _going * 0.12).limit_length(0.25 * _whole)
 		home = _on_ground(home)
 		if fresh or leg.at == Vector3.INF or leg.at.distance_to(home) > 1.2:
 			leg.at = home
 			leg.step = 1.0
-		var stride := 0.2 if kind == "stalker" else 0.26
+		var stride := 0.2 if kind == "stalker" else 0.26 * _whole
 		if leg.step >= 1.0 and leg.at.distance_to(home) > stride and not busy[1 - leg.turn]:
 			leg.from = leg.at
 			leg.step = 0.0
@@ -155,7 +184,7 @@ func _pose(mood: String, fresh: bool, delta: float) -> void:
 		if leg.step < 1.0:
 			leg.step = minf(1.0, leg.step + delta * (6.0 + _going * 2.5))
 			leg.at = (leg.from as Vector3).lerp(home, leg.step)
-			foot = leg.at + _up * sin(leg.step * PI) * 0.12
+			foot = leg.at + _up * sin(leg.step * PI) * 0.12 * _whole
 		var wanted: Vector3 = space.affine_inverse() * foot
 		if leg.front or leg.fore and mood in ["windup", "pounce"]:
 			wanted = _gesture(mood, leg, wanted)
@@ -176,7 +205,7 @@ func _gesture(mood: String, leg: Dictionary, foot: Vector3) -> Vector3:
 			return foot + Vector3(0.0, 0.25 + sin(_time * 16.0 + side) * 0.12, -0.05)
 		"scrape" when leg.turn == 0:
 			return foot + Vector3(0.0, maxf(0.0, sin(_time * 14.0)) * 0.12, cos(_time * 14.0) * 0.18)
-		"gnaw", "batter", "windup":
+		"gnaw", "batter", "windup", "rummage":
 			return foot + Vector3(0.0, 0.3 + sin(_time * 12.0 + side) * 0.16, -0.2)
 	return foot
 
