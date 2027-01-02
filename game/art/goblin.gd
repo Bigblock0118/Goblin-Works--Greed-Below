@@ -3,14 +3,14 @@ class_name Goblin extends Node3D
 ## and it walks, stands or flails to match. Bone scale is never touched here, so it is
 ## free for changing a goblin's proportions.
 
-const TURN_RATE := 8.0  # The fastest it swings round, in radians a second.
+const TURN_RATE := 5.0  # The fastest it swings round, in radians a second.
 const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
 const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
 const SEAT_TOP := 0.335  # The top of a hauler's bench, above where its driver's feet go.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 const DUCK_DROP := 0.17  # How far the hips sink in a crouch, in metres.
 const DUCK_LEAN := 0.6
-const BLEND := 0.28  # Seconds to ease from one thing it is doing into the next.
+const BLEND := 0.45  # Seconds to ease from one thing it is doing into the next.
 
 const Basket := preload("res://art/basket.gd")
 
@@ -56,7 +56,7 @@ var _tool: MeshInstance3D
 var _load: MeshInstance3D
 var _bowl: MeshInstance3D
 var _blink_in := randf_range(0.5, 4.0)  # Seconds until the next blink.
-var gait := ""  # A captured walk and idle from `GoblinWalks`, or "" for the hand-made ones.
+var gait := "plain"  # A captured walk and idle from `GoblinWalks`, or "" for the hand-made ones.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -241,9 +241,18 @@ func _running() -> float:
 ## Metres covered by a left and a right step: short when it creeps, long when it runs.
 func _cycle() -> float:
 	var walking := clampf(0.45 + _speed * 0.23, 0.45, 0.95)
-	if gait != "":
-		walking = GoblinWalks.stride(gait, GoblinWalks.leg(self))
+	var captured := _captured()
+	if captured > 0.0:
+		walking = lerpf(walking, GoblinWalks.stride(gait, GoblinWalks.leg(self)), captured)
 	return lerpf(walking, 1.85, _running())
+
+
+## How far the captured walk and idle have the say: not with its arms full, and it gives way to the
+## hand-made gait as it breaks into a run.
+func _captured() -> float:
+	if gait == "" or job == "haul" or _load != null and _load.visible:
+		return 0.0
+	return 1.0 - smoothstep(1.4, 2.4, _speed)
 
 
 ## Where a foot is in its step, from its hip: x forward, y off the ground, z its tilt, toe up.
@@ -338,10 +347,10 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 				+ 0.4 * air * -_rising + _squat * 3.0))
 	# Lower or raise the whole body until the lowest boot is on the ground.
 	var sway := Vector3(shift * 0.028, breath * 0.003 * still, 0)
-	if gait != "":
-		var taken := (1.0 - air) * (1.0 - duck)
-		var side := GoblinWalks.apply(self, gait, step, going * (1.0 - run) * taken, still * taken * float(job == ""), time)
-		sway.x = lerpf(sway.x, side, going * (1.0 - run) * taken)
+	var captured := _captured() * (1.0 - air) * (1.0 - duck)
+	if captured > 0.0:
+		var side := GoblinWalks.apply(self, gait, step, going * captured, still * captured * float(job == ""), time)
+		sway.x = lerpf(sway.x, side, going * captured)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway)
 	var lift := maxf(0.0, -cos(step * 2.0 - TAU * 0.6)) * 0.07 * run  # Both feet off the ground.
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * (sole() * (1.0 - air) - lift))

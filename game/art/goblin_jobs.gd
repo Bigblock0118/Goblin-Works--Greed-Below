@@ -32,8 +32,10 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 		"hammer":  # Three taps and a look at the work.
 			var beat := fposmod(time, 3.2)
 			var stroke := fposmod(beat / 0.55, 1.0)  # Lifts slowly and comes down hard.
-			var tap := smoothstep(0.0, 0.75, stroke) - smoothstep(0.78, 0.9, stroke) if beat < 1.65 else 0.15
-			bends = {"spine": Vector3(-0.25, 0, 0), "head": Vector3(-0.15 if beat < 2.2 else 0.15, 0.3 if beat > 2.2 else 0.0, 0),
+			var tapping := 1.0 - smoothstep(1.65, 1.85, beat) + smoothstep(3.0, 3.2, beat)
+			var tap := lerpf(0.15, smoothstep(0.0, 0.75, stroke) - smoothstep(0.78, 0.9, stroke), tapping)
+			var look := smoothstep(2.0, 2.4, beat) - smoothstep(2.9, 3.2, beat)
+			bends = {"spine": Vector3(-0.25, 0, 0), "head": Vector3(lerpf(-0.15, 0.15, look), 0.3 * look, 0),
 				"right_arm": Vector3(0.7 + tap * 0.5, 0, 0.2), "right_forearm": Vector3(0.4 + tap * 0.9, 0, 0),
 				"left_arm": Vector3(0.8, 0, -0.2), "left_forearm": Vector3(0.6, 0, 0)}
 		"haul":  # A hand on each side of the basket, leaning back against it. The legs keep walking.
@@ -52,11 +54,14 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 				"right_arm": Vector3(-0.1, 0, 0.8), "right_forearm": Vector3(0.2, 0, -1.4),
 				"right_leg": Vector3(0.18, 0, 0.1), "right_foot": Vector3(tapping * 0.35, 0, 0)}
 		"boss":  # Hands behind the back, rocking, then a jab of the finger.
-			var jab := float(fposmod(time, 5.0) > 3.6)
+			var at := fposmod(time, 5.0)
+			# Draws the hand back a little, then out goes the finger.
+			var draw := smoothstep(3.25, 3.55, at) - smoothstep(3.55, 3.7, at)
+			var jab := smoothstep(3.55, 3.75, at) - smoothstep(4.6, 5.0, at)
 			bends = {"chest": Vector3(0.12, 0, 0), "spine": Vector3(sin(time * 1.6) * 0.05, 0, 0),
 				"left_arm": Vector3(-0.55, 0, -0.2), "left_forearm": Vector3(-0.2, 0, 0.7),
-				"right_arm": Vector3(1.6, 0, 0.1) if jab > 0.0 else Vector3(-0.55, 0, 0.2),
-				"right_forearm": Vector3.ZERO if jab > 0.0 else Vector3(-0.2, 0, -0.7)}
+				"right_arm": Vector3(-0.55 - draw * 0.35, 0, 0.2).lerp(Vector3(1.6, 0, 0.1), jab),
+				"right_forearm": Vector3(-0.2, 0, -0.7).lerp(Vector3.ZERO, jab)}
 		"ponder":  # Scratches its head.
 			bends = {"head": Vector3(-0.05, 0, 0.22),
 				"right_arm": Vector3(2.5, 0.5, 0.3), "right_forearm": Vector3(1.3 + sin(time * 14.0) * 0.12, 0, -0.5),

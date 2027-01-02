@@ -43,6 +43,7 @@ const SUPPER := {
 	],
 }
 
+const STROLL := 1.15  # Their everyday pace, in metres a second.
 const FALL := 6.0  # Metres a second, when the ground goes from under it.
 const DROP := 0.6  # A fall further than this makes it look for a new way.
 const LOOKS := 200  # Places looked at in one frame for a way round things. Most ways take fewer.
@@ -108,6 +109,7 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	add_child(_shape)
 
 	goblin = Goblin.new()
+	goblin.gait = {"grizzle": "old", "splinter": "rushed", "clank": "heavy"}.get(id, "plain")  # Each walks their own way.
 	GoblinLook.dress(goblin, GoblinLook.plain().merged(look, true))
 	goblin.go(Vector3.ZERO, yaw)
 	add_child(goblin)
@@ -267,7 +269,7 @@ func _step_to(to: Vector3, speed: float, delta: float) -> void:
 ## Goes to supper or to bed, and says what it does once there.
 func _evening(delta: float) -> String:
 	var spot := to_local(gather) if gather.is_finite() else Vector3.ZERO
-	if Vector2(spot.x - _pos.x, spot.z - _pos.z).length() >= CLOSE and _walk(spot, 1.4, delta):
+	if Vector2(spot.x - _pos.x, spot.z - _pos.z).length() >= CLOSE and _walk(spot, STROLL, delta):
 		return ""
 	_speed = 0.0
 	if gather.is_finite():  # Round the pot, facing it.
@@ -378,7 +380,7 @@ func _process(delta: float) -> void:
 			var target: Vector3 = _waypoints[_wp_idx]
 			var flat := Vector2(target.x - _pos.x, target.z - _pos.z).length()
 			# A place it can't get to, over a wall or a drop, is skipped.
-			if flat < CLOSE or not _walk(target, 1.65, delta):
+			if flat < CLOSE or not _walk(target, STROLL, delta):
 				_wp_idx = (_wp_idx + 1) % _waypoints.size()
 				_wait = randf_range(3.5, 7.0)
 				_speed = 0.0

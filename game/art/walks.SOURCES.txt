@@ -1,0 +1,8 @@
+walks.json: walking and standing, made by art/animation/make_walks.py from the
+Neutral, Old, Heavyset and Rushed styles of
+The 100STYLE Dataset - Ian Mason
+https://www.ianxmason.com/100style/ and https://zenodo.org/records/8127870
+Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changed: trimmed to one step and one stretch of standing per style, retargeted to
+goblin proportions, with wider arm swing and less stoop. Credit Ian Mason in the
+game's credits when it is released.
