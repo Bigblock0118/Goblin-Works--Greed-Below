@@ -20,7 +20,8 @@ var settings = {
 		"dev_shortcuts": true
 	},
 	"video": {
-		"quality": "medium"
+		"quality": "medium",
+		"hud_size": 1.0
 	}
 }
 
