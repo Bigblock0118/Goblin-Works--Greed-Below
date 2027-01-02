@@ -92,13 +92,13 @@ func _swung() -> void:
 func craft(id: String, at_bench := false) -> void:
 	if not at_bench:
 		game.builder.press(KEY_C)
-	_click(game.workbench_menu._craft_rows, func(row: Dictionary) -> bool: return str(row.rec.id) == id)
+	_click(id)
 	game.workbench_menu.close()
 	await suite.frames(2)
 
 
 func unlock(kit: int) -> void:
-	_click(game.workbench_menu._kit_rows, func(row: Dictionary) -> bool: return int(row.kit.id) == kit)
+	_click("kit:%d" % kit)
 	game.workbench_menu.close()
 	await suite.frames(2)
 
@@ -106,7 +106,7 @@ func unlock(kit: int) -> void:
 ## Picks a station in the crafting menu and sets it down by looking at the spot.
 func build(kind: String, at: Vector3) -> void:
 	game.builder.press(KEY_C)
-	_click(game.workbench_menu._station_rows, func(row: Dictionary) -> bool: return str(row.k) == kind)
+	_click(kind)
 	if game.workbench_menu.is_open():
 		game.workbench_menu.close()
 	look(at)
@@ -115,13 +115,14 @@ func build(kind: String, at: Vector3) -> void:
 	await suite.frames(4)
 
 
-func _click(rows: Array, wanted: Callable) -> void:
-	if not game.workbench_menu.is_open():
+## Chooses something in the crafting menu and presses the button that makes it.
+func _click(key: String) -> void:
+	var menu: CanvasLayer = game.workbench_menu
+	if not menu.is_open():
 		return
-	for row: Dictionary in rows:
-		if wanted.call(row) and not row.btn.disabled:
-			row.btn.pressed.emit()
-			return
+	menu._entries[key].pocket.pressed.emit()
+	if not menu._go.disabled:
+		menu._go.pressed.emit()
 
 
 ## Walks up to a machine, looks at it and presses a key.
