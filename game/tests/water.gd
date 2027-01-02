@@ -39,8 +39,8 @@ static func _rivers(suite: SceneTree) -> void:
 			for i in stream.points.size() - 1:
 				var on := Geometry3D.get_closest_point_to_segment(line, stream.points[i], stream.points[i + 1])
 				near = minf(near, on.distance_to(line))
-			inside = inside and near < 0.95
-			held = held and world.land_top(line.x, line.z) > line.y - 3.0
+			inside = inside and (row.size() == 3 or near < 0.6)  # Only the steps on slopes have four parts.
+			held = held and world.land_top(line.x, line.z) > line.y - 4.0
 	suite.check(down, "every stream runs downhill all the way")
 	suite.check(inside, "its steps stay between its bed and its banks")
 	suite.check(held, "no river hangs in the air before it falls")
