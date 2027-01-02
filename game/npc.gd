@@ -172,6 +172,16 @@ func _step_to(to: Vector3, speed: float, delta: float) -> void:
 	_pos = _pos.move_toward(Vector3(to.x, _pos.y, to.z), _speed * delta)
 
 
+## Backs off from someone walking into it, if there is room behind.
+func _make_way(toward: Vector3, delta: float) -> void:
+	var from := to_global(_pos)
+	for turn: float in [0.0, 1.2, -1.2]:
+		var to := from - toward.rotated(Vector3.UP, turn) * 0.5
+		if world == null or absf(world.floor_under(to) - from.y) < 0.4 and not world.walk_route(from, to, 0.4).is_empty():
+			_pos = _pos.move_toward(to_local(to), delta * 1.8)
+			return
+
+
 ## Keeps its feet on whatever is under it.
 func _stand(delta: float) -> void:
 	if world == null:
@@ -231,6 +241,8 @@ func _process(delta: float) -> void:
 			goblin.go(_pos, _yaw)
 	elif dist < 1.8 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
+		if dist < 0.9:
+			_make_way(to_player / dist, delta)
 		goblin.go(_pos, _yaw)
 	else:
 		if _wait > 0.0:

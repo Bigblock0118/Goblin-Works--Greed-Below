@@ -15,6 +15,30 @@ static func run_all(suite: SceneTree) -> void:
 		DirAccess.remove_absolute(path)
 
 
+static func _noticing(suite: SceneTree, game: Node3D, o: Vector3) -> void:
+	var social: Node = game.view.social
+	var a := Goblin.new()
+	var b := Goblin.new()
+	for g: Goblin in [a, b]:
+		suite.root.add_child(g)
+	a.go(o + Vector3(-8, 0, 8), 0.0)
+	b.go(o + Vector3(-6.5, 0, 8), 0.0)
+	var pair: Array[Goblin] = [a, b]
+	var chatted := false
+	for i in 60 * 12:
+		social.update(1.0 / 60.0, pair, o + Vector3(0, 0, -50))
+		chatted = chatted or (a.job == "chat" and b.job == "listen")
+	suite.check(chatted, "two goblins with nothing to do stop for a natter")
+	a.job = "crank"
+	social.update(1.0 / 60.0, pair, a.global_position + Vector3(2, 0, 0))
+	suite.check(a.job == "crank" and a.glance.is_finite(), "a working goblin keeps working, and looks at you as you pass")
+	social.happened(a.global_position + Vector3(0, 0, 3), true, pair)
+	suite.check(a.acting() == "flinch", "a jam makes it jump")
+	for g: Goblin in pair:
+		g.free()
+	await suite.frames(1)
+
+
 static func _jobs(suite: SceneTree) -> void:
 	var goblin := Goblin.new()
 	goblin.animate = false
@@ -63,6 +87,7 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 	suite.check(apart < 0.6, "the goblin you see stays with the one the rules move")
 	suite.check(jobs.has("crank"), "at its post it turns the crank")
 	_jobs(suite)
+	await _noticing(suite, game, o)
 	# Dig under the foreman, and it comes down with the ground.
 	game.player.position = o + Vector3(0, 12.1, -14)
 	await suite.frames(10)

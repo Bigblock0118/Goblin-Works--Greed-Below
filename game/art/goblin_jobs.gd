@@ -4,7 +4,7 @@ class_name GoblinJobs
 
 ## The tool each job is done with.
 const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet"}
-const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower"]
+const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen"]
 
 
 ## Lays one moment of a job over the pose the goblin already has.
@@ -66,6 +66,14 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 				"left_arm": Vector3(1.85, -0.81, 0.29), "left_forearm": Vector3(0.44, -0.1, 0),
 				"right_arm": Vector3(1.85, 0.81, -0.29), "right_forearm": Vector3(0.44, 0.1, 0),
 				"left_leg": Vector3(0.6, 0, 0), "left_shin": Vector3(-1.0, 0, 0), "right_leg": Vector3(0.6, 0, 0), "right_shin": Vector3(-1.0, 0, 0)}
+		"chat":  # Talks with its hands.
+			var wave := sin(time * 6.0)
+			bends = {"head": Vector3(sin(time * 3.0) * 0.08, 0, wave * 0.06),
+				"left_arm": Vector3(0.6 + wave * 0.25, 0, -0.5), "left_forearm": Vector3(0.9 - wave * 0.3, 0, -0.3),
+				"right_arm": Vector3(0.6 - wave * 0.25, 0, 0.5), "right_forearm": Vector3(0.9 + wave * 0.3, 0, 0.3)}
+		"listen":  # Nods along, one hand on a hip.
+			bends = {"head": Vector3(-0.05 + maxf(0.0, sin(time * 7.0)) * -0.18, 0, 0.1),
+				"left_arm": Vector3(-0.1, 0, -0.8), "left_forearm": Vector3(0.2, 0, 1.4)}
 		_:
 			return
 	for bone: String in bends:

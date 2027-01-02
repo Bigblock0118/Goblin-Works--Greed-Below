@@ -26,6 +26,8 @@ var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
 var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
+var glance := Vector3.INF  # Somewhere in the world to turn its head to.
+var _neck := 0.0
 var _tool: MeshInstance3D
 var _load: MeshInstance3D
 var animate := true  # Set false for first-person arm rigs posed externally.
@@ -97,6 +99,7 @@ func _process(delta: float) -> void:
 	if doing != "":
 		GoblinJobs.apply(self, doing, _time)
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
+	_look_round(delta)
 	if falls and moved.y < 0.0:
 		_drop -= moved.y * delta
 		_drop_speed = maxf(_drop_speed, -moved.y)
@@ -144,6 +147,28 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 	var sway := Vector3(waddle * 0.03, breath * 0.003 * still, 0)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * sole() * (1.0 - air))
+
+
+## Turns toward `yaw` where it stands.
+func face(yaw: float) -> void:
+	_yaw = yaw
+
+
+func is_still() -> bool:
+	return _walk < 0.15 and _air < 0.1 and not climbing
+
+
+func _look_round(delta: float) -> void:
+	var want := 0.0
+	if glance.is_finite():
+		var way := to_local(glance)
+		var turn := atan2(-way.x, -way.z)
+		# Not over its own shoulder.
+		if absf(turn) < 1.9:
+			want = clampf(turn, -1.1, 1.1)
+	_neck = lerp_angle(_neck, want, 1.0 - exp(-6.0 * delta))
+	var head: int = _bones.head
+	skeleton.set_bone_pose_rotation(head, Quaternion(Vector3.UP, _neck) * skeleton.get_bone_pose_rotation(head))
 
 
 ## Puts the tool for the job in its right hand, or puts it away.
