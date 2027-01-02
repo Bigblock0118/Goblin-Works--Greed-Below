@@ -48,7 +48,7 @@ static func run_all(suite: SceneTree) -> void:
 	var hud: CanvasLayer = HudScene.new()
 	window.add_child(hud)
 	hud.open({"lift": {}, "bridge": {}})
-	for page in 2:
+	for page in 3:
 		hud._turn_to(page)
 		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
 	hud.cost_of_part = func(_kind: String) -> String: return "2 timber (have 12), 4 flint (have 20), 2 rope (have 1), 2 iron fittings (have 0), 2 iron mechanisms (have 0)"

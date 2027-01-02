@@ -7,6 +7,7 @@ signal copy_picked(title: String)
 
 const World := preload("res://world.gd")
 const Guide := preload("res://guide.gd")
+const Handbook := preload("res://handbook.gd")
 const Cargo := preload("res://cargo.gd")
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
@@ -793,8 +794,8 @@ func _make_inventory() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	page.add_child(top)
-	for i in 2:
-		var button := _button(["Inventory", "Controls"][i], 18, 38)
+	for i in 3:
+		var button := _button(["Inventory", "Controls", "Handbook"][i], 18, 38)
 		button.custom_minimum_size.x = 150
 		button.pressed.connect(_turn_to.bind(i))
 		top.add_child(button)
@@ -804,7 +805,7 @@ func _make_inventory() -> void:
 	closing.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(closing)
 
-	for columns: HBoxContainer in [_make_items(), _make_controls()]:
+	for columns: HBoxContainer in [_make_items(), _make_controls(), _make_handbook()]:
 		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		columns.add_theme_constant_override("separation", 22)
 		page.add_child(columns)
@@ -929,6 +930,35 @@ func _make_controls() -> HBoxContainer:
 				does.add_theme_constant_override("line_spacing", -5)
 				row.add_child(does)
 				column.add_child(row)
+	return columns
+
+
+## Subjects on the left, what the book says about one on the right.
+func _make_handbook() -> HBoxContainer:
+	var columns := HBoxContainer.new()
+	var subjects := VBoxContainer.new()
+	subjects.custom_minimum_size.x = 250
+	columns.add_child(subjects)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(scroll)
+	var words := _label("", 17)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("line_spacing", -3)
+	scroll.add_child(words)
+	var buttons: Array[Button] = []
+	for page: Dictionary in Handbook.pages():
+		var button := _button(page.title, 16, 38)
+		button.pressed.connect(func() -> void:
+			words.text = page.text
+			scroll.scroll_vertical = 0
+			for other: Button in buttons:
+				other.add_theme_stylebox_override("normal", UiKit.box("button_on" if other == button else "button")))
+		subjects.add_child(button)
+		buttons.append(button)
+	buttons[0].pressed.emit()
 	return columns
 
 
