@@ -39,7 +39,12 @@ impl GoblinFactory {
 
     /// Unique 8 m chunks within `(horiz_chunks, vert_chunks)` around any player center.
     #[func]
-    fn valley_chunks_near(&self, centers: PackedVector3Array, horiz_chunks: i64, vert_chunks: i64) -> Array<Vector3i> {
+    fn valley_chunks_near(
+        &self,
+        centers: PackedVector3Array,
+        horiz_chunks: i64,
+        vert_chunks: i64,
+    ) -> Array<Vector3i> {
         let mut seen = std::collections::BTreeSet::new();
         let h = horiz_chunks.clamp(1, 8) as i32;
         let v = vert_chunks.clamp(1, 4) as i32;
@@ -67,6 +72,25 @@ impl GoblinFactory {
             }
         }
         seen.into_iter().map(place).collect()
+    }
+
+    /// The chunks a player at `at` should have, nearest first.
+    #[func]
+    fn valley_chunks_around(&self, at: Vector3, reach: i64) -> Array<Vector3i> {
+        let chunks = self.world.land().map().chunks_around([at.x, at.y, at.z], reach.clamp(1, 12) as i32);
+        chunks.into_iter().map(place).collect()
+    }
+
+    /// The whole untouched valley as a coarse surface for `ArrayMesh`, to see from far away.
+    #[func]
+    fn valley_far(&self, step: f32) -> VarArray {
+        arrays(&self.world.land().map().far(step.clamp(2.0, 64.0)))
+    }
+
+    /// Height of the highest untouched ground under open sky. Depth is this less your own height.
+    #[func]
+    fn land_top(&self, x: f32, z: f32) -> f32 {
+        self.world.land().map().top(x, z)
     }
 
     /// A chunk's surface in world metres: first for `ArrayMesh`, then for
