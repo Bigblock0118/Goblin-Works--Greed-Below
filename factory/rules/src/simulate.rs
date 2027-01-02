@@ -1,5 +1,6 @@
 //! What happens as time passes.
 use crate::{
+    flap,
     maths::Vec3,
     parts::*,
     recipes,
@@ -371,53 +372,9 @@ impl World {
         }
     }
 
-    fn out_cargo(&self, at: usize) -> i64 {
-        let kind = self.part_at(at).kind;
-        if let Some(recipe) = recipes::machine_recipe(kind) {
-            return recipe.output_cargo;
-        }
-        match kind {
-            Kind::Miner => 0,
-            Kind::BlastFurnace => {
-                if self.state_at(at).goal == 1 {
-                    5
-                } else {
-                    2
-                }
-            }
-            _ => self.state_at(at).cargo,
-        }
-    }
-
-    pub(crate) fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
-        let (part, state) = (self.part_at(at), self.state_at(at));
-        let held = state.input;
-        let same_or_empty =
-            (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
-        if let Some(recipe) = recipes::machine_recipe(part.kind) {
-            return cargo == recipe.input_cargo && held < recipe.max_input;
-        }
-        match part.kind {
-            Kind::Chest => (cargo == 2 || cargo == 5) && same_or_empty && held < part.set as i64,
-            Kind::BlastFurnace => {
-                if state.goal == 1 {
-                    cargo == 2 && held < 8
-                } else {
-                    cargo == 1 && held < 8
-                }
-            }
-            Kind::TripHammer => cargo == 2 && held < 4,
-            Kind::Bin => {
-                same_or_empty && held < part.set as i64 && self.can_load(at)
-            }
-            Kind::Hopper => same_or_empty && held < part.set as i64,
-            Kind::Chute | Kind::SlatBelt | Kind::Tipper => same_or_empty && held + state.output < 4,
-            _ => false,
-        }
-    }
-
     fn work(&mut self, at: usize, delta: f64) {
         let kind = self.part_at(at).kind;
+        self.clear_shelf(at);
         if self.ungrounded(at) {
             if !kind.drives() {
                 self.state_mut(at).status = Status::Says(NO_GROUND);
@@ -487,7 +444,7 @@ impl World {
             }
             Kind::Smelter => {
                 let recipe = recipes::machine_recipe(Kind::Smelter).unwrap();
-                if self.save.stock.charcoal < recipe.fuel_charcoal {
+                if !self.has_fuel(at) {
                     Status::Says("out of charcoal")
                 } else if input < recipe.input_count {
                     Status::Says("waiting for ore")
@@ -498,13 +455,14 @@ impl World {
                         let state = self.state_mut(at);
                         state.input -= recipe.input_count;
                         state.output += recipe.output_count;
-                        self.save.stock.charcoal -= recipe.fuel_charcoal;
+                        self.burn(at);
                     }
                     Status::Says("smelting")
                 }
             }
             Kind::Chest if input >= room => Status::Says("full"),
-            Kind::Chest => Status::Ingots(input),
+            Kind::Chest if matches!(crate::goods::in_chest(self.state_at(at)), 2 | 5) => Status::Ingots(input),
+            Kind::Chest => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
             Kind::SoupCauldron => {
                 let job = self.state_at(at).job;
                 if job > 0.0 {
@@ -517,10 +475,12 @@ impl World {
             Kind::Kiln => {
                 if input <= 0 {
                     Status::Says("empty — press E to load timber")
+                } else if !self.has_shelf(at) {
+                    Status::Says("output full")
                 } else {
                     if self.job_done(at, delta, 8.0 - 0.001) {
                         self.state_mut(at).input -= 1;
-                        self.save.stock.charcoal += 2;
+                        self.shelve(at);
                     }
                     Status::Says("baking charcoal")
                 }
@@ -530,10 +490,12 @@ impl World {
                     why
                 } else if input <= 0 {
                     Status::Says("waiting for timber (E)")
+                } else if !self.has_shelf(at) {
+                    Status::Says("output full")
                 } else {
                     if self.job_done(at, delta * self.runs_at(at).abs(), 5.0 - 0.001) {
                         self.state_mut(at).input -= 1;
-                        self.save.stock.wood += 2;
+                        self.shelve(at);
                     }
                     Status::Says("sawing planks")
                 }
@@ -548,15 +510,13 @@ impl World {
                     } else {
                         "waiting for iron (fittings)"
                     })
+                } else if !self.has_shelf(at) {
+                    Status::Says("output full")
                 } else {
                     if self.job_done(at, delta * self.runs_at(at).abs(), 6.0 - 0.001) {
                         self.state_mut(at).input -= 1;
                         self.save.stock.spent += 1;
-                        if make_mech {
-                            self.save.stock.mechanisms += 1;
-                        } else {
-                            self.save.stock.fittings += 3;
-                        }
+                        self.shelve(at);
                     }
                     Status::Says(if make_mech { "forging mechanism" } else { "forging fittings" })
                 }
@@ -593,6 +553,7 @@ impl World {
                     Status::Holding { ore: total, room: 4, cargo: self.state_at(at).cargo }
                 }
             }
+            Kind::FlapGate => self.tip_flap(at, delta),
             Kind::SlatBelt => {
                 if let Some(why) = self.stopped(at) {
                     why
@@ -638,7 +599,7 @@ impl World {
                 if self.state_at(at).goal == 1 {
                     if !has_bellows {
                         Status::Says("needs powered bellows")
-                    } else if self.save.stock.coal < 1 || self.save.stock.limestone < 1 {
+                    } else if !self.has_steel_mix(at) {
                         Status::Says("out of coal or limestone")
                     } else if input < 2 {
                         Status::Says("waiting for iron")
@@ -649,13 +610,12 @@ impl World {
                             let state = self.state_mut(at);
                             state.input -= 2;
                             state.output += 2;
-                            self.save.stock.coal -= 1;
-                            self.save.stock.limestone -= 1;
+                            self.burn_steel_mix(at);
                             self.save.stock.slag += 1;
                         }
                         Status::Says("smelting steel")
                     }
-                } else if self.save.stock.coal < 1 && self.save.stock.charcoal < 1 {
+                } else if !self.has_fuel(at) {
                     Status::Says("out of charcoal")
                 } else if input < 2 {
                     Status::Says("waiting for ore")
@@ -667,11 +627,7 @@ impl World {
                         let state = self.state_mut(at);
                         state.input -= 2;
                         state.output += 1;
-                        if self.save.stock.coal >= 1 {
-                            self.save.stock.coal -= 1;
-                        } else {
-                            self.save.stock.charcoal -= 1;
-                        }
+                        self.burn(at);
                     }
                     Status::Says(if has_bellows { "blast-smelting iron (2x)" } else { "smelting" })
                 }
@@ -724,6 +680,7 @@ impl World {
         self.state_mut(at).status = status;
         if let Some(to) = self.wiring.nodes[at].to
             && !kind.feeds().is_empty()
+            && kind != Kind::FlapGate
         {
             self.feed(at, to, delta);
         }
@@ -755,13 +712,6 @@ impl World {
         done
     }
 
-    /// Counts an item that arrived at a part that only carries things.
-    fn brought(&mut self, at: usize) {
-        if crate::meters::carries(self.part_at(at).kind) {
-            self.state_mut(at).made += 1;
-        }
-    }
-
     fn feed(&mut self, at: usize, to: usize, delta: f64) {
         let is_bin = self.part_at(at).kind == Kind::Bin;
         let route = match &self.wiring.nodes[at].route {
@@ -785,19 +735,18 @@ impl World {
         }
         let cargo = self.out_cargo(at);
         let accepts = self.accepts_cargo(to, cargo);
+        let mixed = flap::mixes(self.part_at(at).kind);
         if chute && self.state_at(at).belt.is_empty() {
             let state = self.state_mut(at);
-            let stock = if is_bin { &mut state.input } else { &mut state.output };
+            let ready = if is_bin { state.input } else { state.output } > 0;
             state.wait += delta;
-            if state.wait >= 0.25 && *stock > 0 && accepts {
+            if state.wait >= 0.25 && ready && accepts {
                 state.wait = 0.0;
-                *stock -= 1;
-                let dest = self.state_mut(to);
-                if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
-                    dest.cargo = cargo;
+                if mixed {
+                    state.step_out(0);
                 }
-                dest.input += 1;
-                self.brought(to);
+                *if is_bin { &mut state.input } else { &mut state.output } -= 1;
+                self.deliver(to, cargo);
                 self.hold_cart(at);
                 self.hold_cart(to);
             }
@@ -817,6 +766,9 @@ impl World {
         }
         let arrived = accepts && state.belt.first().is_some_and(|&front| front >= length);
         if arrived {
+            if mixed {
+                state.step_out(0);
+            }
             state.belt.remove(0);
         }
         let stock = if is_bin { &mut state.input } else { &mut state.output };
@@ -825,12 +777,7 @@ impl World {
             state.belt.push(0.0);
         }
         if arrived {
-            let dest = self.state_mut(to);
-            if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
-                dest.cargo = cargo;
-            }
-            dest.input += 1;
-            self.brought(to);
+            self.deliver(to, cargo);
         }
     }
 
@@ -1020,15 +967,17 @@ impl World {
                             let s = self.state_mut(target_at);
                             if s.input > 0 {
                                 s.input -= 1;
-                                Some(if skind == Kind::Chest && s.cargo != 5 { 2 } else { s.cargo })
+                                Some(out_c)
                             } else {
                                 None
                             }
                         } else {
                             let s = self.state_mut(target_at);
                             if s.output > 0 {
+                                let mixed = flap::mixes(skind);
+                                let cargo = if mixed { s.step_out(s.belt.len()) } else { out_c };
                                 s.output -= 1;
-                                Some(out_c)
+                                Some(cargo)
                             } else {
                                 None
                             }
@@ -1041,12 +990,7 @@ impl World {
                             w.status = "waiting for output".into();
                         }
                     } else if self.accepts_cargo(target_at, w.cargo) {
-                        let dest = self.state_mut(target_at);
-                        if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
-                            dest.cargo = w.cargo;
-                        }
-                        dest.input += 1;
-                        self.brought(target_at);
+                        self.deliver(target_at, w.cargo);
                         w.carried = 0;
                         w.status = "delivered cargo".into();
                     } else {

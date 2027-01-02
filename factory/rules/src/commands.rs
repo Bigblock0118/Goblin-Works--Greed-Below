@@ -1,9 +1,12 @@
 //! Everything a player can do. Undo and co-op both depend on every change coming through here.
 use crate::{
+    flap,
+    goods::{IRON, in_chest},
     history::{EntryKind, Way, WorldDelta},
     maths::{Basis, Vec3},
     parts::*,
     rails::solid_of,
+    recipes,
     world::{Machine, World, iron_in},
 };
 use factory_land::Tool;
@@ -148,6 +151,7 @@ impl Place {
             set: self.kind.setting().map_or(0.0, |setting| setting.default),
             silk: false,
             tier: 0,
+            alt: 0,
         }
     }
 }
@@ -222,8 +226,8 @@ impl World {
             // Either end of a driveshaft takes it off.
             Command::Unlink(id) => self.edit(self.far_joint(id), |part| {
                 // First what it moves or feeds, then its rods, then its belt.
-                if part.to != 0 {
-                    part.to = 0;
+                if part.to != 0 || part.alt != 0 {
+                    (part.to, part.alt) = (0, 0);
                 } else if !part.rods.is_empty() {
                     part.rods.clear();
                 } else {
@@ -485,15 +489,11 @@ impl World {
                     .sites
                     .get(sidx)
                     .is_some_and(|s| s.name == "quarry" && (pose.origin.y - s.origin.y) >= 6.0);
-                let is_steel = self.state_at(at).cargo == 5;
+                let cargo = in_chest(self.state_at(at));
                 let taken = std::mem::take(&mut self.state_mut(at).input);
-                if is_steel {
-                    self.save.stock.steel += taken;
-                } else {
-                    self.save.stock.iron += taken;
-                    if is_quarry_rim {
-                        self.save.stock.quarry_iron += taken;
-                    }
+                self.save.stock.store(cargo, taken);
+                if cargo == IRON && is_quarry_rim {
+                    self.save.stock.quarry_iron += taken;
                 }
                 Ok(())
             }
@@ -576,11 +576,7 @@ impl World {
                     ),
                     "Only a bin, hopper or crusher takes raw ore.",
                 )?;
-                let state = self.state_at(at);
-                let mixed = matches!(kind, Kind::Bin | Kind::Hopper)
-                    && (state.input > 0 || state.output > 0 || !state.belt.is_empty())
-                    && state.cargo != 0;
-                ensure(!mixed, "That already holds another cargo.")?;
+                let cargo = if matches!(kind, Kind::Bin | Kind::Hopper) { self.hand_cargo(id) } else { 0 };
                 if kind == Kind::Bin
                     && self.wiring.nodes[at]
                         .driver
@@ -588,15 +584,8 @@ impl World {
                 {
                     return refuse("Wait for the bin to return to the bottom.");
                 }
-                ensure(self.accepts_cargo(at, 0), &format!("That {} is full.", kind.title()))?;
-                ensure(self.save.stock.raw_ore > 0, "No raw ore carried. Mine the quarry floor with your Pickaxe.")?;
-                self.save.stock.raw_ore -= 1;
-                let dest = self.state_mut(at);
-                if dest.input == 0 && dest.output == 0 && dest.belt.is_empty() {
-                    dest.cargo = 0;
-                }
-                dest.input += 1;
-                Ok(())
+                ensure(self.accepts_cargo(at, cargo), &format!("That {} is full.", kind.title()))?;
+                self.load_by_hand(at, cargo)
             }
             Command::SafeReset(id) => self.safe_reset(id),
             Command::Unlock => self.unlock(),
@@ -672,10 +661,11 @@ impl World {
         let mut changes: Vec<Change> =
             gone.iter().map(|&id| Change { id, before: self.part(id).cloned(), after: None }).collect();
         for Machine { id, part, .. } in &self.save.machines {
-            let held = [part.to, part.on, part.from];
+            let held = [part.to, part.alt, part.on, part.from];
             if !gone.contains(id) && held.iter().chain(&part.rods).any(|id| gone.contains(id)) {
                 let mut after = part.clone();
                 after.to = if gone.contains(&part.to) { 0 } else { part.to };
+                after.alt = if gone.contains(&part.alt) { 0 } else { part.alt };
                 after.from = if gone.contains(&part.from) { 0 } else { part.from };
                 after.on = if gone.contains(&part.on) { 0 } else { part.on };
                 after.rods.retain(|id| !gone.contains(id));
@@ -762,7 +752,7 @@ impl World {
         // Nothing moves when only a belt, a rod or what it holds is changed.
         let only_links = |now: &Part, then: &Part| {
             let rods = then.rods.clone();
-            (Part { to: then.to, from: then.from, rods, ..now.clone() }) == *then
+            (Part { to: then.to, alt: then.alt, from: then.from, rods, ..now.clone() }) == *then
         };
         // A longer or shorter track would put a cart that is under way somewhere else.
         let rails = |change: &Change| {
@@ -810,29 +800,40 @@ impl World {
     }
 
     pub(crate) fn apply(&mut self, changes: &[Change], way: Way) {
+        let leaving = changes.iter().filter(|c| c.target(way).is_none());
+        let leaving: Vec<Id> = leaving.filter(|c| self.needs_ground(c.id)).map(|c| c.id).collect();
+        self.stood.extend(leaving);
         for change in changes {
             let id = change.id;
             let at = self.save.machines.iter().position(|machine| machine.id == id);
             // Whatever a removed or rerouted machine was holding becomes salvage, never duplicated.
             match (at, change.target(way)) {
                 (Some(at), Some(part)) => {
+                    let cargo = self.out_cargo(at);
                     let machine = &mut self.save.machines[at];
                     if part.to != machine.part.to {
-                        let each = if matches!(machine.part.kind, Kind::Smelter | Kind::BlastFurnace)
-                            || matches!(machine.state.cargo, 2 | 5)
-                        {
-                            2
-                        } else {
-                            1
-                        };
-                        self.save.stock.salvage += machine.state.belt.len() as i64 * each;
-                        machine.state.belt.clear();
+                        let mut goods = Vec::new();
+                        for _ in 0..machine.state.belt.len() {
+                            let mixed = flap::mixes(machine.part.kind);
+                            let cargo = if mixed { machine.state.step_out(0) } else { cargo };
+                            machine.state.belt.remove(0);
+                            match recipes::cargo_iron_equiv(cargo) {
+                                0 => goods.push((cargo, 1)),
+                                each => self.save.stock.salvage += each,
+                            }
+                        }
                         let State { progress, goal, speed, .. } = &mut machine.state;
-                        (*progress, *goal, *speed) = (0.0, 0, 0.0);
+                        (*progress, *speed) = (0.0, 0.0);
+                        // What a furnace or forge is set to make has nothing to do with its belt.
+                        if !matches!(part.kind, Kind::BlastFurnace | Kind::TripHammer) {
+                            *goal = 0;
+                        }
+                        self.give_back(goods);
                     }
-                    machine.part = part.clone();
+                    self.save.machines[at].part = part.clone();
                 }
                 (Some(at), None) => {
+                    self.give_back(self.loose_goods(at));
                     let gone = self.save.machines.remove(at);
                     self.save.loose.remove(&id);
                     self.save.jammed.remove(&id);
@@ -845,6 +846,12 @@ impl World {
             }
         }
         self.build_changed();
+        for change in changes.iter().filter(|c| c.target(way).is_some()) {
+            // Only a part that is back from undo or redo is in here.
+            if self.stood.remove(&change.id) && !self.on_ground(change.id) {
+                self.save.loose.insert(change.id);
+            }
+        }
     }
 
     fn build_changed(&mut self) {
@@ -875,9 +882,22 @@ impl World {
         let Some(part) = self.part(id) else { return refuse("Aim at a machine first.") };
         if part.kind == Kind::Lever || part.kind == Kind::TripHammer {
             let at = self.find(id).unwrap_or(0);
+            if self.part_at(at).kind == Kind::TripHammer {
+                // What it has finished is still what it was.
+                for (cargo, count) in self.loose_goods(at) {
+                    self.save.stock.store(cargo, count);
+                }
+                let state = self.state_mut(at);
+                state.output = 0;
+                state.belt.clear();
+            }
             let state = self.state_mut(at);
             state.goal = 1 - state.goal;
             return Ok(());
+        }
+        if part.kind == Kind::FlapGate {
+            let set = self.sample(self.find(id).unwrap_or(0))?;
+            return self.edit(id, |part| part.set = set);
         }
         if part.kind == Kind::BlastFurnace {
             let at = self.find(id).unwrap_or(0);
@@ -1014,6 +1034,7 @@ impl World {
                 part.at[2] - f64::from(anchor.z),
             ],
             to: position(part.to),
+            alt: position(part.alt),
             from: position(part.from),
             rods: part.rods.iter().map(|&id| position(id)).filter(|&at| at != 0).collect(),
             on: position(part.on),
@@ -1048,6 +1069,7 @@ impl World {
                 at: [origin.x.into(), origin.y.into(), origin.z.into()],
                 yaw: new_yaw,
                 to: id_of(part.to),
+                alt: id_of(part.alt),
                 from: id_of(part.from),
                 rods: part.rods.iter().map(|&at| id_of(at)).collect(),
                 on: id_of(part.on),
@@ -1300,17 +1322,7 @@ impl World {
         let carried = self.save.workers[idx].carried;
         let cargo = self.save.workers[idx].cargo;
         if carried > 0 {
-            match cargo {
-                0 => self.save.stock.raw_ore += carried,
-                1 => self.save.stock.salvage += carried,
-                2 => self.save.stock.iron += carried,
-                3 => self.save.stock.copper_ore += carried,
-                4 => self.save.stock.copper += carried,
-                5 => self.save.stock.steel += carried,
-                6 => self.save.stock.silver_ore += carried,
-                7 => self.save.stock.silver += carried,
-                _ => {}
-            }
+            self.save.stock.store(cargo, carried);
             self.save.workers[idx].carried = 0;
         }
         let w = &mut self.save.workers[idx];

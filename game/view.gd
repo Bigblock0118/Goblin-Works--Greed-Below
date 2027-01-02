@@ -5,6 +5,7 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const Cargo := preload("res://cargo.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -403,10 +404,9 @@ func _place_props(site_name: String) -> void:
 			_incident_labels.append(lbl)
 		_scenery.add_child(holder)
 	if site_name == "yard":
-		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
+		# Interactive Camp Workbench, and the exposed ore vein (in open basin!). The quarry is a walk away, by the east gate.
 		_add_interactive_bench(o + Geo.BENCHES.yard, -90.0)
 		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
-		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
 		# Timber mine-shaft frames inside the collapsed chamber.
 		for z: float in [14.2, 16.5, 18.8]:
 			for x: float in [14.2, 18.4]:
@@ -425,7 +425,6 @@ func _place_props(site_name: String) -> void:
 	_mark_seams(site_name)
 	if site_name == "quarry":
 		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
-		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
@@ -584,40 +583,6 @@ func _add_camp_ore(at: Vector3) -> void:
 		ore.scale = Vector3.ONE * 1.65
 		ore.rotation_degrees.y = off.x * 110.0
 		body.add_child(ore)
-	_scenery.add_child(body)
-
-
-func _add_travel_arch(at: Vector3, yaw_deg: float, tag: String, title_text: String) -> void:
-	var body := StaticBody3D.new()
-	body.set_meta("tag", tag)
-	body.position = at
-	body.rotation_degrees.y = yaw_deg
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.8, 3.0, 0.8)
-	shape.shape = box
-	shape.position.y = 1.5
-	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = Models.prop("travel_arch")
-	body.add_child(mesh)
-	var lbl := Label3D.new()
-	lbl.text = title_text
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0, 3.16, 0.13)
-	lbl.pixel_size = 0.0044
-	lbl.modulate = Color(0.95, 0.87, 0.66)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	body.add_child(lbl)
-	var light := OmniLight3D.new()
-	light.position = Vector3(0.0, 2.2, 0.0)
-	light.light_color = Color(1.0, 0.76, 0.42)
-	light.light_energy = 1.4
-	light.omni_range = 7.5
-	light.set_meta("base_energy", 1.4)
-	body.add_child(light)
-	_lantern_lights.append(light)
 	_scenery.add_child(body)
 
 
@@ -886,8 +851,8 @@ func _place_npcs(site_name: String) -> void:
 		npcs = [
 			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
-			["splinter", "scout", Vector3(17.3, 0.0, 4.9), 1.3, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
-				[Vector3.ZERO, Vector3(0.6, 0.0, 0.6), Vector3(-0.4, 0.0, 0.9), Vector3(-0.5, 0.0, -0.4)]],
+			["splinter", "scout", Vector3(14.5, 0.0, 4.1), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "eyewear": "goggles", "hat": "miner_cap"},
+				[Vector3.ZERO, Vector3(0.7, 0.0, 0.1), Vector3(0.3, 0.0, 0.3)]],
 			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
@@ -1037,6 +1002,9 @@ func refresh() -> void:
 			_place_pickups()
 			_place_npcs("yard")
 			_build_yard_water(Geo.origin("yard"))
+			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
+			fittings.position = Geo.origin("yard")
+			_scenery.add_child(fittings)
 		elif site == "quarry":
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
@@ -1098,6 +1066,8 @@ func refresh() -> void:
 		if _seen_step == 1 and builder.tutorial_step == 2:
 			_yard_grizzle.trip_after(1.6)
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+	if site == "yard" and builder != null and builder.tutorial_step >= Tutorial.CAMP and is_instance_valid(_npcs.get("clank")):
+		_npcs["clank"].lead_to(Vector3(1.0, 0.0, -7.2))
 	_seen_step = builder.tutorial_step if builder != null else -1
 	var delivered: int = int(world.quarry_report().get("delivered", 0))
 	if _seen_delivered == 0 and delivered > 0:
@@ -1246,7 +1216,7 @@ func _sync_workers() -> void:
 			gob_n.go(wp, yaw_w)
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
-				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
+				load_kind = Cargo.model(int(wd.get("cargo", 0)))
 			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
@@ -1633,6 +1603,8 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
+		elif spec.k == "flap_gate":
+			_flap(id, spec, delta)
 		elif spec.k == "dock":
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
@@ -1643,7 +1615,7 @@ func _process(delta: float) -> void:
 			HaulerView.roll(id, nodes[id], world, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
-		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():
+		elif spec.k in World.FEEDS and spec.k != "flap_gate" and not world.part(spec.to).is_empty():
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
@@ -1718,9 +1690,34 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_kind := "steel_ingot" if int(st.get("cargo", 0)) == 5 else ("iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k in ["crusher", "cam_hammer", "crushing_rollers"] or int(st.get("cargo", 0)) == 1) else "iron_ore"))
-	for travelled: float in st.belt:
-		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+	if st.belt.is_empty():
+		return
+	var cargo := world.out_cargo(id)
+	var loads := world.loads(id)  # Belts can carry a mixture.
+	for i in st.belt.size():
+		var model := Cargo.model(loads[i] if i < loads.size() else cargo)
+		_lay(Models.cargo(model), Transform3D(_facing(b - a), a.lerp(b, st.belt[i] / length)))
+
+
+## Leans a flap gate's flap away from where the last thing went, and lays its two troughs.
+func _flap(id: int, spec: Dictionary, delta: float) -> void:
+	var pose := world.pose(id)
+	var side := 0.0
+	for outlet: int in [spec.to, spec.alt]:
+		if world.part(outlet).is_empty():
+			continue
+		var there := world.pose(outlet).origin + Vector3.UP * World.size_of(world.part(outlet)).y * 0.5
+		var way := 1.0 if (pose.affine_inverse() * there).x >= 0.0 else -1.0
+		if (outlet == spec.to) == (int(world.state(id).goal) == 0):
+			side = way
+		var mouth := pose * Vector3(way * 0.42, -0.26, 0)
+		var end := Vector3(there.x, minf(there.y + 0.1, mouth.y), there.z)
+		_run("trough", mouth, end.move_toward(mouth, 0.35))
+	var flap: Node3D = nodes[id].get_node("Moving")
+	flap.position = Models.FlapGate.PIVOT
+	flap.rotation.z = move_toward(flap.rotation.z, side * Models.FlapGate.LEAN, delta * 6.0)
+	if spec.set >= 2:
+		_lay(Models.cargo(Cargo.model(int(spec.set) - 2)), pose * Transform3D(Basis.from_scale(Vector3.ONE * 0.7), Models.FlapGate.SAMPLE))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.
