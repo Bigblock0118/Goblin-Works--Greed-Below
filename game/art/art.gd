@@ -5,63 +5,16 @@ class_name Art
 const FOLDER := "res://art/materials/%s.tres"
 
 static var _materials: Dictionary = {}
-static var _font: Font
-static var _theme: Theme
 
 
-## Shared medieval serif typeface across HUD, menus, NPC bubbles and 3D wooden boards.
+## The typeface for all text, on the screen and on boards in the world.
 static func ui_font() -> Font:
-	if _font == null:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Palatino Linotype", "Book Antiqua", "Georgia", "Constantia", "Times New Roman"])
-		sf.font_weight = 600
-		sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-		_font = sf
-	return _font
+	return UiKit.font()
 
 
-## Unified hewn-timber & brass UI theme.
+## The look of every menu and the HUD. The pieces are in ui.gd.
 static func theme() -> Theme:
-	if _theme == null:
-		_theme = Theme.new()
-		_theme.default_font = ui_font()
-		_theme.default_font_size = 16
-		var panel_style := StyleBoxFlat.new()
-		panel_style.bg_color = Color(0.10, 0.075, 0.05, 0.90)
-		panel_style.border_color = Color(0.46, 0.34, 0.20, 0.85)
-		panel_style.set_border_width_all(2)
-		panel_style.set_corner_radius_all(5)
-		panel_style.set_content_margin_all(10)
-		_theme.set_stylebox("panel", "PanelContainer", panel_style)
-		var btn_norm := StyleBoxFlat.new()
-		btn_norm.bg_color = Color(0.19, 0.14, 0.095, 0.94)
-		btn_norm.border_color = Color(0.50, 0.37, 0.22, 0.85)
-		btn_norm.set_border_width_all(2)
-		btn_norm.set_corner_radius_all(4)
-		btn_norm.set_content_margin_all(8)
-		var btn_hov := btn_norm.duplicate() as StyleBoxFlat
-		btn_hov.bg_color = Color(0.28, 0.205, 0.13, 0.96)
-		btn_hov.border_color = Color(0.88, 0.68, 0.30, 1.0)
-		var btn_dis := btn_norm.duplicate() as StyleBoxFlat
-		btn_dis.bg_color = Color(0.12, 0.10, 0.08, 0.72)
-		btn_dis.border_color = Color(0.30, 0.24, 0.18, 0.6)
-		_theme.set_stylebox("normal", "Button", btn_norm)
-		_theme.set_stylebox("hover", "Button", btn_hov)
-		_theme.set_stylebox("pressed", "Button", btn_hov)
-		_theme.set_stylebox("disabled", "Button", btn_dis)
-		_theme.set_color("font_color", "Button", Color(0.95, 0.90, 0.78))
-		_theme.set_color("font_hover_color", "Button", Color(1.0, 0.85, 0.48))
-		_theme.set_color("font_disabled_color", "Button", Color(0.58, 0.52, 0.44))
-		var le_style := StyleBoxFlat.new()
-		le_style.bg_color = Color(0.08, 0.06, 0.04, 0.95)
-		le_style.border_color = Color(0.46, 0.34, 0.20, 0.9)
-		le_style.set_border_width_all(2)
-		le_style.set_corner_radius_all(4)
-		le_style.set_content_margin_all(6)
-		_theme.set_stylebox("normal", "LineEdit", le_style)
-		_theme.set_color("font_color", "LineEdit", Color(0.95, 0.90, 0.78))
-		_theme.set_color("font_color", "Label", Color(0.95, 0.90, 0.78))
-	return _theme
+	return UiKit.theme()
 
 
 ## A material by name. A name with no material shows as bright pink and reports an error.
