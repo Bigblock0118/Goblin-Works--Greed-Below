@@ -3,7 +3,16 @@
 //! Every computer must get exactly the same land, so use only plain arithmetic and `sqrt` here.
 //! `exp`, `sin` and the like differ a little between Windows and Linux.
 use crate::{Cell, Point, SIDE, STEP, Samples, pack, slot};
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::RwLock};
+
+/// World bounds for the seamless 1,024 x 1,024 m valley map.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ValleyBounds {
+    pub min: Point,
+    pub max: Point,
+    pub dig_min: Point,
+    pub dig_max: Point,
+}
 
 /// How far weathering wears the surface away.
 const ROUGH: f32 = 0.3;
@@ -102,16 +111,24 @@ fn nearness(away: f32) -> f32 {
 #[derive(Debug, Default)]
 pub struct Map {
     blocks: Vec<Block>,
+    carves: Vec<Block>,
     /// The middle of each site, in samples.
     middles: Vec<Cell>,
-    chunks: HashMap<Cell, Samples>,
+    valley: Option<ValleyBounds>,
+    chunks: RwLock<HashMap<Cell, Samples>>,
 }
 
 impl Map {
     /// Site middles must be a whole number of chunks from the origin.
     pub fn new(blocks: Vec<Block>, middles: &[Point]) -> Map {
         let middles: Vec<Cell> = middles.iter().map(|m| m.map(|v| (v / STEP).round() as i32)).collect();
-        let mut map = Map { blocks, middles, chunks: HashMap::new() };
+        let map = Map {
+            blocks,
+            carves: Vec::new(),
+            middles,
+            valley: None,
+            chunks: RwLock::new(HashMap::new()),
+        };
         let wanted: Vec<Cell> = (0..map.middles.len()).flat_map(|site| map.site_chunks(site)).collect();
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         let made: Vec<(Cell, Samples)> = std::thread::scope(|scope| {
@@ -120,13 +137,62 @@ impl Map {
             let parts: Vec<_> = wanted.chunks(share).map(|part| scope.spawn(move || work(part))).collect();
             parts.into_iter().flat_map(|part| part.join().unwrap()).collect()
         });
-        map.chunks.extend(made);
+        map.chunks.write().unwrap().extend(made);
         map
+    }
+
+    /// Creates a seamless lazy-evaluated valley map supporting subtractive caves.
+    pub fn new_valley(
+        blocks: Vec<Block>,
+        carves: Vec<Block>,
+        middles: &[Point],
+        valley: ValleyBounds,
+    ) -> Map {
+        let middles: Vec<Cell> = middles.iter().map(|m| m.map(|v| (v / STEP).round() as i32)).collect();
+        let map = Map {
+            blocks,
+            carves,
+            middles,
+            valley: Some(valley),
+            chunks: RwLock::new(HashMap::new()),
+        };
+        let eager = map.middles.len().min(3);
+        let wanted: Vec<Cell> = (0..eager).flat_map(|site| map.site_chunks(site)).collect();
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let made: Vec<(Cell, Samples)> = std::thread::scope(|scope| {
+            let share = wanted.len().div_ceil(threads).max(1);
+            let work = |part: &[Cell]| part.iter().map(|&c| (c, map.make(c))).collect::<Vec<_>>();
+            let parts: Vec<_> = wanted.chunks(share).map(|part| scope.spawn(move || work(part))).collect();
+            parts.into_iter().flat_map(|part| part.join().unwrap()).collect()
+        });
+        map.chunks.write().unwrap().extend(made);
+        map
+    }
+
+    pub fn valley_bounds(&self) -> Option<ValleyBounds> {
+        self.valley
     }
 
     pub fn is_made_of(&self, blocks: &[Block], middles: &[Point]) -> bool {
         let same = |a: &Cell, b: &Point| *a == b.map(|v| (v / STEP).round() as i32);
-        self.blocks == blocks
+        self.valley.is_none()
+            && self.carves.is_empty()
+            && self.blocks == blocks
+            && self.middles.len() == middles.len()
+            && self.middles.iter().zip(middles).all(|(a, b)| same(a, b))
+    }
+
+    pub fn is_made_of_valley(
+        &self,
+        blocks: &[Block],
+        carves: &[Block],
+        middles: &[Point],
+        valley: ValleyBounds,
+    ) -> bool {
+        let same = |a: &Cell, b: &Point| *a == b.map(|v| (v / STEP).round() as i32);
+        self.valley == Some(valley)
+            && self.blocks == blocks
+            && self.carves == carves
             && self.middles.len() == middles.len()
             && self.middles.iter().zip(middles).all(|(a, b)| same(a, b))
     }
@@ -147,30 +213,59 @@ impl Map {
         out
     }
 
+    fn in_valley(&self, chunk: Cell) -> bool {
+        let Some(v) = self.valley else { return false };
+        let cmin = chunk.map(|c| c as f32 * SIDE as f32 * STEP);
+        let cmax = cmin.map(|x| x + SIDE as f32 * STEP);
+        (0..3).all(|i| cmax[i] >= v.min[i] && cmin[i] <= v.max[i])
+    }
+
     fn make(&self, chunk: Cell) -> Samples {
         let corner = chunk.map(|v| v * SIDE);
+        let cmin = corner.map(|v| v as f32 * STEP - 2.0);
+        let cmax = corner.map(|v| (v + SIDE) as f32 * STEP + 2.0);
+        let hits = |b: &Block, pad: f32| {
+            (0..3).all(|i| b.at[i] + b.half[i] + pad >= cmin[i] && b.at[i] - b.half[i] - pad <= cmax[i])
+        };
+        let local_blocks: Vec<&Block> = self.blocks.iter().filter(|b| hits(b, 2.5)).collect();
+        if local_blocks.is_empty() {
+            return std::iter::repeat_n(127i8, SIDE.pow(3) as usize).collect();
+        }
+        let local_carves: Vec<&Block> = self.carves.iter().filter(|c| hits(c, 2.5)).collect();
         (0..SIDE.pow(3))
             .map(|i| {
                 let at = [corner[0] + i % SIDE, corner[1] + i / SIDE % SIDE, corner[2] + i / (SIDE * SIDE)];
-                pack(self.shape(at.map(|v| v as f32 * STEP)))
+                pack(self.shape_with(at.map(|v| v as f32 * STEP), &local_blocks, &local_carves))
             })
             .collect()
     }
 
-    pub(crate) fn chunk(&self, chunk: Cell) -> Option<&Samples> {
-        self.chunks.get(&chunk)
+    pub(crate) fn chunk(&self, chunk: Cell) -> Option<Samples> {
+        if let Some(s) = self.chunks.read().unwrap().get(&chunk) {
+            return Some(s.clone());
+        }
+        if self.in_valley(chunk) {
+            let made = self.make(chunk);
+            let mut guard = self.chunks.write().unwrap();
+            return Some(guard.entry(chunk).or_insert_with(|| made.clone()).clone());
+        }
+        None
     }
 
     pub(crate) fn raw(&self, at: Cell) -> i8 {
-        match self.chunks.get(&crate::chunk_of(at)) {
+        match self.chunk(crate::chunk_of(at)) {
             Some(values) => values[slot(at)],
             None if at[1] >= 0 => 127,
             None => -127,
         }
     }
 
-    /// The edges and the bottom of each site can't be dug.
+    /// The edges and the bottom of each site (or the valley boundary) can't be dug.
     pub(crate) fn locked(&self, at: Cell) -> bool {
+        if let Some(v) = self.valley {
+            let p: Point = at.map(|c| c as f32 * STEP);
+            return (0..3).any(|i| p[i] < v.dig_min[i] || p[i] > v.dig_max[i]);
+        }
         !self.middles.iter().any(|middle| {
             let off: Point = std::array::from_fn(|i| (at[i] - middle[i]) as f32 * STEP);
             off[0].abs() <= DIG_SIDE && off[2].abs() <= DIG_SIDE && off[1].abs() <= DIG_DEEP
@@ -179,10 +274,10 @@ impl Map {
 
     /// Roughly how far the untouched surface is. Weathering only wears rock away, so nothing
     /// sticks out of the blocks.
-    fn shape(&self, p: Point) -> f32 {
+    fn shape_with(&self, p: Point, blocks: &[&Block], carves: &[&Block]) -> f32 {
         let mut near = 9.0f32;
         let (mut rough, mut deep, mut total) = (0.0, 0.0, 1e-6);
-        for block in &self.blocks {
+        for block in blocks {
             let away = block.distance(p);
             near = near.min(away);
             let share = nearness(away);
@@ -197,6 +292,13 @@ impl Map {
         }
         if near.abs() < (ROUGH + BAY) * 2.0 {
             near += (1.0 - weather(p)) * ROUGH * 0.5 * (rough / total) + bays(p) * deep / total;
+        }
+        for carve in carves {
+            let c = carve.distance(p);
+            let carved = -c - (1.0 - weather(p)) * ROUGH * 0.35 * carve.rough;
+            if carved > near {
+                near = carved;
+            }
         }
         near
     }

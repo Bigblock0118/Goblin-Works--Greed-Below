@@ -26,6 +26,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _phase2_workforce_stockpile_pull_and_soup_buff(suite)
 	await _phase3_power_pipes_and_modular_processors(suite)
 	await _phase4_materials_retrofits_relay_and_mirror(suite)
+	await _phase5_valley_streaming_caves_and_edit_badges(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -575,6 +576,20 @@ static func _phase4_materials_retrofits_relay_and_mirror(suite: SceneTree) -> vo
 	suite.check(int(w.state(rx_id).get("goal", 0)) == 1, "P4: RunicRelay transmits wirelessly across >20 m")
 	suite.check(w.execute({"c": "blueprint", "name": "mp", "ids": [beam_id, rx_id]}) == "" and w.execute({"c": "stamp", "name": "mp", "p": Vector3(0.0, 0.2, 10.0), "yaw": 0, "mirror": true}) == "", "P4: blueprint mirror stamp")
 	suite.check(w.iron_total() == World.ORE, "P4: iron conserved == 60")
+
+
+static func _phase5_valley_streaming_caves_and_edit_badges(suite: SceneTree) -> void:
+	var w := World.new()
+	suite.check(Geo.SITES.size() == 7, "P5: all 7 valley regions authored (%d)" % Geo.SITES.size())
+	suite.check(Geo.site_at(Geo.origin("marsh")) == "marsh" and Geo.site_at(Geo.origin("workshop")) == "workshop", "P5: 2D nearest site lookup finds outer regions")
+	# Subtractive cave carved inside Fungal Cavern (open air below plateau roof).
+	suite.check(w.land_distance(Vector3(360.0, -37.0, 88.0)) > 0.5, "P5: Fungal Cavern subtractive cave is open air")
+	# Multi-player 8 m chunk streaming covers multiple distant players.
+	var centers := PackedVector3Array([Geo.origin("quarry"), Geo.origin("marsh"), Geo.origin("mountain"), Geo.origin("workshop")])
+	var streamed: Array = w.valley_chunks_near(centers, 2, 1)
+	suite.check(streamed.size() >= 100, "P5: 4-player valley_chunks_near returns multi-region chunks (%d)" % streamed.size())
+	# Act 5 Motherlode Hoist completion conserves iron_total.
+	suite.check(w.execute({"c": "deliver_motherlode"}) == "" and int(w.stock().get("motherlode_tier", 0)) == 1 and w.iron_total() == World.ORE, "P5: Motherlode Hoist commissioned conserving iron_total == 60")
 
 
 static func _audio_bank_sanity(suite: SceneTree) -> void:

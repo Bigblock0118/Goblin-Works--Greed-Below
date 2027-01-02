@@ -37,6 +37,38 @@ impl GoblinFactory {
         chunks.into_iter().map(place).collect()
     }
 
+    /// Unique 8 m chunks within `(horiz_chunks, vert_chunks)` around any player center.
+    #[func]
+    fn valley_chunks_near(&self, centers: PackedVector3Array, horiz_chunks: i64, vert_chunks: i64) -> Array<Vector3i> {
+        let mut seen = std::collections::BTreeSet::new();
+        let h = horiz_chunks.clamp(1, 8) as i32;
+        let v = vert_chunks.clamp(1, 4) as i32;
+        for c in centers.as_slice() {
+            let cx = (c.x / 8.0).floor() as i32;
+            let cy = (c.y / 8.0).floor() as i32;
+            let cz = (c.z / 8.0).floor() as i32;
+            for dx in -h..=h {
+                let x = cx + dx;
+                if !(-39..=89).contains(&x) {
+                    continue;
+                }
+                for dy in -v..=v {
+                    let y = cy + dy;
+                    if !(-12..=16).contains(&y) {
+                        continue;
+                    }
+                    for dz in -h..=h {
+                        let z = cz + dz;
+                        if (-64..=64).contains(&z) {
+                            seen.insert([x, y, z]);
+                        }
+                    }
+                }
+            }
+        }
+        seen.into_iter().map(place).collect()
+    }
+
     /// A chunk's surface in world metres: first for `ArrayMesh`, then for
     /// `ConcavePolygonShape3D`. Empty where there is no surface.
     #[func]

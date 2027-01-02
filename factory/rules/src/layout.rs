@@ -34,11 +34,15 @@ pub struct Site {
 
 #[derive(Clone, Debug, Default)]
 pub struct Layout {
-    /// Sites stand in a row along x, this far apart.
+    /// Sites stand across the valley map.
     pub spacing: f64,
     pub sites: Vec<Site>,
     /// The ground and cliffs of every site, in world metres.
     pub land: Vec<Block>,
+    /// Subtractive cave/shaft/arch carve volumes for the valley map.
+    pub carves: Vec<Block>,
+    /// True when running on the continuous 1,024 x 1,024 m seamless valley map.
+    pub valley: bool,
     /// Where a miner finds ore: the site's index, then its floor area from corner to corner (x, z).
     pub ore_site: usize,
     pub ore_from: [f32; 2],
@@ -48,8 +52,18 @@ pub struct Layout {
 
 impl Layout {
     pub fn site_at(&self, at: Vec3) -> usize {
-        let nearest = (f64::from(at.x) / self.spacing).round() as i64;
-        nearest.clamp(0, self.sites.len() as i64 - 1) as usize
+        if self.sites.is_empty() {
+            return 0;
+        }
+        self.sites
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                let da = (at.x - a.origin.x).powi(2) + (at.z - a.origin.z).powi(2);
+                let db = (at.x - b.origin.x).powi(2) + (at.z - b.origin.z).powi(2);
+                da.total_cmp(&db)
+            })
+            .map_or(0, |(idx, _)| idx)
     }
 
     pub fn site_named(&self, name: &str) -> Option<usize> {
@@ -93,6 +107,8 @@ impl Layout {
                     && (-26.5..=-15.0).contains(&local.z)
                     && (-2.5..=3.0).contains(&local.y)
             }
+            "marsh" => at.y <= -12.5,
+            "cavern" | "workshop" => at.y <= -30.0,
             _ => false,
         }
     }

@@ -1068,6 +1068,9 @@ func aim_text() -> String:
 		elif aimed_tag == "camp_bench":
 			lines.append("Camp Workbench")
 			lines.append("E   Reverse-engineer Act 1 machines")
+		elif aimed_tag == "motherlode_hoist":
+			lines.append("Grand Motherlode Hoist (Act 5)")
+			lines.append("E   Commission Hoist (2 Steel, 1 Crystal, 1 Silver)")
 		elif aimed_tag == "travel:quarry":
 			lines.append("Quarry Tunnel Cart")
 			lines.append("E   Travel to The Quarry")
@@ -1766,6 +1769,8 @@ func press(code: Key, ctrl := false) -> void:
 			elif aimed_tag == "camp_bench":
 				if open_workbench.is_valid():
 					open_workbench.call()
+			elif aimed_tag == "motherlode_hoist":
+				_do({"c": "deliver_motherlode"}, "GRAND MOTHERLODE HOIST COMMISSIONED! The valley belongs to the goblins!")
 			elif aimed_tag == "travel:quarry":
 				player.position = Geo.SPAWNS[1]
 				player.velocity = Vector3.ZERO

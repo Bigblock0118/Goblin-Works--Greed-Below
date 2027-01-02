@@ -2,8 +2,25 @@ extends RefCounted
 ## Fixed site layout and box maths. No scene nodes, so the simulation can use it alone.
 
 const SITE_SPACING := 200.0
-const SITES := ["yard", "quarry", "grove"]
-const SPAWNS := [Vector3(0, 0.1, 2), Vector3(200, 0.1, 12), Vector3(400, 0.1, 10)]
+const SITES := ["yard", "quarry", "grove", "marsh", "mountain", "cavern", "workshop"]
+const SITE_ORIGINS := {
+	"yard": Vector3(0, 0, 0),
+	"quarry": Vector3(200, 0, 0),
+	"grove": Vector3(400, 0, 0),
+	"marsh": Vector3(160, -14, 240),
+	"mountain": Vector3(120, 48, -264),
+	"cavern": Vector3(360, -42, 88),
+	"workshop": Vector3(512, 24, -152),
+}
+const SPAWNS := [
+	Vector3(0, 0.1, 2),
+	Vector3(200, 0.1, 12),
+	Vector3(400, 0.1, 10),
+	Vector3(160, -13.5, 248),
+	Vector3(120, 48.2, -256),
+	Vector3(360, -35.0, 88),
+	Vector3(512, 24.2, -144),
+]
 ## Quarry floor area where a miner finds ore (local x/z).
 const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
 ## What the land is made of, for the vertex colors that land.gdshader reads.
@@ -12,11 +29,21 @@ const WEBS := 12
 
 
 static func origin(site: String) -> Vector3:
-	return Vector3(SITES.find(site) * SITE_SPACING, 0, 0)
+	return SITE_ORIGINS.get(site, Vector3.ZERO)
 
 
 static func site_at(at: Vector3) -> String:
-	return SITES[clampi(roundi(at.x / SITE_SPACING), 0, SITES.size() - 1)]
+	var best: String = "yard"
+	var best_d2: float = INF
+	for s: String in SITES:
+		var o: Vector3 = SITE_ORIGINS[s]
+		var dx: float = at.x - o.x
+		var dz: float = at.z - o.z
+		var d2: float = dx * dx + dz * dz
+		if d2 < best_d2:
+			best_d2 = d2
+			best = s
+	return best
 
 
 static func _box(at: Vector3, size: Vector3, tag := "", basis := Basis.IDENTITY) -> Dictionary:
@@ -36,7 +63,7 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 	elif site == "quarry":
 		var slope := atan(12.0 / 18.0)
 		out.append(_box(o + Vector3(13.5, 5.91, -1.05), Vector3(3, 0.2, 21.65), "ramp", Basis(Vector3.RIGHT, slope)))
-	else:
+	elif site == "grove":
 		out.append(_box(o + Vector3(0, 0.5, 0), Vector3(2, 1, 1), "bench"))
 		for i in WEBS:
 			var at := Vector3(-11 + (i % 6) * 4.4, 0.6, -6 - (i / 6) * 5.0)
@@ -76,6 +103,24 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(13.5, -20.0, -6.0), Vector3(19.5, -2.8, -3.4), Soil.ROCK, 0.7, 0.2))
 		# North Ruined Camp Smelting & Workbench Terrace (Z = -36.0..-5.8, open eastward to X=23.2 and west into Yard).
 		out.append(_block(Vector3(13.5, -20.0, -36.0), Vector3(36.0, 0.0, -5.8), Soil.GRASS, 0.8, 0.2))
+	elif site == "grove":
+		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
+	elif site == "marsh":
+		# Flooded Marsh basin & eastern copper cliff.
+		out.append(_block(Vector3(-60, -24, -48), Vector3(60, -0.5, 48), Soil.EARTH, 0.8, 0.4))
+		out.append(_block(Vector3(-22, -4, -12), Vector3(22, 0.6, 12), Soil.GRASS, 0.7, 0.6))
+		out.append(_block(Vector3(34, -20, -48), Vector3(68, 22, 48), Soil.ROCK, 0.95, 0.6))
+	elif site == "mountain":
+		# Mountain Seam stepped coal & limestone mining benches (Y = -12, 0, +16 local -> +36, +48, +64 world).
+		out.append(_block(Vector3(-56, -56, -44), Vector3(56, -12, 44), Soil.ROCK, 0.9, 0.5))
+		out.append(_block(Vector3(-46, -12, -44), Vector3(46, 0, 26), Soil.ROCK, 0.85, 0.4))
+		out.append(_block(Vector3(-38, 0, -44), Vector3(38, 16, 4), Soil.ROCK, 0.9, 0.4))
+	elif site == "cavern":
+		# Eastern plateau roof (+8 world = +50 local) over the deep Fungal Cavern.
+		out.append(_block(Vector3(-48, -54, -48), Vector3(48, 50, 48), Soil.ROCK, 0.9, 0.6))
+	elif site == "workshop":
+		# Ruined Workshop crag (+24 world = 0 local) above the deep Crystal & Silver Rift.
+		out.append(_block(Vector3(-36, -112, -36), Vector3(36, 0, 36), Soil.ROCK, 0.85, 0.5))
 	else:
 		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
 	if site == "yard":
@@ -129,6 +174,23 @@ static func land(site: String) -> Array[Dictionary]:
 	for block in out:
 		block.at += origin(site)
 	return out
+
+
+## Subtractive cave, shaft & gallery carve volumes for the seamless valley map.
+static func carves() -> Array[Dictionary]:
+	return [
+		# 1. Flooded Marsh eastern copper gallery arches.
+		_block(Vector3(196, -14, 240), Vector3(220, -6, 256), Soil.ROCK, 0.6, 0.9),
+		# 2. Sunken Drain & Overlook Balcony leading toward Fungal Cavern.
+		_block(Vector3(226, -16, 178), Vector3(294, -10, 192), Soil.ROCK, 0.5, 0.8),
+		# 3. The Roaring Sink vertical daylight shaft.
+		_block(Vector3(346, -40, 74), Vector3(374, 14, 102), Soil.ROCK, 0.7, 1.4),
+		# 4. Fungal Cavern main vaulted chamber.
+		_block(Vector3(324, -46, 52), Vector3(396, -28, 124), Soil.ROCK, 0.65, 1.6),
+		# 5. Under-Crag Crystal & Silver Vault shaft & deep rift.
+		_block(Vector3(506, -56, -158), Vector3(518, 28, -146), Soil.ROCK, 0.5, 0.8),
+		_block(Vector3(492, -62, -172), Vector3(532, -44, -132), Soil.ROCK, 0.7, 1.4),
+	]
 
 
 ## Separating-axis test for two oriented boxes. Touching does not count.

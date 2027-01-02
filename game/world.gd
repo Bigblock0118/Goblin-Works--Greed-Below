@@ -40,7 +40,7 @@ func _init() -> void:
 	for site: String in Geo.SITES:
 		land.append_array(Geo.land(site))
 		sites.append({"name": site, "origin": Geo.origin(site), "boxes": Geo.static_boxes(site)})
-	set_up({"spacing": Geo.SITE_SPACING, "sites": sites, "land": land, "ore_site": "quarry", "ore_zone": Geo.ORE_ZONE, "webs": Geo.WEBS})
+	set_up({"spacing": Geo.SITE_SPACING, "sites": sites, "land": land, "carves": Geo.carves(), "valley": true, "ore_site": "quarry", "ore_zone": Geo.ORE_ZONE, "webs": Geo.WEBS})
 
 
 static func _kinds() -> Dictionary:

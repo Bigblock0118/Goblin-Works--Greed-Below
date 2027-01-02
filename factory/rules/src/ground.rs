@@ -7,8 +7,15 @@ use crate::{
     parts::Id,
     world::World,
 };
-use factory_land::{Cell, Land, Map, Tool};
+use factory_land::{Cell, Land, Map, Tool, ValleyBounds};
 use std::sync::{Arc, Mutex};
+
+const VALLEY_BOUNDS: ValleyBounds = ValleyBounds {
+    min: [-312.0, -96.0, -512.0],
+    max: [712.0, 128.0, 512.0],
+    dig_min: [-248.0, -88.0, -448.0],
+    dig_max: [648.0, 120.0, 448.0],
+};
 
 /// How near the ground a part must be to stand on it or be fixed to it, in metres. Natural
 /// ground is worn a little below the level that parts are placed at.
@@ -23,9 +30,25 @@ pub(crate) fn land_of(layout: &Layout) -> Land {
     let middles: Vec<[f32; 3]> =
         layout.sites.iter().map(|site| [site.origin.x, site.origin.y, site.origin.z]).collect();
     let mut last = LAST_MAP.lock().unwrap();
-    let map = match &*last {
-        Some(map) if map.is_made_of(&layout.land, &middles) => map.clone(),
-        _ => Arc::new(Map::new(layout.land.clone(), &middles)),
+    let map = if layout.valley {
+        match &*last {
+            Some(map)
+                if map.is_made_of_valley(&layout.land, &layout.carves, &middles, VALLEY_BOUNDS) =>
+            {
+                map.clone()
+            }
+            _ => Arc::new(Map::new_valley(
+                layout.land.clone(),
+                layout.carves.clone(),
+                &middles,
+                VALLEY_BOUNDS,
+            )),
+        }
+    } else {
+        match &*last {
+            Some(map) if map.is_made_of(&layout.land, &middles) => map.clone(),
+            _ => Arc::new(Map::new(layout.land.clone(), &middles)),
+        }
     };
     *last = Some(map.clone());
     Land::new(map)
@@ -67,7 +90,15 @@ impl World {
             }
             Tool::Grade { to, .. } => vec3(to[0] as f32 * 0.001, to[1] as f32 * 0.001, to[2] as f32 * 0.001),
         };
-        let boundary_msg = {
+        let boundary_msg = if self.layout.valley {
+            if tool_pos.y <= -86.5 {
+                Some("Bedrock — nothing cuts deeper.")
+            } else if tool_pos.x <= -246.0 || tool_pos.x >= 646.0 || tool_pos.z.abs() >= 446.0 {
+                Some("Valley wall — world edge.")
+            } else {
+                None
+            }
+        } else {
             let site = self.layout.site_at(tool_pos);
             let local = tool_pos - self.layout.sites[site].origin;
             if local.y <= -13.5 {

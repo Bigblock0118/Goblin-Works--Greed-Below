@@ -9,7 +9,7 @@ mod map;
 mod mesh;
 
 pub use dig::{Done, Tool};
-pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK};
+pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK, ValleyBounds};
 pub use mesh::Mesh;
 
 use std::{
@@ -70,8 +70,8 @@ impl Land {
         best
     }
 
-    fn chunk(&self, chunk: Cell) -> Option<&Samples> {
-        self.changed.get(&chunk).or_else(|| self.map.chunk(chunk))
+    fn chunk(&self, chunk: Cell) -> Option<Samples> {
+        self.changed.get(&chunk).cloned().or_else(|| self.map.chunk(chunk))
     }
 
     pub(crate) fn raw(&self, at: Cell) -> i8 {
@@ -82,7 +82,7 @@ impl Land {
         let chunk = chunk_of(at);
         if !self.changed.contains_key(&chunk) {
             let Some(values) = self.map.chunk(chunk) else { return };
-            self.changed.insert(chunk, values.clone());
+            self.changed.insert(chunk, values);
         }
         Arc::make_mut(self.changed.get_mut(&chunk).unwrap())[slot(at)] = value;
     }
@@ -99,7 +99,7 @@ impl Land {
         let values = self.chunk(chunk).filter(|_| one);
         let v: [f32; 8] = std::array::from_fn(|i| {
             let at = corner(i as i32);
-            f32::from(values.map_or_else(|| self.raw(at), |values| values[slot(at)]))
+            f32::from(values.as_ref().map_or_else(|| self.raw(at), |values| values[slot(at)]))
         });
         let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
         let level = |i: usize| mix(mix(v[i], v[i + 1], t[0]), mix(v[i + 2], v[i + 3], t[0]), t[1]);
@@ -175,11 +175,24 @@ impl Land {
     /// The same number on two computers means the same land, the untouched part included.
     pub fn checksum(&self) -> u64 {
         let mut sum = 0xcbf2_9ce4_8422_2325u64;
-        for site in 0..self.map.sites() {
+        let eager = self.map.sites().min(3);
+        for site in 0..eager {
             for chunk in self.map.site_chunks(site) {
-                for &value in self.chunk(chunk).into_iter().flat_map(|values| values.iter()) {
-                    sum = (sum ^ u64::from(value as u8)).wrapping_mul(0x100_0000_01b3);
+                if let Some(values) = self.chunk(chunk) {
+                    for &value in values.iter() {
+                        sum = (sum ^ u64::from(value as u8)).wrapping_mul(0x100_0000_01b3);
+                    }
                 }
+            }
+        }
+        for (chunk, values) in &self.changed {
+            for &coord in chunk {
+                for b in coord.to_le_bytes() {
+                    sum = (sum ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+                }
+            }
+            for &value in values.iter() {
+                sum = (sum ^ u64::from(value as u8)).wrapping_mul(0x100_0000_01b3);
             }
         }
         sum

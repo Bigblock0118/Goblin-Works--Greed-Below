@@ -23,6 +23,8 @@ fn quarry() -> World {
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
+        carves: Vec::new(),
+        valley: false,
         webs: 12,
     })
 }
@@ -746,5 +748,40 @@ fn phase4_materials_retrofits_runic_relay_and_blueprint_mirror() {
     w.execute(Command::Stamp { name: "pair".into(), at: vec3(0.0, 0.2, 12.0), yaw: 0, mirror: true }).unwrap();
     let mirrored_deck = w.save().machines.iter().rev().find(|m| m.part.kind == Kind::Deck).unwrap();
     assert!((mirrored_deck.part.at[0] - (-3.0)).abs() < 0.01, "mirrored x={}", mirrored_deck.part.at[0]);
+    assert_eq!(w.iron_total(), ORE);
+}
+
+#[test]
+fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
+    use factory_land::{Block, Map, ROCK, ValleyBounds};
+    use std::sync::Arc;
+    let vb = ValleyBounds {
+        min: [-312.0, -96.0, -512.0],
+        max: [712.0, 128.0, 512.0],
+        dig_min: [-248.0, -88.0, -448.0],
+        dig_max: [648.0, 120.0, 448.0],
+    };
+    let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5 }];
+    let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0 }];
+    let map = Map::new_valley(solid, carves, &[[200.0, 0.0, 0.0]], vb);
+    let mut land = factory_land::Land::new(Arc::new(map));
+    // Subtractive cave is open air inside solid rock!
+    assert!(land.distance([360.0, -39.0, 88.0]) > 0.5, "cave interior should be open air");
+    // Unbreakable bedrock at Y = -88..-96 m rejects digging.
+    let done = land.apply(factory_land::Tool::Carve { at: [360_000, -92_000, 88_000], radius: 2000 });
+    assert!(done.chunks.is_empty(), "bedrock slab must remain locked");
+
+    // Act 5 Motherlode Hoist completion conserves iron_total.
+    let mut w = quarry();
+    let mut st = w.save().stock.clone();
+    st.ore -= 4;
+    st.steel = 2;
+    st.crystal = 1;
+    st.silver = 1;
+    st.gated = true;
+    w.set_stock(st);
+    assert_eq!(w.iron_total(), ORE);
+    w.execute(Command::DeliverMotherlode).unwrap();
+    assert_eq!(w.save().stock.motherlode_tier, 1);
     assert_eq!(w.iron_total(), ORE);
 }

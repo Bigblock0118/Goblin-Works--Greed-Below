@@ -37,7 +37,7 @@ var _assembly_locks: Dictionary = {}  # part_id -> {"peer": int, "until": float}
 
 func host(port := PORT) -> Error:
 	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_server(port, 3)
+	var error := peer.create_server(port, 4)
 	if error != OK:
 		return error
 	multiplayer.multiplayer_peer = peer
@@ -144,7 +144,7 @@ func claim_edit_lock(actor: int, command: Dictionary) -> String:
 	if is_guest or not online:
 		return ""
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch", "ring_bell", "rescue_worker", "assign_worker"]:
+	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch", "ring_bell", "rescue_worker", "assign_worker", "deliver_motherlode"]:
 		return ""
 	var targets: Array[int] = _command_part_ids(command)
 	if targets.is_empty():
@@ -169,7 +169,46 @@ func claim_edit_lock(actor: int, command: Dictionary) -> String:
 	var expiry: float = now + LOCK_SECONDS
 	for mid: int in members:
 		_assembly_locks[mid] = {"peer": actor, "until": expiry}
+	if connected() and not is_guest:
+		var broadcast: Dictionary = {}
+		for lid: Variant in _assembly_locks:
+			var linfo: Dictionary = _assembly_locks[lid]
+			if now < float(linfo.get("until", 0.0)):
+				broadcast[int(lid)] = int(linfo.get("peer", 0))
+		_sync_locks.rpc(broadcast)
 	return ""
+
+
+## Returns the peer ID currently holding a soft edit lock on `part_id`, or 0.
+func active_lock_peer(part_id: int) -> int:
+	if not _assembly_locks.has(part_id):
+		return 0
+	var info: Dictionary = _assembly_locks[part_id]
+	var now: float = Time.get_ticks_msec() * 0.001
+	if now >= float(info.get("until", 0.0)):
+		_assembly_locks.erase(part_id)
+		return 0
+	return int(info.get("peer", 0))
+
+
+## World positions of the local player plus all connected co-op peers (for 4-player streaming).
+func all_player_positions() -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	if main != null and main.player != null:
+		pts.append(main.player.global_position)
+	for pid: Variant in _peer_pos:
+		pts.append(_peer_pos[pid] as Vector3)
+	return pts
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_locks(locks: Dictionary) -> void:
+	if not is_guest:
+		return
+	var expiry: float = Time.get_ticks_msec() * 0.001 + LOCK_SECONDS
+	_assembly_locks.clear()
+	for lid: Variant in locks:
+		_assembly_locks[int(lid)] = {"peer": int(locks[lid]), "until": expiry}
 
 
 func _command_part_ids(command: Dictionary) -> Array[int]:

@@ -142,6 +142,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("crystal", stock.crystal);
     dict.set("silver_ore", stock.silver_ore);
     dict.set("silver", stock.silver);
+    dict.set("motherlode_tier", stock.motherlode_tier);
     dict.set("pick_tier", stock.pick_tier);
     dict.set("axe_tier", stock.axe_tier);
     dict.set("shovel_tier", stock.shovel_tier);
@@ -394,6 +395,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         crystal: get_whole(dict, "crystal").unwrap_or(0),
         silver_ore: get_whole(dict, "silver_ore").unwrap_or(0),
         silver: get_whole(dict, "silver").unwrap_or(0),
+        motherlode_tier: get_whole(dict, "motherlode_tier").unwrap_or(0),
         pick_tier: get_whole(dict, "pick_tier").unwrap_or(0),
         axe_tier: get_whole(dict, "axe_tier").unwrap_or(0),
         shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),
@@ -511,11 +513,19 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
         get::<AnyArray>(dict, "sites")?.iter_shared().map(read_site).collect::<Option<_>>()?;
     let zone: Rect2 = get(dict, "ore_zone")?;
     let ore_site = text(&dict.get("ore_site")?)?;
+    let carves: Vec<Block> = dict
+        .get("carves")
+        .and_then(|v| v.try_to::<AnyArray>().ok())
+        .map(|arr| arr.iter_shared().map(read_block).collect::<Option<Vec<_>>>().unwrap_or_default())
+        .unwrap_or_default();
+    let valley: bool = get(dict, "valley").unwrap_or(false);
     Some(Layout {
         spacing: number(&dict.get("spacing")?)?,
         ore_site: sites.iter().position(|site| site.name == ore_site)?,
         sites,
         land: get::<AnyArray>(dict, "land")?.iter_shared().map(read_block).collect::<Option<_>>()?,
+        carves,
+        valley,
         ore_from: [zone.position.x, zone.position.y],
         ore_to: [zone.position.x + zone.size.x, zone.position.y + zone.size.y],
         webs: get_whole(dict, "webs")?,
@@ -619,6 +629,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
             dst: get_whole(c, "dst").unwrap_or(0),
         },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),
         "safe_reset" => Command::SafeReset(id()?),

@@ -297,13 +297,48 @@ func _place_props(site_name: String) -> void:
 			["scaffold", Vector3(16.8, 0.0, -7.8), -35.0],
 			["distant_castle", Vector3(42.0, 24.5, -74.0), -28.0],
 		]
-	else:
+	elif site_name == "grove":
 		items = [
 			["lantern", Vector3(-2.0, 0, 2.0), 20.0, false],
 			["crate", Vector3(1.8, 0, 0.8), -15.0],
 			["barrel", Vector3(2.5, 0, 0.5), 0.0],
 			["brazier_pot", Vector3(-3.8, 0.0, 3.6), 15.0],
 			["banner", Vector3(-4.2, 0.0, -2.2), 18.0],
+		]
+	elif site_name == "marsh":
+		items = [
+			["ruined_machine", Vector3(8.5, 0.6, 2.0), -30.0],
+			["crate", Vector3(-4.0, 0.6, -2.5), 14.0],
+			["lantern", Vector3(-2.5, 0.6, 2.0), 35.0, true],
+			["brazier_pot", Vector3(2.0, 0.6, 0.0), 0.0],
+			["scaffold", Vector3(16.0, 0.0, 6.0), 20.0],
+		]
+	elif site_name == "mountain":
+		items = [
+			["ruined_gear", Vector3(-6.0, 0.0, 4.0), 15.0],
+			["scaffold", Vector3(-12.0, 0.0, -8.0), 0.0],
+			["lantern", Vector3(3.0, 0.0, 2.0), -25.0, true],
+			["brazier_pot", Vector3(0.0, 0.0, 4.0), 20.0],
+			["banner", Vector3(-8.0, 0.0, 6.0), 10.0],
+		]
+	elif site_name == "cavern":
+		items = [
+			["lantern", Vector3(-3.0, 6.0, 2.0), 40.0, true],
+			["brazier_pot", Vector3(2.0, 6.0, -2.0), 0.0],
+			["ruined_gear", Vector3(6.0, 6.0, 4.0), -18.0],
+		]
+	elif site_name == "workshop":
+		items = [
+			["ruined_machine", Vector3(-6.5, 0.0, -3.5), 12.0],
+			["stone_wall", Vector3(-10.0, 0.0, 0.0), 90.0],
+			["banner", Vector3(-4.0, 0.0, 5.0), 0.0],
+			["brazier_pot", Vector3(3.5, 0.0, 3.5), 25.0],
+			["lantern", Vector3(-2.5, 0.0, -2.5), -35.0, true],
+		]
+	else:
+		items = [
+			["lantern", Vector3(-2.0, 0, 2.0), 20.0, false],
+			["crate", Vector3(1.8, 0, 0.8), -15.0],
 		]
 	for item: Array in items:
 		var kind: String = item[0]
@@ -896,8 +931,8 @@ func shudder_log(idx: int, seg: int) -> void:
 
 func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
-	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch"]
-	var label_names: Array[String] = ["[E] Pit-Prop Sticks", "[E] Flint & Cobbles", "[E] Creek Reeds", "[E] Pine Pitch"]
+	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
+	var label_names: Array[String] = ["[E] Pit-Prop Sticks", "[E] Flint & Cobbles", "[E] Creek Reeds", "[E] Pine Pitch", "[E] Marsh Slime", "[E] Stream Clay", "[E] Copper Ore", "[E] Rock Oil", "[E] Coal Seam", "[E] Limestone", "[E] Raw Crystal", "[E] Silver Ore"]
 	var spots: Array = []
 	if site_name == "yard":
 		spots = [
@@ -936,11 +971,30 @@ func _place_scraps(site_name: String) -> void:
 			[51, 2, Vector3(-15.0, 0.02, 9.8)], [52, 2, Vector3(-10.8, 0.02, 13.5)],
 			[53, 3, Vector3(-13.4, 0.02, 14.0)],
 		]
-	else:
+	elif site_name == "marsh":
+		spots = [
+			[58, 4, Vector3(-3.0, 0.6, 3.5)], [59, 4, Vector3(1.5, 0.6, 4.0)],
+			[60, 5, Vector3(-5.0, 0.6, 1.0)], [61, 5, Vector3(3.0, 0.6, -2.0)],
+			[62, 6, Vector3(10.0, 0.6, 0.0)], [63, 6, Vector3(12.0, 0.6, 3.0)],
+			[64, 7, Vector3(-8.0, 0.6, -3.0)], [65, 7, Vector3(-10.0, 0.6, 2.0)],
+		]
+	elif site_name == "mountain":
+		spots = [
+			[66, 8, Vector3(-4.0, 0.05, 1.5)], [67, 8, Vector3(-1.5, 0.05, 3.5)],
+			[68, 9, Vector3(3.5, 0.05, 1.0)], [69, 9, Vector3(6.0, 0.05, -2.0)],
+		]
+	elif site_name == "workshop":
+		spots = [
+			[70, 10, Vector3(6.0, 0.05, -2.0)], [71, 10, Vector3(8.5, 0.05, 1.5)],
+			[72, 11, Vector3(4.5, 0.05, 4.0)], [73, 11, Vector3(7.0, 0.05, 5.5)],
+		]
+	elif site_name == "grove":
 		spots = [
 			[54, 0, Vector3(-3.2, 0.02, 1.8)], [55, 1, Vector3(2.4, 0.02, 2.2)],
 			[56, 2, Vector3(-1.4, 0.02, 3.0)], [57, 3, Vector3(1.2, 0.02, -1.8)],
 		]
+	else:
+		spots = []
 	for s: Array in spots:
 		var sid: int = int(s[0])
 		var skind: int = int(s[1])
@@ -993,6 +1047,12 @@ func refresh() -> void:
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
 		elif site == "grove":
 			_add_rescue_goblin(1, Geo.origin("grove") + Vector3(-4.5, 0.0, -3.5), "Bramble", {"skin": 2, "shirt": 4, "hat": "cap"})
+		elif site == "marsh":
+			_add_rescue_goblin(2, Geo.origin("marsh") + Vector3(4.5, 0.6, 2.5), "Kettle", {"skin": 0, "shirt": 3, "hat": "pot"})
+		elif site == "mountain":
+			_add_rescue_goblin(3, Geo.origin("mountain") + Vector3(2.0, 0.0, -1.5), "Clover", {"skin": 1, "shirt": 1, "hat": "cap"})
+		elif site == "workshop":
+			_add_motherlode_hoist(Geo.origin("workshop") + Vector3(0.0, 0.0, 0.0))
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:
@@ -1065,6 +1125,33 @@ func _add_rescue_goblin(rid: int, at: Vector3, gname: String, look: Dictionary) 
 	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 	lbl.outline_size = 8
 	lbl.visibility_range_end = 12.0
+	body.add_child(lbl)
+	_scenery.add_child(body)
+
+
+func _add_motherlode_hoist(at: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "motherlode_hoist")
+	body.position = at
+	var col := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(2.6, 2.8, 2.6)
+	col.shape = bx
+	col.position.y = 1.4
+	body.add_child(col)
+	var base := MeshInstance3D.new()
+	base.mesh = Models.part("blast_furnace", Vector3(1.5, 1.9, 1.5))
+	base.position = Vector3(0.0, 0.95, 0.0)
+	body.add_child(base)
+	var lbl := Label3D.new()
+	lbl.text = "GRAND MOTHERLODE HOIST\n[E] Commission (2 Steel, 1 Crystal, 1 Silver)"
+	lbl.font = Art.ui_font()
+	lbl.position = Vector3(0.0, 2.5, 0.0)
+	lbl.pixel_size = 0.0042
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(0.45, 0.92, 0.88)
+	lbl.outline_modulate = Color(0.08, 0.12, 0.12)
+	lbl.outline_size = 10
 	body.add_child(lbl)
 	_scenery.add_child(body)
 
@@ -1315,7 +1402,14 @@ func _physics_process(_delta: float) -> void:
 			var wrench_out: bool = builder == null or bool(builder.build_mode)
 			var has_goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or (builder != null and str(builder._current_look.get("eyewear", "")) == "goggles")
 			var insp: bool = builder != null and bool(builder.get("inspector_mode"))
-			var urgent: bool = state_info[2]
+			var edit_peer: int = 0
+			var main_node := get_parent()
+			if main_node != null and main_node.get("net") != null and main_node.net.has_method("active_lock_peer"):
+				var lp: int = int(main_node.net.active_lock_peer(id))
+				if lp > 0 and lp != multiplayer.get_unique_id():
+					edit_peer = lp
+			var edit_prefix: String = "[Teammate is editing] " if edit_peer > 0 else ""
+			var urgent: bool = state_info[2] or edit_peer > 0
 			label.visible = insp or wrench_out or has_goggles or urgent or kind == "chest"
 			if insp:
 				var pw_i: Dictionary = world.power(id)
@@ -1325,9 +1419,9 @@ func _physics_process(_delta: float) -> void:
 				var noise_s: String = (" N:%.0f" % noise_v) if noise_v > 0.0 else ""
 				var tier_v: int = int(world.part(id).get("tier", 0))
 				var tier_s: String = (" T%d" % tier_v) if tier_v > 0 else ""
-				label.text = "%s [%s]%s%s%s%s %s" % [state_info[0], canon, tier_s, rpm_s, psi_s, noise_s, World.title(kind)]
+				label.text = "%s%s [%s]%s%s%s%s %s" % [edit_prefix, state_info[0], canon, tier_s, rpm_s, psi_s, noise_s, World.title(kind)]
 			else:
-				label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+				label.text = "%s%s [%s] %s" % [edit_prefix, state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
 			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D

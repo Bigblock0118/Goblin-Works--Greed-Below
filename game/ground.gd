@@ -110,3 +110,18 @@ func remake(changed: Array[Vector3i], near: Vector3) -> void:
 			for litter in _litter:
 				if litter.bounds.intersects(space):
 					_thin(litter)
+
+
+## Streams extra 8 m valley chunks around all connected player positions (up to 4 players).
+func stream_around(centers: PackedVector3Array, max_per_tick := 4) -> void:
+	if not world.has_method("valley_chunks_near") or centers.is_empty():
+		return
+	var built := 0
+	for chunk: Vector3i in world.valley_chunks_near(centers, 3, 1):
+		if _chunks.has(chunk):
+			continue
+		_chunks[chunk] = null
+		_make(chunk)
+		built += 1
+		if built >= max_per_tick:
+			break

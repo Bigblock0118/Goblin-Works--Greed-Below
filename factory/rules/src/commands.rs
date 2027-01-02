@@ -99,6 +99,7 @@ pub enum Command {
         kit: i64,
     },
     UnlockAllKits,
+    DeliverMotherlode,
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -474,6 +475,27 @@ impl World {
                 for kit in 1..=5 {
                     self.save.kits.insert(kit);
                 }
+                Ok(())
+            }
+            Command::DeliverMotherlode => {
+                ensure(
+                    self.save.stock.motherlode_tier == 0,
+                    "The Grand Motherlode Hoist is already operational!",
+                )?;
+                if self.save.stock.gated {
+                    ensure(
+                        self.save.stock.steel >= 2
+                            && self.save.stock.crystal >= 1
+                            && self.save.stock.silver >= 1,
+                        "Need 2 Steel Ingots, 1 Cut Runic Crystal, and 1 Silver Ingot.",
+                    )?;
+                    self.save.stock.steel -= 2;
+                    self.save.stock.spent += 2;
+                    self.save.stock.crystal -= 1;
+                    self.save.stock.silver -= 1;
+                }
+                self.save.stock.motherlode_tier = 1;
+                self.revision += 1;
                 Ok(())
             }
             Command::Collect(id) => {
@@ -1228,7 +1250,7 @@ impl World {
     }
 
     fn gather(&mut self, scrap: i64, kind: i64, at: Vec3) -> Outcome {
-        ensure((0..128).contains(&scrap), "Nothing to gather there.")?;
+        ensure((0..256).contains(&scrap), "Nothing to gather there.")?;
         ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
         ensure(!self.save.scraps.contains(&scrap), "Already gathered.")?;
         let mut delta = WorldDelta { scrap_added: Some(scrap), ..WorldDelta::default() };
