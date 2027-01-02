@@ -474,8 +474,9 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         hired: get_whole(dict, "hired").unwrap_or(0),
         selling: get_whole(dict, "selling").unwrap_or(0),
         glut: {
-            let old = get::<VarArray>(dict, "glut").unwrap_or_default();
-            std::array::from_fn(|i| old.get(i).and_then(|n| whole(&n)).unwrap_or(0))
+            // Typed when it comes from here, untyped when it comes out of a file.
+            let old = get::<AnyArray>(dict, "glut");
+            std::array::from_fn(|i| old.as_ref().and_then(|old| whole(&old.get(i)?)).unwrap_or(0))
         },
         power: get(dict, "power")?,
     })
