@@ -32,7 +32,8 @@ func update(delta: float, goblins: Array[Goblin], player: Vector3) -> void:
 	for event in _events:
 		event.left -= delta
 	_events = _events.filter(func(e: Dictionary) -> bool: return e.left > 0.0)
-	for goblin: Variant in _rest.keys():
+	for goblin in _rest.keys():
+		# One from an area that is gone may have been freed, which has() cannot be asked about.
 		if not is_instance_valid(goblin) or not goblins.has(goblin):
 			_rest.erase(goblin)
 		else:

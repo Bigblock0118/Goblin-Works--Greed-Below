@@ -351,6 +351,11 @@ impl Map {
         None
     }
 
+    /// Whether a chunk has been worked out, or never will be.
+    pub(crate) fn has(&self, chunk: Cell) -> bool {
+        self.chunks.read().unwrap().contains_key(&chunk) || !self.in_valley(chunk)
+    }
+
     pub(crate) fn raw(&self, at: Cell) -> i8 {
         match self.chunk(crate::chunk_of(at)) {
             Some(values) => values[slot(at)],

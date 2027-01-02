@@ -5,6 +5,9 @@ wagon_rolling, cue_craft, cue_milestone, places/cry.ogg and goblin_grunts.wav (t
 were generated on 2027-01-02 with ElevenLabs on a paid plan, by tools/audio/foley_sounds.py.
 Voices: see voices/.
 
+music/*.ogg are five of "Ironchest's Dungeon Music Loops" by Ironchest Games, CC0, tagged as made without AI:
+https://ironchestgames.itch.io/ironchests-dungeon-music-loops (dungeon 001, 002, 004, 007 and 010, levelled).
+
 The sounds of the deep were generated on 2027-01-02 with ElevenLabs text-to-sound-effects on a paid plan, whose
 terms allow commercial use, by tools/audio/creature_sounds.py (the prompts are in that file). 16-bit mono WAV at 44100 Hz.
 

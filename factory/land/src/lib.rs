@@ -4,12 +4,14 @@
 //! Untouched land comes from the map. Only changed chunks are saved and sent.
 //! Everything that changes the land uses whole numbers or plain arithmetic, so every computer
 //! gets exactly the same land from the same digs.
+mod ahead;
 mod dig;
 mod map;
 mod mesh;
 mod patch;
 mod valley;
 
+pub use ahead::stop as stop_making_ahead;
 pub use dig::{Done, Tool};
 pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK};
 pub use mesh::Mesh;
@@ -17,7 +19,8 @@ pub use patch::Patch;
 pub use valley::{Footprint, SHEER, Trail, Valley, ValleyBounds, Way};
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::Arc,
 };
 
@@ -50,6 +53,30 @@ pub(crate) fn slot(at: Cell) -> usize {
 pub struct Land {
     map: Arc<Map>,
     changed: BTreeMap<Cell, Samples>,
+}
+
+/// Land that remembers the chunks it has looked up, so it is much quicker to ask again.
+pub struct Gauge<'a> {
+    land: &'a Land,
+    /// The last one asked for, and all of them.
+    chunks: RefCell<(Option<(Cell, Option<Samples>)>, HashMap<Cell, Option<Samples>>)>,
+}
+
+impl Gauge<'_> {
+    /// Exactly what `Land::distance` says.
+    pub fn distance(&self, at: Point) -> f32 {
+        self.land.measured(at, |chunk| {
+            let (last, all) = &mut *self.chunks.borrow_mut();
+            if let Some((cell, values)) = last
+                && *cell == chunk
+            {
+                return values.clone();
+            }
+            let values = all.entry(chunk).or_insert_with(|| self.land.chunk(chunk)).clone();
+            *last = Some((chunk, values.clone()));
+            values
+        })
+    }
 }
 
 impl Land {
@@ -93,6 +120,11 @@ impl Land {
 
     /// Metres to the surface, up to one. Negative inside.
     pub fn distance(&self, at: Point) -> f32 {
+        self.measured(at, |chunk| self.chunk(chunk))
+    }
+
+    /// The same, given a way to look chunks up.
+    fn measured(&self, at: Point, look_up: impl Fn(Cell) -> Option<Samples>) -> f32 {
         let grid = at.map(|v| v / STEP);
         let base = grid.map(|v| v.floor() as i32);
         let t: Point = std::array::from_fn(|i| grid[i] - base[i] as f32);
@@ -100,14 +132,20 @@ impl Land {
         // Nearly always all eight samples are in one chunk, which is then looked up only once.
         let chunk = chunk_of(base);
         let one = base.iter().all(|v| v.rem_euclid(SIDE) < SIDE - 1);
-        let values = self.chunk(chunk).filter(|_| one);
+        let values = if one { look_up(chunk) } else { None };
+        let raw = |at: Cell| look_up(chunk_of(at)).map_or_else(|| self.map.raw(at), |values| values[slot(at)]);
         let v: [f32; 8] = std::array::from_fn(|i| {
             let at = corner(i as i32);
-            f32::from(values.as_ref().map_or_else(|| self.raw(at), |values| values[slot(at)]))
+            f32::from(values.as_ref().map_or_else(|| raw(at), |values| values[slot(at)]))
         });
         let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
         let level = |i: usize| mix(mix(v[i], v[i + 1], t[0]), mix(v[i + 2], v[i + 3], t[0]), t[1]);
         mix(level(0), level(4), t[2]) / FINE
+    }
+
+    /// For measuring the same piece of land many times over, as a search does.
+    pub fn gauge(&self) -> Gauge<'_> {
+        Gauge { land: self, chunks: RefCell::default() }
     }
 
     /// Whether a turned box cuts into the land. `turn` holds the box's three axes.

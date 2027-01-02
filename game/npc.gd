@@ -26,6 +26,7 @@ const BARKS := {
 
 const FALL := 6.0  # Metres a second, when the ground goes from under it.
 const DROP := 0.6  # A fall further than this makes it look for a new way.
+const LOOKS := 200  # Places looked at in one frame for a way round things. Most ways take fewer.
 const CLOSE := 0.4  # Near enough to a place, on the rules' half-metre grid.
 
 var world  # The rules, for what is underfoot and the way round things. Null walks straight.
@@ -51,6 +52,8 @@ var _lead_target := Vector3.INF
 var _led_arrived := false
 var _path := PackedVector3Array()  # The way to `_path_to`, in the goblin's own space.
 var _path_to := Vector3.INF
+var _search: WaySearch  # Still looking for the way to `_search_to`.
+var _search_to := Vector3.INF
 var _path_at := 0
 var _speed := 0.0
 var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
@@ -132,10 +135,16 @@ func _walk(to: Vector3, speed: float, delta: float) -> bool:
 		_step_to(to, speed, delta)
 		return true
 	if _path_to != to or _path_at >= _path.size():
-		var from := to_global(_pos)
-		var goal := to_global(to)
-		goal.y = world.floor_under(Vector3(goal.x, from.y, goal.z))
-		_path = world.walk_route(from, goal, CLOSE)
+		if _search == null or _search_to != to:
+			var from := to_global(_pos)
+			var goal := to_global(to)
+			goal.y = world.floor_under(Vector3(goal.x, from.y, goal.z))
+			_search = world.start_walk(from, goal, CLOSE)
+			_search_to = to
+		if not world.look_for_way(_search, LOOKS):
+			return true  # It stands and thinks about it for a moment.
+		_path = _search.way
+		_search = null
 		_path_to = to
 		_path_at = 0
 		for i in _path.size():
@@ -169,9 +178,15 @@ func _make_way(toward: Vector3, delta: float) -> void:
 	var from := to_global(_pos)
 	for turn: float in [0.0, 1.2, -1.2]:
 		var to := from - toward.rotated(Vector3.UP, turn) * 0.5
-		if world == null or absf(world.floor_under(to) - from.y) < 0.4 and not world.walk_route(from, to, 0.4).is_empty():
+		if world == null or absf(world.floor_under(to) - from.y) < 0.4 and _step_is_clear(from, to):
 			_pos = _pos.move_toward(to_local(to), delta * 1.8)
 			return
+
+
+## Whether it can get to a place right beside it. A way that takes long to find isn't a step back.
+func _step_is_clear(from: Vector3, to: Vector3) -> bool:
+	var search: WaySearch = world.start_walk(from, to, 0.4)
+	return world.look_for_way(search, LOOKS) and not search.way.is_empty()
 
 
 ## Keeps its feet on whatever is under it.
