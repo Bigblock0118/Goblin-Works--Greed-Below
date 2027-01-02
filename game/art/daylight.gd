@@ -14,7 +14,7 @@ const AIR := [Color(0.130, 0.170, 0.245), Color(0.38, 0.335, 0.33), Color(0.285,
 const MIST := [Color(0.190, 0.235, 0.315), Color(0.46, 0.39, 0.365), Color(0.375, 0.400, 0.415)]
 ## Light from all around, so that no shadow goes black.
 const FILL := [Color(0.56, 0.66, 0.84), Color(0.56, 0.51, 0.51), Color(0.53, 0.565, 0.60)]
-const FILL_ENERGY := 1.6
+const FILL_ENERGY := 2.1
 const AIR_THICK := 0.0011
 const MIST_THICK := 0.0052
 
@@ -65,11 +65,11 @@ func _init(outdoors := false) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.98
-	env.tonemap_agx_contrast = 1.24
+	env.tonemap_agx_contrast = 1.22
 	env.ssao_radius = 1.6
-	env.ssao_intensity = 3.0
+	env.ssao_intensity = 2.4
 	env.ssao_power = 1.7
-	env.ssao_light_affect = 0.12
+	env.ssao_light_affect = 0.0
 	env.ssao_ao_channel_affect = 0.6
 	env.ssil_radius = 6.0
 	env.ssil_intensity = 1.1
@@ -110,6 +110,10 @@ static func _grade() -> GradientTexture1D:
 	var out := GradientTexture1D.new()
 	out.gradient = ramp
 	return out
+
+
+func _process(delta: float) -> void:
+	Wind.blow(delta, Time.get_ticks_msec() / 1000.0)
 
 
 ## What each quality setting pays for. Light that bounces off the land (SDFGI) is left out: it takes
@@ -159,7 +163,7 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.63, 0.40), part.y * 0.75)
 	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
 	env.ambient_light_color = _mix(FILL, part, 0.7)
-	env.ambient_light_energy = FILL_ENERGY * lerpf(0.06, 1.0, _shade)
+	env.ambient_light_energy = FILL_ENERGY * lerpf(0.09, 1.0, _shade)
 	env.ambient_light_sky_contribution = 0.5 * _shade
 	if _mist != null:
 		_mist.visible = _shade > 0.02
