@@ -270,6 +270,18 @@ func _come_near(held: Dictionary, id: int, i: int) -> void:
 	body.add_child(pine)
 	if kind >= BiomeTrees.OAK:  # Its foot is a mesh of its own.
 		_stump(body, size / 0.7)
+	_notch(id, _here)
+
+
+## Matches the trunks around the player to the blows the rules remember.
+func notch_near(from: Vector3) -> void:
+	for id: int in _near:
+		if not _gone.has(id):
+			_notch(id, from)
+
+
+func _notch(id: int, from: Vector3) -> void:
+	Notch.show_on(_near[id], int(world.tree_hit_count(id)), Notch.needed(world.stock()), from)
 
 
 func _stump(body: Node3D, size: float) -> void:
@@ -295,6 +307,7 @@ func _watch_cut() -> void:
 		var body: Node3D = _near[id]
 		_show_far(_block_of(body.position), id, false)
 		body.set_meta("tag", "stump")
+		Notch.show_on(body, 0, 0, Vector3.ZERO)
 		var shape: CollisionShape3D = body.get_child(0)
 		shape.shape.height = 0.5
 		shape.position.y = 0.25

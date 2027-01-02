@@ -51,6 +51,8 @@ var _moving := Node3D.new()  # Belts, their goods and cables, laid out again eve
 var _laid := 0
 var _delta := 0.0
 var _built_revision := -1
+const NOTCH_EVERY := 0.1
+var _notch_wait := 0.0
 var _steps: Array[Callable] = []  # What is still to be built of a site that the player is walking into.
 var _arriving := false  # Its machines are still being built.
 var _gone: Array[Node] = []  # Scenery of the last site, freed a little at a time.
@@ -876,6 +878,17 @@ func _notification(what: int) -> void:
 			node.free()
 
 
+## A blow that doesn't fell a tree changes nothing else, so the trunks are looked over now and then.
+func _notch_trees() -> void:
+	var wanted := Notch.needed(world.stock())
+	for child in _scenery.get_children():
+		var tag := str(child.get_meta("tag", ""))
+		if tag.begins_with("tree:"):
+			var idx := int(tag.get_slice(":", 1))
+			Notch.show_on(child, 0 if world.tree_felled(idx) else tree_hits(idx), wanted, player.position)
+	_forest.notch_near(player.position)
+
+
 func tree_hits(idx: int) -> int:
 	return int(world.tree_hit_count(idx)) if world != null else 0
 
@@ -1528,6 +1541,10 @@ func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	refresh()
+	_notch_wait -= delta
+	if _notch_wait <= 0.0:
+		_notch_wait = NOTCH_EVERY
+		_notch_trees()
 	for i in mini(_gone.size(), maxi(FREED_A_TICK, _gone.size() / 30)):
 		_gone.pop_back().free()
 	_routine()
