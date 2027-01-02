@@ -171,7 +171,7 @@ func goblin_looks() -> void:
 			goblin.pose(0, 0, 0, 0)
 			still = still and absf(goblin.sole()) < 0.01 and is_equal_approx(goblin.body.get_blend_shape_value(0), amount)
 	check(still, "the smallest and biggest goblins stand on the ground")
-	check(goblin.kind == "goblin_grumpy" and goblin.skeleton == bones and goblin.body.skin.get_bind_count() == bones.get_bone_count(), "a goblin changes body and keeps its skeleton")
+	check(goblin.kind == GoblinBody.KINDS.keys()[-1] and goblin.skeleton == bones and goblin.body.skin.get_bind_count() == bones.get_bone_count(), "a goblin changes body and keeps its skeleton")
 	GoblinLook.dress(goblin, GoblinLook.plain())
 	check(goblin.kind == GoblinBody.PLAIN and goblin.body.mesh.get_aabb().is_equal_approx(GoblinLook._shaped(GoblinBody.PLAIN).get_aabb()), "a goblin changes back")
 	goblin.free()

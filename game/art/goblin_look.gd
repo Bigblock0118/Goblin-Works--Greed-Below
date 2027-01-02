@@ -252,7 +252,8 @@ static func _shaped(kind: String) -> ArrayMesh:
 		mesh.add_blend_shape(SHAPES[i])
 		var moved := points.duplicate()
 		for j in moved.size():
-			moved[j] += GoblinBody.stretch(kind, SHAPES[i], points[j])
+			if (points[j].y < GoblinBody.NECK) if SHAPES[i] == "belly" else (points[j].y > GoblinBody.CHEST):  # The rest don't move, and asking takes time.
+				moved[j] += GoblinBody.stretch(kind, SHAPES[i], points[j])
 		var shape: Array = []
 		shape.resize(Mesh.ARRAY_TANGENT + 1)
 		shape[Mesh.ARRAY_VERTEX] = moved
