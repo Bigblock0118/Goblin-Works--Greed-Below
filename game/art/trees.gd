@@ -191,6 +191,45 @@ static func log_piece(variant := 0) -> ArrayMesh:
 	return _made[key]
 
 
+## A length of a great fallen oak, 2.25 m long: the root end, the middle, or where the boughs begin.
+static func great_log(seg: int) -> ArrayMesh:
+	var key := "great:%d" % seg
+	if _made.has(key):
+		return _made[key]
+	var kit := Shapes.new(4127 + seg * 31)
+	const WIDE := [0.86, 0.74, 0.67, 0.56]
+	const HIGH := [0.72, 0.66, 0.64, 0.58]
+	const SIDEWAYS := [0.06, -0.05, 0.05, -0.08]
+	var spine := PackedVector3Array()
+	var wide := PackedFloat32Array()
+	for i in 10:  # It bends a little between the cuts, and each cut meets the next length's.
+		var gone := i / 9.0
+		var bend := sin(gone * PI) * 0.05
+		spine.append(Vector3(lerpf(-1.125, 1.125, gone), lerpf(HIGH[seg - 1], HIGH[seg], gone) + bend, lerpf(SIDEWAYS[seg - 1], SIDEWAYS[seg], gone) - bend))
+		wide.append(lerpf(WIDE[seg - 1], WIDE[seg], gone) * (1.0 + kit._luck.randf_range(-0.07, 0.07) * sin(gone * PI)))
+	_limb(kit, "oak_bark", spine, wide, 22, 0.0, 0)
+	_cut(kit, spine[0], Vector3.LEFT, wide[0], 22)
+	_cut(kit, spine[9], Vector3.RIGHT, wide[9], 22)
+	# What grows out of each length: torn roots, a stub or two, or boughs that stand up and prop it.
+	var arms: Array = []  # [how far along, turn about the trunk, length, width, how far it leans along]
+	match seg:
+		1:
+			for i in 9:
+				arms.append([-0.98 + 0.05 * sin(i * 2.0), i * TAU / 9.0 + 0.2, 0.75 + 0.3 * absf(sin(i * 1.7)), 0.19, -0.35])
+		2: arms = [[-0.3, 0.5, 0.75, 0.13, 0.5], [0.55, -0.7, 0.5, 0.15, 0.6]]
+		3: arms = [[-0.4, -0.35, 1.25, 0.17, 0.7], [0.15, 0.75, 1.5, 0.2, 0.7], [0.6, -0.9, 1.0, 0.15, 0.9], [0.8, 0.1, 1.3, 0.16, 0.8]]
+	for arm: Array in arms:
+		var out := Vector3(0, cos(arm[1]), sin(arm[1]))
+		var from := Vector3(arm[0], 0.64, 0) + out * 0.45
+		var way: Vector3 = (out + Vector3.RIGHT * float(arm[4])).normalized()
+		var tip: Vector3 = from + way * (float(arm[2]) + 0.25) + Vector3(0, 0.14, 0)
+		var elbow := from.lerp(tip, 0.55) + Vector3(0.1, -0.06, 0.07) * kit._luck.randf_range(-1.0, 1.0)
+		_limb(kit, "oak_bark", PackedVector3Array([from, elbow, tip]), PackedFloat32Array([arm[3], arm[3] * 0.72, arm[3] * 0.3]), 9, 0.0, 0)
+		_cut(kit, tip, (tip - elbow).normalized(), arm[3] * 0.3, 9)
+	_made[key] = kit.build()
+	return _made[key]
+
+
 static func leaves(kind: String) -> ShaderMaterial:
 	var key := "leaves:" + kind
 	if not _made.has(key):
