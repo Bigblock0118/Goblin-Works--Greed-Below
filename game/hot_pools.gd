@@ -30,18 +30,11 @@ static func bowls() -> Array[Dictionary]:
 	return out
 
 
-static func build(holder: Node3D, flowing: ShaderMaterial) -> void:
-	var look: ShaderMaterial = flowing.duplicate()
-	look.set_shader_parameter("flow_speed", 0.05)
-	look.set_shader_parameter("deep_color", Color(0.15, 0.28, 0.27))
-	look.set_shader_parameter("shallow_color", Color(0.33, 0.41, 0.34))
-	look.set_shader_parameter("foam_color", Color(0.45, 0.46, 0.38))
+static func build(holder: Node3D) -> void:
+	var look := Water.of("Hot pools")
 	for pool: Vector4 in POOLS:
-		var water := MeshInstance3D.new()
-		water.mesh = _disc(pool.w * 1.12, pool.w * 0.92)
-		water.material_override = look
+		var water := Water.node(_disc(pool.w * 1.12, pool.w * 0.92), look)
 		water.position = Vector3(pool.x, pool.y - 0.32, pool.z)
-		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		water.visibility_range_end = 320.0
 		holder.add_child(water)
 		var steam := SiteFx.mist(water.position + Vector3.UP * 0.6, 6 + int(pool.w))
@@ -55,8 +48,9 @@ static func _disc(wide: float, deep: float) -> Mesh:
 	for i in 20:
 		for at: Vector2 in [Vector2.ZERO, Vector2.from_angle(i * TAU / 20.0), Vector2.from_angle((i + 1) * TAU / 20.0)]:
 			tool.set_color(Color.BLACK)
-			# Across stays clear of 0 and 1, where running water foams against its banks.
-			tool.set_uv(Vector2(0.5 + at.x * 0.3, at.y * deep * 0.11))
+			tool.set_uv(Vector2(at.x * wide, at.y * deep))
+			tool.set_uv2(Vector2(0.5, wide * 2.0))
 			tool.set_normal(Vector3.UP)
 			tool.add_vertex(Vector3(at.x * wide, 0, at.y * deep))
+	tool.generate_tangents()
 	return tool.commit()
