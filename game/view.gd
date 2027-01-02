@@ -151,6 +151,7 @@ func _build_yard_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows), Water.look())
 	water.name = "CampMillStream"
 	_scenery.add_child(water)
+	WaterMap.put_stream("yard", rows)
 	Water.wet_banks(_scenery, rows)
 
 
@@ -169,6 +170,7 @@ func _build_quarry_water(o: Vector3) -> void:
 	var water := Water.node(Water.strip(rows, 10), Water.look())
 	water.name = "QuarryWater"
 	_scenery.add_child(water)
+	WaterMap.put_stream("quarry", rows)
 	Water.wet_banks(_scenery, rows)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
 	_add_brook_rocks(o)
@@ -1389,6 +1391,8 @@ func _sync_parts() -> void:
 				HaulerView.add_wheels(body)
 			elif LaterModels.MOVING.has(spec.k):
 				MachineMotion.add(body, spec.k)
+				if spec.k == "miner":
+					MinerView.add(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1552,6 +1556,8 @@ func _physics_process(delta: float) -> void:
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
 			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
 				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
+			elif world.part(id).k == "miner":  # On a back corner of its frame, which is lower than its pipe.
+				arm.global_position = target * Vector3(0.35, -0.04, 0.35)
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1743,6 +1749,8 @@ func _process(delta: float) -> void:
 				nodes[id].get_node("Back").rotate_x(delta * 2.4)
 		elif LaterModels.MOVING.has(spec.k):
 			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
+			if spec.k == "miner":
+				MinerView.step(nodes[id], world, id, delta)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
