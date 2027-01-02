@@ -96,7 +96,7 @@ const CONTROLS := [
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
-	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
+	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy, for every game you play"], ["J", "Take the copy in hand, then put it down. It joins what is beside it"], ["M", "Mirror it"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],

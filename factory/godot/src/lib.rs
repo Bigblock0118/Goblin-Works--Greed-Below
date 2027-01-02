@@ -624,6 +624,17 @@ impl GoblinFactory {
         blocker.map_or(String::new(), |blocker| blocker.to_string())
     }
 
+    /// What putting down a copy would do: {problem, parts: [part], joins: [[from, to, drives]]}.
+    /// Nothing is built.
+    #[func]
+    fn look_at_stamp(&mut self, name: GString, at: Vector3, yaw: i64, mirror: bool) -> VarDictionary {
+        let look = self.world.look_at_stamp(&name.to_string(), from_vector(at), yaw, mirror);
+        let parts: VarArray = look.parts.iter().map(|part| part_dict(part, &self.keys).to_variant()).collect();
+        let joins: VarArray =
+            look.joins.iter().map(|&(a, b, drives)| varray![vector(a), vector(b), drives].to_variant()).collect();
+        vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
+    }
+
     /// Why a new part cannot go here, or "".
     #[func]
     fn place_problem(&self, command: VarDictionary) -> String {
@@ -859,6 +870,7 @@ impl GoblinFactory {
                 | Command::AssignWorker { .. }
                 | Command::PorterLoad { .. }
                 | Command::Blueprint { .. }
+                | Command::BringBlueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
                 | Command::StrikeTree { .. }
