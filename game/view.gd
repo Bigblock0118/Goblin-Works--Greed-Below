@@ -1391,7 +1391,7 @@ func _sync_parts() -> void:
 				MachineMotion.add(body, spec.k)
 				if spec.k == "miner":
 					MinerView.add(body)
-			elif not halves.is_empty():
+			elif not halves.is_empty() and halves[1] != null:
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
 				moving.mesh = halves[1]
@@ -1405,6 +1405,8 @@ func _sync_parts() -> void:
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
+			if Ports.OUT.has(spec.k):
+				OutletView.add(body, spec.k)
 			if spec.k in SignalArm.KINDS:
 				body.add_child(SignalArm.new())
 			if spec.k in ["torch", "post_lantern", "work_lamp"]:
@@ -1748,11 +1750,13 @@ func _process(delta: float) -> void:
 		elif LaterModels.MOVING.has(spec.k):
 			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
 			if spec.k == "miner":
-				MinerView.step(nodes[id], world, id, delta)
+				MinerView.step(nodes[id], world, id)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
 			HaulerView.roll(id, nodes[id], world, delta)
+		if Ports.OUT.has(spec.k):
+			OutletView.step(nodes[id], world, id, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and spec.k != "flap_gate" and not world.part(spec.to).is_empty():
@@ -1833,6 +1837,8 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	var length := maxf(a.distance_to(b), 0.01)
 	if st.belt.is_empty():
 		return
+	if world.spin_of(id).size() < 4 or world.spin_of(id)[1] == 0.0:
+		BeltView.drag(belt, st.belt[0])
 	var cargo := world.out_cargo(id)
 	var loads := world.loads(id)  # Belts can carry a mixture.
 	for i in st.belt.size():

@@ -59,6 +59,10 @@ static func _imported(kind: String) -> Mesh:
 
 static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 	var kit := Worn.new(hash(kind) + int(size.x * 10.0) + int(size.z * 100.0))
+	if Ports.OUT.has(kind):
+		kit.here = Ports.stand(kind, Ports.first_face(kind))
+		Outlets.build(kit, kind)
+		kit.here = Transform3D.IDENTITY
 	if LaterModels.draws(kind):
 		LaterModels.whole(kit, kind, size)
 		return kit.build()
@@ -175,7 +179,7 @@ static func _ram(kit: Shapes) -> void:
 static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 	if kind in ["gear", "bevel", "shaft", "joint", "governor", "wheel"]:
 		return [null, part(kind, size)]
-	if LaterModels.MOVING.has(kind):
+	if LaterModels.MOVING.has(kind) or kind in WITH_CHUTE:
 		return [piece(kind + "_still", size), null]  # The rest is added by machine_motion.gd.
 	if kind == "slat_belt":
 		return [piece("slat_belt_still", size), null]
@@ -191,7 +195,9 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 ## Every piece of a part that moves on its own, or that stands still while the rest moves.
 const PIECES := ["hauler_bed", "cart_bed", "winch_still", "winch_moving", "winch_moving_silk", "clutch_still", "clutch_moving", "lever_still", "lever_moving",
 	"trip_still", "trip_moving", "linkage_still", "linkage_moving", "timer_still", "timer_moving", "windmill_moving", "dock_still", "dock_moving",
-	"crusher_still", "crusher_moving", "crusher_moving_back", "flap_gate_still", "flap_gate_moving", "miner_spout"]
+	"crusher_still", "crusher_moving", "crusher_moving_back", "flap_gate_still", "flap_gate_moving", "intake"]
+## These stand still, but their chute turns. See outlets.gd.
+const WITH_CHUTE := ["smelter", "kiln", "blast_furnace", "hopper"]
 
 
 static func piece(title: String, size := Vector3.ONE) -> Mesh:
@@ -204,6 +210,9 @@ static func piece(title: String, size := Vector3.ONE) -> Mesh:
 static func _piece(title: String, size := Vector3.ONE) -> Mesh:
 	var kind := title.get_slice("_", 0)
 	var kit := Worn.new(hash(kind) + (1 if "_moving" in title else 0))
+	if title.ends_with("_outlet"):
+		Outlets.build(kit, title.trim_suffix("_outlet"))
+		return kit.build()
 	for machine: String in LaterModels.MOVING:
 		if title == machine + "_still":
 			LaterModels.still(kit, machine, size)
@@ -225,6 +234,10 @@ static func _piece(title: String, size := Vector3.ONE) -> Mesh:
 		"windmill_moving": LaterModels.sails(kit, Vector3.ZERO)
 		"slat_belt_still": _slat_belt(kit, size, true)
 		"crusher_still": _crusher_frame(kit)
+		"smelter_still": _smelter(kit)
+		"kiln_still": _kiln(kit, size)
+		"blast_furnace_still", "hopper_still": LaterModels.still(kit, title.trim_suffix("_still"), size)
+		"intake": Outlets.intake(kit)
 		"flap_gate_still": FlapGate.frame(kit)
 		"flap_gate_moving": FlapGate.flap(kit)
 		"crusher_moving": _crusher_roller(kit, Vector3.ZERO, false)
@@ -513,17 +526,6 @@ static func _crusher_frame(kit: Worn) -> void:
 	# Braces on the back.
 	for side: float in [-1.0, 1.0]:
 		kit.bar(Vector3(side * 0.31, -0.27, -0.3), Vector3(side * 0.03, 0.22, -0.28), 0.065, 0.05, Z, "oak_beam", 0.005, "oak_end")
-	# The apron that the crushed ore slides down, with boards at its sides.
-	for i in 3:
-		kit.bar(Vector3(-0.19 + i * 0.19, -0.16, -0.22), Vector3(-0.19 + i * 0.19, -0.365, 0.44), 0.184, 0.028, Vector3(0, 1, 0.3), "oak_board", 0.004, "oak_end")
-	kit.strap(Vector3(-0.28, -0.343, 0.425), Vector3(0.28, -0.343, 0.425), 0.04, Vector3(0, 1, 0.3), 4)
-	for x: float in [-0.285, 0.285]:
-		kit.bar(Vector3(x, -0.1, -0.2), Vector3(x, -0.31, 0.45), 0.13, 0.03, X, "oak_board", 0.004, "oak_end")
-	for i in 30:
-		var f := kit._luck.randf()
-		var big := kit._luck.randf_range(0.014, 0.034)
-		var at := Vector3(kit._luck.randf_range(-0.24, 0.24), lerpf(-0.14, -0.335, f) + big * 0.5, lerpf(-0.2, 0.42, f))
-		kit.stone(at, Vector3(big, big * 0.7, big * 0.85), "loose_rock" if i % 4 else "iron_ore", 0.35, 0.22, Basis.from_euler(Vector3(f * 9, f * 31, f * 17)), 2)
 	# The hopper: boards that spread upwards, bound with iron.
 	for side in 4:
 		var turn := Basis(Y, side * PI / 2)
@@ -586,6 +588,8 @@ static func _smelter(kit: Worn) -> void:
 		for i in 8:
 			var out := Vector3(sin(i * TAU / 8 + 0.3), 0, cos(i * TAU / 8 + 0.3))
 			kit.rivet(out * ring.y + Y * ring.x, out, "iron_bar", 0.014)
+	# The funnel it is filled by.
+	LaterModels._funnel(kit, Vector3(0, 0.3, 0), 0.15, 0.29, 0.2, 4)
 	# The mouth: brick sides and arch, an iron sill, a grate, and the fire behind it.
 	kit.soot = 0.3
 	for side: float in [-1.0, 1.0]:
@@ -893,6 +897,8 @@ static func _kiln(kit: Worn, size: Vector3) -> void:
 			kit.soot = 1.0
 			kit.turned(out * 0.5 + Y * (low + 0.235), out, [Vector2(0, 0.0), Vector2(0.03, 0.03), Vector2(0.042, 0.05), Vector2(0.02, 0.066)], "earth", 9, 0.003)
 			kit.soot = 0.1
+	# The funnel it is filled by.
+	LaterModels._funnel(kit, Vector3(0, low + 1.12, 0), 0.17, 0.3, 0.19, 4)
 	# The mouth, framed in stone, with the logs showing their ends.
 	kit.soot = 0.45
 	for side: float in [-1.0, 1.0]:

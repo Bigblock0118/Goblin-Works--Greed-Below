@@ -2,8 +2,8 @@ extends Node3D
 ## Draws the belt between two machines, in belt_models.gd's pieces: a frame on trestles, slats that
 ## travel as fast as the loads on them, and a drum at each end. However long a belt is, it takes the
 ## same few draw calls. What slides down a short drop without power gets a trough instead.
-## The rules know only a straight line between the machines, half a metre above their middles.
-## Loads follow that line here too, but go along the top of a placed slat belt at either end.
+## The rules know only a straight line between the machines, half a metre above their middles. Here
+## loads come down the chute of the first and drop into the funnel of the next, as in ports.gd.
 
 const World := preload("res://world.gd")
 const UP := Vector3.UP
@@ -24,6 +24,7 @@ class Belt:
 	var from := 0.0  # Where along it the belt itself starts and ends.
 	var to := 0.0
 	var long := 0.0
+	var was := 0.0  # How far its first load had come when it was last drawn.
 
 	## Where a load is that has gone this share of the way. It is out of sight inside the first
 	## machine, and drops into the next.
@@ -53,7 +54,7 @@ func lay(id: int, spec: Dictionary, delta: float) -> Belt:
 	var next := world.part(spec.to)
 	var slides: bool = spec.k != "slat_belt" and start.origin.distance_to(end.origin) <= (3.6 if "tipper" in [spec.k, next.k] else 3.0) \
 			and end.origin.y <= start.origin.y + 0.35
-	var made_for := [start.origin.snappedf(0.01), end.origin.snappedf(0.01), start.basis.x.snappedf(0.01), end.basis.x.snappedf(0.01), spec.k, next.k, slides]
+	var made_for := [start.origin.snappedf(0.01), end.origin.snappedf(0.01), start.basis.x.snappedf(0.01), start.basis.z.snappedf(0.01), end.basis.x.snappedf(0.01), spec.k, next.k, slides]
 	var belt: Belt = _belts.get(id)
 	if belt == null or belt.made_for != made_for:
 		if belt != null:
@@ -79,7 +80,7 @@ func tidy() -> void:
 
 func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, end: Transform3D, slides: bool) -> void:
 	var a := start.origin + UP * ABOVE
-	var b := end.origin + UP * ABOVE
+	var b := Ports.way_in(next.k, end)
 	var flat := (b - a) * Vector3(1, 0, 1)
 	var way := flat.normalized() if flat.length() > 0.05 else Vector3.ZERO
 	var first := 0  # The stretch of the path that needs a belt of its own.
@@ -89,8 +90,10 @@ func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, e
 		belt.path = [start.origin + start.basis.y * Models.BELT_TOP, off]
 		a = off
 		first = 1
-	var chute := Ports.way_out(spec.k, start.origin, way, _half(start, spec, way))
-	if not chute.is_empty() and chute[-1].distance_to(b) > SHORTEST * 1.5:
+	var chute := Ports.way_out(spec.k, start, b)
+	if not chute.is_empty() and ((b - chute[-1]) * Vector3(1, 0, 1)).length() < SHORTEST * 1.4:
+		chute.clear()  # Side by side: there is no room for a belt to climb from one to the other.
+	if not chute.is_empty():
 		belt.path = chute
 		a = chute[-1]
 		first = chute.size() - 1
@@ -109,13 +112,15 @@ func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, e
 		before += belt.path[i].distance_to(belt.path[i + 1])
 	var length := p.distance_to(q)
 	var out := 0.06 if spec.k == "slat_belt" else 0.0 if first > 0 else _reach(start, spec, way, 0.55)
-	var into := 0.06 if next.k == "slat_belt" else _reach(end, next, way, 0.6)
+	var into := 0.06 if next.k == "slat_belt" else Ports.RIM if Ports.IN.has(next.k) else _reach(end, next, way, 0.6)
 	if out + into > length - SHORTEST:  # Machines side by side: from one rim to the other.
 		var squeeze := maxf(0.0, length - SHORTEST) / maxf(out + into, 0.01)
 		out *= squeeze
 		into *= squeeze
-	belt.from = before + out if chute.is_empty() else 0.2  # It shows once it is out from under the hood.
+	belt.from = before + out if chute.is_empty() else float(Ports.OUT[spec.k].hid)
 	belt.to = before + length - into
+	if next.k == "chest":
+		_many(belt, "intake", [Transform3D(Basis.IDENTITY, b)])
 	if length < SHORTEST or spec.k == "chute":
 		belt.to = belt.long
 		return
@@ -164,6 +169,14 @@ static func roll(body: Node3D, spin: PackedFloat64Array, delta: float) -> void:
 	if pace > 0.0 and body.is_visible_in_tree():
 		var drums: Node = body.get_node("Drums")
 		_turn(body, fposmod(float(drums.get_meta("moved")) + pace * delta, 5040.0))
+
+
+## Where nothing drives a belt, its loads pull the slats along with them. `first` is how far the first has come.
+static func drag(belt: Belt, first: float) -> void:
+	var moved := first - belt.was
+	belt.was = first
+	if moved > 0.0 and moved < 0.5 and belt.has_node("Drums"):
+		_turn(belt, fposmod(float(belt.get_node("Drums").get_meta("moved")) + moved, 5040.0))
 
 
 static func _turn(body: Node3D, moved: float) -> void:
@@ -219,7 +232,7 @@ static func _many(body: Node3D, kind: String, at: Array[Transform3D], count := 0
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = count > 0
-	many.mesh = Models.fitting(kind)
+	many.mesh = Models.piece(kind) if kind == "intake" else Models.fitting(kind)
 	many.instance_count = maxi(count, at.size())
 	for i in many.instance_count:
 		many.set_instance_transform(i, at[i] if count == 0 else Transform3D.IDENTITY)
