@@ -167,6 +167,8 @@ impl World {
                 _ if moved > 0 => false,
                 // Some of these are in what has been built.
                 "wood" => self.timber_left() < 0,
+                // Not what the others carry. Whose it is gets noted when the command is done.
+                "raw_ore" => self.short_of_ore(moved),
                 "flint" => self.flint_left() < 0,
                 "rope" => self.rope_left() < 0,
                 "fittings" => self.fittings_left() < 0,

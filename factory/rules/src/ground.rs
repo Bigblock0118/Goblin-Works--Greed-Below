@@ -124,7 +124,8 @@ impl World {
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 {
-                if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) {
+                // With full arms the digging goes on, and the ore stays in the seam's count.
+                if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) && !self.arms_full() {
                     self.take_ore(tool_pos);
                     self.save.stock.raw_ore += 1;
                 }
