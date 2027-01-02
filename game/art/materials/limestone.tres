@@ -6,10 +6,10 @@
 
 [resource]
 resource_name = "limestone"
-albedo_color = Color(0.88, 0.85, 0.78, 1)
+albedo_color = Color(0.9, 0.87, 0.8, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
 normal_texture = ExtResource("2")
-uv1_scale = Vector3(0.45, 0.45, 1)
+uv1_scale = Vector3(0.45454544, 0.45454544, 1)
 texture_filter = 5
