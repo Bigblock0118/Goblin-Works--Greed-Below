@@ -26,6 +26,7 @@ GODOT=$(command -v godot) tools/test-game.sh                                    
 The suites are `game/tests/run_*.gd`; list them, as there may be more than shown here. A suite passed only if it ends with `RESULT: PASS` and exits 0.
 
 ## Rules
+- Just before merging, merge the newest `origin/main` into your branch and test again. Two changes that each pass alone can break main together.
 - One run at a time on a computer: copies share the save folder and ports. (`test-game.sh` gives its own suites separate save folders, not separate ports.)
 - After a failure, re-run only what failed: one suite, or `cargo test -p factory-rules --test history <name>`. Don't repeat a passing full run.
 - Never change a test just to get past it.
