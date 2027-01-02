@@ -8,6 +8,7 @@ extends Node3D
 const ArmsModels := preload("res://creatures/arms_models.gd")
 const ArmsView := preload("res://creatures/arms_view.gd")
 const GrubView := preload("res://creatures/grub_view.gd")
+const BeltView := preload("res://belt_view.gd")
 const LegsView := preload("res://creatures/legs_view.gd")
 const MarksView := preload("res://creatures/marks_view.gd")
 const Library := preload("res://audio/library.gd")
@@ -45,6 +46,9 @@ func _ready() -> void:
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))
 	_steps.append(func() -> void: _shape(CylinderMesh.new(), Art.material("rope")))
+	# What is built, and the travelling slats of a belt.
+	_steps.append(func() -> void: _shape(Models.part("crusher", Vector3.ONE)))
+	_steps.append(func() -> void: BeltView.add_slats(self, Transform3D.IDENTITY, 1.0))
 	_steps.append(func() -> void: _shape(MarksView.cocoon(Vector3.ONE, 1)))
 	for sound in Library.DEEP:
 		_steps.append(func() -> void: game.sounds.stream_for(sound))

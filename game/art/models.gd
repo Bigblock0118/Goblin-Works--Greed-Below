@@ -184,6 +184,8 @@ static func _ram(kit: Shapes) -> void:
 static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 	if kind in ["gear", "bevel", "shaft", "joint", "governor", "wheel"]:
 		return [null, part(kind, size)]
+	if kind == "slat_belt":
+		return [piece("slat_belt_still", size), null]
 	if kind in ["hauler", "cart"]:  # Their wheels are in hauler_view.gd and rails_view.gd.
 		return [piece(kind + "_bed"), null]
 	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock", "crusher"] or ResourceLoader.exists(FILE % kind):
@@ -221,6 +223,7 @@ static func _piece(title: String, size := Vector3.ONE) -> Mesh:
 		"dock_moving": _dock_jaws(kit)
 		"windmill_still": _windmill_tower(kit, size)
 		"windmill_moving": _windmill_sails(kit, Vector3.ZERO)
+		"slat_belt_still": _slat_belt(kit, size, true)
 		"crusher_still": _crusher_frame(kit)
 		"crusher_moving": _crusher_roller(kit, Vector3.ZERO, false)
 		"crusher_moving_back": _crusher_roller(kit, Vector3.ZERO, true)
@@ -688,30 +691,42 @@ static func _hopper(kit: Shapes) -> void:
 	kit.hoop(Vector3(0, -0.22, 0), Y, 0.18, 0.045, 0.02, "iron_bar", 12)
 
 
-## U-shaped gravity chute lined with battered iron (fits len x 0.35 x 0.6).
-static func _chute(kit: Shapes, size: Vector3) -> void:
-	var hx := maxf(size.x * 0.5 - 0.03, 0.15)
-	kit.bar(Vector3(-hx, -0.11, 0), Vector3(hx, -0.11, 0), 0.42, 0.04, Y, "iron_plate", 0.003)
-	for side: float in [-1.0, 1.0]:
-		kit.bar(Vector3(-hx, 0.01, side * 0.23), Vector3(hx, 0.01, side * 0.23), 0.055, 0.22, Y, "oak_board", 0.004, "oak_end")
-	var straps := maxi(2, roundi(size.x / 1.1) + 1)
-	for i in straps:
-		var x := lerpf(-hx + 0.06, hx - 0.06, float(i) / float(maxi(1, straps - 1)))
-		kit.bar(Vector3(x, -0.14, -0.26), Vector3(x, -0.14, 0.26), 0.05, 0.03, Y, "iron_bar")
+## An open trough lined with battered iron, for loads that slide (fits len x 0.35 x 0.6).
+static func _chute(kit: Worn, size: Vector3) -> void:
+	var count := maxi(1, roundi(size.x))
+	var each := size.x / count
+	for i in count:
+		kit.here = Transform3D(Basis(Y, PI / 2) * Basis.from_scale(Vector3(1, 1, each)), Vector3(-size.x / 2 + i * each, -0.05, 0))
+		BeltModels.build(kit, "belt_trough")
+	kit.here = Transform3D.IDENTITY
 
 
-## Powered slat-belt conveyor frame with end rollers and oak slats (fits len x 0.35 x 0.7).
-static func _slat_belt(kit: Shapes, size: Vector3) -> void:
-	var hx := maxf(size.x * 0.5 - 0.04, 0.2)
-	for side: float in [-1.0, 1.0]:
-		kit.bar(Vector3(-hx, 0.0, side * 0.28), Vector3(hx, 0.0, side * 0.28), 0.06, 0.20, Y, "oak_beam", 0.004, "oak_end")
-	for end_x: float in [-hx + 0.10, hx - 0.10]:
-		kit.turned(Vector3(end_x, 0.0, -0.26), Z, [Vector2(0, 0.095), Vector2(0.52, 0.095)], "iron_bar", 14)
-	kit.bar(Vector3(-hx + 0.08, 0.05, 0), Vector3(hx - 0.08, 0.05, 0), 0.46, 0.03, Y, "leather", 0.0)
-	var slats := maxi(3, roundi(size.x / 0.35))
-	for i in slats:
-		var x := lerpf(-hx + 0.12, hx - 0.12, float(i) / float(maxi(1, slats - 1)))
-		kit.bar(Vector3(x, 0.085, -0.22), Vector3(x, 0.085, 0.22), 0.055, 0.025, Y, "oak_board", 0.002)
+## A powered belt of oak slats (fits len x 0.35 x 0.7). view.gd draws its slats apart, so they travel.
+static func _slat_belt(kit: Worn, size: Vector3, still := false) -> void:
+	var run := belt_run(size.x)
+	var turn := Basis(Y, PI / 2)
+	var from := Vector3(-run / 2, BELT_TOP, 0)
+	var count := maxi(1, roundi(run))
+	for i in count:
+		kit.here = Transform3D(turn * Basis.from_scale(Vector3(1, 1, run / count)), from + X * run * i / count)
+		BeltModels.build(kit, "belt_frame")
+		if not still:
+			BeltModels.build(kit, "belt_slats")
+	for end: float in [0.0, 1.0]:
+		kit.here = Transform3D(turn * Basis(Y, PI * (1.0 - end)), from + X * run * end)
+		BeltModels.build(kit, "belt_end")
+		if not still:
+			kit.here = Transform3D(turn, from + X * run * end - Y * BeltModels.DRUM)
+			BeltModels.build(kit, "belt_drum")
+	kit.here = Transform3D.IDENTITY
+
+
+const BELT_TOP := 0.11  # The top of a placed slat belt, over its middle.
+
+
+## From drum to drum.
+static func belt_run(long: float) -> float:
+	return maxf(long - 0.2, 0.5)
 
 
 ## Cage/bin tipper coupler cradle with brass trunnions and dump lip (fits 0.9 x 0.7 x 0.9).
@@ -1261,33 +1276,39 @@ static func cargo(kind: String) -> Mesh:
 	return _made[kind]
 
 
-## One metre of belt, rope or rod along z, from the origin. Lay lengths of it end to end.
-static func run(kind: String) -> Mesh:
-	if not _made.has(kind):
+## Some metres of belt, rope or rod along z, from the origin, all in one piece.
+static func run(kind: String, long := 1) -> Mesh:
+	var key := ["run", kind, long]
+	if not _made.has(key):
 		var kit := Worn.new(3)
-		match kind:
-			"belt":
-				kit.bar(Vector3(0, 0, 0), Vector3(0, 0, 1), 0.34, 0.018, Y, "leather", 0.0)
-				for x: float in [-0.2, 0.2]:
-					kit.bar(Vector3(x, -0.02, 0), Vector3(x, -0.02, 1), 0.045, 0.11, Y, "oak_board", 0.003)
-				for z: float in [0.17, 0.5, 0.83]:
-					kit.pipe(Vector3(-0.2, -0.035, z), Vector3(0.2, -0.035, z), 0.025, "iron_bar", 10)
-			"pull_rod": kit.pipe(Vector3.ZERO, Z, 0.014, "iron_bar", 8)
-			"driveshaft":
-				kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.04), Vector2(1, 0.04)], "oak_beam", 8)
-				for side: float in [-1.0, 1.0]:
-					kit.bar(Y * side * 0.04, Y * side * 0.04 + Z, 0.022, 0.02, Y, "brass", 0.0)
-			"rail_iron":
-				# A strap of iron on a thin oak stringer, as on early wagonways.
-				kit.bar(Vector3(0, -0.07, 0), Vector3(0, -0.07, 1), 0.075, 0.07, Y, "oak_beam", 0.003)
-				kit.bar(Vector3(0, -0.018, 0), Vector3(0, -0.018, 1), 0.055, 0.036, Y, "iron_plate", 0.0)
-				for z: float in [0.25, 0.75]:
-					kit.rivet(Vector3(0, -0.002, z), Y, "iron_bar", 0.012)
-			"rod": kit.pipe(Vector3.ZERO, Z, 0.03, "iron_bar", 10)
-			"strap": kit.bar(Vector3.ZERO, Z, 0.07, 0.014, Y, "leather", 0.0)
-			_: kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.022), Vector2(1, 0.022)], kind, 10)
-		_made[kind] = kit.build()
-	return _made[kind]
+		for i in long:
+			kit.here.origin = Z * i
+			_metre(kit, kind)
+		_made[key] = kit.build(-INF, 0)
+	return _made[key]
+
+
+static func _metre(kit: Worn, kind: String) -> void:
+	match kind:
+		"pull_rod": kit.pipe(Vector3.ZERO, Z, 0.014, "iron_bar", 8)
+		"driveshaft":
+			kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.04), Vector2(1, 0.04)], "oak_beam", 8)
+			for side: float in [-1.0, 1.0]:
+				kit.bar(Y * side * 0.04, Y * side * 0.04 + Z, 0.022, 0.02, Y, "brass", 0.0)
+		"rail_iron":
+			# A strap of iron on a thin oak stringer, as on early wagonways.
+			kit.bar(Vector3(0, -0.07, 0), Vector3(0, -0.07, 1), 0.075, 0.07, Y, "oak_beam", 0.003)
+			kit.bar(Vector3(0, -0.018, 0), Vector3(0, -0.018, 1), 0.055, 0.036, Y, "iron_plate", 0.0)
+			for z: float in [0.25, 0.75]:
+				kit.rivet(Vector3(0, -0.002, z), Y, "iron_bar", 0.012)
+		"rod": kit.pipe(Vector3.ZERO, Z, 0.03, "iron_bar", 10)
+		"strap":
+			# Two thicknesses of leather, stitched along both sides.
+			kit.bar(Vector3.ZERO, Z, 0.072, 0.013, Y, "leather", 0.0)
+			for side: float in [-1.0, 1.0]:
+				for i in 8:
+					kit.bar(Vector3(side * 0.028, 0.007, (i + 0.2) / 8), Vector3(side * 0.028, 0.007, (i + 0.75) / 8), 0.005, 0.004, Y, "oak_beam", 0.0)
+		_: kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.022), Vector2(1, 0.022)], kind, 10)
 
 
 ## Small fittings that belts, ropes and hinges need: "belt_wheel" turns about x, "lace" joins
@@ -1300,20 +1321,31 @@ static func fitting(kind: String) -> Mesh:
 
 ## Every one of those.
 const FITTINGS := ["belt_wheel", "lace", "rail_tie", "rail_leg", "hauler_wheel", "hauler_axle", "hauler_steering", "cart_truck", "cart_axle", "hook", "rod_end",
-	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle"]
+	"yoke", "bolt", "signal_post", "signal_arm", "signal_lamp", "gauge_dial", "gauge_needle", "belt_frame", "belt_slats", "belt_drum", "belt_end", "belt_leg", "belt_trough"]
 
 
 static func _fitting(kind: String) -> Mesh:
 	var kit := Worn.new(5)
+	BeltModels.build(kit, kind)
 	match kind:
 		"belt_wheel":
-			kit.turned(-X * 0.05, X, [Vector2(0, 0.03), Vector2(0, 0.16), Vector2(0.012, 0.16), Vector2(0.014, 0.14), Vector2(0.086, 0.14), Vector2(0.088, 0.16), Vector2(0.1, 0.16), Vector2(0.1, 0.03)], "oak_board", 24)
+			# Built up of oak cheeks on an iron-bound hub, with a groove worn smooth by the belt.
+			kit.turned(-X * 0.05, X, [Vector2(0, 0.045), Vector2(0, 0.148), Vector2(0.008, 0.158), Vector2(0.016, 0.158), Vector2(0.02, 0.138), Vector2(0.08, 0.138), Vector2(0.084, 0.158), Vector2(0.092, 0.158), Vector2(0.1, 0.148), Vector2(0.1, 0.045)], "oak_board", 24, 0.0015)
+			for side: float in [-1.0, 1.0]:
+				for i in 4:
+					var out := Basis(X, (i + 0.25) * TAU / 4) * Y
+					kit.strap(out * 0.04 + X * side * 0.054, out * 0.14 + X * side * 0.054, 0.032, X * side, 2, "iron_bar", 0.008)
+				kit.hoop(X * side * 0.054, X, 0.152, 0.008, 0.016, "iron_bar", 24)
+			kit.grease = 0.6
+			kit.turned(-X * 0.07, X, [Vector2(0, 0), Vector2(0, 0.04), Vector2(0.01, 0.048), Vector2(0.13, 0.048), Vector2(0.14, 0.04), Vector2(0.14, 0)], "iron_plate", 14)
+			kit.pipe(-X * 0.09, X * 0.09, 0.02, "iron_bar", 10)
+			kit.grease = 0.0
+		"lace":
+			# Rawhide stitches where the ends of the belt meet.
 			for i in 4:
-				var out := Basis(X, i * TAU / 4) * Y
-				for side: float in [-1.0, 1.0]:
-					kit.rivet(out * 0.09 + X * side * 0.05, X * side, "brass", 0.022)
-			kit.pipe(-X * 0.08, X * 0.08, 0.025, "iron_bar")
-		"lace": kit.bar(-Z * 0.05, Z * 0.05, 0.075, 0.024, Y, "brass", 0.0)
+				var x := (i - 1.5) * 0.017
+				kit.bar(Vector3(x - 0.004, 0.009, -0.03), Vector3(x + 0.004, 0.009, 0.03), 0.007, 0.006, Y, "rope", 0.0)
+			kit.bar(Vector3(-0.036, 0.0085, 0), Vector3(0.036, 0.0085, 0), 0.006, 0.005, Y, "leather", 0.0)
 		"rail_tie":
 			kit.bar(Vector3(-0.58, -0.14, 0), Vector3(0.58, -0.14, 0), 0.17, 0.09, Y, "oak_beam", 0.012, "oak_end")
 			for x: float in [-0.33, 0.33]:

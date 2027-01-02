@@ -8,6 +8,7 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const BeltView := preload("res://belt_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
@@ -36,6 +37,7 @@ var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
 var _rails := RailsView.new()
+var _belts := BeltView.new()
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -62,6 +64,7 @@ func _ready() -> void:
 	add_child(_scenery)
 	add_child(_moving)
 	add_child(_rails)
+	add_child(_belts)
 
 
 func _fill_body(body: CollisionObject3D, size: Vector3, visual: Mesh) -> void:
@@ -1408,7 +1411,10 @@ func _sync_parts() -> void:
 					body.add_child(smesh)
 			else:
 				_fill_body(body, sz, vis_mesh)
-			if spec.k == "cart":
+			if spec.k == "slat_belt":
+				var run := Models.belt_run(sz.x)
+				BeltView.add_slats(body, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-run / 2, Models.BELT_TOP, 0)), run)
+			elif spec.k == "cart":
 				RailsView.add_wheels(body)
 			elif spec.k == "hauler":
 				HaulerView.add_wheels(body)
@@ -1544,6 +1550,8 @@ func _physics_process(delta: float) -> void:
 			var aside := 0.25 if world.part(id).k == "kiln" else 0.7  # A kiln is narrow at the top.
 			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y).scaled(Vector3.ONE * SignalArm.SIZE),
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
+			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
+				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
@@ -1712,6 +1720,8 @@ func _process(delta: float) -> void:
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
+		elif spec.k == "slat_belt":
+			BeltView.roll(nodes[id], world.spin_of(id), delta)
 		elif spec.k == "crusher":
 			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
 				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
@@ -1726,6 +1736,7 @@ func _process(delta: float) -> void:
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
+	_belts.tidy()
 
 
 ## How far a part has turned about its own axle.
@@ -1794,12 +1805,14 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if "bin" in [spec.k, world.part(spec.to).k] and a.distance_to(b) > 3.6:
 		return  # A bin tips its cargo out once it is near enough.
 	var st := world.state(id)
-	if spec.k != "chute":
-		_run("belt", a, b)
+	_belts.world = world
+	var belt := _belts.lay(id, spec, _delta)
 	var length := maxf(a.distance_to(b), 0.01)
 	var cargo_kind := "steel_ingot" if int(st.get("cargo", 0)) == 5 else ("iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k in ["crusher", "cam_hammer", "crushing_rollers"] or int(st.get("cargo", 0)) == 1) else "iron_ore"))
 	for travelled: float in st.belt:
-		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+		if not belt.shows(travelled / length):
+			continue
+		_lay(Models.cargo(cargo_kind), belt.place(travelled / length))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.
@@ -1923,8 +1936,7 @@ func _run(kind: String, a: Vector3, b: Vector3) -> void:
 	var count := maxi(1, roundi(length))
 	var basis_along := _facing(b - a)
 	basis_along.z *= length / count
-	for i in count:
-		_lay(Models.run(kind), Transform3D(basis_along, a.lerp(b, float(i) / count)))
+	_lay(Models.run(kind, count), Transform3D(basis_along, a))
 
 
 func _lay(mesh: Mesh, at: Transform3D) -> void:

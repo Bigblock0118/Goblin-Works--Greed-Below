@@ -172,6 +172,24 @@ func art() -> void:
 				bare.append(box.tag)
 			elif box.tag not in ["ramp", "steps"]:  # Trestles and treads reach below their slope.
 				look_over.call(box.tag, mesh, box.half * 2.0, 0.15)
+	# The baked parts must be what models.gd would make now.
+	var old: Array = []
+	Worn.unshaded = true
+	var baker := preload("res://art/bake_models.gd")
+	var list := baker.all()
+	for title: String in list:
+		if not ResourceLoader.exists(Models.BAKED % title):
+			old.append(title)
+			continue
+		var saved: Array = load(Models.BAKED % title).get_meta("print")
+		var made := baker.print_of(list[title].call())
+		var same := saved.size() == made.size()
+		for i in mini(saved.size(), made.size()):
+			same = same and saved[i][0] == made[i][0] and (saved[i][1] as Vector3).distance_to(made[i][1]) < 0.001 and saved[i][2] == made[i][2]
+		if not same:
+			old.append(title)
+	Worn.unshaded = false
+	check(old.is_empty(), "no baked part is out of date. If one is, run art/bake_models.gd %s" % [old])
 	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
 	check(bare.is_empty(), "everything has a real material %s" % [bare])
 

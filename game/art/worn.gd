@@ -4,7 +4,6 @@ extends Shapes
 ## edges, straps, bolts and cogs, and draws all of a part's wood, metal and stone with one worn
 ## material (worn.gdshader), so a machine costs one draw call however much it is made of.
 
-const MATERIAL := "worn"
 ## Material name -> what it is: 0 wood, 1 iron, 2 copper or brass, 3 stone, 4 soft. Others, such as
 ## embers, keep their own material and cost one more draw call.
 const LAYERS := {
@@ -26,6 +25,7 @@ static var _scales: PackedVector2Array = []
 
 var soot := 0.0  # What the next pieces are covered with, 0 to 1.
 var grease := 0.0
+var here := Transform3D.IDENTITY  # Moves, turns or stretches the next pieces.
 var _layers: Dictionary = {}  # SurfaceTool -> index in LAYERS
 var _at: PackedVector3Array = []
 var _normals: PackedVector3Array = []
@@ -39,8 +39,9 @@ var _edge := Vector2.ZERO
 
 
 ## The one material, filled from the materials that it stands for, so their tints stay in one place.
-static func material() -> ShaderMaterial:
-	var look: ShaderMaterial = Art.material(MATERIAL)
+## "belt" is the same for the slats of a belt, which travel.
+static func material(title := "worn") -> ShaderMaterial:
+	var look: ShaderMaterial = Art.material(title)
 	if _ready_made:
 		return look
 	_ready_made = true
@@ -59,6 +60,7 @@ static func material() -> ShaderMaterial:
 		tints.append(from.albedo_color * ENDS if name == "oak_end" else from.albedo_color)
 		about.append(Vector4(add.call(from.albedo_texture, from.normal_texture, from.orm_texture), LAYERS[name], 0.5 if name == "oak_end" else 0.0, 0))
 	var rust: int = add.call(load("res://art/textures/rust_albedo.jpg"), load("res://art/textures/rust_normal.jpg"), load("res://art/textures/rust_orm.jpg"))
+	var looks: Array[ShaderMaterial] = [Art.material("worn"), Art.material("belt")]
 	for i in 3:
 		var stack := Texture2DArray.new()
 		var images: Array[Image] = []
@@ -66,12 +68,14 @@ static func material() -> ShaderMaterial:
 		var problem := stack.create_from_images(images)
 		if problem != OK:
 			push_error("The worn material could not be put together: %s" % error_string(problem))
-		look.set_shader_parameter(["albedo_maps", "normal_maps", "orm_maps"][i], stack)
+		for each in looks:
+			each.set_shader_parameter(["albedo_maps", "normal_maps", "orm_maps"][i], stack)
 	tints.resize(32)
 	about.resize(32)
-	look.set_shader_parameter("tint", tints)
-	look.set_shader_parameter("about", about)
-	look.set_shader_parameter("rust_picture", float(rust))
+	for each in looks:
+		each.set_shader_parameter("tint", tints)
+		each.set_shader_parameter("about", about)
+		each.set_shader_parameter("rust_picture", float(rust))
 	return look
 
 
@@ -92,11 +96,11 @@ func _tool(name: String) -> SurfaceTool:
 
 func _put(tool: SurfaceTool, at: Vector3, normal: Vector3, uv: Vector2) -> void:
 	if not _layers.has(tool):
-		super(tool, at, normal, uv)
+		super(tool, here * at, here.basis * normal, uv)
 		return
 	var layer: int = _layers[tool]
-	_at.append(at)
-	_normals.append(normal.normalized())
+	_at.append(here * at)
+	_normals.append((here.basis.inverse().transposed() * normal).normalized())
 	_uvs.append(uv * _scale_of(layer))
 	_edges.append(_edge)
 	_colors.append(Color(1.0, _rub, soot, layer / 255.0))
