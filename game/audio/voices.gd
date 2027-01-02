@@ -14,6 +14,8 @@ var _bark_player := AudioStreamPlayer.new()
 var _cooldowns: Dictionary = {}  # event -> next_allowed_msec
 var _npc_index: Dictionary = {}  # speaker -> int
 var _sub_until := 0
+var _speaker: AudioStreamPlayer3D
+var _speaking: Goblin
 
 
 func _ready() -> void:
@@ -76,8 +78,18 @@ func play_npc(npc_node: Node3D, line_id: String) -> void:
 		npc_node.add_child(player_3d)
 	var stream := _stream(line_id)
 	if stream != null:
+		# One goblin at a time, so that it is plain which of them has the floor.
+		if is_instance_valid(_speaker) and _speaker != player_3d:
+			_speaker.stop()
+			if is_instance_valid(_speaking):
+				_speaking.hush()
+		_speaker = player_3d
 		player_3d.stream = stream
 		player_3d.play()
+		var goblin := npc_node.get("goblin") as Goblin
+		if goblin != null:
+			_speaking = goblin
+			goblin.say(line_id, stream.get_length())
 	_show_sub(str(entry.get("speaker", "")).capitalize(), str(entry.get("text", "")), stream.get_length() if stream else 4.0)
 
 
