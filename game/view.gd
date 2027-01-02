@@ -1304,6 +1304,7 @@ func _show_ground() -> void:
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		HotPools.build(_ground, _get_water_mat())
+		Ruins.build(_ground, world.land_top)
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0

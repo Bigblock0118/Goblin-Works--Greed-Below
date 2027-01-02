@@ -112,6 +112,17 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 		var bed: float = world.land_top(pool.x, pool.z)
 		var bank: float = world.land_top(pool.x + pool.w + 1.5, pool.z)
 		suite.check(bed < pool.y - 0.6 and bank > pool.y - 0.35, "the hot pool at (%d, %d) is a bowl (%.1f in %.1f)" % [pool.x, pool.z, bed, bank])
+	for ruin in Ruins.PLACES:
+		var spot := Vector2(ruin.at.x, ruin.at.z)
+		var near := INF
+		for road: Dictionary in roads:
+			near = minf(near, Geometry2D.get_closest_point_to_segment(spot, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(spot) - road.width / 2.0)
+		var uneven := 0.0
+		for i in 8:
+			var foot := spot + Vector2.from_angle(TAU * i / 8.0) * 5.0
+			uneven = maxf(uneven, absf(world.land_top(foot.x, foot.y) - world.land_top(spot.x, spot.y)))
+		suite.check(near > ruin.clear - 1.0 and uneven < 1.2, "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
+		suite.check(Ruins.look(ruin.kind).solid.size() > 4, "and can be walked into")
 	var id := Forest._ids[0]
 	var at := Forest._places[0]
 	forest.follow(at)
