@@ -174,6 +174,7 @@ static func _blades(seed_by: int, count: int, spread: float, low: float, high: f
 		var tall := lerpf(low, high, luck.randf()) * (1.15 - far * 0.4)
 		var lean := out.rotated(Vector3.UP, luck.randf_range(-0.9, 0.9)) * tall * luck.randf_range(0.12, 0.35 + far * 0.45)
 		_blade(tool, out * far * spread, lean, tall, wide * luck.randf_range(0.7, 1.35), luck.randf(), 0.0)
+	tool.index()
 	var mesh := tool.commit()
 	mesh.surface_set_material(0, _look(root, tip, bend))
 	return mesh
@@ -228,6 +229,7 @@ static func _seeds() -> Mesh:
 				tool.set_normal(Vector3.UP)
 				tool.set_color(Color(f, shade, 1.0))
 				tool.add_vertex(corner)
+	tool.index()
 	var mesh := tool.commit()
 	mesh.surface_set_material(0, _look(Color(0.12, 0.115, 0.06), Color(0.36, 0.32, 0.19), 0.24))
 	return mesh
@@ -258,6 +260,7 @@ static func _scrub() -> Mesh:
 		var out := Vector3(luck.randf_range(-1, 1), luck.randf_range(0.0, 1.0), luck.randf_range(-1, 1)).normalized()
 		Trees._leaf_card(tool, out * Vector3(0.42, 0.45, 0.42) + Vector3.UP * 0.12, Vector3.ZERO, 0.28, 0.6, luck)
 	tool.generate_tangents()
+	tool.index()
 	var mesh := tool.commit()
 	mesh.surface_set_material(0, Trees.leaves("oak"))
 	return mesh
