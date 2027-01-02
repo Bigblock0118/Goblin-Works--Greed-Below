@@ -471,7 +471,10 @@ func run(command: Dictionary, actor := 1) -> String:
 		else:
 			Examples.drawbridge(world)
 	elif site == "quarry":
-		Examples.lift(world)
+		if Examples.has_lift(world):
+			Examples.railway(world)
+		else:
+			Examples.lift(world)
 	else:
 		return "No example for this site."
 	return "" if world.data.parts.size() > before else "No room: clear the area first."

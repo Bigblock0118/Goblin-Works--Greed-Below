@@ -9,6 +9,7 @@ pub mod layout;
 mod links;
 pub mod maths;
 pub mod parts;
+mod rails;
 pub mod recipes;
 mod rods;
 mod simulate;
