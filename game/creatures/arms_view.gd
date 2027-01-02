@@ -110,6 +110,10 @@ func steam(at: Vector3, way: Vector3) -> void:
 	_puff(at + way * 0.7 + Vector3.DOWN * 0.18, way, 16, 7.0, 12.0, 0.9, 0.8, fog())
 
 
+func grit(at: Vector3) -> void:
+	_puff(at + Vector3.DOWN * 0.25, Vector3.UP, 14, 2.4, 80.0, 0.5, 0.7, Art.material("gravel"))
+
+
 func splat(at: Vector3) -> void:
 	_puff(at, Vector3.UP, 10, 2.6, 70.0, 0.35, 0.5, Art.material("marsh_slime"))
 

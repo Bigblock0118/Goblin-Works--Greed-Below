@@ -8,6 +8,8 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const RailsView := preload("res://rails_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
+const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
+		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
@@ -178,14 +180,14 @@ func _build_quarry_water(o: Vector3) -> void:
 		[-34.0, 11.45, 2.0, 0.22],
 		[-26.0, 11.45, 2.0, 0.20],
 		[-18.0, 11.42, 2.0, 0.28],
-		[-13.0, 11.35, 2.1, 0.58],
-		[-11.8, 10.95, 2.05, 0.88],
-		[-11.2, 9.50, 2.05, 0.96],
-		[-10.8, 7.20, 2.12, 0.98],
-		[-10.5, 4.60, 2.20, 0.98],
-		[-10.2, 2.00, 2.35, 0.96],
-		[-9.9, 0.20, 2.85, 0.95],
-		[-9.2, -0.26, 3.25, 0.82],
+		[-13.0, 11.35, 1.6, 0.58],
+		[-11.8, 10.95, 1.10, 0.88],
+		[-11.2, 9.50, 0.95, 0.96],
+		[-10.8, 7.20, 1.05, 0.98],
+		[-10.5, 4.60, 1.20, 0.98],
+		[-10.2, 2.00, 1.40, 0.96],
+		[-9.9, 0.20, 1.90, 0.95],
+		[-9.2, -0.26, 2.60, 0.82],
 		[-7.2, -0.30, 3.10, 0.52],
 		[-3.5, -0.30, 2.75, 0.28],
 		[4.0, -0.30, 2.70, 0.18],
@@ -238,18 +240,58 @@ func _build_quarry_water(o: Vector3) -> void:
 	water.position = o
 	_scenery.add_child(water)
 	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
+	_add_brook_rocks(o)
+
+
+## Boulders along the banks and beside the falls, and gravel breaking the surface. They are
+## only for looks, and the middle of the brook is left clear for waterwheels.
+func _add_brook_rocks(o: Vector3) -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 41
 	for spot: Array in [
-		[Vector3(-16.9, -0.35, -8.5), 15.0],
-		[Vector3(-23.4, -0.15, -7.8), 110.0],
-		[Vector3(-17.1, -0.45, -1.5), -35.0],
-		[Vector3(-23.5, -0.10, 6.2), 75.0],
-		[Vector3(-17.2, -0.45, 16.0), 40.0],
+		[Vector3(-16.9, -0.35, -8.5), 15.0, 1.0],
+		[Vector3(-23.4, -0.15, -7.8), 110.0, 1.0],
+		[Vector3(-17.1, -0.45, -1.5), -35.0, 0.8],
+		[Vector3(-23.5, -0.10, 6.2), 75.0, 1.0],
+		[Vector3(-17.2, -0.45, 16.0), 40.0, 1.0],
+		[Vector3(-22.6, -0.55, -10.2), 200.0, 0.9],
+		[Vector3(-18.0, -0.55, -10.4), 300.0, 0.9],
+		[Vector3(-23.2, -0.55, 18.0), 150.0, 0.9],
+		[Vector3(-22.4, -0.6, 27.0), 20.0, 1.1],
+		[Vector3(-18.3, -0.6, -22.0), 60.0, 0.8],
 	]:
 		var bnode := MeshInstance3D.new()
 		bnode.mesh = Models.prop("river_boulders")
 		bnode.position = o + spot[0]
 		bnode.rotation_degrees.y = spot[1]
+		bnode.scale = Vector3.ONE * float(spot[2])
 		_scenery.add_child(bnode)
+	var kit := Shapes.new(43)
+	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 5)
+	var stone := kit.build()
+	var spots: Array[Transform3D] = []
+	var turned := func(at: Vector3, size: Vector3) -> void:
+		var turn := Basis.from_euler(Vector3(luck.randf_range(-0.4, 0.4), luck.randf() * TAU, luck.randf_range(-0.4, 0.4)))
+		spots.append(Transform3D(turn.scaled_local(size), o + at))
+	# Stones in the shallows at both banks, and a few out in the current.
+	for i in 150:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var x := -20.2 + side * luck.randf_range(1.5, 2.9)
+		if i % 11 == 0:
+			x = -20.2 + luck.randf_range(-1.1, 1.1)
+		var size := luck.randf_range(0.25, 0.75) * (0.6 if i % 11 == 0 else 1.0)
+		turned.call(Vector3(x, -0.31 + luck.randf_range(-0.06, 0.08), luck.randf_range(-9.5, 33.0)), Vector3(size, size * 0.7, size))
+	# Rough shoulders of rock either side of the falls.
+	for i in 16:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var high := (i / 2) * 1.4 + luck.randf_range(-0.5, 0.5)
+		var size := luck.randf_range(0.8, 2.3)
+		turned.call(Vector3(-20.2 + side * luck.randf_range(1.25, 2.0) + side * size * 0.2, high, -11.35 + (1.0 - high / 10.5) * 0.9), Vector3(size, size * luck.randf_range(0.8, 1.6), size * 0.75))
+	for place: Transform3D in spots:
+		var node := MeshInstance3D.new()
+		node.mesh = stone
+		node.transform = place
+		_scenery.add_child(node)
 
 
 func _place_props(site_name: String) -> void:
@@ -820,6 +862,11 @@ func _place_conifers(o: Vector3) -> void:
 		Vector3(-25.0, 13.5, -14.5), Vector3(-27.2, 13.5, -19.0),
 		Vector3(-26.8, 5.5, 2.5), Vector3(-26.5, 5.5, 11.5),
 		Vector3(24.0, 4.5, -2.5), Vector3(28.0, 10.5, 8.5),
+		# Thicker stands along the western cliffs and far back from the rim.
+		Vector3(-29.5, 13.5, -15.0), Vector3(-32.0, 13.5, -24.0), Vector3(-31.0, 13.5, -4.0),
+		Vector3(-33.0, 13.5, 6.0), Vector3(-30.5, 13.5, 15.0), Vector3(-32.5, 13.5, 27.0),
+		Vector3(-12.0, 12.0, -27.0), Vector3(-7.0, 12.0, -30.0), Vector3(9.0, 12.0, -28.0),
+		Vector3(22.0, 9.0, -26.0), Vector3(31.0, 10.5, 16.0), Vector3(-27.5, 5.5, 22.0),
 	]
 	for i in spots.size():
 		var gpos: Variant = _find_tree_ground(o + spots[i])
@@ -838,7 +885,9 @@ func _place_waysigns(holder: Node3D) -> void:
 		[Vector3(288, 0, 40.5), -90.0, "ROARING SINK\nMind the hole"],
 		[Vector3(182, -14.5, 189), -60.0, "SUNKEN DRAIN\nDown to the cavern"],
 		[Vector3(165, 36, -207), 180.0, "MOUNTAIN SEAM, up\nWORKSHOP, east road"],
-		[Vector3(378, 16, -105.5), -90.0, "RUINED WORKSHOP\nKeep to the causeway"],
+		[Vector3(376.5, 16, -106.5), -90.0, "RUINED WORKSHOP\nThe bridge is out"],
+		[Vector3(393.5, 18, -148.8), -90.0, "BRIDGE OUT. Oak holds 6 m,\nstrapped 14, steel 30"],
+		[Vector3(304, 12, -226.5), 60.0, "GORGE BOTTOM, down\nMOUNTAIN ROAD, up"],
 	]:
 		var at: Vector3 = entry[0]
 		var post := Node3D.new()
@@ -870,6 +919,7 @@ func _plant_valley(holder: Node3D) -> void:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 4107
 	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
+	var beds: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.CUT)
 	for road in roads:
 		var run: Vector3 = road.to - road.from
 		var side := Vector3(run.z, 0, -run.x).normalized()
@@ -878,7 +928,7 @@ func _plant_valley(holder: Node3D) -> void:
 			var size := luck.randf_range(0.85, 1.35)
 			var yaw := luck.randf() * 360.0
 			var clear := true
-			for other in roads:
+			for other in roads + beds:
 				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
 				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
 			for site_land in Geo.footprints():
@@ -1274,6 +1324,19 @@ func _add_motherlode_hoist(at: Vector3) -> void:
 	_scenery.add_child(body)
 
 
+## What a worker looks to be doing, from what the rules say about it.
+static func _worker_job(wd: Dictionary) -> String:
+	if float(wd.get("nap", 0.0)) > 0.0:
+		return "doze"
+	if int(wd.get("carried", 0)) > 0:
+		return "haul"
+	var status := str(wd.get("status", ""))
+	for start: String in WORKER_JOBS:
+		if status.begins_with(start):
+			return WORKER_JOBS[start]
+	return ""
+
+
 func _sync_workers() -> void:
 	if world == null:
 		return
@@ -1331,7 +1394,11 @@ func _sync_workers() -> void:
 				face = world.pose(post).origin - wp if post != 0 and not world.part(post).is_empty() else Vector3.ZERO
 			var yaw_w: float = atan2(-face.x, -face.z) if Vector2(face.x, face.z).length() > 0.005 else gob_n.rotation.y
 			gob_n.go(wp, yaw_w)
-			gob_n.rotation.x = 0.45 if float(wd.get("nap", 0.0)) > 0.0 else 0.0
+			var load_kind := ""
+			if int(wd.get("carried", 0)) > 0:
+				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
+			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.job = _worker_job(wd)
 		var lbl_n := body.get_node_or_null("Label") as Label3D
 		if lbl_n != null:
 			var role_names: Array[String] = ["Idle", "Cranker", "Porter", "Stoker", "Watchman"]
@@ -1359,6 +1426,7 @@ func _show_ground() -> void:
 		_ground = Ground.new(world)
 		add_child(_ground)
 		_place_waysigns(_ground)
+		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
 	_ground.enter(site, player.position)
 

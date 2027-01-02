@@ -63,12 +63,12 @@ static func litter(name: String) -> Array[Array]:
 	for gx in 6:
 		for gz in 6:
 			var spots: Array[Transform3D] = []
-			for i in 1500:
+			for i in 950:
 				var at := Vector3(luck.randf_range(-5, 5), 0, luck.randf_range(-5, 5))
 				var middle := Vector3(gx * 10 - 25, 0, gz * 10 - 25)
 				var patchy := noise_at(at + middle + origin)
-				if patchy > -0.25 and clear.call(at + middle, 0.05):
-					var size := luck.randf_range(0.6, 1.0) * (0.8 + patchy)
+				if patchy > -0.25 and luck.randf() < _sward(name, at + middle) and clear.call(at + middle, 0.05):
+					var size := luck.randf_range(0.5, 0.85) * (0.8 + patchy)
 					spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(1, size, 1)), at - Vector3.UP * 0.06))
 			if not spots.is_empty():
 				out.append([_tuft(), spots, Vector3(gx * 10 - 25, 0, gz * 10 - 25), 32.0])
@@ -78,10 +78,26 @@ static func litter(name: String) -> Array[Array]:
 		if clear.call(at, 0.1):
 			var size := luck.randf_range(0.15, 0.5) * luck.randf_range(0.4, 1.0)
 			stones.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(size, size * 0.6, size)), at - Vector3.UP * 0.07))
+	if name == "quarry":  # Fallen rock heaped along the foot of the face. Small enough to walk through.
+		for i in 420:
+			var at := Vector3(luck.randf_range(-15.5, 12.0), 0, -10.0 + pow(luck.randf(), 2.2) * 1.9)
+			if absf(at.x + 3.4) < 1.2:  # Where the lift comes down.
+				continue
+			var size := luck.randf_range(0.2, 0.75) * luck.randf_range(0.45, 1.0) * clampf(1.0 + noise_at(at * 3.0), 0.5, 1.5)
+			var turn := Basis.from_euler(Vector3(luck.randf_range(-0.5, 0.5), luck.randf() * TAU, luck.randf_range(-0.5, 0.5)))
+			stones.append(Transform3D(turn.scaled(Vector3(size, size * 0.7, size)), at - Vector3.UP * 0.06))
 	var kit := Shapes.new(5)
 	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.42), "quarry_rock", 0.35, 0.18, Basis.IDENTITY, 5)
 	out.append([kit.build(), stones, Vector3.ZERO, 70.0])
 	return out
+
+
+## How much of the grass grows at a spot. The quarry pit is trodden nearly bare.
+static func _sward(site: String, at: Vector3) -> float:
+	if site != "quarry":
+		return 1.0
+	var out_of_pit := maxf(absf(at.x + 1.0) - 14.0, absf(at.z - 3.0) - 14.0) + noise_at(at * 2.0) * 5.0
+	return lerpf(0.06, 1.0, smoothstep(0.0, 5.0, out_of_pit))
 
 
 static func noise_at(at: Vector3) -> float:

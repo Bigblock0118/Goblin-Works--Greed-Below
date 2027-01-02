@@ -17,6 +17,8 @@ const PACE: f32 = 0.5;
 const BODY: f32 = 0.24;
 /// A surface this near is near enough to hold on to. The land measures up to one metre.
 const GRIP: f32 = 0.95;
+/// A walker needs ground this far under the middle of its place.
+const STAND: f32 = 0.55;
 /// Places looked at before a search gives up.
 const MOST: usize = 4000;
 
@@ -52,33 +54,39 @@ fn gap(a: Spot, b: Spot) -> u32 {
 /// Remembers which places are free during one search.
 struct Burrow<'a> {
     world: &'a World,
-    /// Trip plates, which creatures walk over.
-    plates: Vec<Id>,
+    /// It keeps to floors, and goes at plain oak as if it were not there.
+    walks: bool,
+    /// Trip plates and whatever else does not hold it up.
+    open: Vec<Id>,
     free: HashMap<Spot, bool>,
 }
 
 impl Burrow<'_> {
-    fn new(world: &World) -> Burrow<'_> {
-        let plates = world.save.machines.iter().filter(|m| m.part.kind == Kind::Trip).map(|m| m.id);
-        Burrow { world, plates: plates.collect(), free: HashMap::new() }
+    fn new(world: &World, walks: bool) -> Burrow<'_> {
+        let open = world.save.machines.iter().filter(|m| {
+            m.part.kind == Kind::Trip || m.part.is_plain_oak() && (walks || world.is_jammed(m.id))
+        });
+        Burrow { world, walks, open: open.map(|m| m.id).collect(), free: HashMap::new() }
     }
 
     fn free(&mut self, spot: Spot) -> bool {
-        let (world, plates) = (self.world, &self.plates);
+        let (world, walks, open) = (self.world, self.walks, &self.open);
         *self.free.entry(spot).or_insert_with(|| {
             let at = middle(spot);
             let away = world.land.distance([at.x, at.y, at.z]);
             let pose = Pose { basis: Basis::IDENTITY, origin: at };
-            away > 0.0 && away < GRIP && world.blocker(&pose, Vec3::ONE * BODY, plates).is_none()
+            away > 0.0
+                && away < GRIP
+                && (!walks || world.land.distance([at.x, at.y - STAND, at.z]) <= 0.0)
+                && world.blocker(&pose, Vec3::ONE * BODY, open).is_none()
         })
     }
 
     /// The nearest free place to a point, which may be inside a player, a machine or a wall.
     fn near(&mut self, at: Vec3) -> Option<Spot> {
         let base = spot_at(at);
-        let mut all: Vec<Spot> = (0..343)
-            .map(|i| [base[0] + i % 7 - 3, base[1] + i / 7 % 7 - 3, base[2] + i / 49 - 3])
-            .collect();
+        let mut all: Vec<Spot> =
+            (0..343).map(|i| [base[0] + i % 7 - 3, base[1] + i / 7 % 7 - 3, base[2] + i / 49 - 3]).collect();
         all.sort_by_key(|&spot| gap(spot, base));
         all.into_iter().find(|&spot| self.free(spot))
     }
@@ -108,7 +116,21 @@ impl World {
     /// The way from one point to another, or as near to it as a creature can get.
     /// Empty if it has nowhere to go.
     pub fn crawl_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
-        let mut burrow = Burrow::new(self);
+        self.way_for(Burrow::new(self, false), from, to)
+    }
+
+    /// The same for a heavy creature that keeps to floors and batters its way through plain oak.
+    pub fn walk_path(&self, from: Vec3, to: Vec3) -> Vec<Vec3> {
+        self.way_for(Burrow::new(self, true), from, to)
+    }
+
+    /// A creature knocks a plain oak part loose, so that it no longer keeps anything out.
+    /// Nothing is lost: the part stays, and is set straight the way a wedged machine is freed.
+    pub fn batter(&mut self, id: Id) -> bool {
+        self.part(id).is_some_and(|part| part.is_plain_oak()) && self.save.jammed.insert(id)
+    }
+
+    fn way_for(&self, mut burrow: Burrow, from: Vec3, to: Vec3) -> Vec<Vec3> {
         let Some(start) = burrow.near(from) else { return Vec::new() };
         let goal = burrow.near(to).unwrap_or_else(|| spot_at(to));
         let mut came: HashMap<Spot, (Spot, u32)> = HashMap::from([(start, (start, 0))]);
@@ -145,7 +167,7 @@ impl World {
     /// Places a creature could come out at: joined to `from` by open tunnel, and between
     /// `least` and `most` metres away along it.
     pub fn crawl_spots(&self, from: Vec3, least: f32, most: f32) -> Vec<Vec3> {
-        let mut burrow = Burrow::new(self);
+        let mut burrow = Burrow::new(self, false);
         let Some(start) = burrow.near(from) else { return Vec::new() };
         let mut steps: HashMap<Spot, u32> = HashMap::from([(start, 0)]);
         let mut queue = VecDeque::from([start]);

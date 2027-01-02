@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Wind-swayed organic leaf and pine-needle bough cards.
+// Wind-swayed cards of leaves and needles, cut out by a drawn spray.
 // COLOR.r is branch flexibility (0 at trunk, 1 at outer tips).
 // COLOR.g varies shading per card.
 
-uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
+uniform sampler2D sprig : filter_linear_mipmap, repeat_disable;
 uniform vec3 shade_color : source_color = vec3(0.11, 0.21, 0.09);
 uniform vec3 lit_color : source_color = vec3(0.28, 0.39, 0.16);
-uniform float scissor_cut = 0.36;
+uniform float scissor_cut = 0.5;
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -19,17 +19,16 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 centered = UV * 2.0 - 1.0;
-	float radial = 1.0 - dot(centered, centered);
-	float d = texture(patches, UV * 1.9 + vec2(COLOR.g * 3.7, COLOR.r * 2.1)).g;
-	float leaf_mask = radial * 0.92 + (d - 0.52) * 0.95;
-	ALPHA = leaf_mask;
+	vec4 spray = texture(sprig, UV);
+	// Far off, the small mips fade the needles away, so give them their weight back.
+	vec2 spread = fwidth(UV * 256.0);
+	ALPHA = spray.a * (1.0 + max(0.0, log2(max(spread.x, spread.y))) * 0.3);
 	ALPHA_SCISSOR_THRESHOLD = scissor_cut;
 
-	float sun_mix = clamp(COLOR.r * 0.55 + d * 0.45, 0.0, 1.0);
-	ALBEDO = mix(shade_color, lit_color, sun_mix) * mix(0.84, 1.14, COLOR.g);
+	float sun_mix = clamp(COLOR.r * 0.4 + spray.r * 0.65, 0.0, 1.0);
+	ALBEDO = mix(shade_color, lit_color, sun_mix) * mix(0.82, 1.16, COLOR.g);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.18;
-	BACKLIGHT = vec3(0.16, 0.20, 0.06);
+	BACKLIGHT = vec3(0.10, 0.12, 0.04);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 }

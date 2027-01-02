@@ -795,8 +795,9 @@ func _picture(mesh: Mesh, light := 1.0) -> Texture2D:
 	model.mesh = mesh
 	room.add_child(model)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -20, 0)
-	sun.light_energy = 1.6 * light
+	sun.rotation_degrees = Art.SUN_ROTATION
+	sun.light_color = Art.SUN_COLOR
+	sun.light_energy = Art.SUN_ENERGY * light
 	room.add_child(sun)
 	var camera := Camera3D.new()
 	camera.environment = Environment.new()
