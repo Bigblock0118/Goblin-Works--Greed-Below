@@ -32,6 +32,8 @@ pub(crate) struct Node {
     /// Where it is right now.
     pub pose: Pose,
     pub to: Option<usize>,
+    /// The second outlet of a flap gate.
+    pub alt: Option<usize>,
     /// What a winch's rope ends at, past any pulleys. For other parts, the same as `to`.
     pub load: Option<usize>,
     /// What its belt comes from.
@@ -202,6 +204,7 @@ impl World {
                 half: part.size() * 0.5,
                 pose: base,
                 to: self.find(part.to),
+                alt: self.find(part.alt),
                 load: None,
                 from: self.find(part.from),
                 driver: None,
@@ -401,7 +404,7 @@ impl World {
         if from_kind != Kind::SlatBelt && length <= drop_limit && f64::from(b.y) <= f64::from(a.y) + rise {
             return Ok(Path { chute: true, length });
         }
-        if from_kind == Kind::Bin || to_kind == Kind::Bin {
+        if matches!(from_kind, Kind::Bin | Kind::FlapGate) || to_kind == Kind::Bin {
             return Err(NoRoute::OutOfReach);
         }
         let (a, b) = (a + Vec3::UP * 0.5, b + Vec3::UP * 0.5);

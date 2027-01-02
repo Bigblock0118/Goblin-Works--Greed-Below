@@ -102,6 +102,7 @@ func _ready() -> void:
 	builder.editor_of = func(id: int) -> int:
 		var peer: int = net.active_lock_peer(id)
 		return peer if peer != multiplayer.get_unique_id() else 0
+	builder.game_waits = func() -> bool: return _creator != null
 	builder.open_workbench = open_workbench
 	builder.open_crafting = open_crafting
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
@@ -267,6 +268,7 @@ func open_crafting(mode := "pocket") -> void:
 	workbench_menu.world = world
 	workbench_menu.builder = builder
 	_pause_player(true)
+	workbench_menu.wanted = builder.tutorial.wanted()
 	workbench_menu.open_mode(mode, has_bench, has_anvil)
 
 
@@ -370,6 +372,9 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 		player.frozen = false
 	# Only the first welcome names the game. A later resync of the land doesn't.
 	if host_meta.has("game_id"):
+		if builder.tutorial.active() and builder.tutorial_step < Tutorial.CAMP:
+			player.position = Vector3(16.3, 0.1, 17.5)  # In the canyon with the host, not on the far side of its gates.
+			player.velocity = Vector3.ZERO
 		game_id = str(host_meta.game_id)
 		var mine := GoblinSaves.coop_look(game_id, look_path)
 		if mine.is_empty():
@@ -482,8 +487,8 @@ func start_new_game() -> void:
 ## Grizzle's first words wait until the creator is closed.
 func _greet() -> void:
 	_greet_waiting = _creator != null
-	if not _greet_waiting and is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
-		view._yard_grizzle.speak("tut_grizzle_start")
+	if not _greet_waiting and builder.tutorial.step_id() == "gather":
+		builder.tutorial._say("grizzle", "tut_wake")
 
 
 func start_sandbox_game() -> void:
@@ -584,6 +589,10 @@ func _pause_player(paused: bool) -> void:
 
 ## Used by the local player's tools.
 func send(command: Dictionary) -> String:
+	builder.tutorial.settle(command)
+	var not_yet: String = builder.tutorial.refusal(command)
+	if not_yet != "":
+		return not_yet
 	return net.request(command) if net.is_guest else run(command, 1)
 
 
@@ -694,7 +703,7 @@ func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		_last_tod = time_of_day
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)
-		# Keep daylight steady while player completes the opening 5-step tutorial.
+		# Keep daylight steady while player completes the tutorial.
 		if builder.tutorial_step > 0:
 			time_of_day = minf(time_of_day, 0.55)
 		if _last_tod < 0.25 and time_of_day >= 0.25:
