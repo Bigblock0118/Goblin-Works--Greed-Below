@@ -26,15 +26,16 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 	for kind in Kind.size():
 		spots.append(PackedFloat32Array())
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
+	var kept := _kept_clear(middle)
 	for i in points.size():
 		var at := points[i]
 		var up := normals[i].y
 		if up < 0.45 or soils[i].g + soils[i].r < 0.35:
 			continue
-		if _bare(at):
-			continue
 		# The same place always gets the same growth, whoever makes the chunk.
 		var luck := _hash(at)
+		if luck > 0.62 and luck < 0.77 or _bare(at, kept):
+			continue
 		var stand := Land.noise_at(at * 1.7)
 		var grassy := soils[i].r
 		if grassy > 0.4 and up > 0.78:
@@ -71,9 +72,19 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		body.add_child(node)
 
 
+## The roads that pass near a chunk, so that each blade need not look at them all.
+static func _kept_clear(middle: Vector3) -> Array[Dictionary]:
+	var at := Vector2(middle.x, middle.z)
+	var out: Array[Dictionary] = []
+	for road in Land.cart_roads():
+		if Geometry2D.get_closest_point_to_segment(at, Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(at) < road.width * 0.5 + Ground.SIDE * 0.75:
+			out.append(road)
+	return out
+
+
 ## Nothing grows where carts and boots go, or where people work.
-static func _bare(at: Vector3) -> bool:
-	for road: Dictionary in Land.cart_roads():
+static func _bare(at: Vector3, roads: Array[Dictionary]) -> bool:
+	for road in roads:
 		var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z))
 		if near.distance_squared_to(Vector2(at.x, at.z)) < pow(road.width * 0.5 - 0.1, 2.0):
 			return true

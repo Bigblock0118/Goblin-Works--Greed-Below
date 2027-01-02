@@ -11,8 +11,8 @@ const WALKS := [
 	[
 		["yard", Vector3(0, 0.1, 2)], ["", Vector3(8.5, 0, -4)], ["", Vector3(12.6, 0, -8)], ["", Vector3(16.5, 0, -7)],
 		["", Vector3(21, 0, -7)], ["", Vector3(50, 0, -7)], ["", Vector3(70, 0, 45)], ["", Vector3(205, 0, 50)],
-		["quarry", Vector3(200, 0, 12)], ["", Vector3(205, 0, 50)], ["", Vector3(198, -7, 120)], ["", Vector3(178, -14.5, 194)],
-		["", Vector3(172, -14.5, 217)], ["", Vector3(168, -13.4, 231)], ["marsh", Vector3(160, -13.4, 240)], ["", Vector3(168, -13.4, 231)], ["", Vector3(178, -14.5, 196)], ["", Vector3(212, -15, 185)], ["", Vector3(286, -16, 185)],
+		["quarry", Vector3(200, 0, 12)], ["", Vector3(205, 0, 50)], ["", Vector3(198, -7, 120)], ["", Vector3(178, -13.7, 194)],
+		["", Vector3(172, -13.7, 217)], ["", Vector3(168, -13.4, 231)], ["marsh", Vector3(160, -13.4, 240)], ["", Vector3(168, -13.4, 231)], ["", Vector3(178, -13.7, 196)], ["", Vector3(212, -13.7, 185)], ["", Vector3(286, -13.7, 185)],
 		["", Vector3(336, -46, 118)], ["cavern", Vector3(366, -46, 92)], ["", Vector3(388, -46, 62)], ["", Vector3(498, -62, -140)],
 		["", Vector3(512, -62, -152)],
 	],
@@ -20,12 +20,17 @@ const WALKS := [
 		["quarry", Vector3(200, 0.1, 12)], ["", Vector3(205, 0, 50)], ["", Vector3(245, 0, 46)], ["", Vector3(292, 0, 36)], ["", Vector3(367, 0, 24)],
 		["grove", Vector3(400, 0, 10)], ["", Vector3(367, 0, 24)], ["", Vector3(292, 0, 36)], ["", Vector3(284, 3, 66)],
 		["", Vector3(298, 8, 88)], ["", Vector3(320, 8, 88)], ["", Vector3(298, 8, 88)], ["", Vector3(284, 3, 66)], ["", Vector3(292, 0, 36)],
-		["", Vector3(245, 0, 46)], ["", Vector3(270, 4, -20)], ["", Vector3(380, 16, -110)], ["", Vector3(440, 18, -150)], ["", Vector3(478, 24, -150)],
-		["workshop", Vector3(508, 24, -145)], ["", Vector3(478, 24, -150)], ["", Vector3(440, 18, -150)], ["", Vector3(380, 16, -110)],
+		["", Vector3(245, 0, 46)], ["", Vector3(270, 4, -20)], ["", Vector3(380, 16, -110)], ["", Vector3(383, 18, -138)], ["", Vector3(388, 18, -152)], ["", Vector3(450, 18, -152)], ["", Vector3(478, 24, -150)],
+		["workshop", Vector3(508, 24, -145)], ["", Vector3(478, 24, -150)], ["", Vector3(450, 18, -152)], ["", Vector3(388, 18, -152)], ["", Vector3(383, 18, -138)], ["", Vector3(380, 16, -110)],
 		["", Vector3(270, 30, -190)], ["", Vector3(169, 36, -212)], ["", Vector3(169, 36, -224)], ["", Vector3(169, 48, -292)], ["", Vector3(162, 48, -293)],
 		["", Vector3(162, 48, -254)], ["mountain", Vector3(125, 48, -250)], ["", Vector3(78, 48, -252)], ["", Vector3(78, 64, -300)], ["", Vector3(90, 64, -298)],
 		["", Vector3(78, 64, -300)], ["", Vector3(78, 48, -252)], ["", Vector3(162, 48, -254)], ["", Vector3(162, 48, -293)], ["", Vector3(169, 48, -292)],
 		["", Vector3(169, 36, -212)], ["", Vector3(100, 24, -150)], ["", Vector3(52, 8, -70)], ["", Vector3(50, 0, -7)], ["yard", Vector3(21, 0, -7)],
+	],
+	# Out of the gorge again, up the old mine slope.
+	[
+		["gorge", Vector3(440, -31.5, -88)], ["", Vector3(414, -32, -100)], ["", Vector3(407.5, -32, -152)], ["", Vector3(414, -32, -230)], ["", Vector3(402, -30.4, -230)], ["", Vector3(312, 12, -230)],
+		["", Vector3(304, 12, -230)], ["the mountain road", Vector3(270, 30, -190)],
 	],
 ]
 
@@ -43,6 +48,7 @@ static func run_all(suite: SceneTree) -> void:
 	space.add_child(game)
 	await suite.frames(3)
 	var reached: Dictionary = {}
+	await _bridge(suite, game)
 	for walk: Array in WALKS:
 		await _walk(suite, game, walk, reached)
 	_press(KEY_W, false)
@@ -75,6 +81,43 @@ static func run_all(suite: SceneTree) -> void:
 	suite.root.remove_child(space)
 	space.queue_free()
 	await suite.frames(2)
+
+
+## Crosses the gorge as a player would: oak is too weak, strapped oak reaches the old pier, and
+## steel reaches the far side. Until then nobody gets over.
+static func _bridge(suite: SceneTree, game: Node3D) -> void:
+	var world: RefCounted = game.world
+	var lay := func(from: float, to: float, onto: int) -> String:
+		return world.execute({"c": "place", "k": "deck", "p": Vector3((from + to) / 2.0, 17.935, -152), "yaw": 0, "up": false, "len": to - from, "wid": 4.0, "on": onto})
+	var harden := func(id: int) -> String:
+		return world.execute({"c": "retrofit", "id": id})
+	suite.check("Too far" in lay.call(396.0, 404.0, 0), "oak does not reach 7 m over the gorge")
+	suite.check(lay.call(394.6, 402.5, 0) == "", "oak reaches 5.5 m over the gorge")
+	var first: int = world.last_id
+	suite.check("Too far" in lay.call(402.5, 410.5, first), "oak does not reach the old pier")
+	# Off the end of a bridge that is not finished is down, and not across.
+	game.player.position = Vector3(390, 18.2, -152)
+	game.player.velocity = Vector3.ZERO
+	await suite.frames(10)
+	game.player.rotation.y = -PI / 2.0
+	_press(KEY_W, true)
+	_press(KEY_SHIFT, true)
+	await suite.frames(420)
+	_press(KEY_W, false)
+	_press(KEY_SHIFT, false)
+	suite.check(game.player.position.y < -20.0 and game.player.position.x < 440.0, "the gorge stops whoever has no bridge (%s)" % game.player.position)
+	suite.check(harden.call(first) == "" and lay.call(402.5, 410.5, first) == "", "strapped oak reaches the old pier")
+	lay.call(413.0, 420.5, 0)
+	var out: int = world.last_id
+	suite.check(harden.call(out) == "" and lay.call(420.5, 428.5, out) == "", "strapped oak reaches out from the pier")
+	var middle: int = world.last_id
+	suite.check("holds up" in world.execute({"c": "remove", "ids": [out]}), "what holds the bridge up cannot be taken out")
+	suite.check("Too far" in lay.call(428.5, 436.5, middle), "strapped oak does not cross the long gap")
+	suite.check(harden.call(out) == "" and harden.call(middle) == "" and lay.call(428.5, 436.5, middle) == "" and lay.call(436.5, 444.5, world.last_id) == "", "steel crosses the long gap")
+	# The marsh is wet, and its banks keep the water in.
+	var wet := ValleyWater.pond_cells(world, Geo.MARSH_WATER)
+	var banks := Rect2(90, 170, 140, 126)
+	suite.check(wet.size() > 1000 and wet.keys().all(func(cell: Vector2i) -> bool: return banks.has_point(Vector2(cell) * ValleyWater.CELL)), "the marsh holds its water (%d cells)" % wet.size())
 
 
 static func _clear_finds(holder: Node) -> void:
