@@ -24,6 +24,17 @@ uniform vec3 trousers_paint = vec3(0.102, 0.081, 0.053);
 
 uniform float mouth_open = 0.0;  // GoblinMouth marks the triangles between the lips in UV2.
 
+// A blink: how shut the lids are, and where GoblinEyes says the eyes are on the body at rest.
+uniform float blink = 0.0;
+uniform vec2 eye_a = vec2(0.0);
+uniform vec2 eye_b = vec2(0.0);
+uniform vec2 eye_size = vec2(0.0);
+varying vec3 rest;
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+}
+
 float brightness(vec3 color) {
 	return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
@@ -54,8 +65,21 @@ void fragment() {
 	float round_off = sqrt(max(0.0, 1.0 - UV2.y * UV2.y));
 	float inside = step(0.5, UV2.x) * smoothstep(0.0, 0.08, 0.46 * round_off - abs(down - 0.48));
 	ALBEDO = mix(clamp(color, 0.0, 1.0), vec3(0.035, 0.006, 0.004), inside * smoothstep(0.05, 0.4, mouth_open));
+	float lid = 0.0;
+	if (blink > 0.0 && rest.z < -0.02) {
+		vec2 from = abs(rest.x - eye_a.x) < abs(rest.x - eye_b.x) ? eye_a : eye_b;
+		vec2 at = (rest.xy - from) / eye_size;
+		// The upper lid comes down and the lower one rises a little, and they meet low on the eye.
+		float upper = 1.0 - 1.45 * blink;
+		float lower = -1.0 + 0.55 * blink;
+		float covered = max(smoothstep(upper - 0.08, upper + 0.08, at.y), 1.0 - smoothstep(lower - 0.08, lower + 0.08, at.y));
+		lid = (1.0 - smoothstep(0.95, 1.2, length(at))) * covered;
+		vec3 skin_here = recolor(paint(skin_paint), paint(skin_paint), skin, 1.0);
+		float lash = 1.0 - smoothstep(0.04, 0.22, abs(at.y - upper - 0.05 * at.x * at.x));
+		ALBEDO = mix(ALBEDO, skin_here * (0.92 - 0.12 * dot(at, at)) * (1.0 - 0.65 * lash), lid);
+	}
 	vec3 orm = texture(orm_map, UV).rgb;
-	ROUGHNESS = orm.g;
+	ROUGHNESS = mix(orm.g, 0.7, lid);
 	METALLIC = orm.b;
-	NORMAL_MAP = texture(normal_map, UV).rgb;
+	NORMAL_MAP = mix(texture(normal_map, UV).rgb, vec3(0.5, 0.5, 1.0), lid);
 }
