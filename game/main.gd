@@ -206,6 +206,7 @@ func _ready() -> void:
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.send = send
 	order_board.closed.connect(func() -> void: _pause_player(false))
 	add_child(order_board)
 	main_menu.settings_manager = settings_manager
@@ -279,6 +280,7 @@ func open_workbench() -> void:
 func open_orders() -> void:
 	order_board.world = world
 	_pause_player(true)
+	order_board.pictures = builder.hud.pictures()
 	order_board.open()
 
 
