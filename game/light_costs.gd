@@ -19,6 +19,8 @@ const PLACES := [
 var game: Node  # main.gd
 var quality := "high"
 var windowed := false
+var step := ""  # "2/5" when "Run all measurements.bat" runs this as one of several steps.
+var _stamp := ""
 var settle := 0.5  # Seconds to wait after each switch.
 var seconds := 1.2  # Measured for each switch.
 var arrive := 4.0  # Let a place load first.
@@ -37,6 +39,8 @@ func _ready() -> void:
 			quality = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
+		elif arg.begins_with("--step="):
+			step = arg.get_slice("=", 1)
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	add_child(layer)
@@ -141,7 +145,13 @@ func _run() -> void:
 	_roads = Land.material().get_shader_parameter("road_count")
 	_soft = game._daylight.sun.light_angular_distance
 	var places: Array = []
+	var began := Time.get_ticks_msec()
+	var total := PLACES.size() * switches().size()
+	var done := 0
+	var said := "%sLighting costs on %s quality. The same places and switches are timed again at each quality." % [
+		"" if step == "" else "Step %s. " % step.replace("/", " of "), quality.to_upper()]
 	for place: Dictionary in PLACES:
+		var where := "Place %d of %d: %s" % [places.size() + 1, PLACES.size(), place.name]
 		_everything_on()
 		var player: CharacterBody3D = game.player
 		player.position = place.feet
@@ -149,13 +159,18 @@ func _run() -> void:
 		var way: Vector3 = place.look - (place.feet + Vector3.UP * player.STAND_EYE)
 		player.rotation.y = atan2(-way.x, -way.z)
 		player.camera.rotation.x = atan2(way.y, Vector2(way.x, way.z).length())
-		_label.text = "%s: loading" % place.name
+		_label.text = "%s\n%s, loading. Esc stops." % [said, where]
 		await get_tree().create_timer(arrive).timeout
 		var rows: Array = []
 		var full := await _time()
 		var on := full
-		for item: Array in switches():
-			_label.text = "%s, without: %s. Esc stops it." % [place.name, item[0]]
+		var items := switches()
+		for i in items.size():
+			var item: Array = items[i]
+			var left := ""
+			if done > 0:
+				left = " About %d min left in this step." % ceili((Time.get_ticks_msec() - began) / 60000.0 * (total - done) / done)
+			_label.text = "%s\n%s, switch %d of %d (%s off).%s Esc stops." % [said, where, i + 1, items.size(), item[0], left]
 			item[1].call()
 			var without := await _time()
 			_everything_on()
@@ -163,10 +178,11 @@ func _run() -> void:
 			var after := await _time()
 			rows.append({"part": item[0], "ms": (on + after) / 2.0 - without})
 			on = after
+			done += 1
 		places.append({"place": place.name, "gpu_ms": full, "parts": rows})
-	report = {"graphics_card": RenderingServer.get_video_adapter_name(), "quality": quality,
-		"resolution": "%dx%d" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "places": places}
-	_save()
+		report = {"graphics_card": RenderingServer.get_video_adapter_name(), "quality": quality,
+			"resolution": "%dx%d" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "places": places}
+		_save()  # After every place, so that stopping early keeps what is done.
 	finished.emit(report)
 	if get_tree().current_scene == game:
 		get_tree().quit(0)
@@ -205,13 +221,14 @@ static func text_of(data: Dictionary) -> String:
 
 func _save() -> void:
 	var text := text_of(report)
-	var stamp := Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
+	if _stamp == "":
+		_stamp = Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
 	var folders := [ProjectSettings.globalize_path("user://benchmark-results")]
 	if OS.has_feature("template"):
 		folders.push_front(OS.get_executable_path().get_base_dir().path_join("benchmark-results"))
 	for folder: String in folders:
 		DirAccess.make_dir_recursive_absolute(folder)
-		var file := FileAccess.open(folder.path_join("costs_%s_%s.txt" % [quality, stamp]), FileAccess.WRITE)
+		var file := FileAccess.open(folder.path_join("costs_%s_%s.txt" % [quality, _stamp]), FileAccess.WRITE)
 		if file != null:
 			file.store_string(text)
 			print(text, "Saved to ", folder)
@@ -220,4 +237,4 @@ func _save() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		get_tree().quit(0)
+		get_tree().quit(1)  # Stops "Run all measurements.bat" too.

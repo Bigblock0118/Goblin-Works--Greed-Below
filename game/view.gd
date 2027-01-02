@@ -34,7 +34,7 @@ var _signatures: Dictionary = {}
 var _ground: Ground  # The whole valley, made around the player as they go.
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
-var _incident_labels: Array[Label3D] = []
+var _incident_boards: Array[Node3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _last_hour := ""
 var _yard_grizzle: GoblinNpc = null
@@ -384,7 +384,7 @@ func _place_props(site_name: String) -> void:
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
-			light.position = Vector3(0.32, 0.9, 0)
+			light.position = Lanterns.CAMP_HOOK + Lanterns.FLAME
 			light.light_color = Color(1.0, 0.72, 0.35)
 			light.light_energy = 1.65 if bright else 0.55
 			light.omni_range = 8.5 if bright else 4.5
@@ -394,40 +394,12 @@ func _place_props(site_name: String) -> void:
 		elif kind == "banner":
 			holder.add_child(_make_banner_cloth())
 		elif kind == "sign":
-			var lbl := Label3D.new()
-			lbl.text = "Get the iron up here.\nHow is your problem."
-			lbl.font = Art.ui_font()
-			lbl.position = Vector3(0, 1.05, 0.10)
-			lbl.pixel_size = 0.0040
-			lbl.modulate = Color(0.93, 0.86, 0.70)
-			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-			lbl.outline_size = 8
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.width = 290.0
-			holder.add_child(lbl)
+			holder.add_child(Signs.lettering([["Get the iron up here", Vector3(0, 1.18, 0.0875), 0.2, 1.25], ["How is your problem", Vector3(0, 0.92, 0.0875), 0.2, 1.25]]))
 		elif kind == "order_board":
-			var lbl := Label3D.new()
-			lbl.text = "ORDERS"
-			lbl.font = Art.ui_font()
-			lbl.position = Vector3(0, 1.62, 0.10)
-			lbl.pixel_size = 0.0036
-			lbl.modulate = Color(0.93, 0.86, 0.70)
-			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-			lbl.outline_size = 8
-			holder.add_child(lbl)
+			holder.add_child(Signs.lettering([["Orders", Vector3(0, 1.62, 0.0875), 0.25, 1.1]]))
 		elif kind == "incident_board":
-			var lbl := Label3D.new()
-			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n0"
-			lbl.font = Art.ui_font()
-			lbl.position = Vector3(0, 1.36, 0.10)
-			lbl.pixel_size = 0.0036
-			lbl.modulate = Color(0.93, 0.86, 0.70)
-			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-			lbl.outline_size = 8
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.width = 290.0
-			holder.add_child(lbl)
-			_incident_labels.append(lbl)
+			_incident_boards.append(holder)
+			_chalk_up(holder, 0)
 		_scenery.add_child(holder)
 	if site_name == "yard":
 		# Interactive Camp Workbench, and the exposed ore vein (in open basin!). The quarry is a walk away, by the east gate.
@@ -539,9 +511,9 @@ func _make_prop_body(kind: String) -> Node3D:
 		"lantern":
 			var c := CylinderShape3D.new()
 			c.radius = 0.12
-			c.height = 1.35
+			c.height = 1.62
 			col.shape = c
-			col.position.y = 0.67
+			col.position.y = 0.81
 		_:
 			col.queue_free()
 			return body
@@ -796,45 +768,6 @@ func _place_conifers(o: Vector3) -> void:
 		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
-## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
-func _place_waysigns(holder: Node3D) -> void:
-	for entry: Array in [
-		[Vector3(46, 0, -10.5), 90.0, "QUARRY, south road\nMOUNTAIN, north road"],
-		[Vector3(200.5, 0, 45.5), 0.0, "QUARRY, behind you\nMARSH, downhill"],
-		[Vector3(209.5, 0, 54), -90.0, "GROVE and WORKSHOP, east\nCAMP, west"],
-		[Vector3(241, 0, 42.5), -45.0, "WORKSHOP, high road north\nGROVE, straight on"],
-		[Vector3(288, 0, 40.5), -90.0, "ROARING SINK\nMind the hole"],
-		[Vector3(182, -14.5, 189), -60.0, "SUNKEN DRAIN\nDown to the cavern"],
-		[Vector3(165, 36, -207), 180.0, "MOUNTAIN SEAM, up\nWORKSHOP, east road"],
-		[Vector3(376.5, 16, -106.5), -90.0, "RUINED WORKSHOP\nThe bridge is out"],
-		[Vector3(393.5, 18, -148.8), -90.0, "BRIDGE OUT. Oak holds 6 m,\nstrapped 14, steel 30"],
-		[Vector3(304, 12, -226.5), 60.0, "GORGE BOTTOM, down\nMOUNTAIN ROAD, up"],
-	] + Finds.SIGNS:
-		var at: Vector3 = entry[0]
-		var post := Node3D.new()
-		post.position = Vector3(at.x, world.land_top(at.x, at.z) - 0.05, at.z)
-		post.rotation_degrees.y = entry[1]
-		var board := MeshInstance3D.new()
-		board.mesh = Models.prop("sign")
-		board.visibility_range_end = 120.0
-		post.add_child(board)
-		for side: float in [0.0, 180.0]:
-			var text := Label3D.new()
-			text.text = entry[2]
-			text.font = Art.ui_font()
-			text.position = Vector3(0, 1.05, 0.10 if side == 0.0 else -0.10)
-			text.rotation_degrees.y = side
-			text.pixel_size = 0.0034
-			text.modulate = Color(0.93, 0.86, 0.70)
-			text.outline_modulate = Color(0.14, 0.09, 0.04)
-			text.outline_size = 8
-			text.width = 330.0
-			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			text.visibility_range_end = 30.0
-			post.add_child(text)
-		holder.add_child(post)
-
-
 ## Pines along the roads between the sites, the same ones for every player.
 func shake_wild_tree(id: int) -> void:
 	if _forest != null:
@@ -842,9 +775,20 @@ func shake_wild_tree(id: int) -> void:
 
 
 func set_incident_days(days: int) -> void:
-	for lbl: Label3D in _incident_labels:
-		if is_instance_valid(lbl):
-			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n%d" % maxi(0, days)
+	for board: Node3D in _incident_boards:
+		if is_instance_valid(board):
+			_chalk_up(board, maxi(0, days))
+
+
+func _chalk_up(board: Node3D, days: int) -> void:
+	if board.get_meta("days", -1) == days:
+		return
+	if board.has_meta("days"):
+		board.get_node("Words").free()
+	board.set_meta("days", days)
+	var words := Signs.lettering([["Days since", Vector3(0, 1.62, 0.0875), 0.22, 1.1], ["last incident", Vector3(0, 1.36, 0.0875), 0.22, 1.3], [str(days), Vector3(0, 1.10, 0.0875), 0.24, 1.1]])
+	words.name = "Words"
+	board.add_child(words)
 
 
 func _place_pickups() -> void:
@@ -1081,7 +1025,7 @@ func refresh() -> void:
 		_steps.clear()
 		_yard_grizzle = null
 		_lantern_lights.clear()
-		_incident_labels.clear()
+		_incident_boards.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
 		_npcs.clear()
@@ -1351,7 +1295,7 @@ func _show_ground() -> void:
 	if _ground == null:
 		_ground = Ground.new(world)
 		add_child(_ground)
-		_place_waysigns(_ground)
+		Signs.build(_ground, world.land_top)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world)
 		HotPools.build(_ground)
@@ -1439,17 +1383,17 @@ func _sync_parts() -> void:
 			if spec.k in ["torch", "post_lantern", "work_lamp"]:
 				var l := OmniLight3D.new()
 				if spec.k == "torch":
-					l.position = Vector3(0.0, 0.24, 0.0)
+					l.position = Lanterns.TORCH_FLAME
 					l.light_color = Color(1.0, 0.64, 0.28)
 					l.light_energy = 1.45
 					l.omni_range = 7.5
 				elif spec.k == "post_lantern":
-					l.position = Vector3(0.11, 0.36, 0.0)
+					l.position = Lanterns.POST_HOOK + Lanterns.FLAME * Lanterns.POST_SIZE
 					l.light_color = Color(1.0, 0.76, 0.40)
 					l.light_energy = 1.85
 					l.omni_range = 11.5
 				else:
-					l.position = Vector3(0.0, -0.08, 0.0)
+					l.position = Lanterns.WORK_FLAME
 					l.light_color = Color(1.0, 0.86, 0.60)
 					l.light_energy = 2.35
 					l.omni_range = 15.5
