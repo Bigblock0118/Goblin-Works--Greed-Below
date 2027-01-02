@@ -44,6 +44,7 @@ static func _alone(suite: SceneTree) -> void:
 	suite.check(cart != 0 and world.tracks().size() == 1, "a track with a corner, and a cart on it")
 	if cart == 0:
 		return
+	_seats(suite, game, cart)
 	game.builder.build_mode = false
 	await suite.aim_from(player, world.pose(cart).origin + Vector3(0, -0.3, 2.0), world.pose(cart).origin)
 	suite.check(game.builder.aimed_id == cart, "the player can aim at it")
@@ -54,7 +55,7 @@ static func _alone(suite: SceneTree) -> void:
 	Haulers._key(KEY_W, true)
 	await suite.frames(70)
 	var speed := world.cart_speed(cart)
-	var off: float = player.position.distance_to(game.riding._seat_of(cart, game.riding.seat, game.riding._top))
+	var off: float = player.position.distance_to(game.riding._place(cart, game.riding._spot))
 	suite.check(speed > 1.0 and off < 0.15, "W pumps it along, and the rider stays in the seat (%.1f m/s, %.2f m)" % [speed, off])
 	Haulers._key(KEY_W, false)
 	Haulers._key(KEY_S, true)
@@ -102,6 +103,40 @@ static func _alone(suite: SceneTree) -> void:
 	await suite.frames(2)
 
 
+## Room for everybody: four on the bare bed, and one to a barrel.
+static func _seats(suite: SceneTree, game: Node3D, cart: int) -> void:
+	var world: World = game.world
+	var apart := func(spots: Array) -> float:
+		var near := INF
+		for i in spots.size():
+			for j in i:
+				near = minf(near, spots[i].at.distance_to(spots[j].at))
+		return near
+	var bare: Array = game.riding._spots(cart)
+	suite.check(bare.all(func(spot: Dictionary) -> bool: return spot.get("perch") == "edge") and apart.call(bare) > 0.65, "four sit on the bare cart, two a side")
+	var pose := world.pose(cart)
+	var bins: Array[int] = []
+	for x: float in [-0.4, 0.4]:
+		bins.append(Examples._put(world, "bin", pose * Vector3(x, 0.7, 0), {"on": cart}))
+	var tubs: Array = game.riding._spots(cart).filter(func(spot: Dictionary) -> bool: return not spot.is_empty())
+	suite.check(0 not in bins and tubs.size() == 2 and tubs.all(func(spot: Dictionary) -> bool: return spot.perch == "tub") and apart.call(tubs) > 0.75, "with two barrels on it, each holds one goblin")
+	for kind: String in GoblinBody.KINDS:
+		var goblin := Goblin.new()
+		game.add_child(goblin)
+		goblin.become(kind)
+		goblin.aboard = true
+		goblin.perch = "tub"
+		goblin.sit(Transform3D.IDENTITY)
+		goblin._sit_aboard()
+		var off := 0.0
+		for side: String in ["left", "right"]:
+			var hand: Transform3D = goblin.skeleton.get_bone_global_pose(goblin._bones[side + "_hand"])
+			off = maxf(off, hand.origin.distance_to(Vector3(-Goblin.RIM_OUT if side == "left" else Goblin.RIM_OUT, Goblin.RIM, -0.04)))
+		suite.check(off < 0.13, "%s has both hands on the rim (%.2f m)" % [kind, off])
+		goblin.free()
+	suite.check(game.send({"c": "remove", "ids": bins}) == "", "and the barrels come off again")
+
+
 static func _together(suite: SceneTree) -> void:
 	var host := await Rails._seat(suite, "RideHost")
 	var guest := await Rails._seat(suite, "RideGuest")
@@ -129,7 +164,7 @@ static func _together(suite: SceneTree) -> void:
 	var apart: float = host.world.pose(cart).origin.distance_to(guest.world.pose(cart).origin)
 	suite.check(apart < 0.35, "and both see it in the same place (%.2f m)" % apart)
 	var seen: Goblin = host._avatars.values()[0]
-	suite.check(seen.aboard and seen.position.distance_to(host.riding._seat_of(cart, guest.riding.seat, guest.riding._top)) < 0.15, "the host sees the guest sitting behind them")
+	suite.check(seen.aboard and seen.position.distance_to(host.riding._place(cart, guest.riding._spot)) < 0.15, "the host sees the guest sitting behind them")
 	Haulers._key(KEY_W, false)
 	Haulers._key(KEY_S, true)
 	await suite.frames(60)

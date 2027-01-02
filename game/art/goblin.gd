@@ -7,6 +7,9 @@ const TURN_RATE := 8.0  # The fastest it swings round, in radians a second.
 const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
 const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
 const SEAT_TOP := 0.335  # The top of a hauler's bench, above where its driver's feet go.
+const EDGE := 0.2  # From a seat on a mine cart to the edge that its knees go over.
+const RIM := 0.19  # How high the rim of a full bin is above the ore that it sits on,
+const RIM_OUT := 0.37  # and how far out.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 const DUCK_DROP := 0.17  # How far the hips sink in a crouch, in metres.
 const DUCK_LEAN := 0.6
@@ -45,6 +48,9 @@ var driving := false  # Sitting on a hauler, pedalling.
 var aboard := false  # Sitting on a mine cart. riding.gd keeps it in its seat.
 var thrill := 0.0  # How fast that goes: at 1 its arms are in the air.
 var sway := 0  # Which way it leans there: -1 left, 1 right.
+var perch := "flat"  # How it sits there: "edge" with its legs over one, "tub" on a full barrel, or "flat".
+var waves := "right"  # The hand that it lets go with. The other one holds on.
+var heading := 0.0  # The way it was last said to look. Its seat turns the rest of it.
 var _swayed := 0.0
 var crouched := false  # Ducking: bent knees and head down.
 var airborne := false  # Known to be off the ground, as for another player's jump.
@@ -88,6 +94,11 @@ func become(new_kind: String) -> void:
 
 
 func go(at: Vector3, yaw: float) -> void:
+	heading = yaw
+	if aboard and _placed:
+		return  # Its seat says where it is.
+	if rotation.x != 0.0 or rotation.z != 0.0:
+		rotation = Vector3(0, rotation.y, 0)
 	_goal = at
 	_yaw = yaw
 	if not _placed or position.distance_to(at) > 4.0:
@@ -147,9 +158,11 @@ func _process(delta: float) -> void:
 		return
 	var before := position
 	var faced := rotation.y
-	position = position.lerp(_goal, 1.0 - exp(-CATCH_UP * delta))
+	if not aboard:
+		position = position.lerp(_goal, 1.0 - exp(-CATCH_UP * delta))
 	var swing := angle_difference(rotation.y, _yaw) * (1.0 - exp(-CATCH_UP * delta))
-	rotation.y += clampf(swing, -TURN_RATE * delta, TURN_RATE * delta)
+	if not aboard:
+		rotation.y += clampf(swing, -TURN_RATE * delta, TURN_RATE * delta)
 	var moved := (position - before) / delta
 	var flat := Vector2(moved.x, moved.z)
 	var turned := angle_difference(faced, rotation.y) / delta
@@ -182,7 +195,7 @@ func _process(delta: float) -> void:
 		_sit(_step)
 	elif aboard:
 		_swayed = lerpf(_swayed, float(sway), 1.0 - exp(-9.0 * delta))
-		_sit_low()
+		_sit_aboard()
 	if doing != "":
 		GoblinJobs.apply(self, doing, _time)
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
@@ -357,7 +370,9 @@ func is_still() -> bool:
 
 func _look_round(delta: float) -> void:
 	var want := 0.0
-	if glance.is_finite():
+	if aboard:
+		want = clampf(angle_difference(rotation.y, heading), -1.5, 1.5) * 0.72
+	elif glance.is_finite():
 		var way := to_local(glance)
 		var turn := atan2(-way.x, -way.z)
 		# Not over its own shoulder.
@@ -454,26 +469,58 @@ func _sit(step: float) -> void:
 		_turn(side + "_hand", 0.0, 0.0, 0.0)
 
 
-## Puts it in its seat at once, as it moves with that.
-func sit(at: Vector3) -> void:
-	position = at
-	_goal = at
+## Puts it in its seat at once, as it moves with that and tips with it.
+func sit(at: Transform3D) -> void:
+	transform = at
+	_goal = at.origin
+	_yaw = rotation.y
+	_placed = true
 
 
-## On the bed of a mine cart, legs out in front. It holds on, until it goes fast enough to cheer.
-func _sit_low() -> void:
-	skeleton.set_bone_pose_position(_bones.hips, Vector3(0, 0.13, 0.1))
-	_turn("hips", 0.0, 0.0, -_swayed * 0.16)
-	_turn("spine", lerpf(-0.1, 0.12, thrill), 0.0, -_swayed * 0.24)
-	var wave := sin(_time * 9.0) * 0.18 * thrill
+## Where the seat ends, its knees go over the edge. Every body has other legs, so each slides
+## back or forth until they do. Hands hold the barrel's rim or its knees. Going fast, one lets go.
+func _sit_aboard() -> void:
+	var sits: Vector3 = GoblinBody.ABOUT[kind].sits
+	var thigh := skeleton.get_bone_rest(_bones.left_shin).origin
+	var back := {"edge": Vector2(thigh.y, thigh.z).length() - EDGE - sits.z, "tub": 0.07}.get(perch, 0.1) as float
+	skeleton.set_bone_pose_position(_bones.hips, Vector3(0, sits.x, back))
+	# The head turns the way it looks, and the back helps.
+	var ahead := clampf(angle_difference(rotation.y, heading), -1.5, 1.5)
+	_turn("hips", 0.0, 0.0, -_swayed * 0.1)
+	_turn("spine", lerpf(-0.14, 0.05, thrill), ahead * 0.14, -_swayed * 0.2)
+	_turn("chest", -0.04, ahead * 0.14, -_swayed * 0.1)
+	_turn("head", 0.1, 0.0, _swayed * 0.15)
 	for side: String in ["left", "right"]:
 		var out := -1.0 if side == "left" else 1.0
-		_turn(side + "_leg", 1.45, 0.0, out * 0.14)
-		_turn(side + "_shin", -0.35, 0.0, 0.0)
-		_turn(side + "_foot", 0.1, 0.0, 0.0)
-		_turn(side + "_arm", lerpf(0.5, 2.7, thrill) + wave * out, 0.0, out * lerpf(0.25, 0.35, thrill))
-		_turn(side + "_forearm", lerpf(0.45, 0.15, thrill), 0.0, 0.0)
-		_turn(side + "_hand", 0.0, 0.0, 0.0)
+		var jolt := sin(_time * 7.0 + out) * (0.03 + 0.1 * thrill)
+		match perch:
+			"edge":
+				_turn(side + "_leg", 1.5, 0.0, out * 0.1)
+				_turn(side + "_shin", -1.25 + jolt * 2.0, 0.0, 0.0)
+				_turn(side + "_foot", -0.15 - jolt, 0.0, 0.0)
+			"tub":
+				_turn(side + "_leg", 1.95, 0.0, out * 0.12)
+				_turn(side + "_shin", -0.5 + jolt, 0.0, 0.0)
+				_turn(side + "_foot", 0.1, 0.0, 0.0)
+			_:
+				_turn(side + "_leg", 1.45, 0.0, out * 0.14)
+				_turn(side + "_shin", -0.2, 0.0, 0.0)
+				_turn(side + "_foot", 0.1, 0.0, 0.0)
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		if perch == "tub":
+			GoblinGrip.reach(self, side, Vector3(out * RIM_OUT, RIM, -0.04), Vector3(out, -0.5, -0.5), Vector3(-out * 0.5, -1, 0), Vector3(out, 0.2, 0.9))
+		else:
+			var knee := skeleton.get_bone_global_pose(_bones[side + "_shin"]).origin
+			if sits.y > 0.15:  # Around the belly, to the sides of its legs.
+				GoblinGrip.reach(self, side, knee + Vector3(out * 0.13, 0.07, 0.02), Vector3(0, -0.6, -1), Vector3(-out, -0.5, 0), Vector3(out, 0, 0.6))
+			else:
+				GoblinGrip.reach(self, side, knee + Vector3(-out * 0.02, sits.y, 0.03), Vector3(-out * 0.3, -0.35, -1), Vector3(0, -1, 0), Vector3(out, -0.2, 0.5))
+		if side == waves and thrill > 0.0:
+			var wave := sin(_time * 9.0) * 0.16
+			for bone: Array in [["_arm", Vector3(2.75 + wave, 0, out * 0.2)], ["_forearm", Vector3(0.2, 0, 0)], ["_hand", Vector3(0, 0, wave)]]:
+				var held := skeleton.get_bone_pose_rotation(_bones[side + bone[0]])
+				skeleton.set_bone_pose_rotation(_bones[side + bone[0]], held.slerp(Quaternion.from_euler(bone[1]), smoothstep(0.0, 1.0, thrill)))
 
 
 ## Height of the lowest heel or toe above the goblin's origin.

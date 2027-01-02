@@ -5,7 +5,9 @@ extends Node
 ## The host's rules roll the cart (../factory/rules/src/ride.rs). This only says what the rider does.
 
 const World := preload("res://world.gd")
-const SEATS: Array[Vector2] = [Vector2(0.42, -0.27), Vector2(-0.42, 0.27), Vector2(0.42, 0.27), Vector2(-0.42, -0.27)]
+const SEATS: Array[Vector2] = [Vector2(0.4, -0.35), Vector2(-0.4, 0.35), Vector2(0.4, 0.35), Vector2(-0.4, -0.35)]
+const BED_EDGE := 0.55  # How far out the edge of the bare bed is.
+const ORE_TOP := 0.2  # Above the middle of a bin.
 const EYE := 0.68  # Above the seat.
 const SEND_EVERY := 0.1
 const REACH := 4.0
@@ -21,14 +23,14 @@ var others: Dictionary = {}  # peer id -> {cart, seat, lean}
 
 var _wait := 0.0
 var _since := 0.0  # Seconds aboard.
-var _top := 0.0  # Of whatever is under the seat, above the middle of the cart.
+var _spot: Dictionary = {}  # The seat, as _spots() gives it.
 var _facing := 0.0
 var _ahead := 1.0  # Which way along the cart the rider looks.
 var _lean := 0
 var _braking := false  # Until the key is let go, so that it stops instead of going back.
 var _going := Vector3.ZERO
 var _pulled := Vector3.ZERO  # Which way the corner turns them, and how hard.
-var _tops: Dictionary = {}  # peer id -> as _top
+var _others_spots: Dictionary = {}  # peer id -> as _spot
 
 
 func _ready() -> void:
@@ -80,43 +82,72 @@ func get_on(cart: int) -> bool:
 
 func _sit_at(number: int) -> void:
 	seat = number
-	_top = _top_under(riding, seat)
+	_spot = _spots(riding)[seat]
 
 
 ## The nearest seat to the player that nobody has, or -1.
 func _free_seat(cart: int) -> int:
 	var best := -1
 	var near := INF
+	var spots := _spots(cart)
 	for i in SEATS.size():
+		if spots[i].is_empty():
+			continue
 		if others.values().any(func(other: Dictionary) -> bool: return other.cart == cart and other.seat == i):
 			continue
-		var at: Vector3 = game.world.pose(cart) * Vector3(SEATS[i].x, 0.3, SEATS[i].y)
+		var at: Vector3 = _place(cart, spots[i])
 		if at.distance_to(game.player.position) < near:
 			near = at.distance_to(game.player.position)
 			best = i
 	return best
 
 
-## The height of what there is to sit on: the cart's bed, or whatever is built on it.
-func _top_under(cart: int, number: int) -> float:
+## The four seats, each {at, way, perch} as the cart sees it: where, which way the rider's front goes
+## (x is along the track, and turns with the rider), and Goblin.perch. Empty if something is in the way.
+## On the bare bed or a deck, two sit on each side with their legs over the edge. Anything else on the
+## cart takes one goblin, so nobody sits in anybody's lap.
+func _spots(cart: int) -> Array[Dictionary]:
 	var world: World = game.world
 	var pose := world.pose(cart)
-	var top: float = World.size_of(world.part(cart)).y * 0.5
+	var bed: float = World.size_of(world.part(cart)).y * 0.5
+	var things: Array[Dictionary] = []
 	for id: int in world.assembly(cart):
 		if id == cart or world.driver_of(id) != world.driver_of(cart):
 			continue
 		var half: Vector3 = World.size_of(world.part(id)) * 0.5
 		var at := pose.affine_inverse() * world.pose(id)
-		var reach := Vector3(absf(at.basis.x.x) * half.x + absf(at.basis.y.x) * half.y + absf(at.basis.z.x) * half.z,
+		things.append({"id": id, "k": world.part(id).k, "at": at.origin, "reach": Vector3(
+				absf(at.basis.x.x) * half.x + absf(at.basis.y.x) * half.y + absf(at.basis.z.x) * half.z,
 				absf(at.basis.x.y) * half.x + absf(at.basis.y.y) * half.y + absf(at.basis.z.y) * half.z,
-				absf(at.basis.x.z) * half.x + absf(at.basis.y.z) * half.y + absf(at.basis.z.z) * half.z)
-		if absf(at.origin.x - SEATS[number].x) < reach.x and absf(at.origin.z - SEATS[number].y) < reach.z:
-			top = maxf(top, at.origin.y + reach.y)
-	return top
+				absf(at.basis.x.z) * half.x + absf(at.basis.y.z) * half.y + absf(at.basis.z.z) * half.z)})
+	var out: Array[Dictionary] = []
+	var taken: Array[int] = []
+	for spot in SEATS:
+		var side := signf(spot.y)
+		var on: Dictionary = {}
+		for thing in things:
+			if absf(thing.at.x - spot.x) < thing.reach.x + 0.1 and absf(thing.at.z - spot.y) < thing.reach.z + 0.1 \
+					and (on.is_empty() or thing.at.y + thing.reach.y > on.at.y + on.reach.y):
+				on = thing
+		if on.is_empty() or on.k == "deck" and on.reach.y < 0.2:
+			var edge: float = BED_EDGE if on.is_empty() else on.at.z * side + on.reach.z
+			out.append({"at": Vector3(spot.x, bed if on.is_empty() else on.at.y + on.reach.y, (edge - Goblin.EDGE) * side), "way": Vector2(0.3, side), "perch": "edge"})
+			continue
+		if on.id in taken:
+			out.append({})
+			continue
+		taken.append(on.id)
+		# Whoever has something in front turns aside, to have room for their legs.
+		var blocked := func(way: float) -> bool:
+			return things.any(func(other: Dictionary) -> bool: return (other.at.x - on.at.x) * way > 0.3 and absf(other.at.z - on.at.z) < 0.5 and other.at.y + other.reach.y > on.at.y)
+		var tub: bool = on.k == "bin"
+		out.append({"at": on.at + Vector3.UP * (ORE_TOP if tub else on.reach.y), "way": Vector2(1, 0), "perch": "tub" if tub else "flat",
+				"aside": {1.0: side if blocked.call(1.0) else 0.0, -1.0: side if blocked.call(-1.0) else 0.0}})
+	return out
 
 
-func _seat_of(cart: int, number: int, top: float) -> Vector3:
-	return game.world.pose(cart) * Vector3(SEATS[number].x, top, SEATS[number].y)
+func _place(cart: int, spot: Dictionary) -> Vector3:
+	return game.world.pose(cart) * (spot.at as Vector3)
 
 
 ## What others need to draw this player on a cart, on top of Player.stance(). 0 if on none.
@@ -135,7 +166,7 @@ func heard(peer: int, told: int) -> void:
 	var number := told >> 3 & 3
 	var was: Dictionary = others.get(peer, {})
 	if was.is_empty() or was.cart != cart or was.seat != number:
-		_tops[peer] = _top_under(cart, number) if not game.world.part(cart).is_empty() else 0.3
+		_others_spots[peer] = {} if game.world.part(cart).is_empty() else _spots(cart)[number]
 	others[peer] = {"cart": cart, "seat": number, "lean": (told >> 5 & 3) - 1}
 
 
@@ -145,7 +176,7 @@ func left(peer: int) -> void:
 
 func _forget(peer: int) -> void:
 	others.erase(peer)
-	_tops.erase(peer)
+	_others_spots.erase(peer)
 
 
 ## Sat on the cart as it is here, as word of where they are is always a little old.
@@ -155,7 +186,23 @@ func _seat_others() -> void:
 		if not game._avatars.has(peer) or game.world.part(on.cart).is_empty():
 			continue
 		var goblin: Goblin = game._avatars[peer]
-		goblin.sit(_seat_of(on.cart, on.seat, _tops[peer]))
+		if _others_spots[peer].is_empty():
+			_others_spots[peer] = _spots(on.cart)[on.seat]
+			if _others_spots[peer].is_empty():
+				continue
+		var spot: Dictionary = _others_spots[peer]
+		var pose: Transform3D = game.world.pose(on.cart)
+		var along := (-Basis(Vector3.UP, goblin.heading).z).dot(pose.basis.x)
+		if absf(along) > 0.25 or not spot.has("ahead"):
+			spot.ahead = 1.0 if along >= 0.0 else -1.0
+		var way := Vector2(spot.way.x * spot.ahead, spot.way.y)
+		if spot.has("aside") and spot.aside[spot.ahead] != 0.0:
+			way = Vector2(0.6 * spot.ahead, 0.8 * spot.aside[spot.ahead])
+		var yaw := atan2(-way.x, -way.y)
+		spot.yaw = lerp_angle(spot.get("yaw", yaw), yaw, 0.15)
+		goblin.perch = spot.perch
+		goblin.waves = "left" if on.seat % 2 == 0 else "right"
+		goblin.sit(pose * Transform3D(Basis(Vector3.UP, spot.yaw), spot.at))
 		goblin.thrill = clampf((absf(game.world.cart_speed(on.cart)) - 4.5) / 4.0, 0.0, 1.0)
 		goblin.sway = on.lean
 
@@ -167,7 +214,7 @@ func get_off() -> void:
 		_leap(_going + ahead * 2.0 + Vector3.UP * 3.2)
 		return
 	var pose: Transform3D = game.world.pose(riding)
-	var top := _seat_of(riding, seat, _top)
+	var top := _place(riding, _spot)
 	_stand_up()
 	var near := signf(SEATS[seat].y)
 	for side: float in [near, -near]:
@@ -227,7 +274,7 @@ func _physics_process(delta: float) -> void:
 	var cart := world.pose(riding)
 	var was_going := _going
 	_going = cart.basis.x * world.cart_speed(riding)
-	player.position = _seat_of(riding, seat, _top)
+	player.position = _place(riding, _spot)
 	# The player turns with it, and can still look around.
 	var now := cart.basis.get_euler().y
 	player.rotation.y += angle_difference(_facing, now)
