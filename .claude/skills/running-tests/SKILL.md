@@ -1,0 +1,50 @@
+---
+name: running-tests
+description: Use before running any test, to pick which tests a change needs, when a test fails, or when writing a new suite or a test that hosts a game.
+---
+
+# Running tests
+
+Build first: `sh factory/build.sh` (a fresh container: `sh tools/cloud-setup.sh`, which cloud sessions start by themselves). After new scripts or art: `godot --headless --path game --import`.
+
+## What to run
+| Changed | Run |
+|---|---|
+| `factory/` rules or land | `cargo test -p factory-rules -p factory-land` in `factory/`, then the game suite |
+| `game/` scripts, UI, scenes | the game suite |
+| Sounds or voices | the audio suite (and the game suite for voice lines) |
+| `game/benchmark.gd` | the benchmark suite |
+| Docs only | nothing |
+| Before a pull request | Rust tests and every suite |
+
+```
+godot --headless --fixed-fps 60 --path game --script res://tests/run_tests.gd            # game
+godot --headless --fixed-fps 60 --path game --script res://tests/run_audio_tests.gd      # audio
+godot --headless --fixed-fps 60 --path game --script res://tests/run_benchmark_tests.gd  # benchmark
+GODOT=$(command -v godot) tools/test-game.sh                                             # every suite
+```
+The suites are `game/tests/run_*.gd`; list them, as there may be more than shown here. A suite passed only if it ends with `RESULT: PASS` and exits 0.
+
+## Rules
+- One run at a time on a computer: copies share the save folder and ports. (`test-game.sh` gives its own suites separate save folders, not separate ports.)
+- After a failure, re-run only what failed: one suite, or `cargo test -p factory-rules --test history <name>`. Don't repeat a passing full run.
+- Never change a test just to get past it.
+- Tests write only their own `user://test_*` files (`game/tests/save_safety.gd`).
+
+## New tests
+- A new suite is `game/tests/run_<name>.gd`, ending in `RESULT: PASS` and exit code 0. `test-game.sh` picks it up.
+- `tools/goblinworks.ps1 finish` runs only `run_tests.gd`, so call a check from there if it must run in both.
+
+## Ports in use
+| Port | Used by |
+|---|---|
+| 24567 | the game (`Net.PORT`) |
+| 24599 | `tests/run_tests.gd` |
+| 24601, 24602 | `tests/review_gates.gd` |
+| 24603 | `tests/tutorial.gd` |
+| 24613 | `tests/creature_gates.gd` |
+| 24615 | `tests/rails.gd`, then `tests/haulers.gd` (one after the other) |
+| 24616 | `tests/creator_saves.gd` |
+| 24621, 24622 | `tests/coop_sync.gd` (host, lossy link) |
+
+A new test that hosts takes an unused port. Add it here.
