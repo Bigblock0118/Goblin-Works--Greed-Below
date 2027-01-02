@@ -126,6 +126,9 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 	var grizzle: Node = game.view._npcs["grizzle"]
 	# Night falls: the crew turns in by the soup, and is up again in the morning.
 	var cooked := w.execute({"c": "place", "k": "soup_cauldron", "p": o + Vector3(1, 12.55, -13)})
+	# You sit just past his place, and he comes at it from the same side every run.
+	game.player.position = o + Vector3(3.4, 12.1, -13.6)
+	grizzle._pos = grizzle.to_local(o + Vector3(1.0, 12.0, -11.0))
 	game.time_of_day = 0.9
 	var slept := false
 	for i in 60 * 20:
