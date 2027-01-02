@@ -55,6 +55,13 @@ static func land(site: String) -> Array[Dictionary]:
 	if site == "yard":
 		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
 		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
+		# Collapsed mine chamber (player + Grizzle start inside at X=16, Z=15 and dig north through Z=8..11.4).
+		out.append(_block(Vector3(9.5, -1.5, 9.0), Vector3(13.5, 6.5, 22.0), Soil.ROCK, 0.9, 0.3))
+		out.append(_block(Vector3(18.5, -1.5, 9.0), Vector3(22.5, 6.5, 22.0), Soil.ROCK, 0.9, 0.3))
+		out.append(_block(Vector3(9.5, -1.5, 17.8), Vector3(22.5, 6.5, 22.0), Soil.ROCK, 0.9, 0.3))
+		out.append(_block(Vector3(9.5, 3.0, 9.0), Vector3(22.5, 6.8, 22.0), Soil.ROCK, 0.9, 0.3))
+		# Cave-in rubble blocking the tunnel exit.
+		out.append(_block(Vector3(12.8, -1.0, 8.2), Vector3(19.2, 3.6, 11.4), Soil.EARTH, 0.7, 0.6))
 	elif site == "quarry":
 		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))
 		# Shoulders on either side of the face.

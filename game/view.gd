@@ -61,8 +61,9 @@ func _place_props(site_name: String) -> void:
 			["crate", Vector3(-3.2, 0, 2.5), 18.0],
 			["crate", Vector3(-3.8, 0, 1.9), -12.0],
 			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
-			["lantern", Vector3(-3.6, 0, -2.5), 35.0],
-			["ruined_gear", Vector3(4.5, 0, 3.2), 25.0],
+			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0],
+			["lantern", Vector3(14.2, 0.0, 15.8), 110.0],
+			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
 		]
 	elif site_name == "quarry":
 		items = [
@@ -126,7 +127,7 @@ func _place_props(site_name: String) -> void:
 func _place_pickups() -> void:
 	var o := Geo.origin("yard")
 	var pickups: Array = [
-		["dig", Vector3(0.0, 0.35, -0.4), Vector3(0, 20, 35)],
+		["dig", Vector3(16.6, 0.35, 13.2), Vector3(0, 20, 35)],
 		["fill", Vector3(-6.2, 0.35, 2.8), Vector3(0, -30, 30)],
 		["level", Vector3(-7.4, 0.35, 3.6), Vector3(0, 15, 25)],
 		["ramp", Vector3(-8.2, 0.35, 2.2), Vector3(0, 45, 20)],
@@ -152,7 +153,7 @@ func _place_pickups() -> void:
 func _place_npcs() -> void:
 	var o := Geo.origin("yard")
 	var npcs: Array = [
-		["grizzle", Vector3(-1.4, 0.0, -1.2), 2.4, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
+		["grizzle", Vector3(14.8, 0.0, 13.5), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
 		["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4}],
 		["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4}],
 	]

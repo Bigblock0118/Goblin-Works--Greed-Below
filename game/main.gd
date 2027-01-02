@@ -83,6 +83,7 @@ func _ready() -> void:
 
 
 	if get_tree().current_scene == self:
+		player.position = Vector3(16.0, 0.1, 15.0)
 		builder.start_tutorial()
 		if not FileAccess.file_exists(look_path):
 			open_creator()  # The first time anyone plays.

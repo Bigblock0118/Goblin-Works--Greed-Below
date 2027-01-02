@@ -301,9 +301,9 @@ func unlock_all() -> void:
 
 func tutorial_text() -> String:
 	match tutorial_step:
-		0: return "Grizzle: \"Oi! Grab me Pickaxe (E) and break up that dirt mound so we're not stuck!\""
-		1: return "Grizzle: \"Now whack that dirt/rock with Left-click! Put your back into it!\""
-		2: return "Grizzle: \"HA! Dust everywhere! Go talk to Splinter by the crates (E) for a Shovel.\""
+		0: return "Grizzle: \"Oi! Roof caved in! Grab me Pickaxe (E) and dig us out through that rubble!\""
+		1: return "Grizzle: \"Whack that cave-in ahead (Left-click) until we can walk outside!\""
+		2: return "Grizzle: \"Daylight! Step outside and talk to Splinter by the crates (E)!\""
 		3: return "Splinter: \"Take this Shovel, Rake & Grader! Move some dirt (Left-click), then see Clank.\""
 		4: return "Splinter: \"Tidy-ish! Now go talk to Clank by the right side (E) for the Builder's Wrench.\""
 		5: return "Clank: \"Press B for Build Mode, pick Deck (2), and Left-click to build! Then try the Quarry (F2)!\""
