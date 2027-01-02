@@ -38,6 +38,7 @@ var candidate: Dictionary = {}
 var problem := ""
 var aimed_id := 0
 var aimed_tag := ""
+var aimed_node: Object = null
 var hit_point := Vector3.ZERO
 var hit_normal := Vector3.UP
 var selected: Array = []
@@ -106,6 +107,7 @@ func aim(force_build := false) -> void:
 	candidate = {}
 	aimed_id = 0
 	aimed_tag = ""
+	aimed_node = null
 	problem = "Nothing in reach."
 	var camera: Camera3D = player.camera
 	var from := camera.global_position
@@ -116,6 +118,7 @@ func aim(force_build := false) -> void:
 		return
 	aimed_id = hit.collider.get_meta("part_id", 0)
 	aimed_tag = hit.collider.get_meta("tag", "")
+	aimed_node = hit.collider
 	hit_point = hit.position
 	hit_normal = hit.normal
 	if not build_mode and not force_build:
@@ -311,6 +314,8 @@ func tutorial_text() -> String:
 
 
 func _talk_npc(npc_name: String) -> void:
+	if aimed_node != null and aimed_node.has_method("speak"):
+		aimed_node.speak()
 	match npc_name:
 		"grizzle":
 			if not ("dig" in unlocked_tools):

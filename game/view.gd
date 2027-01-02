@@ -173,17 +173,23 @@ func _place_npcs(site_name: String) -> void:
 	var npcs: Array = []
 	if site_name == "yard":
 		npcs = [
-			["grizzle", Vector3(14.8, 0.0, 13.5), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
-			["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4}],
-			["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4}],
+			["grizzle", Vector3(15.2, 0.0, 13.4), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5},
+				[Vector3.ZERO, Vector3(1.8, 0.0, -0.3), Vector3(1.6, 0.0, 1.4), Vector3(-0.4, 0.0, 1.2)]],
+			["splinter", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4},
+				[Vector3.ZERO, Vector3(2.4, 0.0, 0.6), Vector3(1.5, 0.0, 2.6), Vector3(-1.2, 0.0, 1.8)]],
+			["clank", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4},
+				[Vector3.ZERO, Vector3(2.5, 0.0, -1.2), Vector3(1.2, 0.0, 2.2), Vector3(-1.5, 0.0, 0.8)]],
 		]
 	elif site_name == "quarry":
 		npcs = [
-			["grizzle", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5}],
+			["grizzle", Vector3(-2.5, 12.0, -11.5), 0.2, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5},
+				[Vector3.ZERO, Vector3(3.0, 0.0, 0.0), Vector3(1.5, 0.0, -1.5), Vector3(-2.0, 0.0, -0.5)]],
 		]
 	for entry: Array in npcs:
 		var npc := GoblinNpc.new()
-		npc.setup(entry[0], o + entry[1], entry[2], entry[3], player)
+		var patrol: Array[Vector3] = []
+		patrol.assign(entry[4])
+		npc.setup(entry[0], o + entry[1], entry[2], entry[3], player, patrol)
 		_scenery.add_child(npc)
 
 
