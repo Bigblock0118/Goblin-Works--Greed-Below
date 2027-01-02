@@ -35,7 +35,7 @@ macro_rules! goods {
 
 // A new material belongs in this list, or undo will not know about it.
 goods! {
-    ore raw_ore charcoal iron silk stone wood timber_spent spent sticks flint fiber rope fittings
+    ore drawn raw_ore charcoal iron silk stone wood timber_spent spent sticks flint fiber rope fittings
     mechanisms pitch torches canvas slime coal limestone steel slag clay brick cut_stone copper_ore
     copper rock_oil brass braided_cable raw_crystal crystal silver_ore silver slime_jars kegs
 }

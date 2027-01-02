@@ -11,6 +11,9 @@ const CLIMB_SPEED := 3.4
 const STAND_EYE := 1.15
 const CROUCH_EYE := 0.72
 const JUMP_SPEED := 4.5
+const HEAVY_JUMP_SPEED := 3.6  # A hop: about 0.65 m instead of 1 m.
+const STAND_HEIGHT := 1.3
+const CROUCH_HEIGHT := 0.85
 const MOUSE_SENSITIVITY := 0.0025
 const GROUND_ACCEL := 18.0
 const GROUND_DECEL := 22.0
@@ -27,6 +30,7 @@ var has_rag_chute := false
 var has_pot_helmet := false
 var on_zipline := false
 var on_ladder := false
+var crouched := false
 var riding := false  # Driving.gd keeps the player in a seat.
 var gliding := false
 var knockdown_timer := 0.0
@@ -49,6 +53,8 @@ var _zip_speed := 0.0
 var _zip_grace := 0.0
 var _zip_spark_wait := 0.0
 var _chute_mesh: MeshInstance3D = null
+var _shape := CollisionShape3D.new()
+var _capsule := CapsuleShape3D.new()
 
 
 func start_zipline(high_pt: Vector3, low_pt: Vector3) -> void:
@@ -69,13 +75,11 @@ func start_zipline(high_pt: Vector3, low_pt: Vector3) -> void:
 func _ready() -> void:
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(55.0)
-	var shape := CollisionShape3D.new()
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.3
-	capsule.height = 1.3
-	shape.shape = capsule
-	shape.position.y = 0.65
-	add_child(shape)
+	_capsule.radius = 0.3
+	_capsule.height = STAND_HEIGHT
+	_shape.shape = _capsule
+	_shape.position.y = STAND_HEIGHT * 0.5
+	add_child(_shape)
 	camera = Camera3D.new()
 	camera.position.y = 1.15
 	add_child(camera)
@@ -111,6 +115,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Ducks or stands up, feet where they are. Under something low it stays ducked.
+func _set_crouched(want: bool) -> void:
+	if want == crouched:
+		return
+	# Sweeping the ducked body upwards covers all the room that standing takes.
+	if not want and test_move(global_transform, Vector3.UP * (STAND_HEIGHT - CROUCH_HEIGHT)):
+		return
+	crouched = want
+	_capsule.height = CROUCH_HEIGHT if crouched else STAND_HEIGHT
+	_shape.position.y = _capsule.height * 0.5
+
+
+## What other players need to draw this one: 1 ducked, 2 off the ground.
+func stance() -> int:
+	var in_air := not riding and not on_zipline and not on_ladder and not is_on_floor()
+	return (1 if crouched else 0) + (2 if in_air else 0)
+
+
 ## Lifts the player onto a low edge in the way, such as a deck that lies on the ground.
 func _step_up(delta: float) -> void:
 	var ahead := Vector3(velocity.x, 0, velocity.z)
@@ -133,6 +155,11 @@ func _step_up(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		knockdown_timer = maxf(0.0, knockdown_timer - delta)
+	if riding or on_zipline:
+		# The seat or the cable holds them, whatever is overhead.
+		crouched = false
+		_capsule.height = STAND_HEIGHT
+		_shape.position.y = STAND_HEIGHT * 0.5
 	if riding:
 		camera.position = camera.position.lerp(Vector3(0, CROUCH_EYE + 0.2, 0), 1.0 - exp(-16.0 * delta))
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
@@ -164,9 +191,11 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
-	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL) and not Input.is_physical_key_pressed(KEY_Z) and not Input.is_physical_key_pressed(KEY_Y)
-	var sprinting := not frozen and not crouching and not sprint_blocked and not encumbered and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
-	var max_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else SPEED)
+	# Ctrl+Z and Ctrl+Y are undo and redo, so they don't start a crouch. One already held stays.
+	var undoing := Input.is_physical_key_pressed(KEY_Z) or Input.is_physical_key_pressed(KEY_Y)
+	_set_crouched(not frozen and not on_ladder and Input.is_physical_key_pressed(KEY_CTRL) and (crouched or not undoing))
+	var sprinting := not frozen and not crouched and not sprint_blocked and not encumbered and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
+	var max_speed := CROUCH_SPEED if crouched else (SPRINT_SPEED if sprinting else SPEED)
 	if encumbered:
 		max_speed *= 0.85
 	if knockdown_timer > 0.0:
@@ -208,8 +237,8 @@ func _physics_process(delta: float) -> void:
 		if has_rag_chute and _air_time > 0.22 and velocity.y < -2.8 and Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 			gliding = true
 			velocity.y = maxf(velocity.y, -3.1)
-	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and not encumbered and knockdown_timer <= 0.0:
-		velocity.y = JUMP_SPEED
+	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and knockdown_timer <= 0.0:
+		velocity.y = HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED
 		_air_time = 0.0
 	else:
 		_air_time = 0.0
@@ -253,8 +282,8 @@ func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.22, 1.0 - exp(-12.0 * delta))
 	elif is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
-		var bob_mult := 1.25 if sprinting else (0.75 if crouching else 1.0)
-		var bob_amp := 0.042 if sprinting else (0.02 if crouching else 0.032)
+		var bob_mult := 1.25 if sprinting else (0.75 if crouched else 1.0)
+		var bob_amp := 0.042 if sprinting else (0.02 if crouched else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
 		bob_y = sin(_walk_bob * 2.0) * bob_amp
 		var waddle: float = 0.016 if encumbered else 0.0
@@ -262,7 +291,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
-	var eye_base := 0.40 if knockdown_timer > 0.0 else (CROUCH_EYE if crouching else STAND_EYE)
+	var eye_base := 0.40 if knockdown_timer > 0.0 else (CROUCH_EYE if crouched else STAND_EYE)
 	var target_y := eye_base + bob_y + (0.0 if on_moving_lift else land_dip)
 	var eye_rate := 32.0 if on_moving_lift else 16.0
 	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-eye_rate * delta))

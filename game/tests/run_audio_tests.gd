@@ -223,6 +223,13 @@ func gameplay() -> void:
 	check(other.heard("placing_part") == heard_before + 1, "a second listener plays a remote place once")
 	other.queue_free()
 
+	sounds.music.wait = 0.0
+	await frames(4)
+	check(sounds.music.playing_name != "", "a music loop starts once the quiet is over")
+	sounds.set_volume("music", 0.0)
+	await frames(4)
+	check(sounds.music.get_node("Loop").volume_db <= -79.0, "the music volume setting silences it")
+
 	root.remove_child(yard)
 	yard.queue_free()
 	await frames(2)

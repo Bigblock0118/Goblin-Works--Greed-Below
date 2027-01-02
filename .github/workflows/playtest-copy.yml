@@ -62,7 +62,7 @@ jobs:
           "$godot" --headless --path game --export-release Windows "$PWD/playtest/Goblinworks/Goblinworks.exe"
           test -f playtest/Goblinworks/Goblinworks.exe
           test -f playtest/Goblinworks/goblin_factory.dll
-          cp "tools/playtest/README.txt" "tools/playtest/Run benchmark.bat" playtest/Goblinworks/
+          cp tools/playtest/* playtest/Goblinworks/
       # The exported game itself, on Windows: it has to get through the whole benchmark.
       - name: Run the benchmark quickly, without a screen
         shell: bash

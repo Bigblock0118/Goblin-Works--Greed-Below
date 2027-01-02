@@ -15,6 +15,7 @@ pub mod parts;
 mod rails;
 pub mod recipes;
 mod rods;
+pub mod seams;
 mod simulate;
 mod span;
 mod spin;
@@ -24,4 +25,5 @@ mod world;
 
 pub use commands::{Command, Place};
 pub use spin::Power;
+pub use walk::WaySearch;
 pub use world::{Machine, Save, Stock, Worker, World};

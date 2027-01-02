@@ -21,6 +21,7 @@ const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
 const Benchmark := preload("res://benchmark.gd")
+const WarmUp := preload("res://warm_up.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
@@ -40,6 +41,7 @@ var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
 var birds := Birds.new()
+var warm_up := WarmUp.new()
 var insects := Insects.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
@@ -126,6 +128,9 @@ func _ready() -> void:
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
+	warm_up.name = "WarmUp"
+	warm_up.game = self
+	add_child(warm_up)
 	insects.name = "Insects"
 	insects.game = self
 	add_child(insects)
@@ -521,6 +526,7 @@ func _apply_settings() -> void:
 			"high":
 				vp.msaa_3d = Viewport.MSAA_4X
 				vp.scaling_3d_scale = 1.0
+		warm_up.again()
 
 
 ## The world keeps running behind the creator, so a friend can carry on.
@@ -613,7 +619,7 @@ func run(command: Dictionary, actor := 1) -> String:
 func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
-	net.send_position(player.position, player.rotation.y)
+	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
 	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25
 	player.has_rag_chute = int(st.get("rag_chute_tier", 0)) >= 1 or not bool(st.get("gated", false))
@@ -707,12 +713,14 @@ func _physics_process(delta: float) -> void:
 	player.sprint_blocked = builder.build_mode
 
 
-func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
+func _on_peer_moved(id: int, at: Vector3, yaw: float, stance := 0) -> void:
 	if not _avatars.has(id):
 		var avatar := Goblin.new()
 		add_child(avatar)
 		_avatars[id] = avatar
 		GoblinLook.dress(avatar, _looks.get(id, GoblinLook.plain()))
+	_avatars[id].crouched = stance & 1 != 0
+	_avatars[id].airborne = stance & 2 != 0
 	_avatars[id].go(at, yaw)
 
 

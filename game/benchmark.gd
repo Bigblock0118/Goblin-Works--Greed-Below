@@ -1,20 +1,24 @@
 extends Node
 ## Times the game on this computer. Start it with "-- --benchmark": it visits the heavy places by
-## itself, measures every frame and writes a report. It plays in a sandbox and never saves, so the
-## player's saves and settings stay as they were.
+## itself, measures every frame and writes a report, with a picture of each place as this computer
+## draws it. It plays in a sandbox and never saves, so the player's saves and settings stay as they were.
 ##
-## More flags: --seconds=<per place>, --quality=low|medium|high (high if left out), --windowed.
+## More flags: --seconds=<per place>, --quality=low|medium|high (high if left out), --windowed,
+## --only=<places, with commas between>, and --pictures, which times nothing: it takes a picture of
+## each place and of the things close up.
 
 signal finished(report: Dictionary)
 
 const Geo := preload("res://geo.gd")
 const Examples := preload("res://examples.gd")
 const Creatures := preload("res://creatures/creatures.gd")
+const Watch := preload("res://benchmark_watch.gd")
 
 const SAVE := "user://goblinworks_benchmark.json"
 const BUILD_INFO := "res://build_info.json"  # Written when a playtest copy is made.
 const NOON := 0.45
 const TARGET_FPS := 60.0
+const LONGEST := 8  # Long frames of each place that the report explains.
 
 ## Where each measurement looks from: the player's feet and what they look at, moved through in turn.
 const PLACES := [
@@ -32,11 +36,29 @@ const PLACES := [
 	{"name": "Creature fight", "build": "creatures", "path": [[Vector3(396.5, -8.8, 4), Vector3(392, -8.5, -1)], [Vector3(394, -8.8, 3.5), Vector3(396, -8.5, -3)]]},
 ]
 
+## Extra views for --pictures: ground, rock and trees from where a player stands, and the light early
+## and late in the day. Each is the feet and what they look at.
+const CLOSE_UPS := [
+	{"name": "Quarry west cliff", "at": [Vector3(186, 0.1, 2), Vector3(172, 3, 0)]},
+	{"name": "Quarry north cliff close", "at": [Vector3(194, 0.1, -6), Vector3(193, 2, -12)]},
+	{"name": "Quarry ground close", "at": [Vector3(200, 0.1, 6), Vector3(200.6, 0, 4.4)]},
+	{"name": "Yard grass close", "at": [Vector3(0, 0.1, 6), Vector3(0.6, 0, 4.4)]},
+	{"name": "Oak", "at": [Vector3(190, 0.1, 18), Vector3(184.5, 2.5, 18)]},
+	{"name": "Oak bark close", "at": [Vector3(186.2, 0.1, 18.6), Vector3(184.5, 1.2, 18)]},
+	{"name": "Pines", "at": [Vector3(-10, 0.1, -9), Vector3(-15.5, 3, -14.5)]},
+	{"name": "Cavern rock close", "at": [Vector3(360, -45.7, 88), Vector3(356, -44.5, 84)]},
+	{"name": "Quarry early", "time_of_day": 0.28, "at": [Vector3(200, 0.1, 14), Vector3(192, 5, -12)]},
+	{"name": "Quarry late", "time_of_day": 0.74, "at": [Vector3(200, 0.1, 14), Vector3(192, 5, -12)]},
+]
+
 var game: Node  # main.gd
+var pictures_only := false
 var seconds := 15.0  # Measured in each place.
 var settle := 3.0  # Let a place load before measuring it.
 var quality := "high"
 var windowed := false
+var only := ""
+var _watch := Watch.new()
 var results: Array[Dictionary] = []
 var report: Dictionary = {}
 
@@ -44,6 +66,7 @@ var _place := -1
 var _clock := 0.0
 var _last_usec := 0
 var _frames := PackedFloat32Array()
+var _long: Array[Dictionary] = []  # What happened in the frames that missed the target.
 var _draws := 0.0
 var _gpu := 0.0
 var _cpu := 0.0
@@ -52,6 +75,7 @@ var _label := Label.new()
 var _backdrop := ColorRect.new()
 var _done := false
 var _folder := ""
+var _pictures: Dictionary = {}  # File name -> Image, written out at the end so as not to disturb the timing.
 
 
 func _ready() -> void:
@@ -61,8 +85,12 @@ func _ready() -> void:
 			settle = minf(settle, seconds)
 		elif arg.begins_with("--quality=") and arg.get_slice("=", 1) in ["low", "medium", "high"]:
 			quality = arg.get_slice("=", 1)
+		elif arg.begins_with("--only="):
+			only = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
+		elif arg == "--pictures":
+			pictures_only = true
 	process_physics_priority = -10  # Before the game reads the time of day.
 	var layer := CanvasLayer.new()
 	layer.layer = 100
@@ -76,7 +104,19 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 5)
 	layer.add_child(_label)
+	add_child(_watch)
 	_start.call_deferred()
+
+
+## The places to visit, in order.
+func views() -> Array:
+	if not pictures_only:
+		return PLACES
+	var out: Array = PLACES.duplicate()
+	for view: Dictionary in CLOSE_UPS:
+		var stand: Array = view.at
+		out.append(view.merged({"path": [stand, stand]}))
+	return out
 
 
 func _start() -> void:
@@ -95,21 +135,26 @@ func _start() -> void:
 	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[quality]
 	vp.scaling_3d_scale = 0.75 if quality == "low" else 1.0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	game.warm_up.again()
 	_next_place()
 
 
 func _next_place() -> void:
 	_place += 1
-	if _place >= PLACES.size():
+	if _place >= views().size():
 		_finish()
 		return
-	var place: Dictionary = PLACES[_place]
+	var place: Dictionary = views()[_place]
+	if only != "" and not place.name in only.split(","):
+		_next_place()
+		return
 	match str(place.get("build", "")):
 		"factory": _build_factory()
 		"creatures": _build_creatures()
 	_clock = 0.0
 	_last_usec = 0
 	_frames.clear()
+	_long.clear()
 	_draws = 0.0
 	_gpu = 0.0
 	_cpu = 0.0
@@ -137,7 +182,7 @@ func _build_creatures() -> void:
 
 ## Puts the player a share of the way (0 to 1) along this place's path.
 func _move(share: float) -> void:
-	var place: Dictionary = PLACES[_place]
+	var place: Dictionary = views()[_place]
 	var feet: Vector3
 	var target: Vector3
 	if place.has("spot"):
@@ -162,8 +207,9 @@ func _move(share: float) -> void:
 
 func _physics_process(_delta: float) -> void:
 	if not _done and _place >= 0:
-		game.time_of_day = NOON  # The same light every time.
-		game._last_tod = NOON
+		var light: float = views()[_place].get("time_of_day", NOON) if _place < views().size() else NOON
+		game.time_of_day = light  # The same light every time.
+		game._last_tod = light
 
 
 func _process(_delta: float) -> void:
@@ -172,15 +218,32 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := 0.0 if _last_usec == 0 else (now - _last_usec) / 1000.0
 	_last_usec = now
-	var place: Dictionary = PLACES[_place]
+	var what := _watch.take(ms)
+	var place: Dictionary = views()[_place]
 	var length: float = seconds * float(place.get("time", 1.0))
 	_clock += minf(ms, 100.0) / 1000.0  # A long stall mustn't skip past what comes after it.
-	_label.text = "Benchmark %d/%d: %s. Leave the mouse and keyboard alone. Esc stops it." % [_place + 1, PLACES.size(), place.name]
+	_label.text = "Benchmark %d/%d: %s. Leave the mouse and keyboard alone. Esc stops it." % [_place + 1, views().size(), place.name]
+	if pictures_only:
+		game.builder.hud.visible = false
+		_label.visible = _clock < settle - 0.5  # Out of the way before the picture.
+	if not game.warm_up.is_done():
+		_clock = minf(_clock, settle - 0.1)
 	if _clock < settle:
 		_load_ms = maxf(_load_ms, ms)
 		_move(0.0)
 		return
+	var picture := "%02d_%s.png" % [_place + 1, str(place.name).to_lower().replace(" ", "_")]
+	if not _pictures.has(picture) and DisplayServer.get_name() != "headless":
+		_pictures[picture] = get_viewport().get_texture().get_image()
+		_last_usec = 0  # Taking it stalls the graphics card, which is not the game's doing.
+		return
+	if pictures_only:
+		_next_place()
+		return
 	if ms > 0.0:
+		if ms > 1000.0 / TARGET_FPS:
+			what["at"] = _clock - settle
+			_long.append(what)
 		var vp := get_viewport().get_viewport_rid()
 		_frames.append(ms)
 		_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
@@ -190,9 +253,16 @@ func _process(_delta: float) -> void:
 	if _clock >= settle + length and not _frames.is_empty():
 		var result := summary(_frames)
 		result.merge({"place": place.name, "load_ms": _load_ms, "draw_calls": _draws / _frames.size(),
-			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size()})
+			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size(), "long_frames": worst_of(_long)})
 		results.append(result)
 		_next_place()
+
+
+## The longest few, longest first.
+static func worst_of(frames: Array[Dictionary]) -> Array[Dictionary]:
+	var out := frames.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
+	return out.slice(0, LONGEST)
 
 
 ## Frame times in milliseconds to the numbers in the report. The "low" figures are the frame rate of
@@ -261,19 +331,33 @@ static func text_of(data: Dictionary) -> String:
 		elif not stutter.is_empty():
 			verdict = "60 fps on average everywhere, but with stutters under it: %s." % names.call(stutter)
 		lines.append_array(["", verdict, "Weakest place: %s." % worst.place])
+	var long := PackedStringArray()
+	for r: Dictionary in data.results:
+		for frame: Dictionary in r.get("long_frames", []).slice(0, 3):
+			long.append("%-20s %5.1f s in: %s" % [r.place, frame.at, Watch.text_of(frame)])
+	if not long.is_empty():
+		lines.append_array(["", "The longest frames over %.1f ms, and what took the time:" % (1000.0 / TARGET_FPS)])
+		lines.append_array(long)
 	return "\n".join(lines) + "\n"
 
 
 func _finish() -> void:
 	_done = true
 	report = {"computer": _computer(), "results": results}
-	var text := text_of(report)
+	var text := "Pictures taken on %s.\n" % report.computer.graphics_card if pictures_only else text_of(report)
+	_label.visible = true
 	_folder = OS.get_executable_path().get_base_dir().path_join("benchmark-results") if OS.has_feature("template") \
 		else ProjectSettings.globalize_path("user://benchmark-results")
 	var stamp: String = str(report.computer.date).replace(":", "-").replace(" ", "_")
 	if not _save(_folder, stamp, text):
 		_folder = ProjectSettings.globalize_path("user://benchmark-results")  # The game's own folder is read-only.
 		_save(_folder, stamp, text)
+	var album := _folder.path_join("pictures_" + stamp)
+	if not _pictures.is_empty():
+		DirAccess.make_dir_recursive_absolute(album)
+		for file: String in _pictures:
+			(_pictures[file] as Image).save_png(album.path_join(file))
+		_pictures.clear()
 	print(text)
 	print("Saved to %s" % _folder)
 	_backdrop.visible = true
@@ -288,11 +372,12 @@ func _finish() -> void:
 
 func _save(folder: String, stamp: String, text: String) -> bool:
 	DirAccess.make_dir_recursive_absolute(folder)
-	var file := FileAccess.open(folder.path_join("benchmark_%s.txt" % stamp), FileAccess.WRITE)
+	var kind := "pictures" if pictures_only else "benchmark"
+	var file := FileAccess.open(folder.path_join("%s_%s.txt" % [kind, stamp]), FileAccess.WRITE)
 	if file == null:
 		return false
 	file.store_string(text)
-	var json := FileAccess.open(folder.path_join("benchmark_%s.json" % stamp), FileAccess.WRITE)
+	var json := FileAccess.open(folder.path_join("%s_%s.json" % [kind, stamp]), FileAccess.WRITE)
 	if json != null:
 		json.store_string(JSON.stringify(report, "\t"))
 	return true

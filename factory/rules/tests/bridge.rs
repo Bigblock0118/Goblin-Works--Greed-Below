@@ -31,6 +31,7 @@ fn gorge() -> World {
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
+        seams: Vec::new(),
         carves: Vec::new(),
         trails: vec![
             road(-120.0, 120.0),

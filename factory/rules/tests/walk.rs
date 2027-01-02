@@ -28,6 +28,7 @@ fn yard(boxes: &[(Vec3, Vec3)]) -> World {
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
+        seams: Vec::new(),
         carves: Vec::new(),
         trails: Vec::new(),
         footprints: Vec::new(),
@@ -103,4 +104,32 @@ fn drops_when_the_ground_is_dug_away() {
     world.execute(Command::Dig(Tool::Carve { at: [1200, -300, 0], radius: 1200 })).unwrap();
     watch(&mut world, 2);
     assert!(at(&world).y < -0.5, "hung in the air at {:?}", at(&world));
+}
+
+#[test]
+fn a_way_found_bit_by_bit_is_the_same_way() {
+    let world = yard(&[(vec3(0.0, 1.0, 0.0), vec3(3.0, 1.0, 0.25))]);
+    let (from, to) = (vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, -3.0));
+    let mut search = world.start_walk(from, to, 0.4);
+    let mut bits = 1;
+    let way = loop {
+        match world.look_for_way(&mut search, 5) {
+            Some(way) => break way,
+            None => bits += 1,
+        }
+    };
+    assert!(bits > 2, "it took {bits}");
+    assert!(!way.is_empty());
+    assert_eq!(way, world.walk_route(from, to, 0.4));
+}
+
+#[test]
+fn a_hopeless_search_is_spread_out_and_gives_up() {
+    // Four walls, too high to climb, around where it wants to go.
+    let wall = |x: f32, z: f32| (vec3(x * 2.0, 2.0, z * 2.0), vec3(0.3 + z.abs() * 2.0, 2.0, 0.3 + x.abs() * 2.0));
+    let world = yard(&[wall(1.0, 0.0), wall(-1.0, 0.0), wall(0.0, 1.0), wall(0.0, -1.0)]);
+    let mut search = world.start_walk(vec3(8.0, 0.0, 8.0), vec3(0.0, 0.0, 0.0), 0.4);
+    assert_eq!(world.look_for_way(&mut search, 200), None, "it isn't done in one go");
+    let end = (0..100).find_map(|_| world.look_for_way(&mut search, 200));
+    assert_eq!(end, Some(Vec::new()));
 }

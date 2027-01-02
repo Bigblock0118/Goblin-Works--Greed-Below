@@ -367,8 +367,8 @@ impl World {
             }
             Command::MineVeinAt { at } => {
                 ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
-                ensure(self.save.stock.ore > 0, "Seam empty.")?;
-                self.save.stock.ore -= 1;
+                ensure(self.ore_left(at), "Seam empty.")?;
+                self.take_ore(at);
                 self.save.stock.raw_ore += 1;
                 self.push_delta(WorldDelta::default());
                 Ok(())
@@ -1368,7 +1368,7 @@ impl World {
         }
         let stock = &mut self.save.stock;
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
-        (stock.salvage, stock.iron, stock.quarry_iron, stock.spent) = (0, 0, 0, 0);
+        (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
         self.repose_all();
         self.undo.clear();
         self.redo.clear();

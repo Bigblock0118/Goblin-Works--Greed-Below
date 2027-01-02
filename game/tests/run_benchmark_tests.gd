@@ -40,6 +40,10 @@ func _run() -> void:
 	var s: Dictionary = Benchmark.summary(frames)
 	check(absf(s.avg_fps - 100000.0 / 1090.0) < 0.01 and absf(s.low1_fps - 10.0) < 0.01 and absf(s.slow_percent - 1.0) < 0.01, "one slow frame shows in the slowest 1%, not in the average")
 
+	var frame := {"ms": 120.0, "physics_ms": 4.0, "scripts_ms": 2.0, "drawing_ms": 110.0, "other_ms": 4.0, "shaders": {"surface": 3}, "pictures_kb": 0, "nodes": 1, "added": {"CPUParticles3D": 1}}
+	var said := Benchmark.Watch.text_of(frame)
+	check("110 of it drawing" in said and "3 shaders" in said and "CPUParticles3D" in said, "a long frame is explained:%s" % said)
+
 	var saves := ["user://goblinworks.json", "user://goblinworks_sandbox.json", "user://settings.cfg"]
 	var before := saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "")
 	var game: Node3D = load("res://main.tscn").instantiate()
@@ -55,6 +59,21 @@ func _run() -> void:
 	check(game.creatures.den.beasts.size() >= 3, "the creatures came")
 	check(saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "") == before, "the player's saves and settings are left alone")
 	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
+	check(report.results.all(func(r: Dictionary) -> bool: return r.has("long_frames")), "and what happened in the long frames")
+	check(game.warm_up.is_done() and game.warm_up.get_node_or_null("delver") != null and not game.warm_up.visible, "the examples of what comes later are shown, then hidden")
+	await process_frame  # The report is sent from inside the benchmark, which this frees.
+	root.remove_child(game)
+	game.queue_free()
+	await process_frame
+	var second: Node3D = load("res://main.tscn").instantiate()
+	root.add_child(second)
+	var album := Benchmark.new()
+	album.game = second
+	album.pictures_only = true
+	album.settle = 0.1
+	second.add_child(album)
+	var pictures: Dictionary = await album.finished
+	check(pictures.results.is_empty() and album.views().size() == Benchmark.PLACES.size() + Benchmark.CLOSE_UPS.size(), "the picture run visits every place and close-up and times nothing")
 	check(script_errors.count == 0, "no script errors (%d)" % script_errors.count)
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)
