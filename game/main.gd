@@ -10,6 +10,8 @@ const Builder := preload("res://builder.gd")
 const Player := preload("res://player.gd")
 const Net := preload("res://net.gd")
 const GameSounds := preload("res://audio/game_sounds.gd")
+const SettingsManager := preload("res://menus/settings_manager.gd")
+const PauseMenu := preload("res://menus/pause_menu.gd")
 
 var world := World.new()
 var player := Player.new()
@@ -17,6 +19,8 @@ var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
 var sounds := GameSounds.new()
+var settings_manager := SettingsManager.new()
+var pause_menu := PauseMenu.new()
 var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
@@ -47,6 +51,23 @@ func _ready() -> void:
 	net.look = GoblinLook.load_saved(look_path)
 	add_child(net)
 	sounds.net = net
+	settings_manager.add_to_group("settings_manager")
+	settings_manager.settings_changed.connect(_apply_settings)
+	add_child(settings_manager)
+	pause_menu.settings_manager = settings_manager
+	pause_menu.resumed.connect(func() -> void: _pause_player(false))
+	pause_menu.save_requested.connect(func() -> void:
+		builder.message = send.call({"c": "save"})
+		if builder.message == "": builder.message = "Saved."
+		pause_menu.set_open(false)
+		_pause_player(false))
+	pause_menu.load_requested.connect(func() -> void:
+		builder.message = send.call({"c": "load"})
+		if builder.message == "": builder.message = "Loaded."
+		pause_menu.set_open(false)
+		_pause_player(false))
+	add_child(pause_menu)
+	_apply_settings()
 	for arg in OS.get_cmdline_user_args():
 		var error := OK
 		if arg == "--host":
@@ -65,8 +86,38 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_F7:
+	if key == null or not key.pressed or key.echo:
+		return
+	if key.physical_keycode == KEY_F7:
 		open_creator()
+	elif key.physical_keycode == KEY_ESCAPE and _creator == null and not builder.hud.is_open():
+		var open := not pause_menu.is_open()
+		pause_menu.set_open(open)
+		_pause_player(open)
+		get_viewport().set_input_as_handled()
+
+
+func _apply_settings() -> void:
+	var s: Dictionary = settings_manager.settings
+	var vol: float = clampf(float(s.audio.volume), 0.0, 1.0)
+	AudioServer.set_bus_mute(0, vol <= 0.001)
+	if vol > 0.001:
+		AudioServer.set_bus_volume_db(0, linear_to_db(vol))
+	player.sensitivity_scale = float(s.input.mouse_sensitivity)
+	if player.camera != null:
+		player.camera.fov = float(s.input.fov)
+	var vp := get_viewport()
+	if vp != null:
+		match str(s.video.quality):
+			"low":
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.scaling_3d_scale = 0.75
+			"medium":
+				vp.msaa_3d = Viewport.MSAA_2X
+				vp.scaling_3d_scale = 1.0
+			"high":
+				vp.msaa_3d = Viewport.MSAA_4X
+				vp.scaling_3d_scale = 1.0
 
 
 ## The world keeps running behind the creator, so a friend can carry on.

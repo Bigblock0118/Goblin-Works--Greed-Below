@@ -7,6 +7,7 @@ const MOUSE_SENSITIVITY := 0.0025
 
 var camera: Camera3D
 var frozen := false  # Ignores the keyboard, for example while a screen is open.
+var sensitivity_scale := 1.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -28,8 +29,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-motion.relative.x * MOUSE_SENSITIVITY)
-		camera.rotation.x = clampf(camera.rotation.x - motion.relative.y * MOUSE_SENSITIVITY, -1.5, 1.5)
+		rotate_y(-motion.relative.x * MOUSE_SENSITIVITY * sensitivity_scale)
+		camera.rotation.x = clampf(camera.rotation.x - motion.relative.y * MOUSE_SENSITIVITY * sensitivity_scale, -1.5, 1.5)
 	elif event is InputEventMouseButton and event.is_pressed():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("ui_cancel"):
