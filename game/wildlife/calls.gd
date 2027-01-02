@@ -9,6 +9,8 @@ const RECORDED := {
 	"caw": ["crow_0", "crow_1"],
 	"hoot": ["owl_0", "owl_1"],
 	"cricket": ["cricket_0", "cricket_1", "cricket_2"],
+	"cry": ["cry"],
+	"flutter": ["flutter"],
 }
 
 static var _made: Dictionary = {}
