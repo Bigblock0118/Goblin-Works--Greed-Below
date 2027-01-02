@@ -92,7 +92,7 @@ static func river_surfaces() -> Array[Dictionary]:
 		for at in bend(river.points, 20.0, 0.1):
 			points.append(Vector3(at.x, at.y, at.z))
 		# Wide enough to run in under both banks, so that the land draws the shore.
-		out.append({"width": river.width * 1.2 + 3.0, "points": points, "dark": true})
+		out.append({"width": river.width * 1.2 + 3.0, "points": points, "name": river.name})
 	return out
 
 

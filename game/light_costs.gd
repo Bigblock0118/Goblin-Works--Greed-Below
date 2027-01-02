@@ -12,6 +12,7 @@ const PLACES := [
 	{"name": "Yard", "feet": Vector3(0, 0.1, 10), "look": Vector3(0, 1, -8)},
 	{"name": "Quarry", "feet": Vector3(200, 0.1, 14), "look": Vector3(200, 8, -14)},
 	{"name": "Cliff close", "feet": Vector3(194, 0.1, -6), "look": Vector3(193, 2, -12)},
+	{"name": "River", "feet": Vector3(256, 31.7, -232), "look": Vector3(240, 34.5, -238)},
 	{"name": "Valley road", "feet": Vector3(130, 0.3, 47), "look": Vector3(128, 1, 38)},
 ]
 
@@ -74,11 +75,12 @@ func switches() -> Array:
 		["Haze", func() -> void: light._mist.visible = false],
 		["Sun shadows", func() -> void: light.sun.shadow_enabled = false],
 		["Soft-edged sun (0.5 degrees)", func() -> void: light.sun.light_angular_distance = 0.0],
-		["Shadow map 4096, medium blur", func() -> void:
-			RenderingServer.directional_shadow_atlas_set_size(4096, true)
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)],
+		["Shadow map 8192, finest blur", func() -> void:
+			RenderingServer.directional_shadow_atlas_set_size(8192, true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)],
 		["Shadows only to 80 m", func() -> void: light.sun.directional_shadow_max_distance = 80.0],
 		["Grass and stones", func() -> void: hide.call(func(n: Node) -> bool: return n is MultiMeshInstance3D)],
+		["Water", func() -> void: hide.call(func(n: Node) -> bool: return n.layers == Water.LAYER)],
 		["Cracks with depth", func() -> void: Land.material().set_shader_parameter("crack_deep", 0.0)],
 		["Roads in the ground", func() -> void: Land.material().set_shader_parameter("road_count", 0)],
 		["Plain grey land", func() -> void: _plain_land()],
