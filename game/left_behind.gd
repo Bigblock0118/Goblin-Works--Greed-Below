@@ -28,6 +28,7 @@ const OUTSIDE: Array[Array] = [
 ]
 const ROOM := 4.0  # Trees keep this far off those in the open.
 
+static var _drawn: Dictionary = {}  # Ruin kind -> the corners of its triangles.
 static var laid: Array[Array] = []  # What spots() gave the newest valley, for crates to keep clear of.
 
 
@@ -72,7 +73,8 @@ static func _beside(place: Dictionary, which: int, taken: Array[Array], height: 
 			var out := Vector3.BACK.rotated(Vector3.UP, 1.7 + which * 2.2 + turned * TAU / 16.0) * (3.0 + step)
 			var at: Vector3 = place.at + turn * out
 			at.y = height.call(at.x, at.z)
-			if absf(at.y - floor_y) < 1.0 and _level(at, height) and _apart(at, taken, 4.5) and _clear(solid, out):
+			var lift: Vector3 = Vector3.UP * (at.y - floor_y - place.at.y + 0.9)  # Its middle, as the ruin counts height.
+			if absf(at.y - floor_y) < 1.0 and _level(at, height) and _apart(at, taken, 4.5) and _clear(solid, out) and _off_walls(place.kind, out + lift):
 				return at
 	return Vector3.INF
 
@@ -110,5 +112,17 @@ static func _clear(solid: Array, at: Vector3) -> bool:
 		var inside: Vector3 = (box[2] as Basis).inverse() * (at + Vector3.UP * 0.4 - box[0])
 		var reach: Vector3 = (box[1] as Vector3) / 2.0 + Vector3.ONE * 1.3
 		if absf(inside.x) < reach.x and absf(inside.y) < reach.y and absf(inside.z) < reach.z:
+			return false
+	return true
+
+
+## Whether nothing of the ruin as it is drawn comes this close: what is drawn is also solid.
+static func _off_walls(kind: String, at: Vector3) -> bool:
+	if not _drawn.has(kind):
+		_drawn[kind] = (Ruins.look(kind).mesh as Mesh).get_faces()
+	var faces: PackedVector3Array = _drawn[kind]
+	var near := AABB(at, Vector3.ZERO).grow(0.6)
+	for i in range(0, faces.size(), 3):
+		if near.intersects(AABB(faces[i], Vector3.ZERO).expand(faces[i + 1]).expand(faces[i + 2])):
 			return false
 	return true
