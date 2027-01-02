@@ -57,6 +57,17 @@ static func about(id: String, recipes: Array) -> String:
 	return "\n".join(out)
 
 
+## What a part costs, for the HUD. Free-Build charges nothing, so there it is only what a campaign would.
+static func price(cost: Dictionary, have: Dictionary, charged: bool) -> String:
+	if charged:
+		return cost_text(cost, have)
+	var out: Array[String] = []
+	for id: String in COSTS:
+		if int(cost.get(id, 0)) > 0:
+			out.append("%d %s" % [cost[id], str(SOURCES[id][0]).to_lower()])
+	return "" if out.is_empty() else ", ".join(out) + " in a campaign"
+
+
 ## "3 timber (have 5), 4 flint (have 1)" for a part's cost. "" if it is free.
 static func cost_text(cost: Dictionary, have: Dictionary) -> String:
 	var out: Array[String] = []

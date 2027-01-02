@@ -197,7 +197,6 @@ const MOVED: &str =
 const AIM: &str = "Aim at a part first.";
 /// How near a hinge must be to where it was built to lock there exactly, in radians.
 const LOCK_SNAP: f64 = 0.15;
-const NO_TIMBER: &str = "Not enough timber.";
 
 impl World {
     /// Applies one player command as the local/host actor (`1`).
@@ -618,11 +617,7 @@ impl World {
         let place = &self.settle(place)?;
         let part = self.as_strong(place);
         self.may_build(place.kind, part.origin())?;
-        if self.save.stock.gated {
-            self.need_part_cost(part.campaign_cost())?;
-        } else {
-            ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(part.campaign_cost())?;
         self.need_space(&part, &[], "Blocked")?;
         self.can_strengthen(part.tier)?;
         self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
@@ -748,12 +743,7 @@ impl World {
         } else {
             return refuse("Nothing to adjust on that.");
         }
-        if self.save.stock.gated {
-            let extra = after.campaign_cost().sub(before.campaign_cost());
-            self.need_part_cost(extra)?;
-        } else {
-            ensure(after.cost() - before.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(after.campaign_cost().sub(before.campaign_cost()))?;
         if after.size() != before.size() {
             self.need_space(&after, &[id], "Blocked")?;
         }
@@ -1300,7 +1290,6 @@ impl World {
     fn zoop(&mut self, places: &[Place]) -> Outcome {
         ensure((1..=8).contains(&places.len()), "Zoop places 1 to 8 parts at a time.")?;
         let mut total_cost = PartCost::default();
-        let mut total_timber = 0;
         let mut built: Vec<(Id, Part)> = Vec::new();
         let first = self.save.stock.next;
         for (i, pl) in places.iter().enumerate() {
@@ -1314,14 +1303,9 @@ impl World {
                 return refuse("Zoop segments overlap.");
             }
             total_cost = total_cost.add(part.campaign_cost());
-            total_timber += part.cost();
             built.push((first + i as Id, part));
         }
-        if self.save.stock.gated {
-            self.need_part_cost(total_cost)?;
-        } else {
-            ensure(total_timber <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(total_cost)?;
         self.save.stock.next += built.len() as Id;
         let ids: Vec<Id> = built.iter().map(|(id, _)| *id).collect();
         let changes: Vec<Change> = built.into_iter().map(|(id, part)| Change { id, before: None, after: Some(part) }).collect();
