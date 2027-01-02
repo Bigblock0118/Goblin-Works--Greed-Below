@@ -1,5 +1,5 @@
 Props from Poly Haven (https://polyhaven.com), licence CC0. Cut, darkened, shrunk to 512 px
-textures and slimmed to about 1,500 triangles by tools/assets/prep.py (1k glTF downloads).
+textures and slimmed (1,500 to 4,700 triangles each) by tools/assets/prep.py (1k glTF downloads).
 
 barrel, barrel_2   Wooden Barrels 01   https://polyhaven.com/a/wooden_barrels_01
 crate              Wooden Crate 02     https://polyhaven.com/a/wooden_crate_02

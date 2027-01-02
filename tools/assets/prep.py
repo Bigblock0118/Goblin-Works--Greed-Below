@@ -3,8 +3,8 @@ import json, sys, os, shutil, subprocess
 from PIL import Image, ImageEnhance
 src, work, out, gltfpack = sys.argv[1:5]
 PROPS = {  # name: (asset, nodes, triangles wanted)
-    "barrel": ("wooden_barrels_01", ["wooden_barrels_01_barrel01"], 1500),
-    "barrel_2": ("wooden_barrels_01", ["wooden_barrels_01_barrel02"], 1500),
+    "barrel": ("wooden_barrels_01", ["wooden_barrels_01_barrel01"], 3000),
+    "barrel_2": ("wooden_barrels_01", ["wooden_barrels_01_barrel02"], 3000),
     "crate": ("wooden_crate_02", ["wooden_crate_02_crate", "wooden_crate_02_lid"], 1500),
     "bucket": ("wooden_bucket_01", ["wooden_bucket_01", "wooden_bucket_01_handle"], 1200),
     "lantern": ("wooden_lantern_01", ["wooden_lantern_01", "wooden_lantern_01_door", "wooden_lantern_01_handle"], 1500),
@@ -40,6 +40,6 @@ for name, (asset, keep, want) in PROPS.items():
     g["nodes"] = nodes
     g["scenes"] = [{"nodes": list(range(len(nodes)))}]
     json.dump(g, open(f"{d}/cut.gltf", "w"))
-    subprocess.run([gltfpack, "-i", f"{d}/cut.gltf", "-o", f"{out}/{name}.glb", "-noq", "-si", f"{want / tris:.3f}", "-sa", "-v"], check=True,
+    subprocess.run([gltfpack, "-i", f"{d}/cut.gltf", "-o", f"{out}/{name}.glb", "-noq", "-si", f"{want / tris:.3f}", "-v"], check=True,
                    stdout=subprocess.DEVNULL)
     print(name, tris, "->", want, os.path.getsize(f"{out}/{name}.glb"))
