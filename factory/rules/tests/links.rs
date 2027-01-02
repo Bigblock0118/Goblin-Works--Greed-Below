@@ -30,6 +30,8 @@ fn yard() -> World {
 fn put(world: &mut World, kind: Kind, at: [f32; 3], on: Id, up: bool) -> Id {
     let at = vec3(at[0], at[1], at[2]);
     world.execute(Command::Place(Place { kind, at, yaw: 0, up, len: None, wid: None, on })).unwrap();
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 

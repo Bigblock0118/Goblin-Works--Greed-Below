@@ -47,6 +47,8 @@ fn miner(world: &mut World, seam: i32) -> (Id, f32) {
 fn place(world: &mut World, kind: Kind, x: f32, up: f32, z: f32) -> Id {
     let place = Place { kind, at: vec3(x, up + kind.size().y / 2.0, z), yaw: 0, up: false, len: None, wid: None, on: 0 };
     world.execute(Command::Place(place)).unwrap();
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 

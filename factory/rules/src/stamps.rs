@@ -114,7 +114,7 @@ impl World {
         Some(parts.iter().map(copy).collect())
     }
 
-    /// Puts down a copy and joins it to the belts, outlets and wheels beside it.
+    /// Puts down a copy and joins it to the lines and bins that it touches.
     pub(crate) fn stamp(&mut self, name: &str, at: Vec3, yaw: i64, mirror: bool) -> Outcome {
         let Some(parts) = self.copies(name, at, yaw, mirror) else {
             return refuse("No blueprint saved yet (K).");
@@ -139,8 +139,7 @@ impl World {
         self.last_id = first;
         let ours: Vec<Id> = (first..first + count).collect();
         for &id in &ours {
-            self.connect_flow(id, &ours);
-            self.connect_belts(id, &ours);
+            self.connect_flow(id, &ours, true);
         }
         Ok(())
     }

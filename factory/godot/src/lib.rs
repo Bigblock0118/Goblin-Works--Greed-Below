@@ -685,6 +685,13 @@ impl GoblinFactory {
         vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
     }
 
+    /// Runs every belt and conveyor that a part just built could have. Players run their own.
+    #[func]
+    fn wire_up(&mut self, id: i64) {
+        self.take_back();
+        self.world.wire_up(id);
+    }
+
     /// What a new part would be joined to if it went here, each [from, to, drives, the other part].
     /// Nothing is built.
     #[func]

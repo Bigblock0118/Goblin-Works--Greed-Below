@@ -35,6 +35,8 @@ fn quarry() -> World {
 fn place(world: &mut World, kind: Kind, x: f32, y: f32, z: f32, on: Id) -> Id {
     let place = Place { kind, at: vec3(x, y, z), yaw: 0, up: false, len: None, wid: None, on };
     world.execute(Command::Place(place)).unwrap();
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 

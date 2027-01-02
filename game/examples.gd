@@ -12,7 +12,9 @@ static func _put(w: World, kind: String, at: Vector3, extra := {}) -> int:
 	if problem != "":
 		push_warning("Example could not place %s: %s" % [kind, problem])
 		return 0
-	return w.last_id
+	var id := w.last_id
+	w.wire_up(id)
+	return id
 
 
 static func _link(w: World, from: int, to: int) -> void:

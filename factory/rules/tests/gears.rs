@@ -29,6 +29,8 @@ fn put(world: &mut World, kind: Kind, at: [f32; 3], yaw: i64, len: f64) -> Id {
     let at = vec3(at[0], at[1], at[2]);
     let place = Place { kind, at, yaw, up: false, len: Some(len), wid: None, on: 0 };
     world.execute(Command::Place(place)).unwrap_or_else(|why| panic!("{kind:?} at {at:?}: {why}"));
+    // As if the player ran every belt at once.
+    world.wire_up(world.last_id);
     world.last_id
 }
 
