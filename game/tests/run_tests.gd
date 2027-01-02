@@ -697,7 +697,7 @@ func shots(yard: Node3D, folder: String) -> void:
 
 
 ## The pages of the bag, which two menus draw between them.
-func bag(yard: Dictionary) -> void:
+func bag(yard: Node3D) -> void:
 	var builder: Node3D = yard.builder
 	var hud: CanvasLayer = builder.hud
 	var asked: Array = []

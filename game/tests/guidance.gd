@@ -45,6 +45,7 @@ static func menu(suite: SceneTree) -> void:
 	suite.check(craft._sections[4].visible and not craft._sections[1].visible and craft._entries["kit:1"].pocket.visible and not craft._entries["kit:4"].pocket.visible, "search shows the groups that have a match")
 	craft._filter("")
 	suite.check(craft._entries.values().all(func(entry: Dictionary) -> bool: return entry.pocket.visible), "an empty search shows everything")
+	suite.check(craft.STATIONS.all(func(kind: String) -> bool: return not craft._state(craft._entries[kind], {}).cost.is_empty()), "every station says what it costs in a campaign")
 	craft.pin("crude_pick")
 	craft.pin("crude_axe")
 	suite.check(craft.pinned == "crude_axe", "one recipe is pinned at a time")
