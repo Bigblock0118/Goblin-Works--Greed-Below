@@ -63,6 +63,9 @@ func enter(site: String, at: Vector3) -> void:
 			_have(chunk)
 	_here = Vector3i.MAX
 	follow(at)
+	if maxf(inside.x, inside.z) < 36.0:
+		# The site is whole already, so the coarse land must not cover its walls while the rest is made.
+		_open_site()
 
 
 ## Makes the land around the player and lets go of what is far behind.
@@ -119,8 +122,12 @@ func follow(at: Vector3) -> void:
 func _open_far() -> void:
 	var middle := (Vector3(_here) + Vector3.ONE * 0.5) * SIDE
 	var half := (REACH + 0.5) * SIDE
-	var site := Geo.origin(_site)
 	_far.set_shader_parameter("near_player", Vector4(middle.x, middle.z, half, half))
+	_open_site()
+
+
+func _open_site() -> void:
+	var site := Geo.origin(_site)
 	_far.set_shader_parameter("near_site", Vector4(site.x, site.z, 32.0, 32.0))
 
 

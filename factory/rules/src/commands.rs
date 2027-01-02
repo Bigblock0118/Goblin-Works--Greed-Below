@@ -204,7 +204,9 @@ impl World {
     /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
     pub fn execute_as(&mut self, command: Command, actor: i64) -> Outcome {
         self.current_actor = if actor <= 0 { 1 } else { actor };
+        let carried = self.save.stock.raw_ore;
         let outcome = self.obey_and_note(command);
+        self.note_carried(carried);
         self.respin();
         outcome
     }
@@ -375,6 +377,7 @@ impl World {
             }
             Command::MineVein => {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
+                self.need_free_arms()?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
                 self.push_delta(WorldDelta::default());
@@ -383,6 +386,9 @@ impl World {
             Command::MineVeinAt { at } => {
                 ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
                 ensure(self.ore_left(at), "Seam empty.")?;
+                if self.ore_at(at) == 0 {
+                    self.need_free_arms()?;
+                }
                 let cargo = self.take_ore(at);
                 self.save.stock.store(cargo, 1);
                 self.push_delta(WorldDelta::default());
@@ -1404,6 +1410,7 @@ impl World {
         let stock = &mut self.save.stock;
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
         (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
+        self.packs.clear();
         self.repose_all();
         self.undo.clear();
         self.redo.clear();

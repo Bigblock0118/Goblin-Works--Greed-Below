@@ -28,6 +28,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
 - **Grass:** it grows in drifts, tall and lush in the middle, short and thin at the edges, with ferns, docks and seed heads between. Blades share the two patterns that tint the turf, so keep `grass.gdshader` and `land.gdshader` in step.
 - **Loose rock:** [`Rocks`](../game/art/rocks.gd) has six boulders to bump into and four small stones to strew, all in the stone of the cliffs. Rubble gathers by itself at the top and foot of every cliff.
+- **Worked rock:** only the quarry walls (`worked_zone` in `land.gdshader`) show what digging bares: warm and cold beds, broken ledges, crooked iron veins, rows of half drill holes, and damp by the falls. Iron stays dark rust, never orange, so that it can't be taken for a machine's warning colour.
 - **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
 - **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
@@ -58,6 +59,16 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 ## Giving a new part its look
 
 Add a function to [`game/art/models.gd`](../game/art/models.gd) and build the part from the pieces in [`shapes.gd`](../game/art/shapes.gd): `bar` for timber and metal, `turned` for anything round, `pipe`, `hoop`, `rivet` and `stone`. They set the scale, the grain and worn edges for you. Copy a part that is close to yours.
+
+Parts are made with [`worn.gd`](../game/art/worn.gd), which adds more pieces to those: `strap`, `band`, `nut`, `cog` and `coil`. Set `grease` or `soot` before a piece that would have some. It draws all of a part's wood, metal and stone with one material, [`worn.gdshader`](../game/art/worn.gdshaderinc), which rubs edges bright and puts dirt in corners and mud on feet. So a part costs one draw call however much is in it. `embers` and `rune_stone` keep their own and cost one more.
+
+After changing a part, bake it. This works out the shade in its corners, makes simpler shapes for far away, and saves it in `game/art/models/baked/`. Commit those files too. The game's test fails if they are out of date.
+
+```
+godot --headless --path game --script res://art/bake_models.gd -- crusher tool_dig
+```
+
+Name what to bake after the `--`, or leave it out for everything. Parts that the player can stretch are also made in the game when they have a length that isn't baked, without the shade if they are big. A belt between two machines is put together in [`belt_view.gd`](../game/belt_view.gd) from [`belt_models.gd`](../game/art/belt_models.gd).
 
 To use a model from Meshy or Blender instead, save it as `game/art/models/<part>.glb`. The game then uses it in place of the built one.
 
@@ -107,7 +118,7 @@ These tools are best at things that are hard to build from pieces: goblins, crea
 - **Ask for the style by name.** Start prompts with: *"Realistic medieval goblin machinery, rough weathered oak, aged copper, dark wrought iron straps, hand-forged rivets, worn and repaired many times, muted natural colors, no base."*
 - **For goblins, start with:** *"Funny exaggerated medieval goblin, oversized head, huge pointed ears, very long crooked nose, big hands, lifelike bright green skin, worn leather and patched canvas, muted natural colors, not a cartoon, no base."*
 - **Use our materials where you can.** Put `oak_beam`, `iron_bar` and the rest on the shape. Use a generated texture for one-piece living things.
-- **Keep it light.** Aim for under 5,000 triangles for a machine, 1,500 for a prop and 15,000 for a character.
+- **Keep it light.** Aim for under 5,000 triangles for an imported machine, or 20,000 for one that is baked with simpler shapes, 1,500 for a prop and 15,000 for a character.
 - **Keep it to size.** One unit is one metre, and a goblin is 1.3 m tall. A character stands with its feet at the origin and faces -Z. [`goblin.glb`](../game/art/models/goblin.glb) is the example to match.
 - **Goblins can be dressed by code.** [`goblin_look.gd`](../game/art/goblin_look.gd) holds the colors and shapes that players can pick, and [`goblin_gear.gd`](../game/art/goblin_gear.gd) builds the hats, eyewear and beards. If `goblin.glb` gets new UVs or paint, run [`make_masks.py`](../art/goblin/make_masks.py) again and copy the averages it prints into `goblin_body.gd`.
 - **Goblins have more than one body.** [`goblin_body.gd`](../game/art/goblin_body.gd) lists them, and where hats, sliders and boots fit on each. [`make_body.py`](../art/goblin/make_body.py) gives a plain Meshy model its size, bones, skin color and recoloring masks. Ask Meshy for an A-pose with empty hands, no hat and the same kinds of clothes.

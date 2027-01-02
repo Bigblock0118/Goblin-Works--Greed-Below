@@ -1,2 +1,4 @@
 # Godot writes these with Unix line endings. Keep them that way on Windows, or Git lists them as changed.
 *.import text eol=lf
+# Shell scripts must keep Unix line endings to run in Git Bash and in containers.
+*.sh text eol=lf
