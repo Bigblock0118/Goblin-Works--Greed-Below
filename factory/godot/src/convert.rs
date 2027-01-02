@@ -16,7 +16,7 @@ const VERSION: i64 = 2;
 /// Key names, kept ready because making them anew for every part is slow.
 pub struct Keys {
     part: [Variant; 14],
-    state: [Variant; 14],
+    state: [Variant; 15],
 }
 
 impl Default for Keys {
@@ -26,7 +26,7 @@ impl Default for Keys {
                 .map(|key| key.to_variant()),
             state: [
                 "in", "out", "t", "wait", "belt", "prog", "goal", "cycles", "status", "hand", "free", "speed",
-                "cargo", "made",
+                "cargo", "made", "hold",
             ]
             .map(|key| key.to_variant()),
         }
@@ -103,6 +103,7 @@ pub fn write_state(dict: &mut VarDictionary, state: &State, seen: Option<&State>
     put(11, old.speed != state.speed, &|| state.speed.to_variant());
     put(12, old.cargo != state.cargo, &|| state.cargo.to_variant());
     put(13, old.made != state.made, &|| state.made.to_variant());
+    put(14, old.hold != state.hold, &|| state.hold.iter().map(|n| n.to_variant()).collect::<VarArray>().to_variant());
 }
 
 pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
@@ -338,9 +339,12 @@ pub fn read_base(dict: &VarDictionary) -> Option<Pose> {
 
 /// Reads everything but the status line, which only the rules write.
 pub fn read_state(dict: &VarDictionary, keys: &Keys) -> Option<State> {
-    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo, made] = &keys.state;
+    let [input, output, job, wait, belt, progress, goal, cycles, _, hand, free, speed, cargo, made, hold] = &keys.state;
     let belt: VarArray = dict.get(belt)?.try_to().ok()?;
+    let hold = dict.get(hold).and_then(|hold| hold.try_to::<VarArray>().ok()).unwrap_or_default();
+    let hold = [0, 1, 2].map(|i| hold.get(i).and_then(|n| whole(&n)).unwrap_or(0));
     Some(State {
+        hold,
         input: whole(&dict.get(input)?)?,
         output: whole(&dict.get(output)?)?,
         cargo: dict.get(cargo).and_then(|c| whole(&c)).unwrap_or(0),
