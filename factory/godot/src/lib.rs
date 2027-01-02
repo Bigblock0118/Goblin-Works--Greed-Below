@@ -217,6 +217,8 @@ impl GoblinFactory {
             self.refresh(at);
         }
         write_stock(&mut self.data, &self.world.save().stock);
+        // Goblins walk and carry as time passes, and a save is made from what is read here.
+        self.data.set("workers", &workers_array(&self.world.save().workers));
         self.data_lent = true;
         self.build_lent = true;
         self.data.clone()
