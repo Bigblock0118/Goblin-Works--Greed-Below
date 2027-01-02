@@ -10,6 +10,7 @@ const WHEEL := 0.17
 const AXLES := [-0.5, 0.5]
 const TIE_EVERY := 0.55
 const PAST_END := 0.85  # So that a cart standing at the end is on rails from buffer to buffer.
+const STRETCH := 16.0  # Metres of track drawn together. Stretches out of sight, or out of the shadows' reach, cost nothing.
 const SEEN_FROM := 260.0
 
 var world: World
@@ -66,17 +67,23 @@ func _lay_track(line: PackedVector3Array) -> void:
 
 
 func _many(mesh: Mesh, places: Array[Transform3D]) -> void:
-	if places.is_empty():
-		return
-	var many := MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = mesh
-	many.instance_count = places.size()
-	for i in places.size():
-		many.set_instance_transform(i, places[i])
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = many
-	add_child(node)
+	var stretches: Dictionary = {}  # Vector3i -> Array[Transform3D]
+	for place in places:
+		var key := Vector3i((place.origin / STRETCH).floor())
+		if not stretches.has(key):
+			stretches[key] = [] as Array[Transform3D]
+		stretches[key].append(place)
+	for key: Vector3i in stretches:
+		var here: Array[Transform3D] = stretches[key]
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = mesh
+		many.instance_count = here.size()
+		for i in here.size():
+			many.set_instance_transform(i, here[i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = many
+		add_child(node)
 
 
 ## The wheels and frame under a cart. They tilt with the track while the bed stays level.

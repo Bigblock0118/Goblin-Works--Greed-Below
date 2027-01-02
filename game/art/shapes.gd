@@ -15,9 +15,30 @@ func build() -> ArrayMesh:
 	for name: String in _tools:
 		var tool: SurfaceTool = _tools[name]
 		tool.generate_tangents()
+		tool.index()  # Corners that are exactly alike are worked out once, not once for each triangle.
 		tool.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, Art.material(name))
+	mesh.shadow_mesh = shadow_of(mesh)
 	return mesh
+
+
+## The same triangles with nothing but their places, which is all a shadow needs. The sun draws every
+## part up to four times for its shadows, so this is most of what the graphics card does with a part.
+## Solid materials use it by themselves, and cut-out ones such as leaves keep the full mesh.
+static func shadow_of(mesh: ArrayMesh) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var full := mesh.surface_get_arrays(i)
+		var bare := []
+		bare.resize(Mesh.ARRAY_MAX)
+		bare[Mesh.ARRAY_VERTEX] = full[Mesh.ARRAY_VERTEX]
+		bare[Mesh.ARRAY_INDEX] = full[Mesh.ARRAY_INDEX]
+		var tool := SurfaceTool.new()
+		tool.create_from_arrays(bare)
+		tool.deindex()
+		tool.index()
+		tool.commit(out)
+	return out
 
 
 func _tool(name: String) -> SurfaceTool:
