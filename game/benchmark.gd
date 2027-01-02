@@ -125,6 +125,7 @@ func _start() -> void:
 	var vp := get_viewport()
 	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[quality]
 	vp.scaling_3d_scale = 0.75 if quality == "low" else 1.0
+	game._daylight.set_quality(quality)  # Its effects too, not only how sharp the edges are.
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
 	_next_place()
 

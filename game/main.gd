@@ -21,6 +21,7 @@ const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
 const Benchmark := preload("res://benchmark.gd")
+const LightCosts := preload("res://light_costs.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
@@ -204,6 +205,10 @@ func _ready() -> void:
 			var benchmark := Benchmark.new()
 			benchmark.game = self
 			add_child(benchmark)
+		elif "--costs" in OS.get_cmdline_user_args():
+			var costs := LightCosts.new()
+			costs.game = self
+			add_child(costs)
 		elif has_net_arg:
 			_started_game = true
 			player.position = Vector3(16.3, 0.1, 17.5)

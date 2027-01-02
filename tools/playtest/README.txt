@@ -27,5 +27,8 @@ The target is 60 frames a second at 1080p to 1440p on an RTX 2060-class PC.
 To compare settings, run from a command prompt in this folder:
   Goblinworks.exe -- --benchmark --quality=medium     (or low)
 
+To see what each part of the picture costs the graphics card, double-click "Measure costs.bat".
+It takes about five minutes and writes a file starting with "costs_" to the same folder.
+
 Your saves are shared with the copy you update with goblinworks.ps1: both use the same
 save folder. To keep them safe while testing, start a new game rather than saving over one.
