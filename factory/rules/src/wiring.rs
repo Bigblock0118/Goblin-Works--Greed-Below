@@ -390,9 +390,9 @@ impl World {
             return Ok(Path { chute: true, length });
         }
         let drop_limit = if to_kind == Kind::Tipper || from_kind == Kind::Tipper { 3.6 } else { 3.0 };
-        // A bin on a cart stands higher, and a machine beside the track can still fill it.
+        // A bin on a cart or hauler stands higher, and a machine beside it can still fill it.
         let on_cart = to_kind == Kind::Bin
-            && self.find(self.part_at(to).on).is_some_and(|under| self.part_at(under).kind == Kind::Cart);
+            && self.find(self.part_at(to).on).is_some_and(|under| matches!(self.part_at(under).kind, Kind::Cart | Kind::Hauler));
         let rise = if on_cart { 0.8 } else { 0.35 };
         if from_kind != Kind::SlatBelt && length <= drop_limit && f64::from(b.y) <= f64::from(a.y) + rise {
             return Ok(Path { chute: true, length });

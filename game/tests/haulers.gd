@@ -9,7 +9,7 @@ const World := preload("res://world.gd")
 const SAVE := "user://test_haulers.json"
 const PORT := 24615  # Free again once rails.gd is done.
 const TICK := 1.0 / 60.0
-const ROAD: Array[Vector3] = [Vector3(203, 0, 20), Vector3(205, 0, 34), Vector3(205, 0, 51), Vector3(198, 0, 120), Vector3(178, 0, 190)]
+const ROAD: Array[Vector3] = [Vector3(203, 0, 20), Vector3(205, 0, 34), Vector3(205, 0, 51), Vector3(198, 0, 120), Vector3(177.6, 0, 180), Vector3(177.6, 0, 194)]
 
 
 static func run_all(suite: SceneTree) -> void:
@@ -72,9 +72,9 @@ static func _between_areas(suite: SceneTree) -> void:
 	var at := world.pose(hauler).origin
 	suite.check(held >= 8 and world.pose(bin).origin.distance_to(world.pose(hauler) * Vector3(-0.1, 0.75, 0)) < 0.02, "the ore rides along (%d)" % held)
 	suite.check(world.save_game(), "a game can be saved on the way")
-	_drive(world, hauler, [ROAD[4]])
+	_drive(world, hauler, ROAD.slice(4))
 	suite.check(world.load_game() and world.pose(hauler).origin.distance_to(at) < 0.01 and cargo.call() == held and world.iron_total() == World.ORE, "loading puts the hauler and its ore back where they were")
-	suite.check(_drive(world, hauler, [ROAD[4]]), "it goes on down to the marsh (%s, %s)" % [world.pose(hauler).origin, world.state(hauler).status])
+	suite.check(_drive(world, hauler, ROAD.slice(4)), "it goes on down to the marsh (%s, %s)" % [world.pose(hauler).origin, world.state(hauler).status])
 	suite.check(Geo.site_at(home) == "quarry" and Geo.site_at(world.pose(hauler).origin) == "marsh", "which is %d m away" % roundi(home.distance_to(world.pose(hauler).origin)))
 	suite.check(Rails._until(world, 30.0, func() -> bool: return cargo.call() == 0), "the bins tip out into a crusher once it is parked there")
 	suite.check(Rails._until(world, 200.0, func() -> bool: return world.state(chest)["in"] >= 3), "and ingots come out, with all %d iron accounted for" % World.ORE)
@@ -162,6 +162,7 @@ static func _coop(suite: SceneTree) -> void:
 	await suite.frames(40)
 	var at: Vector3 = host.world.pose(hauler).origin
 	suite.check(at.x > -4.5 and guest.world.pose(hauler).origin.distance_to(at) < 0.6, "and drives it, and both see it in the same place")
+	suite.check(host._avatars.values().any(func(goblin: Goblin) -> bool: return goblin.driving), "the host sees the guest sitting on it")
 	guest.net.leave()
 	var holder: Node = guest.get_parent()
 	suite.root.remove_child(holder)

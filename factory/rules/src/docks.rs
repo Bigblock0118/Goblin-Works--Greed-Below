@@ -119,6 +119,12 @@ impl World {
         self.wiring.nodes[bin].to.is_some_and(|to| self.route(bin, to).is_ok())
     }
 
+    /// Is this bin on a parked hauler, too far from the machine it tips into?
+    pub(crate) fn parked_out_of_reach(&self, bin: usize) -> bool {
+        let node = &self.wiring.nodes[bin];
+        node.to.is_some() && node.driver.is_some_and(|driver| self.is_hauler(driver)) && !self.reaches_outlet(bin)
+    }
+
     /// Is there anything for a cart to load or tip at this clamp?
     fn busy_here(&self, rail: usize, bins: &[usize]) -> bool {
         bins.iter().any(|&bin| {

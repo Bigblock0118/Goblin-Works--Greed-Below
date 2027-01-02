@@ -17,6 +17,9 @@ const TOOL_FEEL := {
 	"axe": {"speed": 2.4, "lag": 1.2, "kick": -2.0, "shake": 0.018},
 	"level": {"speed": 2.8, "lag": 1.0, "kick": -1.0, "shake": 0.008},
 	"ramp": {"speed": 2.3, "lag": 1.25, "kick": -1.8, "shake": 0.016},
+	"skillet": {"speed": 2.4, "lag": 1.3, "kick": -2.0, "shake": 0.02},
+	"boot": {"speed": 1.6, "lag": 1.5, "kick": 0.0, "shake": 0.0},
+	"kettle": {"speed": 3.0, "lag": 1.3, "kick": 0.0, "shake": 0.0},
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
 }
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
@@ -25,6 +28,17 @@ const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
+const Arms := preload("res://creatures/arms.gd")
+const ArmsModels := preload("res://creatures/arms_models.gd")
+const WEAPONS := ["skillet", "boot", "kettle", "jar"]  # On 7 to 0. Press 0 again for the keg.
+## Where each weapon sits in the hand, and how big it is there.
+const WEAPON_HOLD := {
+	"skillet": [Vector3(-0.05, -0.02, 0.0), Vector3(-8, 24, 14), 0.72],
+	"boot": [Vector3(-0.08, -0.12, 0.04), Vector3(0, 6, 4), 0.72],
+	"kettle": [Vector3(-0.06, -0.12, 0.04), Vector3(0, 10, 4), 0.72],
+	"jar": [Vector3(-0.07, -0.12, 0.0), Vector3(-10, 0, 8), 0.72],
+	"keg": [Vector3(-0.08, -0.16, 0.0), Vector3(-10, 30, 8), 0.72],
+}
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
 const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
@@ -38,6 +52,8 @@ var send_ping: Callable
 var open_workbench: Callable
 var open_crafting: Callable
 var strike: Callable  # A swing at a creature. True if it took the swing.
+var fire: Callable  # Uses the weapon in hand. True if it did something.
+var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
 var interact: Callable  # E on something to do with creatures. True if it did it.
 var dev_shortcuts := true
 
@@ -831,7 +847,24 @@ func _check_pickup_assist(camera: Camera3D) -> void:
 		problem = ""
 
 
+func _take_weapon(at: int) -> void:
+	if at < 0 or at >= WEAPONS.size():
+		return
+	var wanted: String = WEAPONS[at]
+	if wanted == "jar" and tool == "jar" or wanted == "jar" and Arms.count(world.stock(), "jar") == 0 and Arms.count(world.stock(), "keg") != 0:
+		wanted = "keg"
+	if Arms.count(world.stock(), wanted) == 0:
+		message = "No %s yet. Press C to make one." % Arms.TITLES[wanted]
+		return
+	tool = wanted
+	message = Arms.HINTS[wanted]
+
+
 func _use_tool() -> void:
+	if tool in Arms.ALL:
+		if fire.is_valid() and fire.call():
+			_swing = 1.0
+		return
 	if tool == "torch":
 		_toss_scouting_torch()
 		return
@@ -1315,6 +1348,8 @@ func _physics_process(delta: float) -> void:
 			_dig()
 		elif not build_mode and tool in ["dig", "fill", "axe"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
 			_start_tool_swing(tool)
+		elif not build_mode and tool in ["skillet", "kettle"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_use_tool()
 	_message_left -= delta
 	_next_push -= delta
 	if _pushing != 0:
@@ -1365,8 +1400,8 @@ func _physics_process(delta: float) -> void:
 	elif unlocked_tools.is_empty():
 		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
 	else:
-		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, ""),
-				"1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
+		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
+				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
@@ -1395,7 +1430,11 @@ func _update_hand_tool(delta: float) -> void:
 		_hand_tool.visible = true
 		if _hand_kind != mesh_key:
 			_hand_kind = mesh_key
-			_hand_tool.mesh = Models.tool(mesh_key)
+			_hand_tool.mesh = ArmsModels.mesh(mesh_key) if ArmsModels.has(mesh_key) else Models.tool(mesh_key)
+			var hold: Array = WEAPON_HOLD.get(mesh_key, [Vector3(0.0, 0.10, 0.0), Vector3.ZERO, 0.85])
+			_hand_tool.position = hold[0]
+			_hand_tool.rotation_degrees = hold[1]
+			_hand_tool.scale = Vector3.ONE * hold[2]
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
@@ -1451,8 +1490,8 @@ func _update_hand_tool(delta: float) -> void:
 		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + bob_s, -0.35 + _arm_lag.x * 1.5, -0.68))
 		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5, 0.22, 0.16))
 		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22, 0.05, slip * 0.38))
-		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s, 0.35 + _arm_lag.x * 1.4, 0.68))
-		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35, -0.22 - slip * 0.2, -0.16))
+		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s + lid_up * 0.30, 0.35 + _arm_lag.x * 1.4, 0.68 + lid_up * 0.40))
+		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35 + lid_up * 0.35, -0.22 - slip * 0.2, -0.16))
 		_pose_arm_bone(sk, "left_hand", Vector3(0.10, -0.08, 0.0))
 
 
@@ -1656,7 +1695,9 @@ func press(code: Key, ctrl := false) -> void:
 		elif build_mode:
 			_select_build_preset(slot)
 		else:
-			if slot < TOOLS.size():
+			if slot >= TOOLS.size():
+				_take_weapon(slot - TOOLS.size())
+			else:
 				var target_tool: String = TOOLS[slot]
 				var st_cur: Dictionary = world.stock() if world != null else {}
 				var has_torch: bool = target_tool == "torch" and (not bool(st_cur.get("gated", false)) or int(st_cur.get("torches", 0)) > 0)

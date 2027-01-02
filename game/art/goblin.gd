@@ -6,6 +6,7 @@ class_name Goblin extends Node3D
 const STRIDE := 1.15  # Metres covered by two steps.
 const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump is less.
 const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
+const SEAT_TOP := 0.335  # The top of a hauler's bench, above where its driver's feet go.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 
 var body: MeshInstance3D
@@ -25,6 +26,7 @@ var _gag_time := 0.0
 var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
+var driving := false  # Sitting on a hauler, pedalling.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -90,6 +92,8 @@ func _process(delta: float) -> void:
 	pose(_step, 0.7 if climbing else _walk * (1.0 - _air), _air, _time)
 	if climbing:
 		_reach_up(_step)
+	if driving:
+		_sit(_step)
 	if falls and moved.y < 0.0:
 		_drop -= moved.y * delta
 		_drop_speed = maxf(_drop_speed, -moved.y)
@@ -146,6 +150,22 @@ func _reach_up(step: float) -> void:
 		var pull := sin(step) * out
 		_turn(side + "_arm", 0.5 + pull * 0.4, 0.0, out * -2.5)
 		_turn(side + "_forearm", 0.4 - pull * 0.3, 0.0, 0.0)
+
+
+## On a hauler's bench (hauler_view.gd), hands on its handlebar and feet going round.
+func _sit(step: float) -> void:
+	skeleton.set_bone_pose_position(_bones.hips, Vector3(0, SEAT_TOP + 0.12, 0.14))
+	_turn("hips", 0.0, 0.0, 0.0)
+	_turn("spine", -0.16, 0.0, 0.0)
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		var phase := step if side == "left" else step + PI
+		_turn(side + "_leg", 1.35 + sin(phase) * 0.15, 0.0, out * 0.02)
+		_turn(side + "_shin", -1.35 + cos(phase) * 0.2, 0.0, 0.0)
+		_turn(side + "_foot", 0.0, 0.0, 0.0)
+		_turn(side + "_arm", 1.05, out * 0.35, out * -0.1)
+		_turn(side + "_forearm", 0.35, 0.0, 0.0)
+		_turn(side + "_hand", 0.0, 0.0, 0.0)
 
 
 ## Height of the lowest heel or toe above the goblin's origin.

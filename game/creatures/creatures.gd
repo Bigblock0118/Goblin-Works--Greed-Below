@@ -6,6 +6,9 @@ const Geo := preload("res://geo.gd")
 const Den := preload("res://creatures/den.gd")
 const Depths := preload("res://creatures/depths.gd")
 const GrubView := preload("res://creatures/grub_view.gd")
+const Arms := preload("res://creatures/arms.gd")
+const ArmsModels := preload("res://creatures/arms_models.gd")
+const ArmsView := preload("res://creatures/arms_view.gd")
 const DangerHud := preload("res://creatures/danger_hud.gd")
 
 const SEND_EVERY := 6  # Physics ticks.
@@ -21,7 +24,12 @@ var den := Den.new()
 var seen: Dictionary = {}  # The last picture from den.gd, here or on the host.
 
 var _ticks := 0
-var _view := GrubView.new()
+var _views: Dictionary = {}  # Creature id -> what draws it
+var _effects := ArmsView.new()
+var _wait := 0.0  # Seconds until this player's weapon is ready again.
+var _lid: MeshInstance3D  # On the left arm, with the skillet.
+var _lid_up := false
+var _lid_told := 0.0
 var _hud := DangerHud.new()
 var _shake := 0.0
 
@@ -29,17 +37,26 @@ var _shake := 0.0
 func _ready() -> void:
 	den.world = game.world
 	seen = den.picture()
-	_view.world = game.world
-	add_child(_view)
+	_effects.world = game.world
+	add_child(_effects)
 	add_child(_hud)
 	game.builder.strike = strike
 	game.builder.interact = interact
+	game.builder.fire = fire
+
+
+## The den and its arms hold each other, so they would never be freed.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		den.arms.den = null
 
 
 func bind(world: RefCounted) -> void:
 	den.world = world
 	den.reset()
-	_view.world = world
+	_effects.world = world
+	for view: Node3D in _views.values():
+		view.world = world
 	seen = den.picture()
 
 
@@ -56,6 +73,14 @@ func handle(command: Dictionary, actor: int) -> Variant:
 			if command.get("p") is Vector3 and command.get("d") is Vector3:
 				return den.swing(actor, command.p, command.d)
 			return "Unknown command."
+		"weapon":
+			if command.get("p") is Vector3 and command.get("d") is Vector3:
+				return den.arms.use(actor, str(command.get("k", "")), command.p, command.d)
+			return "Unknown command."
+		"guard":
+			if command.get("d") is Vector3:
+				den.arms.guard(actor, bool(command.get("up", false)), command.d)
+			return ""
 		"revive":
 			return den.revive(actor, int(command.who)) if command.get("who") is int else "Unknown command."
 		"free_jam":
@@ -75,20 +100,108 @@ func strike() -> bool:
 	if _hearts(me())[1] >= 0.0:
 		game.builder.message = "You're down! Wait for a friend, or wake up at camp."
 		return true
-	var grub: Dictionary = seen.grub
-	if grub.is_empty() or grub.mood in ["beaten", "leave"]:
-		return false
 	var camera: Camera3D = game.player.camera
 	var eye := camera.global_position
 	var way := -camera.global_basis.z
-	if not Den.lands(eye, way, _view.grub_at(), Den.SWING_REACH):
-		return false
+	var target := _in_front(eye, way, Den.SWING_REACH)
+	if target == null:
+		# A good whack also shakes a wedged machine loose.
+		var id: int = game.builder.aimed_id
+		if id == 0 or not game.world.is_jammed(id):
+			return false
+		game.player.add_kick(-2.0, 0.02)
+		_tell(game.send({"c": "free_jam", "id": id}))
+		return true
 	# Show it at once, so that a guest's hit doesn't wait for the host.
-	_view.flinch()
+	target.flinch()
 	_sound("digging")
 	game.player.add_kick(-2.0, 0.02)
 	_tell(game.send({"c": "swing", "p": eye, "d": way}))
 	return true
+
+
+## What draws the nearest creature that a swing would land on, or null.
+func _in_front(eye: Vector3, way: Vector3, reach: float) -> Node3D:
+	var best: Node3D = null
+	for beast: Dictionary in seen.beasts:
+		var view: Node3D = _views.get(beast.id)
+		if view == null or beast.mood in ["beaten", "leave"] or not Den.lands(eye, way, view.beast_at(), reach):
+			continue
+		if best == null or eye.distance_to(view.beast_at()) < eye.distance_to(best.beast_at()):
+			best = view
+	return best
+
+
+## Uses the weapon in hand. Returns true if it did something, for the arms to swing.
+func fire() -> bool:
+	var weapon: String = game.builder.tool
+	if _wait > 0.0 or not weapon in Arms.ALL:
+		return false
+	if _hearts(me())[1] >= 0.0:
+		game.builder.message = "You're down! Wait for a friend, or wake up at camp."
+		return false
+	if Arms.count(game.world.stock(), weapon) == 0:
+		game.builder.message = "You have no %s. Press C to make one." % Arms.TITLES[weapon]
+		return false
+	if weapon == "kettle" and int(seen.get("steam", {}).get(me(), Arms.STEAM_MOST)) <= 0:
+		_wait = 0.5
+		game.builder.message = "Out of steam! Let it boil up again."
+		return false
+	var camera: Camera3D = game.player.camera
+	var way := -camera.global_basis.z
+	_wait = Arms.EVERY[weapon]
+	_tell(game.send({"c": "weapon", "k": weapon, "p": camera.global_position, "d": way}))
+	if weapon == "boot":
+		_kicked_back(way)
+	return true
+
+
+## The boot launcher sends its owner the other way, and further with slime underfoot.
+func _kicked_back(way: Vector3) -> void:
+	var player: CharacterBody3D = game.player
+	var hard := 6.0
+	for slime: Array in seen.get("slimes", []):
+		if player.position.distance_to(slime[0]) < Arms.SLIME_WIDE:
+			hard = 13.0
+			game.builder.message = "Wheeeee!"
+	player.velocity += Vector3(-way.x, 0.0, -way.z) * hard + Vector3.UP * (1.2 - way.y * 3.0)
+	player.add_kick(6.0, 0.05)
+
+
+## The pot lid goes up while the right button is held, and the host is told every little while.
+func _hold_lid(delta: float) -> void:
+	var builder: Node = game.builder
+	var held: bool = builder.tool == "skillet" and not builder.build_mode
+	if _lid == null and held and builder._fp_goblin != null:
+		var arm := BoneAttachment3D.new()
+		arm.bone_name = "left_hand"
+		builder._fp_goblin.skeleton.add_child(arm)
+		_lid = MeshInstance3D.new()
+		_lid.mesh = ArmsModels.mesh("lid")
+		_lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arm.add_child(_lid)
+	if _lid != null:
+		_lid.visible = held
+	var up: bool = held and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	raise_lid(up, delta)
+
+
+func raise_lid(up: bool, delta: float) -> void:
+	_lid_told -= delta
+	if up != _lid_up or up and _lid_told <= 0.0:
+		_lid_up = up
+		_lid_told = 0.2
+		game.send({"c": "guard", "up": up, "d": -game.player.camera.global_basis.z})
+	var raised: float = move_toward(game.builder.lid_up, 1.0 if up else 0.0, delta * 7.0)
+	game.builder.lid_up = raised
+	if _lid != null and _lid.visible:
+		# Raised, it faces whatever the player faces.
+		var eye: Camera3D = game.player.camera
+		var hand: Node3D = _lid.get_parent()
+		var low := hand.global_transform * Transform3D(Basis.from_euler(Vector3(-1.22, 0, 0)), Vector3(-0.02, -0.10, 0.03))
+		var high := Transform3D(eye.global_basis * Basis.from_euler(Vector3(0.12, -0.2, 0.0)), eye.global_transform * Vector3(-0.27, -0.17, -0.58))
+		var at := low.orthonormalized().interpolate_with(high.orthonormalized(), raised)
+		_lid.global_transform = at.scaled_local(Vector3.ONE * 0.8)
 
 
 ## E: help a friend up, or free the machine in view. True if there was one.
@@ -131,7 +244,10 @@ func _physics_process(delta: float) -> void:
 			_news.rpc(news)
 		if friends and _ticks % SEND_EVERY == 0:
 			_picture.rpc(seen)
-	_view.show_grub(seen.grub, delta)
+	_wait = maxf(0.0, _wait - delta)
+	_hold_lid(delta)
+	_show_beasts(delta)
+	_effects.show_things(seen, delta)
 	var hearts := _hearts(me())
 	if hearts[1] >= 0.0:
 		game.player.knockdown_timer = maxf(game.player.knockdown_timer, 0.2)  # On its knees, it can only crawl.
@@ -144,6 +260,28 @@ func _physics_process(delta: float) -> void:
 	_hud.show_danger(hearts, Den.HEARTS, seen, deep, friend_down)
 	_shake = maxf(0.0, _shake - delta)
 	_rattle_lamps()
+
+
+func _show_beasts(delta: float) -> void:
+	var here := {}
+	for beast: Dictionary in seen.beasts:
+		here[beast.id] = true
+		if not _views.has(beast.id):
+			var view := GrubView.new()
+			view.world = game.world
+			add_child(view)
+			_views[beast.id] = view
+		_views[beast.id].show_beast(beast, delta)
+	for id: int in _views.keys():
+		if not here.has(id):
+			_views[id].queue_free()
+			_views.erase(id)
+
+
+func _flinch(at: Vector3) -> void:
+	for view: Node3D in _views.values():
+		if view.beast_at().distance_to(at) < 1.0:
+			view.flinch()
 
 
 func _hearts(who: int) -> Array:
@@ -171,14 +309,14 @@ func _show(event: Dictionary) -> void:
 		"dust":
 			if near:
 				_shake = 1.2
-				_view.dust(player.position)
+				_effects.dust(player.position)
 				_sound("wood_creaking", player.position + Vector3.UP * 2.0)
 				player.add_kick(0.0, 0.012)
 		"warn":
 			if near:
 				game.builder.message = "Something in the rock heard that. Get ready!"
 		"emerge":
-			_view.dust(event.at)
+			_effects.dust(event.at)
 			_sound("blocked_machine", event.at)
 		"windup":
 			_sound("goblin_grunts", event.at)
@@ -194,11 +332,43 @@ func _show(event: Dictionary) -> void:
 				game.builder.message = "Freed! It carries on with the cargo it had."
 		"hit":
 			if not mine:
-				_view.flinch()
+				_flinch(event.at)
 				_sound("digging", event.at)
+		"clang":
+			_sound("blocked_machine" if event.hit else "placing_part", event.at)
+			if mine:
+				player.add_kick(-2.5, 0.03 if event.hit else 0.01)
+		"gong":
+			_sound("blocked_machine", event.at)
+			if mine:
+				player.add_kick(3.0, 0.06)
+				game.builder.message = "GONNNG! Hit it while it reels."
+		"boot":
+			_sound("wood_creaking", event.at)
+			_effects.boot(event.at, event.way, event.far)
+		"steam":
+			_sound("digging", event.at)
+			_effects.steam(event.at, event.way)
+		"splat":
+			_sound("digging", event.at)
+			_effects.splat(event.at)
+		"blast":
+			_sound("placing_part", event.at)
+			_effects.blast(event.at)
+			if near:
+				player.add_kick(-4.0, 0.12)
+				_shake = 1.2
+		"soot":
+			if mine:
+				var out: Vector3 = player.position - event.at
+				out.y = 0.0
+				player.velocity += out.normalized() * 7.0 + Vector3.UP * 4.5
+				player.knockdown_timer = maxf(player.knockdown_timer, 1.2)
+				_hud.soot()
+				game.builder.hud.show_subtitle("You", "*cough* ...It said indoors. *cough* I can't read.")
 		"crushed", "pounded":
-			_view.flinch()
-			_view.dust(event.at)
+			_flinch(event.at)
+			_effects.dust(event.at)
 			_sound("placing_part", event.at)
 			if near:
 				game.builder.message = "The hammer came down on it!" if event.e == "pounded" else "Flattened! Your trap caught it."

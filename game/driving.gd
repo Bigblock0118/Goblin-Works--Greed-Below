@@ -12,6 +12,7 @@ var game: Node3D
 var riding := 0  # The hauler the player here is driving.
 
 var _wait := 0.0
+var _look := 0.0
 var _facing := 0.0
 var _drivers: Dictionary = {}  # On the host: hauler id -> who drives it, and until when.
 
@@ -81,7 +82,22 @@ func _heading() -> float:
 	return atan2(-ahead.x, -ahead.z)
 
 
+## Other players sit down when they are in a hauler's seat.
+func _seat_others() -> void:
+	var seats: Array[Vector3] = []
+	for id: int in game.view.nodes:
+		if game.view.nodes[id].get_meta("part_kind", "") == "hauler" and game.world.state(id).hand > 0.0:
+			seats.append(game.world.pose(id) * SEAT)
+	for peer: int in game._avatars:
+		var goblin: Goblin = game._avatars[peer]
+		goblin.driving = seats.any(func(seat: Vector3) -> bool: return seat.distance_to(goblin.position) < 0.8)
+
+
 func _physics_process(delta: float) -> void:
+	_look -= delta
+	if _look <= 0.0 and not game._avatars.is_empty():
+		_look = 0.2
+		_seat_others()
 	if riding == 0:
 		return
 	if game.world.part(riding).get("k") != "hauler" or not game.player.riding:
