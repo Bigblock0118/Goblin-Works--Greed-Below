@@ -44,10 +44,14 @@ const PARTS := {
 	"anvil": ["Blacksmith Anvil", "Unlocks Stage 3 forging: Iron Tools and Precision Iron Mechanisms."],
 	"sawmill": ["Water Sawmill", "Water-powered saw that turns 1 Timber into 2 Timber planks (E to load)."],
 	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode)."],
+	"ladder": ["Wooden Ladder", "Climbable vertical ladder. Snaps to cliffs, walls & deck edges; [ and ] adjust height."],
+	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
+	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
+	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
-	["Structure & Light", ["beam", "deck", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
+	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
 	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
 	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],

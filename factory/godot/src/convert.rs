@@ -123,6 +123,8 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("mechanisms", stock.mechanisms);
     dict.set("pitch", stock.pitch);
     dict.set("torches", stock.torches);
+    dict.set("canvas", stock.canvas);
+    dict.set("slime", stock.slime);
     dict.set("pick_tier", stock.pick_tier);
     dict.set("axe_tier", stock.axe_tier);
     dict.set("shovel_tier", stock.shovel_tier);
@@ -131,6 +133,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("candle_cap_tier", stock.candle_cap_tier);
     dict.set("goggles_tier", stock.goggles_tier);
     dict.set("pot_hat_tier", stock.pot_hat_tier);
+    dict.set("rag_chute_tier", stock.rag_chute_tier);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
     dict.set("power", stock.power);
@@ -306,6 +309,8 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         mechanisms: get_whole(dict, "mechanisms").unwrap_or(0),
         pitch: get_whole(dict, "pitch").unwrap_or(0),
         torches: get_whole(dict, "torches").unwrap_or(0),
+        canvas: get_whole(dict, "canvas").unwrap_or(0),
+        slime: get_whole(dict, "slime").unwrap_or(0),
         pick_tier: get_whole(dict, "pick_tier").unwrap_or(0),
         axe_tier: get_whole(dict, "axe_tier").unwrap_or(0),
         shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),
@@ -314,6 +319,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         candle_cap_tier: get_whole(dict, "candle_cap_tier").unwrap_or(0),
         goggles_tier: get_whole(dict, "goggles_tier").unwrap_or(0),
         pot_hat_tier: get_whole(dict, "pot_hat_tier").unwrap_or(0),
+        rag_chute_tier: get_whole(dict, "rag_chute_tier").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
         power: get(dict, "power")?,

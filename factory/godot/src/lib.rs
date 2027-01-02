@@ -162,10 +162,12 @@ impl GoblinFactory {
                 "timber" => cr.timber,
                 "rope" => cr.rope,
                 "iron" => cr.iron,
+                "canvas" => cr.canvas,
                 "out_rope" => cr.out_rope,
                 "out_fittings" => cr.out_fittings,
                 "out_mechanisms" => cr.out_mechanisms,
                 "out_torches" => cr.out_torches,
+                "out_canvas" => cr.out_canvas,
                 "tool_key" => cr.tool_key,
                 "tool_tier" => cr.tool_tier,
             };

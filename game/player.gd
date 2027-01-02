@@ -1,9 +1,13 @@
 extends CharacterBody3D
 ## First-person controller. The node origin is at the goblin's feet.
 
+signal fall_knockdown(wheeze_text: String)
+signal zipline_spark(at: Vector3)
+
 const SPEED := 4.0
 const SPRINT_SPEED := 6.4
 const CROUCH_SPEED := 2.2
+const CLIMB_SPEED := 3.4
 const STAND_EYE := 1.15
 const CROUCH_EYE := 0.72
 const JUMP_SPEED := 4.5
@@ -18,6 +22,12 @@ var sensitivity_scale := 1.0
 var lift_comfort := true
 var sprint_blocked := false
 var encumbered := false
+var has_rag_chute := false
+var has_pot_helmet := false
+var on_zipline := false
+var on_ladder := false
+var gliding := false
+var knockdown_timer := 0.0
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -25,9 +35,33 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _walk_bob := 0.0
 var _was_on_floor := true
 var _last_vy := 0.0
+var _air_time := 0.0
 var _kick_pitch := 0.0
 var _kick_shake := 0.0
 var _base_pitch := 0.0
+var _zip_from := Vector3.ZERO
+var _zip_to := Vector3.ZERO
+var _zip_len := 1.0
+var _zip_t := 0.0
+var _zip_speed := 0.0
+var _zip_grace := 0.0
+var _zip_spark_wait := 0.0
+var _chute_mesh: MeshInstance3D = null
+
+
+func start_zipline(high_pt: Vector3, low_pt: Vector3) -> void:
+	_zip_from = high_pt
+	_zip_to = low_pt
+	_zip_len = maxf(high_pt.distance_to(low_pt), 0.5)
+	_zip_t = 0.0
+	_zip_speed = 3.5
+	_zip_grace = 0.15
+	_zip_spark_wait = 0.0
+	on_zipline = true
+	on_ladder = false
+	gliding = false
+	velocity = Vector3.ZERO
+	_last_vy = 0.0
 
 
 func _ready() -> void:
@@ -43,6 +77,11 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.position.y = 1.15
 	add_child(camera)
+	_chute_mesh = MeshInstance3D.new()
+	_chute_mesh.mesh = Models.prop("rag_chute_canopy")
+	_chute_mesh.position = Vector3(0.0, 0.88, 0.0)
+	_chute_mesh.visible = false
+	camera.add_child(_chute_mesh)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -67,31 +106,109 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if knockdown_timer > 0.0:
+		knockdown_timer = maxf(0.0, knockdown_timer - delta)
+	if on_zipline:
+		_zip_grace = maxf(0.0, _zip_grace - delta)
+		_zip_speed = minf(10.5, _zip_speed + delta * 11.0)
+		_zip_t += (_zip_speed * delta) / _zip_len
+		var cable_pt: Vector3 = _zip_from.lerp(_zip_to, clampf(_zip_t, 0.0, 1.0))
+		global_position = cable_pt + Vector3.DOWN * 1.32
+		_zip_spark_wait -= delta
+		if _zip_spark_wait <= 0.0:
+			_zip_spark_wait = 0.08
+			zipline_spark.emit(cable_pt)
+		if _zip_t >= 1.0 or (_zip_grace <= 0.0 and Input.is_physical_key_pressed(KEY_SPACE)):
+			on_zipline = false
+			var dir_z: Vector3 = (_zip_to - _zip_from).normalized()
+			velocity = dir_z * (_zip_speed * 0.55)
+			_last_vy = 0.0
+		if _chute_mesh != null:
+			_chute_mesh.visible = false
+		return
+
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
 	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL) and not Input.is_physical_key_pressed(KEY_Z) and not Input.is_physical_key_pressed(KEY_Y)
-	var sprinting := not frozen and not crouching and not sprint_blocked and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
+	var sprinting := not frozen and not crouching and not sprint_blocked and not encumbered and knockdown_timer <= 0.0 and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
 	var max_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else SPEED)
 	if encumbered:
-		max_speed *= 0.88
+		max_speed *= 0.85
+	if knockdown_timer > 0.0:
+		max_speed *= 0.25
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
 	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)
 	velocity.z = move_toward(velocity.z, direction.z * max_speed, accel)
 
-	if not is_on_floor():
-		velocity.y -= gravity * delta
-	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
-		velocity.y = JUMP_SPEED
+	# Check climbable ladders in scene.
+	on_ladder = false
+	var ladder_top_y: float = 0.0
+	for lad: Node in get_tree().get_nodes_in_group("ladders"):
+		if not (lad is Node3D):
+			continue
+		var ln: Node3D = lad as Node3D
+		var lpos: Vector3 = ln.global_position
+		var lsz: Vector3 = ln.get_meta("part_size", Vector3(0.75, 2.5, 0.22))
+		var horiz: float = Vector2(global_position.x - lpos.x, global_position.z - lpos.z).length()
+		if horiz <= 0.62 and global_position.y >= lpos.y - lsz.y * 0.5 - 0.15 and global_position.y <= lpos.y + lsz.y * 0.5 + 0.35:
+			on_ladder = true
+			ladder_top_y = lpos.y + lsz.y * 0.5
+			break
 
+	gliding = false
+	if on_ladder:
+		_air_time = 0.0
+		_last_vy = 0.0
+		if not frozen and (Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE)):
+			velocity.y = CLIMB_SPEED
+			if global_position.y >= ladder_top_y - 0.15:
+				velocity.y = 2.4
+		elif not frozen and Input.is_physical_key_pressed(KEY_S):
+			velocity.y = -CLIMB_SPEED
+		else:
+			velocity.y = 0.0
+	elif not is_on_floor():
+		_air_time += delta
+		velocity.y -= gravity * delta
+		if has_rag_chute and _air_time > 0.22 and velocity.y < -2.8 and Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
+			gliding = true
+			velocity.y = maxf(velocity.y, -3.1)
+	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and not encumbered and knockdown_timer <= 0.0:
+		velocity.y = JUMP_SPEED
+		_air_time = 0.0
+	else:
+		_air_time = 0.0
+
+	if _chute_mesh != null:
+		_chute_mesh.visible = gliding
+
+	var pre_land_vy: float = _last_vy
 	move_and_slide()
 	var on_moving_lift: bool = lift_comfort and is_on_floor() and get_platform_velocity().length() > 0.05
 
-	if is_on_floor() and not _was_on_floor and _last_vy < -2.0 and not on_moving_lift:
-		land_dip = clampf(_last_vy * 0.025, -0.18, 0.0)
-		add_kick(-1.5, 0.015)
+	if is_on_floor() and not _was_on_floor and not on_ladder:
+		var bounced: bool = false
+		if pre_land_vy < -3.0:
+			for pad: Node in get_tree().get_nodes_in_group("slime_pads"):
+				if not (pad is Node3D):
+					continue
+				var pn: Node3D = pad as Node3D
+				var pdx: float = Vector2(global_position.x - pn.global_position.x, global_position.z - pn.global_position.z).length()
+				if pdx <= 1.05 and absf(global_position.y - pn.global_position.y) <= 0.55:
+					velocity.y = clampf(-pre_land_vy * 0.82, 5.8, 13.5)
+					add_kick(2.5, 0.015)
+					bounced = true
+					break
+		if not bounced and pre_land_vy < -12.5 and not on_moving_lift:
+			knockdown_timer = 0.55 if has_pot_helmet else 1.1
+			add_kick(-6.0, 0.04)
+			fall_knockdown.emit("OOF! My pot helmet rang like a dinner bell!" if has_pot_helmet else "WHUMP! Knees folded—nothing broken, nothing lost!")
+		elif not bounced and pre_land_vy < -2.0 and not on_moving_lift:
+			land_dip = clampf(pre_land_vy * 0.025, -0.18, 0.0)
+			add_kick(-1.5, 0.015)
 	_was_on_floor = is_on_floor()
 	_last_vy = velocity.y
 
@@ -100,7 +217,9 @@ func _physics_process(delta: float) -> void:
 
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var bob_y := 0.0
-	if is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
+	if knockdown_timer > 0.0:
+		camera.rotation.z = lerpf(camera.rotation.z, 0.22, 1.0 - exp(-12.0 * delta))
+	elif is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
 		var bob_mult := 1.25 if sprinting else (0.75 if crouching else 1.0)
 		var bob_amp := 0.042 if sprinting else (0.02 if crouching else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
@@ -110,7 +229,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
-	var eye_base := CROUCH_EYE if crouching else STAND_EYE
+	var eye_base := 0.40 if knockdown_timer > 0.0 else (CROUCH_EYE if crouching else STAND_EYE)
 	var target_y := eye_base + bob_y + (0.0 if on_moving_lift else land_dip)
 	var eye_rate := 32.0 if on_moving_lift else 16.0
 	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-eye_rate * delta))

@@ -26,7 +26,7 @@ const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
-const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt"]
+const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder"]
 const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch"]
 
 var world: World
@@ -1073,6 +1073,8 @@ func aim_text() -> String:
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
 			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
+		elif not _find_zipline_segment().is_empty() and (build_unlocked or not bool(world.stock().get("gated", false))):
+			lines.append("E   Hook Wrench & Zipline downhill (Space drops off)")
 		elif aimed_tag == "land" and not build_mode and tool in ["dig", "fill", "level", "ramp"]:
 			var near_lost: int = int(world.unanchored_near_dig(hit_point, dig_size))
 			if near_lost > 0:
@@ -1403,7 +1405,7 @@ func hold(part: String) -> void:
 	_locked_candidate = {}
 	kind = part
 	var size: Vector3 = World.KINDS[kind].size
-	length = size.x
+	length = size.y if kind == "ladder" else size.x
 	width = size.z
 
 
@@ -1732,6 +1734,10 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
 			elif aimed_tag == "bench":
 				_do({"c": "unlock"}, "Silk cable unlocked!")
+			elif aimed_id == 0 and (build_unlocked or not bool(world.stock().get("gated", false))) and not _find_zipline_segment().is_empty():
+				var zseg: Array = _find_zipline_segment()
+				player.start_zipline(zseg[0], zseg[1])
+				message = "Ziplining downhill! Press Space to drop off."
 			elif world.hinge_of(aimed_id) != 0 and world.part(aimed_id).k != "chest":
 				var free: bool = world.state(world.hinge_of(aimed_id)).free
 				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
@@ -1839,6 +1845,31 @@ func _select_build_preset(slot: int) -> void:
 		hold(val)
 
 
+func _find_zipline_segment() -> Array:
+	if world == null or player == null or player.camera == null:
+		return []
+	var cam_pos: Vector3 = player.camera.global_position
+	var best_dist: float = 2.3
+	var best_seg: Array = []
+	for id: int in world.ids():
+		if str(world.part(id).get("k", "")) != "winch":
+			continue
+		var pts: PackedVector3Array = world.line(id)
+		for i in range(pts.size() - 1):
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			if absf(a.y - b.y) < 0.6 or a.distance_to(b) < 2.0:
+				continue
+			var ab: Vector3 = b - a
+			var t: float = clampf((cam_pos - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+			var closest: Vector3 = a + ab * t
+			var d: float = closest.distance_to(cam_pos)
+			if d < best_dist:
+				best_dist = d
+				best_seg = [a, b] if a.y >= b.y else [b, a]
+	return best_seg
+
+
 func _toggle_zoop() -> void:
 	if not (kind in ZOOP_KINDS):
 		message = "Zoop works with Deck, Beam, Chute, and Slat Belt."
@@ -1864,9 +1895,9 @@ func _compute_zoop_places() -> Array[Dictionary]:
 	var b: Basis = World.base_of(spec).basis
 	var dx: float = delta_v.dot(b.x)
 	var dz: float = delta_v.dot(b.z)
-	var axis: Vector3 = b.x if absf(dx) >= absf(dz) else b.z
-	var step_len: float = maxf(sz.x if absf(dx) >= absf(dz) else sz.z, 0.5)
-	var raw_dist: float = dx if absf(dx) >= absf(dz) else dz
+	var axis: Vector3 = b.y if kind == "ladder" else (b.x if absf(dx) >= absf(dz) else b.z)
+	var step_len: float = maxf(sz.y if kind == "ladder" else (sz.x if absf(dx) >= absf(dz) else sz.z), 0.5)
+	var raw_dist: float = delta_v.dot(b.y) if kind == "ladder" else (dx if absf(dx) >= absf(dz) else dz)
 	var sgn: float = 1.0 if raw_dist >= 0.0 else -1.0
 	var count: int = clampi(int(floor(absf(raw_dist) / step_len)) + 1, 1, 8)
 	for i in count:

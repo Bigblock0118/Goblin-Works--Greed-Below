@@ -45,6 +45,8 @@ pub struct Stock {
     pub mechanisms: i64,
     pub pitch: i64,
     pub torches: i64,
+    pub canvas: i64,
+    pub slime: i64,
     pub pick_tier: i64,
     pub axe_tier: i64,
     pub shovel_tier: i64,
@@ -53,6 +55,7 @@ pub struct Stock {
     pub candle_cap_tier: i64,
     pub goggles_tier: i64,
     pub pot_hat_tier: i64,
+    pub rag_chute_tier: i64,
     pub unlocked: bool,
     pub gated: bool,
     pub power: bool,
@@ -104,6 +107,8 @@ impl Default for Save {
                 mechanisms: 0,
                 pitch: 0,
                 torches: 0,
+                canvas: 0,
+                slime: 0,
                 pick_tier: 0,
                 axe_tier: 0,
                 shovel_tier: 0,
@@ -112,6 +117,7 @@ impl Default for Save {
                 candle_cap_tier: 0,
                 goggles_tier: 0,
                 pot_hat_tier: 0,
+                rag_chute_tier: 0,
                 unlocked: false,
                 gated: false,
                 power: true,
@@ -423,6 +429,7 @@ impl World {
             "candle_cap" => s.candle_cap_tier,
             "goggles" => s.goggles_tier,
             "pot_hat" => s.pot_hat_tier,
+            "rag_chute" => s.rag_chute_tier,
             _ => 0,
         }
     }
@@ -438,6 +445,7 @@ impl World {
             "candle_cap" => s.candle_cap_tier = tier,
             "goggles" => s.goggles_tier = tier,
             "pot_hat" => s.pot_hat_tier = tier,
+            "rag_chute" => s.rag_chute_tier = tier,
             _ => {}
         }
     }

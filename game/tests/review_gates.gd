@@ -22,6 +22,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _coop_security_per_player_undo_and_locks(suite)
 	await _recipe_catalog_feed_limits_and_mode_separation(suite)
 	await _zero_to_factory_crafting_zoop_and_hotbar(suite)
+	await _phase1_traversal_zipline_bounce_and_knockdown(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -429,6 +430,66 @@ static func _zero_to_factory_crafting_zoop_and_hotbar(suite: SceneTree) -> void:
 	w.execute({"c": "craft", "recipe": "hemp_rope"})
 	suite.check(w.execute({"c": "craft", "recipe": "candle_cap", "workbench": true}) == "" and int(w.stock().get("candle_cap_tier", 0)) == 1, "Workwear: craft Miner's Candle-Cap headlamp")
 	suite.check(w.execute({"c": "craft", "recipe": "tinker_goggles", "workbench": true}) == "" and int(w.stock().get("goggles_tier", 0)) == 1 and w.iron_total() == World.ORE, "Workwear: craft Brass Tinker's Goggles conserving iron_total == 60")
+
+	if game._creator != null:
+		game._creator.queue_free()
+		game._creator = null
+	suite.root.remove_child(game)
+	game.queue_free()
+
+
+static func _phase1_traversal_zipline_bounce_and_knockdown(suite: SceneTree) -> void:
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = GATE_LOOK
+	suite.root.add_child(game)
+	await suite.frames(5)
+	game.start_sandbox_game()
+	await suite.frames(5)
+	var w: World = game.world
+	suite.check(w.execute({"c": "place", "k": "ladder", "p": Vector3(0.0, 1.55, -4.0)}) == "", "P1-Trav: place ladder")
+	var lad: int = w.last_id
+	suite.check(w.execute({"c": "adjust", "id": lad, "dir": 1, "wide": false}) == "" and is_equal_approx(float(w.part(lad).len), 3.0), "P1-Trav: adjust ladder height 2.5 -> 3.0 m")
+	suite.check(w.execute({"c": "place", "k": "stairs", "p": Vector3(2.5, 0.75, -4.0)}) == "", "P1-Trav: place walkable stairs")
+	suite.check(w.execute({"c": "place", "k": "guardrail", "p": Vector3(5.0, 0.475, -4.0)}) == "", "P1-Trav: place guardrail")
+	suite.check(w.execute({"c": "place", "k": "slime_pad", "p": Vector3(-3.0, 0.15, 0.0)}) == "", "P1-Trav: place slime bounce pad")
+	await suite.frames(6)
+
+	# Craft woven_canvas + rag_chute.
+	for sid in 10:
+		w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": Vector3.ZERO})
+	suite.check(w.execute({"c": "craft", "recipe": "woven_canvas"}) == "" and w.execute({"c": "craft", "recipe": "woven_canvas"}) == "", "P1-Trav: craft 2x woven canvas")
+	w.execute({"c": "craft", "recipe": "hemp_rope"})
+	w.execute({"c": "craft", "recipe": "hemp_rope"})
+	suite.check(w.execute({"c": "craft", "recipe": "rag_chute", "workbench": true}) == "" and int(w.stock().get("rag_chute_tier", 0)) == 1, "P1-Trav: craft rag-chute")
+
+	# Bounce pad check: dropping onto slime_pad bounces player upward.
+	game.player.position = Vector3(-3.0, 4.0, 0.0)
+	game.player.velocity = Vector3(0.0, -8.0, 0.0)
+	game.player._last_vy = -8.0
+	game.player._was_on_floor = false
+	var bounced: bool = false
+	for _i in 45:
+		await suite.physics_frame
+		if game.player.velocity.y > 4.5:
+			bounced = true
+			break
+	suite.check(bounced, "P1-Trav: slime pad bounces falling goblin upward")
+
+	# Zipline check: start_zipline slides downhill.
+	game.player.position = Vector3(0.0, 8.0, 0.0)
+	game.player.start_zipline(Vector3(0.0, 8.0, 0.0), Vector3(0.0, 2.0, -8.0))
+	var start_y: float = game.player.position.y
+	await suite.frames(25)
+	suite.check(game.player.position.y < start_y - 0.5 and game.player.position.z < -0.5, "P1-Trav: wrench zipline slides downhill (y=%.2f z=%.2f)" % [game.player.position.y, game.player.position.z])
+	game.player.on_zipline = false
+
+	# Forgiving slapstick fall knockdown (zero lost cargo).
+	game.player.position = Vector3(8.0, 0.1, 0.0)
+	game.player._last_vy = -15.0
+	game.player.velocity = Vector3(0.0, -15.0, 0.0)
+	game.player._was_on_floor = false
+	await suite.frames(4)
+	suite.check(float(game.player.knockdown_timer) > 0.0 and w.iron_total() == World.ORE, "P1-Trav: hard fall triggers forgiving knockdown with iron conserved")
 
 	if game._creator != null:
 		game._creator.queue_free()

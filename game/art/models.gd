@@ -26,7 +26,7 @@ static func goblin() -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -78,6 +78,10 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"anvil": _anvil(kit, size)
 		"sawmill": _sawmill(kit, size)
 		"trip_hammer": _trip_hammer(kit, size)
+		"ladder": _ladder(kit, size)
+		"stairs": _stairs(kit, size)
+		"guardrail": _guardrail(kit, size)
+		"slime_pad": _slime_pad(kit, size)
 		_:
 			push_error("No model for '%s'. Add one in res://art/models.gd." % kind)
 			kit.stone(Vector3.ZERO, size / 2, "missing")
@@ -749,6 +753,58 @@ static func _trip_hammer(kit: Shapes, size: Vector3) -> void:
 	kit.hoop(Vector3(0.46, -0.22, 0.0), Z, 0.24, 0.06, 0.02, "iron_bar", 12)
 
 
+static func _ladder(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	var rx: float = size.x * 0.5 - 0.08
+	for sx: float in [-rx, rx]:
+		kit.bar(Vector3(sx, -hy + 0.02, 0.0), Vector3(sx, hy - 0.02, 0.0), 0.11, 0.11, Z, "oak_beam", 0.008, "oak_end")
+	var rungs: int = maxi(3, roundi(size.y / 0.36))
+	for i in rungs:
+		var ry: float = lerpf(-hy + 0.20, hy - 0.20, float(i) / float(maxi(1, rungs - 1)))
+		kit.bar(Vector3(-rx + 0.02, ry, 0.02), Vector3(rx - 0.02, ry, 0.02), 0.075, 0.065, Y, "oak_board", 0.004, "oak_end")
+		for sx: float in [-rx, rx]:
+			kit.hoop(Vector3(sx, ry, 0.0), Y, 0.068, 0.045, 0.015, "rope", 8)
+
+
+static func _stairs(kit: Shapes, size: Vector3) -> void:
+	var hx: float = size.x * 0.5 - 0.10
+	var hy: float = size.y * 0.5
+	var hz: float = size.z * 0.5
+	for sx: float in [-hx, hx]:
+		kit.bar(Vector3(sx, -hy + 0.08, hz - 0.12), Vector3(sx, hy - 0.08, -hz + 0.12), 0.12, 0.14, X, "oak_beam", 0.008, "oak_end")
+	for i in 6:
+		var f: float = float(i) / 5.0
+		var sy: float = lerpf(-hy + 0.18, hy - 0.06, f)
+		var sz_pos: float = lerpf(hz - 0.18, -hz + 0.18, f)
+		kit.bar(Vector3(-hx - 0.02, sy, sz_pos), Vector3(hx + 0.02, sy, sz_pos), 0.28, 0.06, Y, "oak_board", 0.005, "oak_end")
+		for sx: float in [-hx + 0.06, hx - 0.06]:
+			kit.rivet(Vector3(sx, sy + 0.032, sz_pos), Y, "iron_bar", 0.012)
+
+
+static func _guardrail(kit: Shapes, size: Vector3) -> void:
+	var hx: float = size.x * 0.5 - 0.08
+	var hy: float = size.y * 0.5
+	var posts: int = maxi(2, ceili(size.x / 1.5) + 1)
+	for i in posts:
+		var px: float = lerpf(-hx, hx, float(i) / float(posts - 1))
+		kit.bar(Vector3(px, -hy, 0.0), Vector3(px, hy - 0.04, 0.0), 0.10, 0.10, Z, "oak_beam", 0.006, "oak_end")
+	kit.bar(Vector3(-hx - 0.02, hy - 0.07, 0.0), Vector3(hx + 0.02, hy - 0.07, 0.0), 0.12, 0.08, Y, "oak_board", 0.005, "oak_end")
+	kit.bar(Vector3(-hx - 0.02, 0.0, 0.0), Vector3(hx + 0.02, 0.0, 0.0), 0.08, 0.06, Y, "oak_board", 0.004, "oak_end")
+	for px: float in [-hx, hx]:
+		kit.rivet(Vector3(px, hy - 0.07, 0.062), Z, "iron_bar", 0.014)
+
+
+static func _slime_pad(kit: Shapes, size: Vector3) -> void:
+	var hx: float = size.x * 0.5 - 0.08
+	var hz: float = size.z * 0.5 - 0.08
+	for z: float in [-hz, hz]:
+		kit.bar(Vector3(-hx, -0.07, z), Vector3(hx, -0.07, z), 0.12, 0.12, Y, "oak_beam", 0.008, "oak_end")
+	for x: float in [-hx, hx]:
+		kit.bar(Vector3(x, -0.07, -hz), Vector3(x, -0.07, hz), 0.12, 0.12, Y, "oak_beam", 0.008, "oak_end")
+	kit.stone(Vector3(0.0, 0.01, 0.0), Vector3(hx - 0.06, 0.11, hz - 0.06), "grass", 0.28, 0.22, Basis.IDENTITY, 4)
+	kit.hoop(Vector3(0.0, 0.02, 0.0), Y, minf(hx, hz) - 0.14, 0.05, 0.03, "rope", 14)
+
+
 static func _bench(kit: Shapes, size: Vector3) -> void:
 	var half := size / 2
 	for i in 4:
@@ -1018,6 +1074,12 @@ static func prop(kind: String) -> Mesh:
 				kit.bar(Vector3(-0.22, 0.05, 0.0), Vector3(0.22, 0.08, 0.04), 0.10, 0.06, Y, "oak_beam", 0.008, "oak_end")
 				kit.stone(Vector3(-0.04, 0.11, 0.02), Vector3(0.10, 0.08, 0.09), "brass", 0.25, 0.24, Basis.IDENTITY, 3)
 				kit.stone(Vector3(0.10, 0.09, -0.05), Vector3(0.08, 0.06, 0.07), "embers", 0.25, 0.22, Basis.IDENTITY, 3)
+			"rag_chute_canopy":
+				kit.bar(Vector3(-0.78, 0.0, 0.0), Vector3(0.78, 0.0, 0.0), 0.06, 0.06, Y, "oak_beam", 0.006, "oak_end")
+				kit.bar(Vector3(-0.82, 0.16, 0.0), Vector3(0.82, 0.16, 0.0), 1.05, 0.04, Y, "canvas", 0.008)
+				for side: float in [-1.0, 1.0]:
+					kit.pipe(Vector3(side * 0.72, 0.14, -0.42), Vector3(side * 0.28, -0.62, 0.0), 0.012, "rope", 6)
+					kit.pipe(Vector3(side * 0.72, 0.14, 0.42), Vector3(side * 0.28, -0.62, 0.0), 0.012, "rope", 6)
 		_made[key] = kit.build()
 	return _made[key]
 

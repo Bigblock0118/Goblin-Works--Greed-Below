@@ -45,6 +45,7 @@ pub const RESOURCES: &[ResourceSpec] = &[
     ResourceSpec { id: "iron_fittings", title: "Iron Fittings", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "iron_mechanism", title: "Iron Mechanism", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "scouting_torch", title: "Scouting Torch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "canvas", title: "Woven Canvas", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "pine_pitch", title: "Pine Pitch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     // Tier 2 — Mechanical
     ResourceSpec { id: "copper_ore", title: "Copper Ore", tier: 2, cargo_code: Some(3), iron_ore_equiv: 0 },
@@ -124,10 +125,12 @@ pub struct CraftRecipeSpec {
     pub timber: i64,
     pub rope: i64,
     pub iron: i64,
+    pub canvas: i64,
     pub out_rope: i64,
     pub out_fittings: i64,
     pub out_mechanisms: i64,
     pub out_torches: i64,
+    pub out_canvas: i64,
     pub tool_key: &'static str,
     pub tool_tier: i64,
 }
@@ -144,10 +147,12 @@ const BLANK_CRAFT: CraftRecipeSpec = CraftRecipeSpec {
     timber: 0,
     rope: 0,
     iron: 0,
+    canvas: 0,
     out_rope: 0,
     out_fittings: 0,
     out_mechanisms: 0,
     out_torches: 0,
+    out_canvas: 0,
     tool_key: "",
     tool_tier: 0,
 };
@@ -316,6 +321,25 @@ pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
         station: "workbench",
         iron: 1,
         tool_key: "pot_hat",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "woven_canvas",
+        title: "Woven Canvas",
+        category: "components",
+        station: "pocket",
+        fiber: 3,
+        out_canvas: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "rag_chute",
+        title: "Patched Canvas Rag-Chute (Hold Space)",
+        station: "workbench",
+        canvas: 2,
+        rope: 2,
+        tool_key: "rag_chute",
         tool_tier: 1,
         ..BLANK_CRAFT
     },

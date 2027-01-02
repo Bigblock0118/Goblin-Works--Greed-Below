@@ -486,3 +486,27 @@ fn zero_to_factory_crafting_kiln_triphammer_and_component_refunds() {
     assert_eq!(world.save().machines.len(), before_z);
     assert_eq!(world.iron_total(), ORE);
 }
+
+#[test]
+fn phase1_traversal_parts_and_rag_chute_crafting() {
+    let mut world = quarry();
+    let ladder = place(&mut world, Kind::Ladder, 0.0, 1.55, 0.0, 0);
+    assert!((world.part(ladder).unwrap().len - 2.5).abs() < 0.01);
+    world.execute(Command::Adjust { id: ladder, direction: 1, wide: false }).unwrap();
+    assert!((world.part(ladder).unwrap().len - 3.0).abs() < 0.01);
+    place(&mut world, Kind::Stairs, 2.5, 0.75, 0.0, 0);
+    place(&mut world, Kind::Guardrail, 5.0, 0.475, 0.0, 0);
+    place(&mut world, Kind::SlimePad, 7.5, 0.15, 0.0, 0);
+
+    // Gather fiber for 2x woven_canvas (6 fiber) + 2x hemp_rope (4 fiber) -> rag_chute.
+    for sid in 0..10 {
+        world.execute(Command::Gather { scrap: sid, kind: 2, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    }
+    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "woven_canvas".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "rag_chute".into(), near_workbench: true, near_anvil: false }).unwrap();
+    assert_eq!(world.save().stock.rag_chute_tier, 1);
+    assert_eq!(world.iron_total(), ORE);
+}

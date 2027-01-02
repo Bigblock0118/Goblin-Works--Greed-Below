@@ -56,6 +56,11 @@ var _reverb_idx := -1
 func _ready() -> void:
 	Art.light(self)
 	player.position = Geo.SPAWNS[0]
+	player.fall_knockdown.connect(func(wheeze_text: String) -> void:
+		builder.hud.show_subtitle("You", wheeze_text)
+		sounds.play_named("blocked_machine"))
+	player.zipline_spark.connect(func(at: Vector3) -> void:
+		view._spawn_jam_sparks(at))
 	add_child(player)
 	_setup_headlamp_and_reverb()
 	sounds.name = "Sounds"
@@ -457,6 +462,8 @@ func _physics_process(delta: float) -> void:
 	net.send_position(player.position, player.rotation.y)
 	var st := world.stock()
 	player.encumbered = int(st.get("stone", 0)) >= 8000 or (int(st.get("raw_ore", 0)) + int(st.get("iron", 0))) >= 18
+	player.has_rag_chute = int(st.get("rag_chute_tier", 0)) >= 1 or not bool(st.get("gated", false))
+	player.has_pot_helmet = int(st.get("pot_hat_tier", 0)) >= 1 or str(net.look.get("hat", "")) in ["pot", "helmet"]
 	var raw_now := int(st.get("raw_ore", 0))
 	if raw_now > _last_raw_ore:
 		voices.trigger_bark("on_ore_mined")

@@ -109,12 +109,13 @@ impl Place {
     pub fn part(&self) -> Part {
         let size = self.kind.size();
         let (shortest, longest) = self.kind.lengths().unwrap_or((0.1, 8.0));
+        let default_len: f64 = if self.kind == Kind::Ladder { size.y.into() } else { size.x.into() };
         Part {
             kind: self.kind,
             at: [self.at.x.into(), self.at.y.into(), self.at.z.into()],
             yaw: self.yaw.rem_euclid(360),
             up: self.up,
-            len: self.len.unwrap_or(size.x.into()).clamp(shortest, longest),
+            len: self.len.unwrap_or(default_len).clamp(shortest, longest),
             wid: self.wid.unwrap_or(size.z.into()).clamp(0.5, 6.0),
             group: 0,
             on: 0,
@@ -159,6 +160,8 @@ pub(crate) struct WorldDelta {
     pub d_mechanisms: i64,
     pub d_pitch: i64,
     pub d_torches: i64,
+    pub d_canvas: i64,
+    pub d_slime: i64,
     pub web_added: Option<i64>,
     pub scrap_added: Option<i64>,
     pub tree_added: Option<i64>,
@@ -813,6 +816,8 @@ impl World {
                     )?;
                     ensure(stock.pitch - delta.d_pitch >= 0, "Already used resources from that action.")?;
                     ensure(stock.torches - delta.d_torches >= 0, "Already used resources from that action.")?;
+                    ensure(stock.canvas - delta.d_canvas >= 0, "Already used resources from that action.")?;
+                    ensure(stock.slime - delta.d_slime >= 0, "Already used resources from that action.")?;
                     ensure(
                         self.timber_left() - delta.d_wood + delta.d_timber_spent >= 0,
                         "Already used resources from that action.",
@@ -842,6 +847,8 @@ impl World {
                 self.save.stock.mechanisms += sign * delta.d_mechanisms;
                 self.save.stock.pitch += sign * delta.d_pitch;
                 self.save.stock.torches += sign * delta.d_torches;
+                self.save.stock.canvas += sign * delta.d_canvas;
+                self.save.stock.slime += sign * delta.d_slime;
                 if let Some(web) = delta.web_added {
                     if way == Way::Back {
                         self.save.webs.remove(&web);
@@ -1135,6 +1142,10 @@ impl World {
                 self.save.stock.pitch += 1;
                 delta.d_pitch = 1;
             }
+            4 => {
+                self.save.stock.slime += 1;
+                delta.d_slime = 1;
+            }
             _ => return refuse("Unknown scrap type."),
         }
         self.save.scraps.insert(scrap);
@@ -1181,6 +1192,9 @@ impl World {
         if self.save.stock.iron < rec.iron {
             missing.push(format!("{} iron ingot", rec.iron - self.save.stock.iron));
         }
+        if self.save.stock.canvas < rec.canvas {
+            missing.push(format!("{} canvas", rec.canvas - self.save.stock.canvas));
+        }
         if !missing.is_empty() {
             return refuse(format!("Need {}.", missing.join(", ")));
         }
@@ -1192,10 +1206,12 @@ impl World {
         self.save.stock.rope -= rec.rope;
         self.save.stock.iron -= rec.iron;
         self.save.stock.spent += rec.iron;
+        self.save.stock.canvas -= rec.canvas;
         self.save.stock.rope += rec.out_rope;
         self.save.stock.fittings += rec.out_fittings;
         self.save.stock.mechanisms += rec.out_mechanisms;
         self.save.stock.torches += rec.out_torches;
+        self.save.stock.canvas += rec.out_canvas;
         let tier_after = if !rec.tool_key.is_empty() {
             self.set_tool_tier(rec.tool_key, rec.tool_tier);
             Some((rec.tool_key, rec.tool_tier))
@@ -1214,6 +1230,7 @@ impl World {
             d_fittings: rec.out_fittings,
             d_mechanisms: rec.out_mechanisms,
             d_torches: rec.out_torches,
+            d_canvas: rec.out_canvas - rec.canvas,
             tier_before,
             tier_after,
             ..WorldDelta::default()

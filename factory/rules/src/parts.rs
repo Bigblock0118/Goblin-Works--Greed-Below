@@ -109,6 +109,10 @@ pub enum Kind {
     Anvil,
     Sawmill,
     TripHammer,
+    Ladder,
+    Stairs,
+    Guardrail,
+    SlimePad,
 }
 use Kind::*;
 
@@ -129,10 +133,11 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 35] = [
+    pub const ALL: [Kind; 39] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
+        Ladder, Stairs, Guardrail, SlimePad,
     ];
 
     pub fn name(self) -> &'static str {
@@ -172,6 +177,10 @@ impl Kind {
             Anvil => "anvil",
             Sawmill => "sawmill",
             TripHammer => "trip_hammer",
+            Ladder => "ladder",
+            Stairs => "stairs",
+            Guardrail => "guardrail",
+            SlimePad => "slime_pad",
         }
     }
 
@@ -195,6 +204,10 @@ impl Kind {
             Anvil => "blacksmith anvil",
             Sawmill => "water sawmill",
             TripHammer => "trip-hammer forge",
+            Ladder => "wooden ladder",
+            Stairs => "catwalk stairs",
+            Guardrail => "wooden guardrail",
+            SlimePad => "marsh-slime bounce pad",
             _ => self.name(),
         }
     }
@@ -237,6 +250,10 @@ impl Kind {
             Anvil => vec3(1.0, 0.9, 0.7),
             Sawmill => vec3(1.6, 1.1, 1.2),
             TripHammer => vec3(1.4, 1.3, 1.0),
+            Ladder => vec3(0.75, 2.5, 0.22),
+            Stairs => vec3(1.4, 1.5, 2.0),
+            Guardrail => vec3(2.0, 0.95, 0.16),
+            SlimePad => vec3(1.6, 0.30, 1.6),
         }
     }
 
@@ -244,7 +261,8 @@ impl Kind {
     pub fn cut(self, len: f64, wid: f64) -> Vec3 {
         let size = self.size();
         match self {
-            Beam | Shaft | Chute | SlatBelt => vec3(len as f32, size.y, size.z),
+            Beam | Shaft | Chute | SlatBelt | Guardrail => vec3(len as f32, size.y, size.z),
+            Ladder => vec3(size.x, len as f32, size.z),
             Gear | Bevel => vec3(len as f32, len as f32, size.z),
             Deck => vec3(len as f32, size.y, wid as f32),
             _ => size,
@@ -255,6 +273,8 @@ impl Kind {
     pub fn lengths(self) -> Option<(f64, f64)> {
         match self {
             Beam | Deck | Shaft => Some((0.5, 8.0)),
+            Ladder => Some((1.0, 8.0)),
+            Guardrail => Some((0.5, 6.0)),
             Chute => Some((0.5, 6.0)),
             SlatBelt => Some((1.0, 8.0)),
             Gear | Bevel => Some((0.5, 2.0)),
@@ -265,7 +285,10 @@ impl Kind {
     /// Timber for one of this length and width in free-build sandbox mode.
     pub fn cost(self, len: f64, wid: f64) -> i64 {
         match self {
-            Beam | Shaft => (len / 3.0).ceil() as i64,
+            Beam | Shaft | Guardrail => (len / 3.0).ceil() as i64,
+            Ladder => (len / 2.5).ceil() as i64,
+            Stairs => 2,
+            SlimePad => 1,
             Chute | SlatBelt => (len / 2.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
@@ -309,6 +332,10 @@ impl Kind {
             Miner => PartCost { timber: 3, fittings: 2, mechanisms: 2, ..PartCost::default() },
             Sawmill => PartCost { timber: 4, fittings: 2, mechanisms: 1, ..PartCost::default() },
             TripHammer => PartCost { timber: 4, flint: 4, fittings: 2, mechanisms: 2, ..PartCost::default() },
+            Ladder => PartCost { timber: self.cost(len, wid).max(1), rope: 1, ..PartCost::default() },
+            Stairs => PartCost { timber: 2, ..PartCost::default() },
+            Guardrail => PartCost { timber: self.cost(len, wid).max(1), ..PartCost::default() },
+            SlimePad => PartCost { timber: 1, rope: 1, ..PartCost::default() },
         }
     }
 
@@ -316,7 +343,7 @@ impl Kind {
     pub fn kit(self) -> i64 {
         match self {
             Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
-            | Chute | Workbench | Kiln | Anvil => 0,
+            | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill => 1,
             Winch | Sheave | Ram | Tipper => 2,
             Gear | Bevel | Shaft | Joint | TripHammer => 3,

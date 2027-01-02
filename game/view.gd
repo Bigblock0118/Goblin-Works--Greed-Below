@@ -1045,9 +1045,31 @@ func _sync_parts() -> void:
 			var spec := world.part(id)
 			var body := AnimatableBody3D.new()
 			body.transform = world.pose(id)
+			var sz: Vector3 = World.size_of(spec)
 			body.set_meta("part_id", id)
-			var halves := Models.halves(spec.k, spec.silk, World.size_of(spec))
-			_fill_body(body, World.size_of(spec), Models.part(spec.k, World.size_of(spec), spec.silk) if halves.is_empty() else halves[0])
+			body.set_meta("part_kind", spec.k)
+			body.set_meta("part_size", sz)
+			if spec.k == "ladder":
+				body.add_to_group("ladders")
+			elif spec.k == "slime_pad":
+				body.add_to_group("slime_pads")
+			var halves := Models.halves(spec.k, spec.silk, sz)
+			var vis_mesh: Mesh = Models.part(spec.k, sz, spec.silk) if halves.is_empty() else halves[0]
+			if spec.k == "stairs":
+				for si in 6:
+					var f: float = float(si) / 5.0
+					var tshape := CollisionShape3D.new()
+					var tbox := BoxShape3D.new()
+					tbox.size = Vector3(sz.x, 0.25, sz.z / 5.2)
+					tshape.shape = tbox
+					tshape.position = Vector3(0.0, lerpf(-sz.y * 0.5 + 0.125, sz.y * 0.5 - 0.125, f), lerpf(sz.z * 0.5 - 0.16, -sz.z * 0.5 + 0.16, f))
+					body.add_child(tshape)
+				if vis_mesh != null:
+					var smesh := MeshInstance3D.new()
+					smesh.mesh = vis_mesh
+					body.add_child(smesh)
+			else:
+				_fill_body(body, sz, vis_mesh)
 			if not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
