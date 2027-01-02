@@ -9,9 +9,12 @@ signal main_menu_requested
 const SettingsSheet := preload("res://menus/settings_sheet.gd")
 
 var settings_manager: Node
+var creatures: Node  # creatures.gd, for how they treat goblins in this game.
 
 var _panel := Control.new()
 var _settings := SettingsSheet.new()
+var _creatures_button: Button
+var _creatures_note := UiKit.label("", 14)
 
 
 func _ready() -> void:
@@ -31,6 +34,7 @@ func set_open(opened: bool) -> void:
 	_panel.visible = opened
 	if opened:
 		_settings.sync()
+		_sync_creatures()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,6 +71,14 @@ func _build_ui() -> void:
 	_action(actions, "Back to work (Esc)", _on_resume_pressed, 48).add_theme_stylebox_override("normal", UiKit.box("button_on"))
 	_action(actions, "Save (F5)", func() -> void: save_requested.emit())
 	_action(actions, "Load (F9)", func() -> void: load_requested.emit())
+	# This belongs to the game being played and is saved with it, so it is not with the settings.
+	_creatures_button = _action(actions, "", func() -> void:
+		creatures.next_manner()
+		_sync_creatures())
+	_creatures_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_creatures_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_creatures_note.custom_minimum_size = Vector2(260, 62)  # Room for the longest, so that nothing jumps.
+	actions.add_child(_creatures_note)
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	space.custom_minimum_size.y = 20
@@ -81,6 +93,17 @@ func _build_ui() -> void:
 	columns.add_child(right)
 	right.add_child(UiKit.heading("Settings", 26))
 	right.add_child(_settings)
+
+
+func _sync_creatures() -> void:
+	_creatures_button.visible = creatures != null
+	_creatures_note.visible = creatures != null
+	if creatures == null:
+		return
+	var said: Array = creatures.manner_words()
+	_creatures_button.text = "Creatures: " + said[0]
+	_creatures_button.disabled = not creatures.may_change_manner()
+	_creatures_note.text = said[1] if not _creatures_button.disabled else said[1] + " The host chooses."
 
 
 func _action(into: VBoxContainer, text: String, does: Callable, tall := 42.0) -> Button:

@@ -14,6 +14,12 @@ const LETTERS := {
 		"says": "Fittings and mechanisms, if you would be so kind. Forged, not filed. And tell me, how deep have you got?",
 		"how": "Send ingots on to a trip-hammer forge, and what it forges to a chest on the rim. Press E on the chest to hand it over."},
 }
+## Who buys what nobody ordered, by the numbers in factory/rules/src/market.rs.
+const BUYERS := {
+	1: {"name": "Marta Spann", "wants": "Bridge builder. Pays best for ingots and steel."},
+	2: {"name": "The Baron of Nether Wick", "wants": "Gates and bars. Takes planks and brick, and is stingy with iron."},
+	3: {"name": "Dorrin Deepwright", "wants": "Dwarf. Small exact parts, and metals that aren't iron."},
+}
 const GOODS := {2: "ingots", 12: "fittings", 13: "mechanisms", 14: "planks"}
 const STEADY := 1
 
