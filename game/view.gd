@@ -18,7 +18,7 @@ var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
-var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
+var _ground: Ground  # The whole valley, made around the player as they go.
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
@@ -327,9 +327,9 @@ func _place_props(site_name: String) -> void:
 		]
 	elif site_name == "cavern":
 		items = [
-			["lantern", Vector3(-3.0, 6.0, 2.0), 40.0, true],
-			["brazier_pot", Vector3(2.0, 6.0, -2.0), 0.0],
-			["ruined_gear", Vector3(6.0, 6.0, 4.0), -18.0],
+			["lantern", Vector3(-3.0, -4.0, 2.0), 40.0, true],
+			["brazier_pot", Vector3(2.0, -4.0, -2.0), 0.0],
+			["ruined_gear", Vector3(6.0, -4.0, 4.0), -18.0],
 		]
 	elif site_name == "workshop":
 		items = [
@@ -825,6 +825,68 @@ func _place_conifers(o: Vector3) -> void:
 		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
+## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
+func _place_waysigns(holder: Node3D) -> void:
+	for entry: Array in [
+		[Vector3(46, 0, -10.5), 90.0, "QUARRY, south road\nMOUNTAIN, north road"],
+		[Vector3(200.5, 0, 45.5), 0.0, "QUARRY, behind you\nMARSH, downhill"],
+		[Vector3(209.5, 0, 54), -90.0, "GROVE and WORKSHOP, east\nCAMP, west"],
+		[Vector3(241, 0, 42.5), -45.0, "WORKSHOP, high road north\nGROVE, straight on"],
+		[Vector3(288, 0, 40.5), -90.0, "ROARING SINK\nMind the hole"],
+		[Vector3(182, -14.5, 189), -60.0, "SUNKEN DRAIN\nDown to the cavern"],
+		[Vector3(165, 36, -207), 180.0, "MOUNTAIN SEAM, up\nWORKSHOP, east road"],
+		[Vector3(378, 16, -105.5), -90.0, "RUINED WORKSHOP\nKeep to the causeway"],
+	]:
+		var at: Vector3 = entry[0]
+		var post := Node3D.new()
+		post.position = Vector3(at.x, world.land_top(at.x, at.z) - 0.05, at.z)
+		post.rotation_degrees.y = entry[1]
+		var board := MeshInstance3D.new()
+		board.mesh = Models.prop("sign")
+		board.visibility_range_end = 120.0
+		post.add_child(board)
+		for side: float in [0.0, 180.0]:
+			var text := Label3D.new()
+			text.text = entry[2]
+			text.font = Art.ui_font()
+			text.position = Vector3(0, 1.05, 0.10 if side == 0.0 else -0.10)
+			text.rotation_degrees.y = side
+			text.pixel_size = 0.0034
+			text.modulate = Color(0.93, 0.86, 0.70)
+			text.outline_modulate = Color(0.14, 0.09, 0.04)
+			text.outline_size = 8
+			text.width = 330.0
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.visibility_range_end = 30.0
+			post.add_child(text)
+		holder.add_child(post)
+
+
+## Pines along the roads between the sites, the same ones for every player.
+func _plant_valley(holder: Node3D) -> void:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 4107
+	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
+	for road in roads:
+		var run: Vector3 = road.to - road.from
+		var side := Vector3(run.z, 0, -run.x).normalized()
+		for i in int(run.length() / 5.0):
+			var at: Vector3 = road.from + run * luck.randf() + side * luck.randf_range(7.0, 34.0) * (1.0 if luck.randf() < 0.5 else -1.0)
+			var size := luck.randf_range(0.85, 1.35)
+			var yaw := luck.randf() * 360.0
+			var clear := true
+			for other in roads:
+				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
+				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
+			for site_land in Geo.footprints():
+				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
+			at.y = world.land_top(at.x, at.z)
+			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
+				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % 3, yaw, size)
+				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
+				holder.add_child(pine)
+
+
 func set_incident_days(days: int) -> void:
 	for lbl: Label3D in _incident_labels:
 		if is_instance_valid(lbl):
@@ -1280,12 +1342,20 @@ func _sync_workers() -> void:
 			_worker_nodes.erase(wkey)
 
 
+## The valley's ground belongs to one world. Call this when that changes.
+func forget_ground() -> void:
+	if _ground != null:
+		_ground.queue_free()
+		_ground = null
+
+
 func _show_ground() -> void:
-	for other: String in _grounds:
-		_grounds[other].visible = other == site
-	if not _grounds.has(site):
-		_grounds[site] = Ground.new(world, site)
-		add_child(_grounds[site])
+	if _ground == null:
+		_ground = Ground.new(world)
+		add_child(_ground)
+		_place_waysigns(_ground)
+		_plant_valley(_ground)
+	_ground.enter(site, player.position)
 
 
 func _sync_parts() -> void:
@@ -1435,8 +1505,8 @@ func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
 func _physics_process(_delta: float) -> void:
 	refresh()
 	var remade := world.take_remade()
-	for ground: Ground in _grounds.values():
-		ground.remake(remade, player.position)
+	_ground.follow(player.position)
+	_ground.remake(remade, player.position)
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)

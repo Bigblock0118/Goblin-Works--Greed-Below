@@ -16,9 +16,9 @@ const SPAWNS := [
 	Vector3(0, 0.1, 2),
 	Vector3(200, 0.1, 12),
 	Vector3(400, 0.1, 10),
-	Vector3(160, -13.5, 248),
+	Vector3(160, -13.3, 248),
 	Vector3(120, 48.2, -256),
-	Vector3(360, -35.0, 88),
+	Vector3(360, -45.7, 88),
 	Vector3(512, 24.2, -144),
 ]
 ## Quarry floor area where a miner finds ore (local x/z).
@@ -26,6 +26,10 @@ const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }
 const WEBS := 12
+## What a line of trails() does. Path is a road, Guide only shapes the ground, Tunnel is dug out.
+enum Way { PATH, GUIDE, TUNNEL }
+## Nothing can be dug below this, so nobody can be below it either.
+const BEDROCK := -88.0
 
 
 static func origin(site: String) -> Vector3:
@@ -180,7 +184,7 @@ static func land(site: String) -> Array[Dictionary]:
 static func carves() -> Array[Dictionary]:
 	return [
 		# 1. Flooded Marsh eastern copper gallery arches.
-		_block(Vector3(196, -14, 240), Vector3(220, -6, 256), Soil.ROCK, 0.6, 0.9),
+		_block(Vector3(190, -14.4, 240), Vector3(220, -6, 256), Soil.ROCK, 0.6, 0.9),
 		# 2. Sunken Drain & Overlook Balcony leading toward Fungal Cavern.
 		_block(Vector3(226, -16, 178), Vector3(294, -10, 192), Soil.ROCK, 0.5, 0.8),
 		# 3. The Roaring Sink vertical daylight shaft.
@@ -188,8 +192,69 @@ static func carves() -> Array[Dictionary]:
 		# 4. Fungal Cavern main vaulted chamber.
 		_block(Vector3(324, -46, 52), Vector3(396, -28, 124), Soil.ROCK, 0.65, 1.6),
 		# 5. Under-Crag Crystal & Silver Vault shaft & deep rift.
-		_block(Vector3(506, -56, -158), Vector3(518, 28, -146), Soil.ROCK, 0.5, 0.8),
+		_block(Vector3(521, -56, -171), Vector3(532, 28, -160), Soil.ROCK, 0.5, 0.8),
 		_block(Vector3(492, -62, -172), Vector3(532, -44, -132), Soil.ROCK, 0.7, 1.4),
+	]
+
+
+static func _trail(way: Way, width: float, points: Array[Vector3], tall := 0.0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in points.size() - 1:
+		out.append({"from": points[i], "to": points[i + 1], "width": width, "tall": tall, "way": way})
+	return out
+
+
+## The roads between the sites, the tunnels below, and lines that raise or lower the ground around
+## them. Rust draws the whole valley through these, so a new road needs only its points.
+static func trails() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	# Out of the camp through a cleft in its east wall, then along the valley to the quarry.
+	out += _trail(Way.TUNNEL, 3.2, [Vector3(20.5, 0, -7), Vector3(40, 0, -7)], 4.5)
+	out += _trail(Way.PATH, 5.0, [Vector3(35, 0, -7), Vector3(50, 0, -7), Vector3(70, 0, 45), Vector3(205, 0, 50), Vector3(205, 0, 33)])
+	# East to the grove, with a turning up to the lip of the Roaring Sink.
+	out += _trail(Way.PATH, 5.0, [Vector3(205, 0, 50), Vector3(245, 0, 46), Vector3(292, 0, 36), Vector3(367, 0, 24)])
+	out += _trail(Way.PATH, 4.0, [Vector3(292, 0, 36), Vector3(284, 3, 66), Vector3(298, 8, 88), Vector3(316, 8, 88)])
+	# South to the marsh, beside the creek that runs out of the quarry.
+	out += _trail(Way.PATH, 5.0, [Vector3(205, 0, 50), Vector3(198, -7, 120), Vector3(178, -14.5, 194)])
+	out += _trail(Way.PATH, 4.0, [Vector3(172, -14.5, 218), Vector3(168, -13.4, 230)])
+	out += _trail(Way.GUIDE, 5.0, [Vector3(179.8, -1.4, 35), Vector3(172, -9, 110), Vector3(150, -15.5, 192)])
+	# North to the mountain, up its east ledge to the middle bench, and from there to the top one.
+	out += _trail(Way.PATH, 5.0, [Vector3(50, 0, -7), Vector3(52, 8, -70), Vector3(100, 24, -150), Vector3(169, 36, -212)])
+	out += _trail(Way.PATH, 8.0, [Vector3(169, 36, -212), Vector3(169, 36, -224), Vector3(169, 48, -290)])
+	# A road's end is as wide as the road, so a level stretch starts that far past the top of a slope.
+	out += _trail(Way.PATH, 8.0, [Vector3(169, 48, -294), Vector3(160, 48, -294)])
+	out += _trail(Way.PATH, 5.0, [Vector3(78, 48, -254), Vector3(78, 64, -298)])
+	out += _trail(Way.PATH, 5.0, [Vector3(78, 64, -301), Vector3(86, 64, -301)])
+	# The high roads from the quarry and the mountain meet, and cross the gorge on a causeway.
+	out += _trail(Way.PATH, 5.0, [Vector3(245, 0, 46), Vector3(270, 4, -20), Vector3(380, 16, -110), Vector3(440, 18, -150), Vector3(478, 24, -150)])
+	out += _trail(Way.PATH, 5.0, [Vector3(169, 36, -212), Vector3(270, 30, -190), Vector3(380, 16, -110)])
+	out += _trail(Way.GUIDE, 14.0, [Vector3(446, -18, -196), Vector3(466, -24, -260)])
+	out += _trail(Way.GUIDE, 14.0, [Vector3(452, -18, -106), Vector3(466, -14, -60)])
+	# A level meadow at the west end of the valley, with room to build.
+	out += _trail(Way.GUIDE, 20.0, [Vector3(-206, -0.4, 14), Vector3(-180, -0.4, 14)])
+	# A hill behind the quarry for the castle to stand on.
+	out += _trail(Way.GUIDE, 24.0, [Vector3(236, 24.5, -76), Vector3(248, 24.5, -72)])
+	# The Sunken Drain: from the marsh under the plateau and down into the cavern.
+	out += _trail(Way.PATH, 5.0, [Vector3(178, -14.5, 194), Vector3(212, -15, 185), Vector3(232, -16, 185)])
+	out += _trail(Way.GUIDE, 14.0, [Vector3(262, 4, 130), Vector3(254, 7, 160), Vector3(252, 6, 185), Vector3(252, 8, 215), Vector3(246, 4, 250)])
+	out += _trail(Way.GUIDE, 20.0, [Vector3(256, 7, 185), Vector3(300, 9, 180), Vector3(335, 9, 146)])
+	out += _trail(Way.TUNNEL, 6.0, [Vector3(286, -16, 185), Vector3(336, -45.9, 118)], 5.0)
+	# The Under-Gorge Tunnel: from the cavern to the vault below the workshop.
+	out += _trail(Way.TUNNEL, 5.0, [Vector3(388, -45.9, 62), Vector3(498, -61.9, -140)], 4.5)
+	return out
+
+
+## Where each site makes its own land, how high the valley meets its north, east, south and west
+## edges, and the height below which it is solid rock.
+static func footprints() -> Array[Dictionary]:
+	return [
+		{"area": Rect2(-36, -36, 72, 72), "edges": Vector4(9, 7, 10, 8), "under": -17.0},
+		{"area": Rect2(164, -36, 72, 72), "edges": Vector4(12, 9, 0, 12), "under": -17.0},
+		{"area": Rect2(364, -36, 72, 72), "edges": Vector4(0, 0, 0, 0), "under": -17.0},
+		{"area": Rect2(100, 192, 128, 96), "edges": Vector4(-14.5, 7, -14.5, -14.5), "under": -34.0},
+		{"area": Rect2(64, -308, 112, 88), "edges": Vector4(64, 36, 36, 36), "under": -4.0},
+		{"area": Rect2(312, 40, 96, 96), "edges": Vector4(8, 8, 8, 8), "under": -90.0},
+		{"area": Rect2(476, -188, 72, 72), "edges": Vector4(24, 24, 24, 24), "under": -82.0},
 	]
 
 

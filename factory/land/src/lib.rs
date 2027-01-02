@@ -7,10 +7,12 @@
 mod dig;
 mod map;
 mod mesh;
+mod valley;
 
 pub use dig::{Done, Tool};
-pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK, ValleyBounds};
+pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK};
 pub use mesh::Mesh;
+pub use valley::{Footprint, Trail, Valley, ValleyBounds, Way};
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -174,17 +176,7 @@ impl Land {
 
     /// The same number on two computers means the same land, the untouched part included.
     pub fn checksum(&self) -> u64 {
-        let mut sum = 0xcbf2_9ce4_8422_2325u64;
-        let eager = self.map.sites().min(3);
-        for site in 0..eager {
-            for chunk in self.map.site_chunks(site) {
-                if let Some(values) = self.chunk(chunk) {
-                    for &value in values.iter() {
-                        sum = (sum ^ u64::from(value as u8)).wrapping_mul(0x100_0000_01b3);
-                    }
-                }
-            }
-        }
+        let mut sum = self.map.checksum();
         for (chunk, values) in &self.changed {
             for &coord in chunk {
                 for b in coord.to_le_bytes() {

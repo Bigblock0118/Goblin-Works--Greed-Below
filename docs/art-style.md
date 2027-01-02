@@ -45,7 +45,7 @@ The game's test fails if a part has no model or if the model doesn't fit its col
 
 ## Changing the land
 
-Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds hills, grass and loose stones. Add new land as blocks. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
+Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds grass and loose stones. Add new land inside an area as blocks. The ground between areas comes from the lines in `trails()`, so a new road or hill there needs only its points. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
 
 ## Adding a new material
 
