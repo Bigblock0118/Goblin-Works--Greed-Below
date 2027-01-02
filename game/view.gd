@@ -8,6 +8,8 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const RailsView := preload("res://rails_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
+const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
+		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
@@ -1274,6 +1276,19 @@ func _add_motherlode_hoist(at: Vector3) -> void:
 	_scenery.add_child(body)
 
 
+## What a worker looks to be doing, from what the rules say about it.
+static func _worker_job(wd: Dictionary) -> String:
+	if float(wd.get("nap", 0.0)) > 0.0:
+		return "doze"
+	if int(wd.get("carried", 0)) > 0:
+		return "haul"
+	var status := str(wd.get("status", ""))
+	for start: String in WORKER_JOBS:
+		if status.begins_with(start):
+			return WORKER_JOBS[start]
+	return ""
+
+
 func _sync_workers() -> void:
 	if world == null:
 		return
@@ -1331,7 +1346,11 @@ func _sync_workers() -> void:
 				face = world.pose(post).origin - wp if post != 0 and not world.part(post).is_empty() else Vector3.ZERO
 			var yaw_w: float = atan2(-face.x, -face.z) if Vector2(face.x, face.z).length() > 0.005 else gob_n.rotation.y
 			gob_n.go(wp, yaw_w)
-			gob_n.rotation.x = 0.45 if float(wd.get("nap", 0.0)) > 0.0 else 0.0
+			var load_kind := ""
+			if int(wd.get("carried", 0)) > 0:
+				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
+			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.job = _worker_job(wd)
 		var lbl_n := body.get_node_or_null("Label") as Label3D
 		if lbl_n != null:
 			var role_names: Array[String] = ["Idle", "Cranker", "Porter", "Stoker", "Watchman"]
