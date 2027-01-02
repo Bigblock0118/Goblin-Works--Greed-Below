@@ -25,6 +25,7 @@ const BARKS := {
 }
 
 const FALL := 6.0  # Metres a second, when the ground goes from under it.
+const DROP := 0.6  # A fall further than this makes it look for a new way.
 const CLOSE := 0.4  # Near enough to a place, on the rules' half-metre grid.
 
 var world  # The rules, for what is underfoot and the way round things. Null walks straight.
@@ -175,6 +176,10 @@ func _stand(delta: float) -> void:
 		return
 	var at := to_global(_pos)
 	var floor_y: float = world.floor_under(at)
+	if floor_y < at.y - DROP:
+		# The ground is gone, and the way it had planned with it.
+		_path.clear()
+		_path_to = Vector3.INF
 	_pos.y += maxf(floor_y - at.y, -FALL * delta)
 
 
