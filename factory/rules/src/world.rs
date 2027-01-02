@@ -274,6 +274,23 @@ impl World {
         self.respin();
     }
 
+    /// Replaces several machines' states at once, for co-op guests.
+    pub fn set_states(&mut self, states: Vec<(usize, State)>) {
+        let changed: Vec<usize> = states.iter().map(|(at, _)| *at).collect();
+        for (at, state) in states {
+            self.save.machines[at].state = state;
+        }
+        for at in changed {
+            self.repose(at);
+        }
+        self.respin();
+    }
+
+    /// Replaces the crew, for co-op guests.
+    pub fn set_workers(&mut self, workers: Vec<Worker>) {
+        self.save.workers = workers;
+    }
+
     pub fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();

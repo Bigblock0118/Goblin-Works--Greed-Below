@@ -12,6 +12,7 @@ const Rails := preload("res://tests/rails.gd")
 const Slapstick := preload("res://tests/slapstick.gd")
 const Walking := preload("res://tests/walking.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
+const CoopSync := preload("res://tests/coop_sync.gd")
 const UiLook := preload("res://tests/ui_look.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
@@ -94,6 +95,7 @@ func _run() -> void:
 	m5_blueprints_and_unlock()
 	await scene_checks()
 	await coop()
+	await CoopSync.run_all(self)
 	await ReviewGates.run_all(self)
 	await ValleyWalk.run_all(self)
 	await CreatureGates.run_all(self)

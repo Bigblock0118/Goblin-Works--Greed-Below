@@ -462,7 +462,7 @@ func _place_props(site_name: String) -> void:
 		_scenery.add_child(holder)
 	if site_name == "yard":
 		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
-		_add_interactive_bench(o + Vector3(19.6, 0.5, -12.8), -90.0)
+		_add_interactive_bench(o + Geo.BENCHES.yard, -90.0)
 		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
 		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
 		# Timber mine-shaft frames inside the collapsed chamber.
@@ -481,7 +481,7 @@ func _place_props(site_name: String) -> void:
 		_place_yard_conifers(o)
 		_add_mishap_log(o + Vector3(14.55, 0.0, 15.8), 65.0, 0, "CREW #3 MISHAP LOG #1")
 	if site_name == "quarry":
-		_add_interactive_bench(o + Vector3(-13.2, 0.8, 15.5), 90.0)
+		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
 		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)

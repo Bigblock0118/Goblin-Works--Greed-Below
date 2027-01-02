@@ -96,6 +96,7 @@ func _ready() -> void:
 	net.peer_left.connect(_on_peer_left)
 	net.peer_dressed.connect(_on_peer_dressed)
 	net.welcome_completed.connect(_on_welcome_completed)
+	net.resynced.connect(func() -> void: player.frozen = _in_a_menu())
 	net.join_failed.connect(func(reason: String) -> void:
 		main_menu.set_coop_status(reason)
 		builder.message = reason)
@@ -227,6 +228,23 @@ func open_crafting(mode := "pocket") -> void:
 	workbench_menu.open_mode(mode, has_bench, has_anvil)
 
 
+## Is a field workbench and is an anvil within reach of somebody here? [bench, anvil]
+func stations_near(at: Vector3, reach := 6.5) -> Array[bool]:
+	var out: Array[bool] = [false, false]
+	for bench: String in Geo.BENCHES:
+		out[0] = out[0] or at.distance_to(Geo.origin(bench) + Geo.BENCHES[bench]) <= reach
+	for id: int in world.ids():
+		var kind: String = world.part(id).get("k", "")
+		if kind in ["workbench", "anvil"] and world.pose(id).origin.distance_to(at) <= reach:
+			out[0] = true
+			out[1] = out[1] or kind == "anvil"
+	return out
+
+
+func _in_a_menu() -> bool:
+	return _menu_active or pause_menu.is_open() or workbench_menu.is_open() or _creator != null or builder.hud.is_open()
+
+
 func _ensure_menu_cam() -> Camera3D:
 	if _menu_cam == null:
 		_menu_cam = Camera3D.new()
@@ -273,6 +291,7 @@ func _bind_world_session(w: World) -> void:
 		meta["creatures"] = creatures.den.save()
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
+		net.new_world = true
 		creatures.den.restore(meta.get("creatures"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
@@ -300,7 +319,16 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 		player.frozen = false
 
 
+## A guest who starts or loads a world of their own leaves the host's.
+func _leave_hosts_world() -> void:
+	if net.is_guest:
+		net.leave()
+		net.is_guest = false
+
+
 func _rebind_world(new_world: World) -> void:
+	_leave_hosts_world()
+	net.new_world = true
 	world = new_world
 	_bind_world_session(world)
 	view.world = world
@@ -318,6 +346,7 @@ func _continue_game() -> void:
 	_skip_next_ingot_bark = true
 	world.save_path = "user://goblinworks.json"
 	if world.load_game():
+		_leave_hosts_world()
 		_leave_menu_to_player()
 		builder.message = "Welcome back!"
 	else:
@@ -328,6 +357,7 @@ func _load_slot(path: String) -> void:
 	_skip_next_ingot_bark = true
 	world.save_path = path
 	if world.load_game():
+		_leave_hosts_world()
 		_leave_menu_to_player()
 		builder.message = "Loaded save slot."
 
