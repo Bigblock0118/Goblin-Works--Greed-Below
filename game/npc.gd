@@ -80,6 +80,12 @@ var _path_at := 0
 var _speed := 0.0
 var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
 var _beats: Array[Dictionary] = []  # What it is acting out. See `perform`.
+var errand_job := ""  # What it does once it is where `run_errand` sent it.
+var _errand := Vector3.INF  # Where it has been sent, in its own space. crew_mind.gd decides.
+var _errand_look := Vector3.INF
+var _errand_pace := 0.0
+var _errand_state := ""  # "", "go", "there" or "lost".
+var _remark_for := 0.0
 
 
 func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_player: Node3D, patrol: Array[Vector3] = [], role := "", voice_sys: Node = null) -> void:
@@ -136,6 +142,60 @@ func performing() -> bool:
 	return not _beats.is_empty()
 
 
+## Where its feet are, in the world.
+func feet() -> Vector3:
+	return to_global(_pos)
+
+
+## Goes somewhere and stands there facing `look`, until `end_errand`. A pace of 0 stays put.
+func run_errand(to: Vector3, look: Vector3, pace: float) -> void:
+	_errand = to_local(to)
+	_errand_look = look
+	_errand_pace = pace
+	_errand_state = "go" if pace > 0.0 else "there"
+	errand_job = ""
+
+
+func end_errand() -> void:
+	_errand = Vector3.INF
+	_errand_state = ""
+	_wait = randf_range(0.5, 1.5)
+
+
+func errand_there() -> bool:
+	return _errand_state == "there"
+
+
+## There is no way to where it was sent.
+func errand_lost() -> bool:
+	return _errand_state == "lost"
+
+
+## The player has its attention.
+func spoken_to() -> bool:
+	return _talk_pause > 0.0
+
+
+## Something for whoever looks at it to read, instead of its usual muttering.
+func remark(line: String, seconds: float) -> void:
+	muttering = line
+	_remark_for = seconds
+
+
+func _go_on_errand(delta: float) -> String:
+	if _errand_state == "go":
+		if Vector2(_errand.x - _pos.x, _errand.z - _pos.z).length() < CLOSE:
+			_errand_state = "there"
+		elif not _walk(_errand, _errand_pace, delta):
+			_errand_state = "lost"
+		return ""
+	_speed = 0.0
+	var way := _errand_look - feet()
+	if Vector2(way.x, way.z).length() > 0.1:
+		_yaw = atan2(-way.x, -way.z)
+	return errand_job
+
+
 func _perform(delta: float) -> void:
 	var beat := _beats[0]
 	if beat.has("look"):
@@ -160,7 +220,8 @@ func _walk(to: Vector3, speed: float, delta: float) -> bool:
 		if _search == null or _search_to != to:
 			var from := to_global(_pos)
 			var goal := to_global(to)
-			goal.y = world.floor_under(Vector3(goal.x, from.y, goal.z))
+			if to != _errand:  # An errand may be up or down a level, and says how high.
+				goal.y = world.floor_under(Vector3(goal.x, from.y, goal.z))
 			_search = world.start_walk(from, goal, CLOSE)
 			_search_to = to
 		if not world.look_for_way(_search, LOOKS):
@@ -243,6 +304,7 @@ func speak(line_id := "") -> void:
 		_beats.clear()
 		goblin.act("")
 	muttering = ""
+	_remark_for = 0.0
 	if voices == null:
 		return
 	if line_id != "":
@@ -268,6 +330,9 @@ func _process(delta: float) -> void:
 		goblin.go(_pos, _yaw)
 	elif performing():
 		_perform(delta)
+	elif _errand_state != "" and (dist >= 0.9 or _errand_state != "go"):
+		job = _go_on_errand(delta)
+		goblin.go(_pos, _yaw)
 	elif _lead_target != Vector3.INF:
 		var step := _lead_target - _pos
 		step.y = 0.0
@@ -327,7 +392,10 @@ func _process(delta: float) -> void:
 		v3d.position = goblin.position + Vector3(0, 1.2, 0)
 
 	# It mutters to itself, without a sound.
-	if job == "doze":
+	_remark_for = maxf(0.0, _remark_for - delta)
+	if _remark_for > 0.0:
+		_bark_timer = maxf(_bark_timer, 2.0)
+	elif job == "doze":
 		muttering = "Zzz..." if dist < 6.5 else ""
 		_bark_timer = 1.2
 	elif dist < 6.5 and _talk_pause <= 0.0:

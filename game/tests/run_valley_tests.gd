@@ -7,4 +7,5 @@ func checks() -> void:
 	await ValleyWalk.run_all(self)
 	await Tutorial.run_all(self)
 	await CreatureGates.run_all(self)
+	await Crew.run_all(self)
 	await Wildlife.run_all(self)

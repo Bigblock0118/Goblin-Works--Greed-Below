@@ -9,6 +9,7 @@ const Cargo := preload("res://cargo.gd")
 const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
+const CrewMind := preload("res://crew_mind.gd")
 const RailsView := preload("res://rails_view.gd")
 const BeltView := preload("res://belt_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
@@ -39,6 +40,7 @@ var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _last_hour := ""
 var _yard_grizzle: GoblinNpc = null
 var social := GoblinSocial.new()
+var crew := CrewMind.new()
 var _was_powered: Dictionary = {}  # part id -> whether it was running last frame
 var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
@@ -1029,6 +1031,7 @@ func refresh() -> void:
 		_log_nodes.clear()
 		_falling_trees.clear()
 		_npcs.clear()
+		crew.clear()
 		_clear(_scenery)
 		_steps = _site_steps()
 		_built_revision = -1
@@ -1219,6 +1222,18 @@ func _routine() -> void:
 		npc.pot = pot
 		npc.gather = pot + Vector3(1.25, 0.0, 0.0).rotated(Vector3.UP, TAU * seat / 3.0 + 0.5) if pot.is_finite() else Vector3.INF
 		seat += 1
+
+
+## The crew keep out of the way while the tutorial needs them where they are.
+func _crew_thinks(delta: float) -> void:
+	if _npcs.is_empty() or builder == null or site == "yard" and builder.tutorial_step > 0:
+		return
+	crew.voices = builder.voices
+	var main := get_parent()
+	var deep := Vector3.INF
+	if main != null and main.get("creatures") != null:
+		deep = main.creatures.stirring()
+	crew.think(delta, _npcs.values(), world, player.position, deep)
 
 
 func _sync_workers() -> void:
@@ -1487,6 +1502,7 @@ func _physics_process(delta: float) -> void:
 	for i in mini(_gone.size(), maxi(FREED_A_TICK, _gone.size() / 30)):
 		_gone.pop_back().free()
 	_routine()
+	_crew_thinks(delta)
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())
@@ -1512,6 +1528,8 @@ func _physics_process(delta: float) -> void:
 		var powered := canon == "Powered"
 		if powered and _was_powered.get(id, true) == false:
 			social.happened(target.origin, false, _goblins())
+		if canon == "Blocked" or canon == "Stalled":
+			crew.stuck(id, target.origin, st_txt, World.size_of(world.part(id)).length() * 0.5)
 		_was_powered[id] = powered
 		_was_blocked[id] = is_jammed
 		var arm := body.get_node_or_null("Signal") as SignalArm
