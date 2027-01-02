@@ -10,10 +10,11 @@ const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
 const USEC := 1500  # Time a tick for making land farther off. At least one chunk is made, if any is ready.
 const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
-const REACH := 5  # Chunks made on every side of the player.
+const REACH := 6  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
 const DEEP_AT_ONCE := 1  # The same up and down. Layers beyond it are made in time in the background.
 const FREED_A_TICK := 2  # Chunks left behind that are freed each tick. Freeing a whole row holds up a frame.
+const PLANTED_A_TICK := 3  # Chunks whose growth is put down each tick, once it is worked out in the background.
 const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
 const FAR_DROP := 0.4  # How far the coarse surface lies under the real one.
 const FAR_PIECE := 48  # Of those steps across each piece of it. Pieces out of view are not drawn.
@@ -30,6 +31,7 @@ var _here := Vector3i.MAX  # The chunk the player is in.
 var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
 var _waited := 0
 var _left: Array[StaticBody3D] = []  # Chunks far behind, still to be freed.
+var _growing: Dictionary = {}  # Vector3i -> what is being worked out to grow there
 var _site := ""
 var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
 var _far: ShaderMaterial
@@ -47,6 +49,7 @@ func _init(of_world: World) -> void:
 		while points[across].z == points[0].z:
 			across += 1
 		_far_pieces = Slices.grid(valley, across, Vector2i(FAR_PIECE, FAR_PIECE))
+	Undergrowth.prepare()
 	_far = Land.far_material()
 	for piece in _far_pieces:
 		var distance := MeshInstance3D.new()
@@ -80,15 +83,18 @@ func enter(site: String, at: Vector3) -> void:
 	if maxf(inside.x, inside.z) < 36.0:
 		# The site is whole already, so the coarse land must not cover its walls while the rest is made.
 		_open_site()
+		_grow(true)
 
 
 ## Makes the land around the player and lets go of what is far behind.
 func follow(at: Vector3) -> void:
 	for i in mini(_left.size(), maxi(FREED_A_TICK, _left.size() / 30)):
 		_left.pop_back().free()
+	_grow()
 	var here := Vector3i((at / SIDE).floor())
 	if here != _here:
-		if Vector3(here - _here).length() > 2.0:
+		var put_down := Vector3(here - _here).length() > 2.0
+		if put_down:
 			_far.set_shader_parameter("near_player", Vector4.ZERO)
 			_far.set_shader_parameter("near_site", Vector4.ZERO)
 		_here = here
@@ -104,6 +110,8 @@ func follow(at: Vector3) -> void:
 				_have(chunk)
 			else:
 				_wanted.append(chunk)
+		if put_down:  # Nobody sees growth appear at their feet.
+			_grow(true)
 		for chunk: Vector3i in _site_chunks:
 			if not keep.has(chunk) and not _chunks.has(chunk):
 				_wanted.append(chunk)
@@ -158,6 +166,7 @@ func _make(chunk: Vector3i) -> void:
 	var surface := world.land_surface(chunk)
 	var body: StaticBody3D = _chunks[chunk]
 	if surface.is_empty():
+		_forget(chunk)
 		if body != null:
 			body.queue_free()
 			_chunks[chunk] = null
@@ -177,8 +186,37 @@ func _make(chunk: Vector3i) -> void:
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
-	Undergrowth.strew(body, surface[0], chunk, covered)
 	Cave.strew(body, surface[0], chunk, covered)
+	_forget(chunk)
+	var work := {"body": body}
+	work.task = WorkerThreadPool.add_task(func() -> void: work.spots = Undergrowth.places(surface[0], chunk, covered))
+	_growing[chunk] = work
+
+
+## Puts down the growth that is ready. Everything there is comes at once with `all`.
+func _grow(all := false) -> void:
+	var left := PLANTED_A_TICK
+	for chunk: Vector3i in _growing.keys():
+		var work: Dictionary = _growing[chunk]
+		if not all and (left == 0 or not WorkerThreadPool.is_task_completed(work.task)):
+			continue
+		_forget(chunk)
+		if is_instance_valid(work.body):
+			Undergrowth.plant(work.body, work.spots, chunk)
+		left -= 1
+
+
+## Lets go of a chunk's work. What was being worked out is out of date.
+func _forget(chunk: Vector3i) -> void:
+	if _growing.has(chunk):
+		WorkerThreadPool.wait_for_task_completion(_growing[chunk].task)
+		_growing.erase(chunk)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for chunk: Vector3i in _growing.keys():
+			_forget(chunk)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
@@ -194,9 +232,12 @@ func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.position = middle
-	node.visibility_range_end = far
-	node.visibility_range_end_margin = 4.0
-	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	var look := Undergrowth.growing(mesh.surface_get_material(0), far + 4.0)
+	if look != null:
+		node.material_override = look
+		node.visibility_range_end = far + 11.0  # From the middle of a square 10 m wide.
+	else:
+		Undergrowth.softly(node, far, 10.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	var bounds := AABB(middle, Vector3.ZERO)

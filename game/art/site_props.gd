@@ -42,7 +42,7 @@ static func model(piece_name: String) -> Node3D:
 	var look: Node3D = (load(FILE % piece_name) as PackedScene).instantiate()
 	look.scale = SCALE[piece_name]
 	for mesh: MeshInstance3D in look.find_children("*", "MeshInstance3D", true, false):
-		mesh.visibility_range_end = 90.0
+		Undergrowth.softly(mesh, 90.0, 6.0)
 	return look
 
 

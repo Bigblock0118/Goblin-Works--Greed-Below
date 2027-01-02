@@ -5,7 +5,7 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 enum Kind { SPIKE, HANG, RUBBLE, FUNGUS }
-const SEEN := [40.0, 64.0, 34.0, 52.0]
+const SEEN := [40.0, 42.0, 34.0, 42.0]  # No farther than land is made around the player, or they snap in with it.
 const ROOF := 3.0  # Land this far above a place keeps the daylight and the rain off it.
 const DARK := Color(0.085, 0.100, 0.120)  # What the cavern fades to.
 const DARK_THICK := 0.020  # How much of that there is in a metre.
@@ -121,6 +121,9 @@ static func shelter(world: RefCounted, arrays: Array, chunk: Vector3i) -> Packed
 
 ## Dripstone and fungus for the natural caves. Mines that players dig stay bare.
 static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered: PackedByteArray) -> void:
+	for old in body.get_children():
+		if old.has_meta("dripstone"):
+			old.queue_free()
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	if covered.is_empty() or not _natural(middle):
 		return
@@ -155,11 +158,10 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered: PackedB
 		many.instance_count = spots[kind].size() / 12
 		many.buffer = spots[kind]
 		var node := MultiMeshInstance3D.new()
+		node.set_meta("dripstone", true)
 		node.multimesh = many
 		node.position = middle
-		node.visibility_range_end = SEEN[kind]
-		node.visibility_range_end_margin = 7.0
-		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		Undergrowth.softly(node, SEEN[kind], 7.0)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == Kind.FUNGUS else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		body.add_child(node)
 

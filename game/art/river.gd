@@ -175,9 +175,7 @@ static func _many(holder: Node3D, mesh: Mesh, spots: Array) -> MultiMeshInstance
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.position = middle
-	node.visibility_range_end = SEEN
-	node.visibility_range_end_margin = 10.0
-	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	Undergrowth.softly(node, SEEN, 10.0)
 	holder.add_child(node)
 	return node
 
