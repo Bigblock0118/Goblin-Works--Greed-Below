@@ -124,6 +124,29 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 	game.player.position = o + Vector3(0, 12.1, -14)
 	await suite.frames(10)
 	var grizzle: Node = game.view._npcs["grizzle"]
+	# Night falls: the crew turns in by the soup, and is up again in the morning.
+	var cooked := w.execute({"c": "place", "k": "soup_cauldron", "p": o + Vector3(1, 12.55, -13)})
+	game.time_of_day = 0.9
+	var slept := false
+	for i in 60 * 20:
+		await suite.physics_frame
+		slept = grizzle.goblin.job == "doze"
+		if slept:
+			break
+	var pot: Vector3 = w.pose(w.last_id).origin
+	var from_pot: float = grizzle.to_global(grizzle._pos).distance_to(pot)
+	suite.check(cooked == "" and slept and from_pot < 2.5, "at night the foreman dozes off by the soup (%s, %.1f m)" % [cooked, from_pot])
+	game.time_of_day = 0.79
+	var supped := false
+	for i in 60 * 10:
+		await suite.physics_frame
+		supped = grizzle.goblin.job == "sup"
+		if supped:
+			break
+	suite.check(supped, "at supper he takes his spoon to the pot")
+	game.time_of_day = 0.4
+	await suite.frames(30)
+	suite.check(grizzle.routine == "" and grizzle.goblin.job != "doze", "and is back on his rounds by day")
 	# Stood still, or it can stroll out of the crater again before it is measured.
 	grizzle._wait = 10.0
 	var before: float = grizzle.to_global(grizzle._pos).y

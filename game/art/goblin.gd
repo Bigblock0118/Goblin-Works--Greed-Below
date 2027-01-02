@@ -54,6 +54,7 @@ var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
 var _tool: MeshInstance3D
 var _load: MeshInstance3D
+var _bowl: MeshInstance3D
 var _blink_in := randf_range(0.5, 4.0)  # Seconds until the next blink.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
@@ -178,6 +179,8 @@ func _process(delta: float) -> void:
 	if doing != "":
 		GoblinJobs.apply(self, doing, _time)
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
+	if _bowl != null and doing != "sup":
+		_bowl.visible = false
 	_blend(delta)
 	_look_round(delta)
 	_speak(delta)
@@ -372,8 +375,18 @@ func _hold_tool(kind: String) -> void:
 		_tool.position = Vector3(0.035, -0.085, -0.015)  # The middle of the palm.
 		_tool.rotation.x = -PI / 2.0
 		hand.add_child(_tool)
-	_tool.mesh = Models.tool(kind)
+	_tool.mesh = GoblinJobs.crockery(kind) if kind == "spoon" else Models.tool(kind)
 	_tool.visible = true
+
+
+## Shows a soup bowl where its hand holds one.
+func hold_bowl(at: Vector3) -> void:
+	if _bowl == null:
+		_bowl = MeshInstance3D.new()
+		_bowl.mesh = GoblinJobs.crockery("bowl")
+		add_child(_bowl)
+	_bowl.position = at
+	_bowl.visible = true
 
 
 ## Puts something in its arms to carry, or takes it away with null.

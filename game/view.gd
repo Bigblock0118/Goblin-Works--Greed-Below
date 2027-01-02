@@ -36,6 +36,7 @@ var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
+var _last_hour := ""
 var _yard_grizzle: GoblinNpc = null
 var social := GoblinSocial.new()
 var _was_powered: Dictionary = {}  # part id -> whether it was running last frame
@@ -1242,6 +1243,40 @@ func _goblins() -> Array[Goblin]:
 	return out
 
 
+## The end of the working day: supper from 18:00, bed from 20:00, up at 05:15.
+static func hour_of(time_of_day: float) -> String:
+	if time_of_day >= 0.84 or time_of_day < 0.22:
+		return "sleep"
+	return "supper" if time_of_day >= 0.75 else ""
+
+
+func _hour() -> String:
+	var main := get_parent()
+	var now: Variant = main.get("time_of_day") if main != null else null
+	return hour_of(float(now)) if now != null else ""
+
+
+## The crew makes for the soup cauldron of an evening, if there is one on show.
+func _routine() -> void:
+	var hour := _hour()
+	# Looking for the pot means going through every part, so only now and then.
+	if hour == _last_hour and Engine.get_physics_frames() % 60 != 0:
+		return
+	_last_hour = hour
+	var pot := Vector3.INF
+	if hour != "":
+		for id: int in nodes:
+			if nodes[id].get_meta("part_kind", "") == "soup_cauldron":
+				pot = world.pose(id).origin
+				break
+	var seat := 0
+	for npc: GoblinNpc in _npcs.values():
+		npc.routine = hour
+		npc.pot = pot
+		npc.gather = pot + Vector3(1.25, 0.0, 0.0).rotated(Vector3.UP, TAU * seat / 3.0 + 0.5) if pot.is_finite() else Vector3.INF
+		seat += 1
+
+
 func _sync_workers() -> void:
 	if world == null:
 		return
@@ -1293,6 +1328,9 @@ func _sync_workers() -> void:
 				load_kind = Cargo.model(int(wd.get("cargo", 0)))
 			gob_n.carry(Basket.holding(load_kind, int(wd.carried)) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
+			# Only those with no post keep hours. The machines are never left unworked.
+			if int(wd.get("role", 0)) == 0 and _hour() == "sleep":
+				gob_n.job = "doze"
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
 		if not seen.has(wkey):
@@ -1504,6 +1542,7 @@ func _physics_process(delta: float) -> void:
 	refresh()
 	for i in mini(_gone.size(), maxi(FREED_A_TICK, _gone.size() / 30)):
 		_gone.pop_back().free()
+	_routine()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())

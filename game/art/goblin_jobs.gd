@@ -9,8 +9,8 @@ const BREATHER := 2.8
 const BROW := {"goblin": Vector3(0.0, 1.225, -0.12), "goblin_grumpy": Vector3(0.0, 1.235, -0.1),
 		"goblin_scout": Vector3(0.0, 1.215, -0.075), "goblin_tinker": Vector3(0.0, 1.21, -0.125)}
 ## The tool each job is done with.
-const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet"}
-const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen"]
+const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet", "sup": "spoon"}
+const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen", "sup"]
 
 
 ## Lays one moment of a job over the pose the goblin already has.
@@ -80,6 +80,8 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 		"listen":  # Nods along, one hand on a hip.
 			bends = {"head": Vector3(-0.05 + maxf(0.0, sin(time * 7.0)) * -0.18, 0, 0.1),
 				"left_arm": Vector3(-0.1, 0, -0.8), "left_forearm": Vector3(0.2, 0, 1.4)}
+		"sup":  # Over the pot. Its spoon hand is placed by `_spoon`.
+			bends = {"spine": Vector3(-0.16, 0, 0), "head": Vector3(-0.08, sin(time * 0.6) * 0.2, 0)}
 		_:
 			return
 	if job in HARD_WORK:
@@ -88,6 +90,8 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 		goblin._turn(bone, bends[bone].x, bends[bone].y, bends[bone].z)
 	if job in HARD_WORK and resting(time) > 0.0 and _wiping(time):
 		_wipe_brow(goblin, resting(time), time)
+	if job == "sup":
+		_spoon(goblin, time)
 	# Whatever the legs are doing, the lowest boot stays on the ground.
 	var hips := goblin.skeleton.find_bone("hips")
 	goblin.skeleton.set_bone_pose_position(hips, goblin.skeleton.get_bone_pose_position(hips) + Vector3.DOWN * goblin.sole())
@@ -139,3 +143,39 @@ static func _wipe_brow(goblin: Goblin, share: float, time: float) -> void:
 			Vector3(1.0, 0.25, 0.1), Vector3(0.1, -0.3, -1.0), Vector3(-1.0, -0.35, -0.25))
 	for i in arm.size():
 		bones.set_bone_pose_rotation(arm[i], before[i].slerp(bones.get_bone_pose_rotation(arm[i]), share))
+
+
+## Spoonful after spoonful to its mouth. Every so often the last one is tipped out for the deep instead.
+static func _spoon(goblin: Goblin, time: float) -> void:
+	var bones := goblin.skeleton
+	var head := bones.find_bone("head")
+	var moved := bones.get_bone_global_pose(head) * bones.get_bone_global_rest(head).affine_inverse()
+	var mouth: Vector3 = moved * (GoblinMouth.ABOUT[goblin.kind][0] + Vector3(0.02, -0.01, -0.035))
+	var shoulder := bones.get_bone_global_pose(bones.find_bone("right_arm")).origin
+	# The other hand holds the bowl, from underneath.
+	var dish := Vector3(-0.03, shoulder.y - 0.26, -0.27)
+	GoblinGrip.reach(goblin, "left", dish + Vector3(-0.02, -0.035, 0), Vector3(0.7, 0.0, -0.7), Vector3.UP, Vector3(-1.0, -0.6, 0.2))
+	goblin.hold_bowl(dish)
+	var bowl := dish + Vector3(0.07, 0.07, 0.0)
+	var tip := Vector3(0.3, shoulder.y - 0.42, -0.26)  # Out to the side, and down.
+	var sip := fposmod(time, 2.6) / 2.6
+	var up := smoothstep(0.1, 0.4, sip) - smoothstep(0.65, 0.95, sip)
+	var last := smoothstep(0.0, 0.5, fposmod(time, 13.0) - 10.4) - smoothstep(2.1, 2.6, fposmod(time, 13.0) - 10.4)
+	var at := bowl.lerp(mouth, up).lerp(tip, last)
+	GoblinGrip.reach(goblin, "right", at, Vector3(-0.8, 0.15, -0.25), Vector3(0.1, 0.4 - last * 1.4, 1.0), Vector3(1.0, -0.6, 0.2))
+
+
+static var _crockery: Dictionary = {}
+
+
+## A wooden spoon or soup bowl, made once.
+static func crockery(kind: String) -> ArrayMesh:
+	if not _crockery.has(kind):
+		var kit := Shapes.new(5)
+		if kind == "spoon":  # It lies along the tools' own handle line, grip at the middle.
+			kit.bar(Vector3(0, -0.035, 0), Vector3(0, 0.1, 0), 0.016, 0.01, Vector3(0, 0, 1), "oak_beam", 0.001)
+			kit.turned(Vector3(0, 0.115, -0.006), Vector3(0, 0, 1), [Vector2(0, 0), Vector2(0.002, 0.022), Vector2(0.012, 0.026), Vector2(0.012, 0.02), Vector2(0.007, 0)], "oak_board", 14)
+		else:
+			kit.turned(Vector3.ZERO, Vector3.UP, [Vector2(0, 0), Vector2(0, 0.04), Vector2(0.02, 0.062), Vector2(0.05, 0.072), Vector2(0.05, 0.062), Vector2(0.03, 0.05), Vector2(0.032, 0)], "oak_board", 20, 0.002)
+		_crockery[kind] = kit.build()
+	return _crockery[kind]
