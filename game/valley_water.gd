@@ -10,8 +10,12 @@ const MOST_CELLS := 6000
 
 
 static func build(holder: Node3D, world: RefCounted, flowing: ShaderMaterial) -> void:
+	# Out in the wilds the water runs deep and brown under the trees.
+	var dark: ShaderMaterial = flowing.duplicate()
+	dark.set_shader_parameter("deep_color", Color(0.10, 0.13, 0.11))
+	dark.set_shader_parameter("shallow_color", Color(0.19, 0.23, 0.19))
 	for stream: Dictionary in Geo.streams():
-		_add(holder, _ribbon(stream.points, stream.width), flowing)
+		_add(holder, _ribbon(stream.points, stream.width), dark if stream.get("dark", false) else flowing)
 	var still: ShaderMaterial = flowing.duplicate()
 	still.set_shader_parameter("flow_speed", 0.03)
 	still.set_shader_parameter("deep_color", Color(0.05, 0.11, 0.08))
@@ -28,18 +32,25 @@ static func _add(holder: Node3D, mesh: Mesh, material: Material) -> void:
 	holder.add_child(water)
 
 
-## A strip of running water along some points. It foams where it is steep.
+## A strip of running water along some points. It foams where it is steep, and where it drops over
+## an edge it shoots out, falls and frays.
 static func _ribbon(points: Array, width: float) -> Mesh:
 	var at: Array[Vector3] = []
 	var foam: Array[float] = []
+	var wide: Array[float] = []
 	for i in points.size() - 1:
 		var run: Vector3 = points[i + 1] - points[i]
-		var steps := maxi(1, roundi(run.length() / 4.0))
+		var steep := absf(run.y) / maxf(run.length(), 0.01)
+		var falls := steep > 0.7
+		var steps := maxi(1, roundi(run.length() / (1.6 if falls else 4.0)))
 		for step in steps:
-			at.append(points[i] + run * step / steps)
-			foam.append(clampf(absf(run.y) / run.length() * 2.2 + 0.06, 0.0, 0.5))
+			var f := float(step) / steps
+			at.append(points[i] + Vector3(run.x * f, run.y * (f * f if falls else f), run.z * f))
+			foam.append(lerpf(0.72, 1.0, minf(f * 4.0, 1.0)) if falls else clampf(steep * 0.9 + 0.04, 0.0, 0.5))
+			wide.append(width * (0.42 + 0.16 * f + 0.05 * sin(step * 1.7)) if falls else width)
 	at.append(points[-1])
 	foam.append(foam[-1])
+	wide.append(width)
 	var across := maxi(4, roundi(width / 4.0))
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -54,7 +65,7 @@ static func _ribbon(points: Array, width: float) -> Mesh:
 			tool.set_color(Color(foam[i], 0, 0))
 			tool.set_uv(Vector2(part, along * 0.22))
 			tool.set_normal(Vector3.UP)
-			tool.add_vertex(at[i] + side * (part - 0.5) * width)
+			tool.add_vertex(at[i] + side * (part - 0.5) * wide[i])
 	for i in at.size() - 1:
 		for k in across:
 			var a := i * (across + 1) + k
