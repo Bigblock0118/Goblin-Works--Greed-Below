@@ -1122,6 +1122,9 @@ func aim_text() -> String:
 		else:
 			var why := world.link_problem(link_from, aimed_id)
 			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
+			var price := _price(world.link_cost(link_from, aimed_id))
+			if price != "":
+				lines.append("The belt takes " + price)
 		return "\n".join(lines)
 	if spec.is_empty():
 		if aimed_tag == "":

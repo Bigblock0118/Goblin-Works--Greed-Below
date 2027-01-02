@@ -172,6 +172,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("kegs", stock.kegs);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
+    dict.set("belts_paid", stock.belts_paid);
     dict.set("power", stock.power);
 }
 
@@ -451,6 +452,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         kegs: get_whole(dict, "kegs").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
+        belts_paid: get(dict, "belts_paid").unwrap_or(false),
         power: get(dict, "power")?,
     })
 }
