@@ -80,6 +80,7 @@ var _path_at := 0
 var _speed := 0.0
 var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
 var _beats: Array[Dictionary] = []  # What it is acting out. See `perform`.
+var mood := ""  # How it is, for the HUD, such as "Hungry." crew_mind.gd says.
 var errand_job := ""  # What it does once it is where `run_errand` sent it.
 var _errand := Vector3.INF  # Where it has been sent, in its own space. crew_mind.gd decides.
 var _errand_look := Vector3.INF
