@@ -24,8 +24,13 @@ const MOVES := 150.0  # Nobody sees it turn from farther away than this.
 const DECKS := [  # [height, from x, to x, from z, to z]
 	[1.3, -0.7, 3.0, -9.2, -1.9], [4.9, -1.2, 2.5, -9.2, 9.2], [8.7, -1.6, 2.6, -9.2, 9.2], [12.5, -4.2, 1.7, -9.2, 4.6], [15.9, -4.2, 0.6, -4.4, 0.4],
 ]
-const LAMPS := [  # [where it hangs, brightness, reach]. Those without brightness are only seen.
-	[Vector3(2.9, 4.45, -8.9), 1.8, 8.0], [Vector3(2.5, 8.2, 8.6), 0.0, 0.0], [Vector3(2.6, 12.0, 0.6), 2.2, 9.0], [Vector3(1.7, 15.1, -4.9), 0.0, 0.0], [Vector3(2.5, 8.2, -1.4), 1.8, 7.0], [Vector3(1.7, 15.2, 4.3), 0.0, 0.0],
+const LAMPS := [  # [its hook, z of the post that holds it, brightness, reach]. Those without brightness are only seen.
+	[Vector3(2.36, 3.35, -8.25), -8.9, 1.8, 8.0],  # The foot of the first ladder.
+	[Vector3(2.27, 6.95, -4.80), -5.4, 1.8, 7.0],  # The shed door.
+	[Vector3(2.27, 6.95, 6.60), 6.0, 0.0, 0.0],  # The ladder behind the wheel.
+	[Vector3(1.53, 10.75, 1.00), 0.4, 2.2, 9.0],  # The ladder to the still.
+	[Vector3(1.30, 14.55, 3.10), 2.5, 0.0, 0.0],  # The winch.
+	[Vector3(0.30, 17.95, -3.70), -4.3, 0.0, 0.0],  # The lookout.
 ]
 
 static var _made: Dictionary = {}
@@ -81,8 +86,8 @@ func _init(lamps: Array[OmniLight3D] = []) -> void:
 		hung.scale = Vector3.ONE * 1.5
 		hung.visibility_range_end = 160.0
 		add_child(hung)
-		if spot[1] > 0.0:
-			lamps.append(_light(spot[0] - Y * 0.6, spot[1], spot[2]))
+		if spot[2] > 0.0:
+			lamps.append(_light(spot[0] - Y * 0.64, spot[2], spot[3]))
 	lamps.append(_light(Vector3(3.3, 2.5, -4.2), 2.6, 9.0, Color(1.0, 0.56, 0.27)))
 	# The flume pours on the wheel, which carries the water round and drops it in the brook.
 	var rows: Array = [[Vector3(0.7, 10.26, WHEEL.z), 0.9, 0.25], [Vector3(3.2, 10.08, WHEEL.z), 0.9, 0.35]]
@@ -307,6 +312,13 @@ static func _frame(kit: Worn) -> void:
 	for i in 10:  # Ore that waits for the furnace.
 		var size := luck.randf_range(0.14, 0.3)
 		kit.stone(Vector3(2.3 + luck.randf_range(-0.5, 0.5), 1.36 + size * 0.6, 2.6 + luck.randf_range(-0.5, 0.4)), Vector3(size, size * 0.8, size), "iron_ore", 0.4, 0.2, Basis(Y, i), 3)
+	# A bracket for each lantern.
+	for spot: Array in LAMPS:
+		var hook: Vector3 = spot[0]
+		var post := Vector3(hook.x, hook.y, spot[1])
+		kit.bar(post + Y * 0.07, hook + Y * 0.07 + Z * 0.1 * signf(hook.z - post.z), 0.11, 0.12, Y, "oak_beam", 0.0, "oak_end")
+		_log(kit, post - Y * 0.5, hook.lerp(post, 0.3) + Y * 0.03, 0.09)
+		kit.hoop(hook + Y * 0.01, X, 0.035, 0.014, 0.01, "iron_bar", 10)
 	# A jib over the brook, with a crate of ore on its rope.
 	_log(kit, Vector3(-3.0, 15.4, 2.6), Vector3(5.3, 16.5, 2.4), 0.30)
 	_log(kit, Vector3(1.3, 12.5, 2.5), Vector3(1.3, 16.0, 2.5), 0.32)
