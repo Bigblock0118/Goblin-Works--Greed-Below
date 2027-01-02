@@ -63,6 +63,7 @@ var voices
 var send: Callable  # Sends a command to the world (or to the co-op host).
 var send_ping: Callable
 var open_workbench: Callable
+var open_orders: Callable
 var open_crafting: Callable
 var strike: Callable  # A swing at a creature. True if it took the swing.
 var fire: Callable  # Uses the weapon in hand. True if it did something.
@@ -1138,6 +1139,9 @@ func aim_text() -> String:
 		elif aimed_tag == "camp_bench":
 			lines.append("Camp Workbench")
 			lines.append("E   Reverse-engineer Act 1 machines")
+		elif aimed_tag == "order_board":
+			lines.append("Order Board")
+			lines.append("E   Read the letters")
 		elif aimed_tag == "motherlode_hoist":
 			lines.append("Grand Motherlode Hoist (Act 5)")
 			lines.append("E   Commission Hoist (2 Steel, 1 Crystal, 1 Silver)")
@@ -1357,7 +1361,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 func _glow_on_aimed() -> void:
 	var now: Node = null
 	if aimed_id == 0 and is_instance_valid(aimed_node):
-		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "mishap_log:", "brazier", "web:", "motherlode"]:
+		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "order_board", "mishap_log:", "brazier", "web:", "motherlode"]:
 			if aimed_tag.begins_with(start):
 				now = aimed_node as Node
 	if now == _glowing:
@@ -1419,6 +1423,8 @@ func _physics_process(delta: float) -> void:
 	if in_quarry:
 		quarry_goals.update(delta, world, delivered)
 		qrep["next"] = quarry_goals.next()
+		if delivered >= 20 and bool(stock.get("gated", false)):
+			qrep["order"] = Orders.sheet(world.orders())
 	hud.show_quarry(in_quarry, delivered, int(stock.get("ore", 0)), int(stock.get("charcoal", 0)), _quarry_time, qrep)
 	tutorial.update(delta)
 	hud.show_tutorial(tutorial.sheet(), player)
@@ -1999,6 +2005,8 @@ func press(code: Key, ctrl := false) -> void:
 					message = "Picked up %s!" % TOOL_NAMES.get(item_key, item_key)
 			elif aimed_tag == "brazier":
 				_do({"c": "morning"}, "Rested by the fire until crisp morning.")
+			elif aimed_tag == "order_board":
+				open_orders.call()
 			elif aimed_tag == "camp_bench":
 				if open_workbench.is_valid():
 					open_workbench.call()
@@ -2363,5 +2371,7 @@ func _ping_aimed() -> void:
 		label = aimed_tag.get_slice(":", 1).capitalize()
 	elif aimed_tag == "camp_bench":
 		label = "Camp Workbench"
+	elif aimed_tag == "order_board":
+		label = "Order Board"
 	send_ping.call(hit_point, label)
 	message = "Pinged: " + label

@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, meters::Doing, parts::*, porters};
+use factory_rules::{Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -304,6 +304,27 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// Every order: {id, done, active, wants: [[cargo, count, had so far]], crew, cables, steel}.
+    /// The steady one wants so many within a minute. Empty until the quarry's first order is filled.
+    #[func]
+    fn orders(&self) -> Array<VarDictionary> {
+        let world = &self.world;
+        if !world.orders_open() {
+            return Array::new();
+        }
+        let tell = |order: &orders::Order| {
+            let steady = [(goods::IRON, orders::STEADY_INGOTS)];
+            let list = if order.id == orders::STEADY { &steady[..] } else { order.wants };
+            let wants: VarArray = list
+                .iter()
+                .map(|&(cargo, count)| varray![cargo, count, world.order_has(order.id, cargo)].to_variant())
+                .collect();
+            vdict! { "id" => order.id, "done" => world.order_done(order.id), "active" => world.save().stock.order == order.id,
+            "wants" => &wants, "crew" => order.pay.crew, "cables" => order.pay.cables, "steel" => order.pay.steel }
+        };
+        orders::ORDERS.iter().map(tell).collect()
     }
 
     /// The ore in this player's arms. 1 is the host.

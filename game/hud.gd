@@ -408,6 +408,12 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 		return
 	var goal := 20
 	_quarry_title.text = "Quarry goal complete: %d / %d" % [delivered, goal] if delivered >= goal else "Quarry goal: %d / %d ingots" % [delivered, goal]
+	var order: Dictionary = report.get("order", {})
+	if not order.is_empty():
+		_quarry_title.text = order.title
+		var limiter := str(report.get("bottleneck", ""))
+		_quarry_stats.text = order.text + ("\nLimiter: " + limiter if limiter != "" else "")
+		return
 	var mins := elapsed / 60.0
 	var rate := delivered / mins if mins > 0.05 else 0.0
 	var secs := int(elapsed)

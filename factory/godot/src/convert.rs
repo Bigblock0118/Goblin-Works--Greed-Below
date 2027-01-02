@@ -117,6 +117,13 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("salvage", stock.salvage);
     dict.set("iron", stock.iron);
     dict.set("quarry_iron", stock.quarry_iron);
+    dict.set("order", stock.order);
+    dict.set("orders_done", stock.orders_done);
+    dict.set("order_steady", stock.order_steady);
+    dict.set("order_planks", stock.order_planks);
+    dict.set("order_ingots", stock.order_ingots);
+    dict.set("order_fittings", stock.order_fittings);
+    dict.set("order_mechanisms", stock.order_mechanisms);
     dict.set("silk", stock.silk);
     dict.set("stone", stock.stone);
     dict.set("wood", stock.wood);
@@ -383,6 +390,13 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         next: get_whole(dict, "next")?,
         ore: get_whole(dict, "ore")?,
         raw_ore: get_whole(dict, "raw_ore").unwrap_or(0),
+        order: get_whole(dict, "order").unwrap_or(0),
+        orders_done: get_whole(dict, "orders_done").unwrap_or(0),
+        order_steady: get_whole(dict, "order_steady").unwrap_or(0),
+        order_planks: get_whole(dict, "order_planks").unwrap_or(0),
+        order_ingots: get_whole(dict, "order_ingots").unwrap_or(0),
+        order_fittings: get_whole(dict, "order_fittings").unwrap_or(0),
+        order_mechanisms: get_whole(dict, "order_mechanisms").unwrap_or(0),
         charcoal: get_whole(dict, "charcoal")?,
         salvage: get_whole(dict, "salvage")?,
         iron: get_whole(dict, "iron")?,
@@ -721,6 +735,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "porter_load" => Command::PorterLoad { worker_id: get_whole(c, "worker")?, want: get_whole(c, "want")? },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "take_order" => Command::TakeOrder(get_whole(c, "order")?),
         "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),

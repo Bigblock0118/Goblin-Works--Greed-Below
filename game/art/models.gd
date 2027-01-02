@@ -1383,7 +1383,7 @@ static func prop(kind: String) -> Mesh:
 					var dist: float = 0.3 + i * 0.24
 					var r: float = kit._luck.randf_range(0.32, 0.68)
 					kit.stone(Vector3(cos(ang) * dist, r * 0.35, sin(ang) * dist * 0.7), Vector3(r, r * 0.62, r * 0.85), "loose_rock", 0.3, 0.22, Basis(Y, ang), 4)
-			"incident_board":
+			"incident_board", "order_board":
 				for x: float in [-0.66, 0.66]:
 					kit.bar(Vector3(x, -0.05, 0), Vector3(x, 1.90, 0), 0.11, 0.11, Z, "oak_beam", 0.012, "oak_end")
 				kit.bar(Vector3(-0.84, 1.88, 0.04), Vector3(0.84, 1.88, 0.04), 0.16, 0.10, Y, "oak_beam", 0.010, "oak_end")
@@ -1393,6 +1393,12 @@ static func prop(kind: String) -> Mesh:
 					for ry: float in [1.06, 1.66]:
 						kit.bar(Vector3(rx, ry, 0.088), Vector3(rx + (-0.09 if rx > 0 else 0.09), ry, 0.088), 0.04, 0.014, Z, "iron_bar", 0.0)
 						kit.rivet(Vector3(rx, ry, 0.094), Z, "iron_bar", 0.013)
+				if kind == "order_board":  # A letter from each buyer, none of them straight.
+					for sheet: Array in [[-0.46, 1.26, -0.05], [0.02, 1.22, 0.03], [0.47, 1.27, 0.06]]:
+						var lean := Vector3(sin(sheet[2]), cos(sheet[2]), 0) * 0.17
+						var pinned := Vector3(sheet[0], sheet[1], 0.094)
+						kit.bar(pinned - lean, pinned + lean, 0.26, 0.008, Z, "canvas", 0.0)
+						kit.rivet(pinned + lean * 0.82 + Z * 0.006, Z, "iron_bar", 0.011)
 			"distant_castle":
 				# A ruined keep on its ridge: broken towers, a fallen wall and old repairs in oak.
 				var luck := kit._luck

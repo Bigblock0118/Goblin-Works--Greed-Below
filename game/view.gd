@@ -310,6 +310,7 @@ func _place_props(site_name: String) -> void:
 			["chop_stump", Vector3(14.9, 0.0, 8.8), 12.0],
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
+			["order_board", Vector3(13.4, 0.0, -8.2), 70.0],
 			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
 			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
 			["stone_wall", Vector3(16.3, -1.75, -3.72), 0.0],
@@ -328,6 +329,7 @@ func _place_props(site_name: String) -> void:
 		items = [
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
 			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0, false],
+			["order_board", Vector3(-10.4, 12.0, -12.4), 160.0],
 			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0, true],
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
@@ -446,6 +448,16 @@ func _place_props(site_name: String) -> void:
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			lbl.width = 290.0
 			holder.add_child(lbl)
+		elif kind == "order_board":
+			var lbl := Label3D.new()
+			lbl.text = "ORDERS"
+			lbl.font = Art.ui_font()
+			lbl.position = Vector3(0, 1.62, 0.10)
+			lbl.pixel_size = 0.0036
+			lbl.modulate = Color(0.93, 0.86, 0.70)
+			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+			lbl.outline_size = 8
+			holder.add_child(lbl)
 		elif kind == "incident_board":
 			var lbl := Label3D.new()
 			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n0"
@@ -550,7 +562,7 @@ func _make_prop_body(kind: String) -> Node3D:
 			b.size = Vector3(2.3, 3.6, 1.15)
 			col.shape = b
 			col.position.y = 1.8
-		"sign", "incident_board":
+		"sign", "incident_board", "order_board":
 			var b := BoxShape3D.new()
 			b.size = Vector3(1.5, 1.85, 0.22)
 			col.shape = b
@@ -572,6 +584,8 @@ func _make_prop_body(kind: String) -> Node3D:
 		_:
 			col.queue_free()
 			return body
+	if kind == "order_board":
+		body.set_meta("tag", kind)
 	body.add_child(col)
 	return body
 
