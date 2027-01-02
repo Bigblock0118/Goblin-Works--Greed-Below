@@ -163,7 +163,7 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.63, 0.40), part.y * 0.75)
 	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
 	env.ambient_light_color = _mix(FILL, part, 0.7)
-	env.ambient_light_energy = FILL_ENERGY * lerpf(0.11, 1.0, _shade)
+	env.ambient_light_energy = FILL_ENERGY * lerpf(0.09, 1.0, _shade)
 	env.ambient_light_sky_contribution = 0.5 * _shade
 	if _mist != null:
 		_mist.visible = _shade > 0.02
