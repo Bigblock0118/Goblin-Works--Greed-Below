@@ -654,6 +654,7 @@ func export_session() -> Dictionary:
 	return {
 		"tutorial_step": tutorial_step,
 		"tutorial": tutorial.step_id(),
+		"tutorial_land": TutorialLand.SHAPE,
 		"unlocked_tools": unlocked_tools.duplicate(),
 		"build_unlocked": build_unlocked,
 		"build_mode": build_mode,

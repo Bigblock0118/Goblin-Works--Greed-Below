@@ -77,6 +77,8 @@ var _path_to := Vector3.INF
 var _search: WaySearch  # Still looking for the way to `_search_to`.
 var _search_to := Vector3.INF
 var _path_at := 0
+var _no_way_to := Vector3.INF  # Where there was no way to when it last looked,
+var _look_again := 0.0  # and how long until it looks again. In a big cave one look takes many frames.
 var _speed := 0.0
 var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
 var _beats: Array[Dictionary] = []  # What it is acting out. See `perform`.
@@ -217,6 +219,9 @@ func _walk(to: Vector3, speed: float, delta: float) -> bool:
 	if world == null:
 		_step_to(to, speed, delta)
 		return true
+	_look_again -= delta
+	if _look_again > 0.0 and _no_way_to == to:
+		return false
 	if _path_to != to or _path_at >= _path.size():
 		if _search == null or _search_to != to:
 			var from := to_global(_pos)
@@ -235,6 +240,8 @@ func _walk(to: Vector3, speed: float, delta: float) -> bool:
 			_path[i] = to_local(_path[i])
 		if _path.is_empty():
 			_path_to = Vector3.INF
+			_no_way_to = to
+			_look_again = 1.5
 			return false
 	_step_to(_path[_path_at], speed, delta)
 	if Vector2(_path[_path_at].x - _pos.x, _path[_path_at].z - _pos.z).length() < 0.05:
