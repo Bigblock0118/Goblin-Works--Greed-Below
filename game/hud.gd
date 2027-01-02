@@ -155,6 +155,9 @@ var _sheet_needle := Needle.new()
 var _sheet_far := _label("", 13, SOFT)
 var _sheet_jobs := VBoxContainer.new()  # The job just done, the one in hand and the one after it.
 var _dialogue_box: PanelContainer
+var _pin_box: PanelContainer
+var _pin_title := UiKit.heading("", 17, GOLD)
+var _pin_text := _label("", 14, TEXT)
 var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
 var _dialogue_hint := _label("Press E to continue", 14, SOFT)
@@ -392,6 +395,13 @@ func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
 		_sheet_far.text = "%d m" % roundi(Vector2(way.x, way.z).length())
 
 
+## The recipe pinned in the crafting menu, or nothing.
+func show_pin(title_text: String, text: String) -> void:
+	_pin_title.text = title_text
+	_pin_text.text = text
+	_pin_box.visible = title_text != "" and not is_open()
+
+
 ## Where this job stands among the others of its part: {text, done, now} for each.
 func _show_jobs(steps: Array) -> void:
 	var at := 0
@@ -571,6 +581,16 @@ func _make_centre() -> void:
 	_sheet_box.offset_top = 62
 	_sheet_box.visible = false
 	_centre.add_child(_sheet_box)
+	var pin_lines := VBoxContainer.new()
+	pin_lines.add_theme_constant_override("separation", -3)
+	_pin_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pin_text.custom_minimum_size.x = 250
+	pin_lines.add_child(_pin_title)
+	pin_lines.add_child(_pin_text)
+	_pin_box = UiKit.boxed(pin_lines)
+	_pin_box.position = Vector2(8, 66)
+	_pin_box.hide()
+	_centre.add_child(_pin_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

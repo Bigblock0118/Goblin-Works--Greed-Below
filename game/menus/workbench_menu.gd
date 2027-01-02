@@ -63,6 +63,9 @@ var _pages: Array[Control] = []
 var _kit_rows: Array[Dictionary] = []
 var _craft_rows: Array[Dictionary] = []
 var _station_rows: Array[Dictionary] = []
+var _search := LineEdit.new()
+var pinned := ""  # The recipe whose needs stay on screen while you gather them.
+var _pin_wait := 0.0
 
 
 func _ready() -> void:
@@ -163,8 +166,7 @@ func refresh() -> void:
 			btn.text = "Crafted"
 			continue
 		var cost: Dictionary = _recipe_cost(rec)
-		var have: Dictionary = st.duplicate()
-		have.merge({"timber": timber, "flint": flint, "rope": rope, "iron": avail_iron}, true)
+		var have := _have()
 		var short: Array[String] = Guide.shortfalls(cost, have, cost.keys())
 		var can_afford: bool = short.is_empty()
 		where.text = "\n".join(short)
@@ -257,6 +259,82 @@ func _show_stock(amounts: Dictionary) -> void:
 		_stock_row.add_child(one)
 
 
+## What you could spend on a recipe, counting ingots in chests nearby.
+func _have() -> Dictionary:
+	var have: Dictionary = world.stock()
+	have.merge(world.components_left(), true)
+	if builder != null and builder.player != null:
+		have.iron = int(have.get("iron", 0)) + int(world.nearby_chest_iron(builder.player.global_position))
+	return have
+
+
+## Shows only the rows that mention `words`, and turns to a tab that has one.
+func _filter(words: String) -> void:
+	var wanted := words.strip_edges().to_lower()
+	var found: Array[bool] = [false, false, false]
+	var rows: Array = []
+	for r: Dictionary in _craft_rows:
+		var ids := " ".join(_recipe_cost(r.rec).keys())
+		rows.append([r.row, "%s %s" % [r.rec.title, ids], 0 if str(r.rec.get("category", "tools")) == "tools" else 1])
+	for r: Dictionary in _station_rows:
+		rows.append([r.row, r.text, 1])
+	for r: Dictionary in _kit_rows:
+		rows.append([r.row, "%s %s" % [r.kit.title, r.kit.parts], 2])
+	for row: Array in rows:
+		var shown: bool = wanted == "" or str(row[1]).to_lower().replace("_", " ").contains(wanted)
+		(row[0] as Control).visible = shown
+		found[row[2]] = found[row[2]] or shown
+	if wanted == "":
+		_msg_lbl.text = ""
+	elif not found[_tab] and found.has(true):
+		_select_tab(found.find(true))
+	if wanted != "":
+		_msg_lbl.text = "" if found.has(true) else "Nothing matches \"%s\"." % words.strip_edges()
+		_msg_lbl.add_theme_color_override("font_color", SOFT)
+
+
+## Pins a recipe, or takes the pin out if it is the one pinned.
+func pin(recipe_id: String) -> void:
+	pinned = "" if pinned == recipe_id else recipe_id
+	for r: Dictionary in _craft_rows:
+		(r.pin as Button).text = "Unpin" if str(r.rec.id) == pinned else "Pin"
+	_show_pin()
+
+
+func _process(delta: float) -> void:
+	_pin_wait -= delta
+	if _pin_wait <= 0.0:
+		_pin_wait = 0.25
+		_show_pin()
+
+
+## The pinned recipe and how far you are with each of its materials, on the HUD.
+func _show_pin() -> void:
+	if world == null or builder == null or not "hud" in builder or builder.hud == null:
+		return
+	var title := ""
+	var lines: Array[String] = []
+	for r: Dictionary in _craft_rows:
+		if str(r.rec.id) != pinned:
+			continue
+		var tool_key := str(r.rec.get("tool_key", ""))
+		var have := _have()
+		if tool_key != "" and int(have.get(tool_key + "_tier", 0)) >= int(r.rec.get("tool_tier", 0)):
+			pin(pinned)  # Made, so the pin has done its job.
+			return
+		title = str(r.rec.title)
+		var cost := _recipe_cost(r.rec)
+		for id: String in cost:
+			lines.append("%s %d / %d" % [Guide.SOURCES[id][0], int(have.get(id, 0)), cost[id]])
+		var short := Guide.shortfalls(cost, have, cost.keys())
+		var station := str(r.rec.get("station", "pocket"))
+		if not short.is_empty():
+			lines.append(short[0])
+		else:
+			lines.append("Ready: press C." if station == "pocket" else "Ready: use a %s." % ("Field Workbench" if station == "workbench" else "Blacksmith Anvil"))
+	builder.hud.show_pin(title, "\n".join(lines))
+
+
 ## Everything a recipe uses up, by material.
 func _recipe_cost(rec: Dictionary) -> Dictionary:
 	var cost := {}
@@ -312,6 +390,13 @@ func _build_ui() -> void:
 	_stock_row.add_theme_constant_override("separation", 14)
 	col.add_child(UiKit.boxed(_stock_row, "row"))
 
+	_search.placeholder_text = "Search recipes, parts or materials"
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size.x = 420
+	_search.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_search.text_changed.connect(_filter)
+	col.add_child(_search)
+
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	tabs.add_theme_constant_override("separation", 8)
@@ -329,7 +414,7 @@ func _build_ui() -> void:
 
 	# Page 0: Tools & Torches
 	var p0_scroll := ScrollContainer.new()
-	p0_scroll.custom_minimum_size = Vector2(850, 340)
+	p0_scroll.custom_minimum_size = Vector2(850, 300)
 	p0_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var p0 := VBoxContainer.new()
 	p0.add_theme_constant_override("separation", 6)
@@ -344,7 +429,7 @@ func _build_ui() -> void:
 
 	# Page 1: Components & Build Stations
 	var p1_scroll := ScrollContainer.new()
-	p1_scroll.custom_minimum_size = Vector2(850, 340)
+	p1_scroll.custom_minimum_size = Vector2(850, 300)
 	p1_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var p1 := VBoxContainer.new()
 	p1.add_theme_constant_override("separation", 6)
@@ -363,7 +448,7 @@ func _build_ui() -> void:
 
 	# Page 2: Machine Kits & Sketchbook
 	var p2_scroll := ScrollContainer.new()
-	p2_scroll.custom_minimum_size = Vector2(850, 340)
+	p2_scroll.custom_minimum_size = Vector2(850, 300)
 	p2_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var p2 := VBoxContainer.new()
 	p2.add_theme_constant_override("separation", 6)
@@ -390,7 +475,7 @@ func _build_ui() -> void:
 		btn.pressed.connect(func() -> void: _on_unlock_pressed(kid))
 		row.add_child(btn)
 		p2.add_child(row_box)
-		_kit_rows.append({"kit": kit, "btn": btn, "status": status_lbl})
+		_kit_rows.append({"kit": kit, "btn": btn, "status": status_lbl, "row": row_box})
 	p2.add_child(UiKit.heading("Orders and charter", 20))
 	_quota_lbl = _label("", 14, GOLD)
 	_quota_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -442,12 +527,16 @@ func _make_craft_row(rec: Dictionary) -> PanelContainer:
 	status_lbl.custom_minimum_size.x = 260
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(status_lbl)
+	var rid: String = str(rec.id)
+	var pin_btn := UiKit.button("Pin", 15, 32)
+	pin_btn.custom_minimum_size.x = 80
+	pin_btn.pressed.connect(func() -> void: pin(rid))
+	row.add_child(pin_btn)
 	var btn := UiKit.button("", 15, 32)
 	btn.custom_minimum_size.x = 130
-	var rid: String = str(rec.id)
 	btn.pressed.connect(func() -> void: _on_craft_pressed(rid))
 	row.add_child(btn)
-	_craft_rows.append({"rec": rec, "btn": btn, "status": status_lbl, "where": where})
+	_craft_rows.append({"rec": rec, "btn": btn, "status": status_lbl, "where": where, "pin": pin_btn, "row": row_box})
 	return row_box
 
 
@@ -477,7 +566,7 @@ func _make_station_row(st_info: Dictionary) -> PanelContainer:
 			on_pick_station.call(sk)
 		close())
 	row.add_child(btn)
-	_station_rows.append({"k": sk, "btn": btn, "status": status_lbl, "where": where})
+	_station_rows.append({"k": sk, "btn": btn, "status": status_lbl, "where": where, "row": row_box, "text": "%s %s" % [st_info.title, st_info.desc]})
 	return row_box
 
 
