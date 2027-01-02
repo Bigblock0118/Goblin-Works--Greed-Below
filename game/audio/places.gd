@@ -132,6 +132,11 @@ func _one_offs(delta: float, groups: Array, ears: Vector3, base: float) -> void:
 				break
 
 
+## For others that play one of these sounds. Null until it has loaded.
+func fetch(sound: String) -> AudioStream:
+	return _stream(sound)
+
+
 ## Null while it loads in the background, or if there is no such sound.
 func _stream(sound: String) -> AudioStream:
 	if _streams.has(sound):

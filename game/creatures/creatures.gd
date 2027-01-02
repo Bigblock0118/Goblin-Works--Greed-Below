@@ -28,7 +28,7 @@ const CRIES := {
 	"delver": ["delver_snort", "grub_gnaw", "delver_grunt"],
 }
 const WARNINGS := {
-	"stalker": "A Silk-Stalker! It's blind: stand still and it loses you. It hates steam and work-lamps.",
+	"stalker": "A Silk-Stalker! It's blind, and follows you by ear: stand still and it loses you. It hates steam and work-lamps.",
 	"delver": "An Ironback Delver! Step aside when it charges, so that it hits the wall. Plain oak won't stop it, iron straps (I) will.",
 }
 
@@ -46,6 +46,7 @@ var _lid_up := false
 var _lid_told := 0.0
 var _hud := DangerHud.new()
 var _shake := 0.0
+var _creak_at := 0  # When the stalker may next be heard following, in milliseconds.
 
 
 func _ready() -> void:
@@ -358,6 +359,19 @@ func _show(event: Dictionary) -> void:
 				game.builder.message = "Its plates turn that. Get behind it, or hit it while it's dazed."
 		"panic":
 			_sound("stalker_shriek", event.at)
+		"stalk":
+			# Legs on rock, somewhere behind. A few times a second would be a drum roll.
+			if Time.get_ticks_msec() > _creak_at:
+				_creak_at = Time.get_ticks_msec() + 1800
+				_sound("stalker_silk", event.at, 0.8)
+		"flee":
+			_sound(CRIES[kind][2], event.at, 1.15)
+			if near:
+				game.builder.message = "The %s is hurt, and runs! Finish it, or it comes back stronger." % who
+		"back":
+			_sound(CRIES[kind][0], event.at, 0.85)
+			if near:
+				game.builder.message = "The %s has licked its wounds. Here it comes!" % who
 		"thud", "rush":
 			_sound("slam" if event.e == "thud" else "delver_roar", event.at)
 			_effects.grit(event.at)

@@ -108,7 +108,7 @@ func show_beast(grub: Dictionary, delta: float) -> void:
 	match grub.mood:
 		"windup": rear = 0.45
 		"gnaw": rear = absf(sin(_time * 14.0)) * 0.12
-		"recover": rear = -0.1
+		"recover", "lick": rear = -0.1
 		"emerge": size = 0.6
 		"beaten", "leave": size = 0.35
 	var last := _at
