@@ -21,4 +21,18 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(plants == 0 and body.get_child_count() > 0, "no undergrowth in the cavern, but dripstone and rubble")
 	body.free()
 	var open := Vector3i(25, -1, 6)  # The road outside the quarry.
-	suite.check(Cave.shelter(world, world.land_surface(open)[0], open).is_empty(), "open ground keeps its grass")
+	var lawn: Array = world.land_surface(open)[0]
+	suite.check(Cave.shelter(world, lawn, open).is_empty(), "open ground keeps its grass")
+	var whole := Node3D.new()
+	var steps := Node3D.new()
+	Undergrowth.strew(whole, lawn, open)
+	var job := Undergrowth.begin(steps, lawn, open)
+	var took := 1
+	while not Undergrowth.grow(job, 0) and took < 1000:
+		took += 1
+	var same := whole.get_child_count() > 0 and whole.get_child_count() == steps.get_child_count()
+	for i in whole.get_child_count() if same else 0:
+		same = same and whole.get_child(i).multimesh.buffer == steps.get_child(i).multimesh.buffer
+	suite.check(same and took > 1, "grass that grows a little at a time stands where it always did (%d steps)" % took)
+	whole.free()
+	steps.free()
