@@ -11,20 +11,21 @@ const KINDS := {"goblin": "Cheerful", "goblin_grumpy": "Grumpy", "goblin_scout":
 ## `neck` is where the head grows from. `toe` and `heel` are the ends of the sole, from the foot bone.
 ## `paint` is the average painted color of each part, printed by make_masks.py and make_body.py.
 ## `gear`: gear is modelled on the plain head, so for the others each line has where it hangs here and its size here.
+## `sits` is how high the hips are above what it sits on, how thick its lap is above the knee joint, and its calf behind it.
 ## The sliders, for all but the plain goblin. Each pair is where the change starts and where it is full:
 ## `ears` is their root, how far out, and how high. `nose` is its root, how far forward, how far out it still counts,
 ## the lowest and highest points, and how much it grows. `head` is how high, then how far forward and how high for the chin.
 ## `belly` is its height, how tall it is, how far out it fades, its middle from front to back, and how much it grows sideways and forward.
 const ABOUT := {
 	"goblin": {
-		"neck": Vector3(0, 1.0, 0.05), "toe": Vector3(0, -0.13, -0.25), "heel": Vector3(0, -0.13, 0.1),
+		"neck": Vector3(0, 1.0, 0.05), "toe": Vector3(0, -0.13, -0.25), "heel": Vector3(0, -0.13, 0.1), "sits": Vector3(0.145, 0.11, 0.06),
 		"masks": "res://art/textures/goblin_mask_%s.png",
 		"paint": {"skin": Vector3(0.206, 0.226, 0.073), "hair": Vector3(0.062, 0.055, 0.033), "leather": Vector3(0.071, 0.045, 0.027),
 				"shirt": Vector3(0.342, 0.291, 0.234), "trousers": Vector3(0.102, 0.081, 0.053)},
 		"gear": {},
 	},
 	"goblin_grumpy": {
-		"neck": Vector3(0, 1.03, 0.03), "toe": Vector3(0, -0.13, -0.185), "heel": Vector3(0, -0.13, 0.08),
+		"neck": Vector3(0, 1.03, 0.03), "toe": Vector3(0, -0.13, -0.185), "heel": Vector3(0, -0.13, 0.08), "sits": Vector3(0.15, 0.1, 0.055),
 		"masks": "res://art/textures/goblin_grumpy_mask_%s.png",
 		"paint": {"skin": Vector3(0.206, 0.224, 0.074), "hair": Vector3(0.11, 0.098, 0.05), "leather": Vector3(0.061, 0.037, 0.023),
 				"shirt": Vector3(0.307, 0.251, 0.188), "trousers": Vector3(0.094, 0.073, 0.047)},
@@ -38,7 +39,7 @@ const ABOUT := {
 		"belly": [0.72, 0.15, Vector2(0.18, 0.24), 0.02, 0.3, 0.7],
 	},
 	"goblin_scout": {
-		"neck": Vector3(0, 1.05, 0.035), "toe": Vector3(0, -0.12, -0.18), "heel": Vector3(0, -0.12, 0.05),
+		"neck": Vector3(0, 1.05, 0.035), "toe": Vector3(0, -0.12, -0.18), "heel": Vector3(0, -0.12, 0.05), "sits": Vector3(0.105, 0.07, 0.02),
 		"masks": "res://art/textures/goblin_scout_mask_%s.png",
 		"paint": {"skin": Vector3(0.207, 0.224, 0.072), "hair": Vector3(0.052, 0.047, 0.042), "leather": Vector3(0.037, 0.031, 0.024),
 				"shirt": Vector3(0.19, 0.174, 0.14), "trousers": Vector3(0.068, 0.061, 0.042)},
@@ -52,7 +53,7 @@ const ABOUT := {
 		"belly": [0.77, 0.12, Vector2(0.08, 0.112), 0.03, 0.3, 1.0],
 	},
 	"goblin_tinker": {
-		"neck": Vector3(0, 1.03, 0.03), "toe": Vector3(0, -0.13, -0.245), "heel": Vector3(0, -0.13, 0.095),
+		"neck": Vector3(0, 1.03, 0.03), "toe": Vector3(0, -0.13, -0.245), "heel": Vector3(0, -0.13, 0.095), "sits": Vector3(0.225, 0.19, 0.04),
 		"masks": "res://art/textures/goblin_tinker_mask_%s.png",
 		"paint": {"skin": Vector3(0.209, 0.227, 0.073), "hair": Vector3(0.092, 0.09, 0.077), "leather": Vector3(0.019, 0.013, 0.01),
 				"shirt": Vector3(0.46, 0.444, 0.395), "trousers": Vector3(0.066, 0.068, 0.057)},

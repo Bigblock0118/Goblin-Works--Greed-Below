@@ -83,6 +83,21 @@ static func _crew_keeps_up(suite: SceneTree) -> void:
 	host.view.crew.feelings.warm("clank", "splinter", -0.9)
 	await _until(suite, func() -> bool: return guest.view.crew.feelings.bond("clank", "splinter") < -0.5)
 	suite.check(guest.view.crew.feelings.bond("clank", "splinter") < -0.5, "a guest is told who has fallen out")
+	# A thief empties a chest, then drops it all.
+	host.run({"c": "place", "k": "chest", "p": o + Vector3(8, 0.5, 4)})
+	var chest: int = host.world.last_id
+	var all: Dictionary = host.world.data
+	all.state[str(chest)].merge({"in": 6, "cargo": 2}, true)
+	all.drawn += 12
+	host.world.data = all
+	await _until(suite, func() -> bool: return guest.world.tempting(chest).y == 6)
+	host.creatures.set_physics_process(false)  # With no thief about, it would bring them straight back.
+	suite.check(host.world.swipe(chest, 4), "a creature takes from a chest")
+	await _until(suite, func() -> bool: return guest.world.tempting(chest).y == 2 and guest.world.loot().y == 4)
+	suite.check(guest.world.tempting(chest).y == 2 and guest.world.loot() == Vector2i(2, 4) and guest.world.iron_total() == host.world.iron_total(), "and a guest sees what is missing (%s left, %s gone, iron %d and %d)" % [guest.world.tempting(chest), guest.world.loot(), guest.world.iron_total(), host.world.iron_total()])
+	host.world.return_loot(1)
+	await _until(suite, func() -> bool: return guest.world.stock().iron == host.world.stock().iron and guest.world.loot().y == 0)
+	suite.check(guest.world.stock().iron == host.world.stock().iron and guest.world.loot().y == 0, "and gets it back")
 	_end(suite, pair)
 
 

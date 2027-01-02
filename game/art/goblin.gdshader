@@ -30,7 +30,7 @@ uniform vec2 eye_a = vec2(0.0);
 uniform vec2 eye_b = vec2(0.0);
 uniform vec2 eye_size = vec2(0.0);
 varying vec3 rest;
-varying float hand;  // 0 off the hands, rising to 1 at the fingertips.
+varying float hand;  // 0 off the hands, rising to 1 at the fingertips. -1 on a first-person sleeve.
 
 void vertex() {
 	rest = CUSTOM0.xyz;
@@ -79,6 +79,12 @@ void fragment() {
 	float on_hand = step(0.01, hand);
 	float grime = smoothstep(0.46, 0.68, grain) * mix(0.14, 0.52, on_hand) * a.r;
 	color *= vec3(1.0) - grime * vec3(0.75, 1.0, 1.15);
+	// A sleeve is coarse weave, stained and darker than new cloth.
+	float cloth = step(hand, -0.5);
+	float weave = speck(rest * 420.0);
+	float stain = speck(rest * 38.0);
+	color *= mix(1.0, 0.42 + 0.22 * weave + 0.2 * stain, cloth);
+	color *= vec3(1.0) - cloth * smoothstep(0.5, 0.8, grain) * vec3(0.25, 0.32, 0.4);
 	float knuckles = max(exp(-pow((hand - 0.42) / 0.07, 2.0)), exp(-pow((hand - 0.66) / 0.055, 2.0))) * on_hand * a.r;
 	color *= vec3(1.0) - knuckles * vec3(0.28, 0.5, 0.5);
 	float nail = smoothstep(0.77, 0.82, hand) * a.r;
@@ -105,7 +111,7 @@ void fragment() {
 	vec3 orm = texture(orm_map, UV).rgb;
 	// Skin is dull and uneven, not waxy.
 	float dull = clamp(max(orm.g, 0.72) + (grain - 0.5) * 0.35, 0.0, 1.0);
-	ROUGHNESS = mix(mix(mix(orm.g, dull, a.r), 0.4, nail), 0.7, lid);
+	ROUGHNESS = mix(mix(mix(mix(orm.g, dull, a.r), 0.4, nail), 0.7, lid), 0.95, cloth);
 	METALLIC = orm.b * (1.0 - a.r);
 	SPECULAR = mix(0.5, 0.25, a.r);
 	NORMAL_MAP = mix(texture(normal_map, UV).rgb, vec3(0.5, 0.5, 1.0), lid);

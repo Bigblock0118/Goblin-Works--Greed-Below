@@ -19,6 +19,7 @@ const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const OrderBoard := preload("res://menus/order_board.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
+const Riding := preload("res://riding.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
 const Critters := preload("res://wildlife/critters.gd")
@@ -45,6 +46,7 @@ var workbench_menu := WorkbenchMenu.new()
 var order_board := OrderBoard.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
+var riding := Riding.new()
 var birds := Birds.new()
 var warm_up := WarmUp.new()
 var insects := Insects.new()
@@ -150,6 +152,9 @@ func _ready() -> void:
 	driving.name = "Driving"
 	driving.game = self
 	add_child(driving)
+	riding.name = "Riding"
+	riding.game = self
+	add_child(riding)
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
@@ -168,6 +173,7 @@ func _ready() -> void:
 	settings_manager.settings_changed.connect(_apply_settings)
 	add_child(settings_manager)
 	pause_menu.settings_manager = settings_manager
+	pause_menu.creatures = creatures
 	pause_menu.resumed.connect(func() -> void: _pause_player(false))
 	pause_menu.save_requested.connect(func() -> void:
 		builder.message = send.call({"c": "save"})
@@ -206,6 +212,7 @@ func _ready() -> void:
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.send = send
 	order_board.closed.connect(func() -> void: _pause_player(false))
 	add_child(order_board)
 	main_menu.settings_manager = settings_manager
@@ -279,6 +286,7 @@ func open_workbench() -> void:
 func open_orders() -> void:
 	order_board.world = world
 	_pause_player(true)
+	order_board.pictures = builder.hud.pictures()
 	order_board.open()
 
 
@@ -659,6 +667,8 @@ func run(command: Dictionary, actor := 1) -> String:
 		music_cues.play_cue("dawn")
 		net.send_time(time_of_day)
 		return ""
+	if command.get("c") == "ride":
+		return world.execute(command, actor)
 	if command.get("c") == "steer":
 		var taken: String = driving.refusal(command, actor)
 		return taken if taken != "" else world.execute(command, actor)
@@ -693,8 +703,10 @@ func run(command: Dictionary, actor := 1) -> String:
 func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
+	else:
+		world.glide(delta)
 	world.watch(delta)
-	net.send_position(player.position, player.rotation.y, player.stance())
+	net.send_position(player.position, player.rotation.y, player.stance() | riding.stance())
 	var st := world.stock()
 	world.who = multiplayer.get_unique_id() if net.is_guest and net.online else 1
 	var raw_now := world.my_ore()
@@ -816,6 +828,7 @@ func _on_peer_moved(id: int, at: Vector3, yaw: float, stance := 0) -> void:
 	_avatars[id].crouched = stance & 1 != 0
 	_avatars[id].airborne = stance & 2 != 0
 	_avatars[id].go(at, yaw)
+	riding.heard(id, stance)
 
 
 func _on_peer_dressed(id: int, look: Dictionary) -> void:
@@ -826,6 +839,7 @@ func _on_peer_dressed(id: int, look: Dictionary) -> void:
 
 func _on_peer_left(id: int) -> void:
 	_looks.erase(id)
+	riding.left(id)
 	if _avatars.has(id):
 		_avatars[id].queue_free()
 		_avatars.erase(id)
