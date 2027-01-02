@@ -12,8 +12,9 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 4. **Real size.** Every material knows how many metres one tile covers, and textures never stretch. Wood grain follows a part's length, and cut ends show rings.
 5. **Material tells you the job.** See the table below. A player should guess what a machine does before reading its label.
 6. **Glow means magic.** Only carved runes use the teal glow. Fire and hot metal may glow orange.
-7. **Color never carries a machine's state alone.** Idle, powered, stalled and blocked also need motion, shape or an icon, as [Decision 002](decisions/002-building-and-parts.md) says.
+7. **Color never carries a machine's state alone.** Idle, powered, stalled and blocked also need motion, shape or an icon, as [Decision 002](decisions/002-building-and-parts.md) says. Each machine carries a signal arm (`game/art/signal_arm.gd`): hanging is idle, raised is working, level and trembling is stalled, swinging is blocked.
 8. **Goblins are funny, their world is real.** Give them huge ears, long noses, big hands and slapstick movement, with lifelike skin and clothes. Their usual color is a bright green with pink noses and ears. The machines and land around them stay believable.
+9. **No words float in the world.** Names, counts and keys go in the HUD, for the thing under the crosshair. Lettering belongs on boards and signs. `game/tests/tutorial.gd` fails if a label turns to face the camera.
 9. **Warm low sun.** `Art.light()` sets the light, sky and haze. Judge new art in that light, not in an editor's grey.
 
 ## Light and air
