@@ -1,6 +1,7 @@
 ## The land has no ruled edges: no site stands in the valley as a square, and rims rise and dip.
 
 const Geo := preload("res://geo.gd")
+const World := preload("res://world.gd")
 
 
 static func run_all(suite: SceneTree) -> void:
