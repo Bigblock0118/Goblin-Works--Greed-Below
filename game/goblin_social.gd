@@ -33,7 +33,8 @@ func update(delta: float, goblins: Array[Goblin], player: Vector3) -> void:
 		event.left -= delta
 	_events = _events.filter(func(e: Dictionary) -> bool: return e.left > 0.0)
 	for goblin in _rest.keys():
-		if not goblins.has(goblin):
+		# One from an area that is gone may have been freed, which has() cannot be asked about.
+		if not is_instance_valid(goblin) or not goblins.has(goblin):
 			_rest.erase(goblin)
 		else:
 			_rest[goblin] -= delta
@@ -56,7 +57,7 @@ func _chat(delta: float, goblins: Array[Goblin]) -> void:
 	for chat in _chats:
 		chat.left -= delta
 		# Work, a gag or walking off ends it.
-		if chat.left > 0.0 and goblins.has(chat.a) and goblins.has(chat.b) and _free(chat.a) and _free(chat.b):
+		if chat.left > 0.0 and is_instance_valid(chat.a) and is_instance_valid(chat.b) and goblins.has(chat.a) and goblins.has(chat.b) and _free(chat.a) and _free(chat.b):
 			going.append(chat)
 			talking.append_array([chat.a, chat.b])
 	_chats = going

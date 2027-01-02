@@ -20,6 +20,7 @@ const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
+const Critters := preload("res://wildlife/critters.gd")
 const Benchmark := preload("res://benchmark.gd")
 const WarmUp := preload("res://warm_up.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
@@ -43,6 +44,7 @@ var driving := Driving.new()
 var birds := Birds.new()
 var warm_up := WarmUp.new()
 var insects := Insects.new()
+var critters := Critters.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -96,6 +98,9 @@ func _ready() -> void:
 	builder.voices = voices
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
+	builder.editor_of = func(id: int) -> int:
+		var peer: int = net.active_lock_peer(id)
+		return peer if peer != multiplayer.get_unique_id() else 0
 	builder.open_workbench = open_workbench
 	builder.open_crafting = open_crafting
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
@@ -113,7 +118,8 @@ func _ready() -> void:
 		main_menu.set_coop_status(reason)
 		builder.message = reason)
 	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
-		view.show_ping(at, label_text)
+		view.show_ping(at)
+		builder.message = "Look: %s" % label_text
 		sounds.play_named("placing_part"))
 	GoblinSaves.keep_old(look_path)
 	net.look = GoblinLook.load_saved(look_path)
@@ -134,6 +140,9 @@ func _ready() -> void:
 	insects.name = "Insects"
 	insects.game = self
 	add_child(insects)
+	critters.name = "Critters"
+	critters.game = self
+	add_child(critters)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")

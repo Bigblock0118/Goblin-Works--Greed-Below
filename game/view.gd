@@ -587,17 +587,6 @@ func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = Models.place("bench", Vector3(2.0, 1.0, 1.0))
 	body.add_child(mesh)
-	var lbl := Label3D.new()
-	lbl.text = "CAMP WORKBENCH"
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0, 0.95, 0)
-	lbl.pixel_size = 0.0038
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.95, 0.80, 0.40)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	lbl.visibility_range_end = 10.0
-	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -621,17 +610,6 @@ func _add_mishap_log(at: Vector3, yaw_deg: float, idx: int, title_text: String) 
 	board.position = Vector3(0, 0.95, 0.04)
 	board.rotation_degrees.x = 32.0
 	body.add_child(board)
-	var lbl := Label3D.new()
-	lbl.text = title_text + "\n[E] Read Note"
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0, 1.32, 0)
-	lbl.pixel_size = 0.0034
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.95, 0.85, 0.52)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	lbl.visibility_range_end = 10.0
-	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -660,17 +638,6 @@ func _add_camp_ore(at: Vector3) -> void:
 		ore.scale = Vector3.ONE * 1.65
 		ore.rotation_degrees.y = off.x * 110.0
 		body.add_child(ore)
-	var lbl := Label3D.new()
-	lbl.text = "IRON ORE VEIN\nMine with Pickaxe"
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0.0, 1.48, 0.0)
-	lbl.pixel_size = 0.0036
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.95, 0.82, 0.50)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	lbl.visibility_range_end = 11.0
-	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -962,10 +929,10 @@ func _place_pickups() -> void:
 		return
 	var o := Geo.origin("yard")
 	var pickups: Array = [
-		["dig", Vector3(17.0, 0.86, 15.2), Vector3(0, 20, 22), "[E] Pickaxe\nBreak cave-in rock"],
-		["axe", Vector3(14.9, 0.88, 8.8), Vector3(10, 18, -22), "[E] Axe\nChop fallen oak logs"],
-		["fill", Vector3(14.8, 0.86, 4.9), Vector3(0, -25, 22), "[E] Shovel & Grading Kit\nDig dirt mound & fill ditch"],
-		["build", Vector3(17.2, 0.86, -1.4), Vector3(18, 25, -18), "[E] Builder's Wrench\nPress B to bridge gap"],
+		["dig", Vector3(17.0, 0.86, 15.2), Vector3(0, 20, 22)],
+		["axe", Vector3(14.9, 0.88, 8.8), Vector3(10, 18, -22)],
+		["fill", Vector3(14.8, 0.86, 4.9), Vector3(0, -25, 22)],
+		["build", Vector3(17.2, 0.86, -1.4), Vector3(18, 25, -18)],
 	]
 	for p: Array in pickups:
 		var body := StaticBody3D.new()
@@ -981,17 +948,6 @@ func _place_pickups() -> void:
 		mesh.mesh = Models.tool(str(p[0]))
 		mesh.scale = Vector3.ONE * 1.45
 		body.add_child(mesh)
-		var lbl := Label3D.new()
-		lbl.text = str(p[3])
-		lbl.font = Art.ui_font()
-		lbl.position = Vector3(0.0, 0.72, 0.0)
-		lbl.pixel_size = 0.0034
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = Color(0.96, 0.83, 0.44)
-		lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-		lbl.outline_size = 8
-		lbl.visibility_range_end = 9.5
-		body.add_child(lbl)
 		_scenery.add_child(body)
 
 
@@ -1064,7 +1020,6 @@ func shudder_log(idx: int, seg: int) -> void:
 func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
 	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
-	var label_names: Array[String] = ["[E] Pit-Prop Sticks", "[E] Flint & Cobbles", "[E] Creek Reeds", "[E] Pine Pitch", "[E] Marsh Slime", "[E] Stream Clay", "[E] Copper Ore", "[E] Rock Oil", "[E] Coal Seam", "[E] Limestone", "[E] Raw Crystal", "[E] Silver Ore"]
 	var spots: Array = []
 	if site_name == "yard":
 		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
@@ -1130,17 +1085,6 @@ func _place_scraps(site_name: String) -> void:
 			mesh.position = [Vector3.ZERO, Vector3(0.24, 0.0, 0.16), Vector3(0.04, 0.12, 0.08)][i]
 			mesh.rotation_degrees.y = i * 65.0
 			body.add_child(mesh)
-		var lbl := Label3D.new()
-		lbl.text = label_names[skind] if sids.size() == 1 else "%s x%d" % [label_names[skind], sids.size()]
-		lbl.font = Art.ui_font()
-		lbl.position = Vector3(0.0, 0.65, 0.0)
-		lbl.pixel_size = 0.0032
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.modulate = Color(0.95, 0.86, 0.56)
-		lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-		lbl.outline_size = 8
-		lbl.visibility_range_end = 5.5
-		body.add_child(lbl)
 		_scenery.add_child(body)
 
 
@@ -1285,17 +1229,6 @@ func _add_rescue_goblin(rid: int, at: Vector3, gname: String, look: Dictionary) 
 	GoblinLook.dress(gob, GoblinLook.plain().merged(look, true))
 	gob.rotation.x = 0.35
 	body.add_child(gob)
-	var lbl := Label3D.new()
-	lbl.text = "STRANDED: %s\n[E] Rescue Crew #3" % gname
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0.0, 1.62, 0.0)
-	lbl.pixel_size = 0.0036
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(1.0, 0.85, 0.42)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	lbl.visibility_range_end = 12.0
-	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -1313,16 +1246,6 @@ func _add_motherlode_hoist(at: Vector3) -> void:
 	base.mesh = Models.part("blast_furnace", Vector3(1.5, 1.9, 1.5))
 	base.position = Vector3(0.0, 0.95, 0.0)
 	body.add_child(base)
-	var lbl := Label3D.new()
-	lbl.text = "GRAND MOTHERLODE HOIST\n[E] Commission (2 Steel, 1 Crystal, 1 Silver)"
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0.0, 2.5, 0.0)
-	lbl.pixel_size = 0.0042
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.45, 0.92, 0.88)
-	lbl.outline_modulate = Color(0.08, 0.12, 0.12)
-	lbl.outline_size = 10
-	body.add_child(lbl)
 	_scenery.add_child(body)
 
 
@@ -1378,17 +1301,6 @@ func _sync_workers() -> void:
 			var seed_v: int = int(wd.get("look_seed", 1))
 			GoblinLook.dress(gob, GoblinLook.plain().merged({"body": GoblinBody.KINDS.keys()[posmod(seed_v, GoblinBody.KINDS.size())], "skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
 			body.add_child(gob)
-			var lbl := Label3D.new()
-			lbl.name = "Label"
-			lbl.font = Art.ui_font()
-			lbl.position = Vector3(0.0, 1.65, 0.0)
-			lbl.pixel_size = 0.0034
-			lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			lbl.modulate = Color(0.95, 0.89, 0.74)
-			lbl.outline_modulate = Color(0.13, 0.08, 0.04)
-			lbl.outline_size = 8
-			lbl.visibility_range_end = 11.0
-			body.add_child(lbl)
 			add_child(body)
 			_worker_nodes[wid] = body
 		var prev_pos: Vector3 = body.position
@@ -1411,12 +1323,6 @@ func _sync_workers() -> void:
 				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
 			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
-		var lbl_n := body.get_node_or_null("Label") as Label3D
-		if lbl_n != null:
-			var role_names: Array[String] = ["Idle", "Cranker", "Porter", "Stoker", "Watchman"]
-			var ri: int = clampi(int(wd.get("role", 0)), 0, 4)
-			var status_s: String = str(wd.get("status", ""))
-			lbl_n.text = "%s (%s)\n%s" % [str(wd.get("name", "Goblin")), role_names[ri], status_s]
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
 		if not seen.has(wkey):
@@ -1501,19 +1407,8 @@ func _sync_parts() -> void:
 				if spec.k == "windmill":
 					moving.position = Vector3(0.0, 0.52, 0.48)
 				body.add_child(moving)
-			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "rail"]:
-				var label := Label3D.new()
-				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				label.font = Art.ui_font()
-				label.modulate = Color(0.95, 0.89, 0.74)
-				label.outline_modulate = Color(0.13, 0.08, 0.04)
-				label.font_size = 36
-				label.pixel_size = 0.0046
-				label.outline_size = 10
-				label.position.y = World.size_of(spec).y / 2.0 + 0.3
-				label.name = "Status"
-				label.visibility_range_begin = 3.5  # Any closer, and the crosshair says it instead.
-				body.add_child(label)
+			if spec.k in SignalArm.KINDS:
+				body.add_child(SignalArm.new())
 			if spec.k in ["torch", "post_lantern", "work_lamp"]:
 				var l := OmniLight3D.new()
 				if spec.k == "torch":
@@ -1628,35 +1523,15 @@ func _physics_process(delta: float) -> void:
 			social.happened(target.origin, false, _goblins())
 		_was_powered[id] = powered
 		_was_blocked[id] = is_jammed
-		var label := body.get_node_or_null("Status") as Label3D
-		if label != null:
-			var kind: String = world.part(id).k
-			var state_info := _machine_state_badge(canon)
-			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
-			label.modulate = state_info[1]
-			var wrench_out: bool = builder == null or bool(builder.build_mode)
-			var has_goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or (builder != null and str(builder._current_look.get("eyewear", "")) == "goggles")
-			var insp: bool = builder != null and bool(builder.get("inspector_mode"))
-			var edit_peer: int = 0
-			var main_node := get_parent()
-			if main_node != null and main_node.get("net") != null and main_node.net.has_method("active_lock_peer"):
-				var lp: int = int(main_node.net.active_lock_peer(id))
-				if lp > 0 and lp != multiplayer.get_unique_id():
-					edit_peer = lp
-			var edit_prefix: String = "[Teammate is editing] " if edit_peer > 0 else ""
-			var urgent: bool = state_info[2] or edit_peer > 0
-			label.visible = insp or wrench_out or has_goggles or urgent or kind == "chest"
-			if insp:
-				var pw_i: Dictionary = world.power(id)
-				var rpm_s: String = (" %.0frpm" % float(pw_i.get("rpm", 0.0))) if not pw_i.is_empty() else ""
-				var psi_s: String = (" %dPSI" % int(world.state(id).get("out", 0))) if kind == "water_pipe" else ""
-				var noise_v: float = float(world.machine_noise(id)) if world.has_method("machine_noise") else 0.0
-				var noise_s: String = (" N:%.0f" % noise_v) if noise_v > 0.0 else ""
-				var tier_v: int = int(world.part(id).get("tier", 0))
-				var tier_s: String = (" T%d" % tier_v) if tier_v > 0 else ""
-				label.text = "%s%s [%s]%s%s%s%s %s" % [edit_prefix, state_info[0], canon, tier_s, rpm_s, psi_s, noise_s, World.title(kind)]
-			else:
-				label.text = "%s%s [%s] %s" % [edit_prefix, state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+		var arm := body.get_node_or_null("Signal") as SignalArm
+		if arm != null:
+			# It stands upright however the machine lies.
+			var half := target.basis.inverse() * Vector3.UP
+			var high: Vector3 = World.size_of(world.part(id)) * 0.5
+			var aside := 0.25 if world.part(id).k == "kiln" else 0.7  # A kiln is narrow at the top.
+			arm.global_transform = Transform3D(Basis(Vector3.UP, target.basis.get_euler().y).scaled(Vector3.ONE * SignalArm.SIZE),
+					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
+			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
 			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D
@@ -1728,19 +1603,23 @@ func _spawn_jam_sparks(at: Vector3) -> void:
 			p.queue_free())
 
 
-func show_ping(at: Vector3, label_text: String) -> void:
+func show_ping(at: Vector3) -> void:
 	var marker := Node3D.new()
 	marker.position = at + Vector3.UP * 0.65
-	var lbl := Label3D.new()
-	lbl.text = "◆ " + label_text
-	lbl.font = Art.ui_font()
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = true
-	lbl.modulate = Color(1.0, 0.86, 0.36)
-	lbl.outline_modulate = Color(0.12, 0.08, 0.04)
-	lbl.outline_size = 10
-	lbl.pixel_size = 0.0055
-	marker.add_child(lbl)
+	var stone := MeshInstance3D.new()
+	var gem := SphereMesh.new()
+	gem.radius = 0.11
+	gem.height = 0.3
+	gem.radial_segments = 4
+	gem.rings = 1
+	stone.mesh = gem
+	stone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.no_depth_test = true
+	glow.albedo_color = Color(1.0, 0.78, 0.30)
+	stone.material_override = glow
+	marker.add_child(stone)
 	add_child(marker)
 	_pings.append({"node": marker, "life": 6.0})
 
@@ -1900,14 +1779,6 @@ func _driveshaft(from: int, to: int) -> void:
 	_lay(Models.run("driveshaft"), Transform3D(turn.scaled_local(Vector3(1, 1, length)), a.origin))
 	_lay(Models.fitting("yoke"), Transform3D(turn, a.origin))
 	_lay(Models.fitting("yoke"), Transform3D(turn * Basis(Vector3.UP, PI), b.origin))
-
-
-func _machine_state_badge(canon: String) -> Array:
-	match canon:
-		"Powered": return ["[▶]", Color(0.58, 0.96, 0.62), false]
-		"Stalled": return ["[⚡]", Color(1.0, 0.76, 0.28), true]
-		"Blocked": return ["[✖]", Color(1.0, 0.50, 0.44), true]
-		_: return ["[◯]", Color(0.92, 0.88, 0.78), false]
 
 
 func _conveyor(id: int, spec: Dictionary) -> void:
