@@ -194,6 +194,11 @@ pub fn overlap(a: &Pose, a_half: Vec3, b: &Pose, b_half: Vec3) -> bool {
 
 /// Does the line from `from` to `to` touch a box of this half size around the origin?
 pub fn segment_hits(from: Vec3, to: Vec3, half: Vec3) -> bool {
+    segment_enters(from, to, half).is_some()
+}
+
+/// How far along that line, from 0 to 1, it first touches the box.
+pub fn segment_enters(from: Vec3, to: Vec3, half: Vec3) -> Option<f32> {
     let (mut enter, mut leave) = (0.0f32, 1.0f32);
     for (from, to, half) in [(from.x, to.x, half.x), (from.y, to.y, half.y), (from.z, to.z, half.z)] {
         let low = -half;
@@ -201,16 +206,16 @@ pub fn segment_hits(from: Vec3, to: Vec3, half: Vec3) -> bool {
         let (near, far) = if from < to { (low, high) } else { (high, low) };
         let before = |a: f32, b: f32| if from < to { a < b } else { a > b };
         if before(far, from) || before(to, near) {
-            return false;
+            return None;
         }
         let length = to - from;
         enter = enter.max(if before(from, near) { (near - from) / length } else { 0.0 });
         leave = leave.min(if before(far, to) { (far - from) / length } else { 1.0 });
         if leave < enter {
-            return false;
+            return None;
         }
     }
-    true
+    Some(enter)
 }
 
 /// An upright box used to rule out collisions quickly.

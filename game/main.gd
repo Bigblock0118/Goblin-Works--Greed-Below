@@ -17,6 +17,7 @@ const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
+const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
@@ -35,6 +36,7 @@ var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
+var driving := Driving.new()
 var birds := Birds.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
@@ -113,6 +115,9 @@ func _ready() -> void:
 	creatures.name = "Creatures"
 	creatures.game = self
 	add_child(creatures)
+	driving.name = "Driving"
+	driving.game = self
+	add_child(driving)
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
@@ -503,6 +508,9 @@ func run(command: Dictionary, actor := 1) -> String:
 		music_cues.play_cue("dawn")
 		net.send_time(time_of_day)
 		return ""
+	if command.get("c") == "steer":
+		var taken: String = driving.refusal(command, actor)
+		return taken if taken != "" else world.execute(command, actor)
 	if net != null and not net.is_guest and net.online:
 		var lock_err: String = net.claim_edit_lock(actor, command)
 		if lock_err != "":
