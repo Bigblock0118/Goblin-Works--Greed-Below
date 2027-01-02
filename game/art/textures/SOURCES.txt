@@ -67,6 +67,24 @@ earth
   Author: Rob Tuytel (All)
   Size:   1.3 x 1.3 m
 
+leaf_litter (by art/ground/make_ground.py; 2K; the B of its _orm is the height, not metal)
+  Asset:  Mud Forest (mud_forest)
+  Page:   https://polyhaven.com/a/mud_forest
+  Author: {'eye-candy.xyz': 'All'}
+  Size:   2.35 x 2.35 m
+
+needle_litter (by art/ground/make_ground.py; 2K; the B of its _orm is the height, not metal)
+  Asset:  Forest Ground 03 (forrest_ground_03)
+  Page:   https://polyhaven.com/a/forrest_ground_03
+  Author: {'Rob Tuytel': 'All'}
+  Size:   2 x 2 m
+
+road_mud (by art/ground/make_ground.py; 1K; the B of its _orm is the height, not metal)
+  Asset:  Brown Mud 03 (brown_mud_03)
+  Page:   https://polyhaven.com/a/brown_mud_03
+  Author: {'Rob Tuytel': 'All'}
+  Size:   1.3 x 1.3 m
+
 ore_ground
   Asset:  Red Mud Stones (red_mud_stones)
   Page:   https://polyhaven.com/a/red_mud_stones

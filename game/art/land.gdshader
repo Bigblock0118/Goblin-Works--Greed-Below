@@ -67,6 +67,23 @@ uniform float crack_deep = 0.28;
 // and size in metres. See biomes.gd.
 uniform sampler2D biomes : filter_linear, repeat_disable;
 uniform vec4 biome_sheet = vec4(0.0, 0.0, 1.0, 1.0);
+// Fallen leaves, pine needles and road mud. See forest_floor.gd. Low quality leaves them out.
+uniform bool litter_on = true;
+uniform bool mud_on = true;
+uniform sampler2D leaf_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D leaf_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D leaf_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D needle_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D needle_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D needle_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mud_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+// How thickly leaves (r) and needles (g) lie, with the sheet's corner and size in metres.
+uniform sampler2D fallen : filter_linear, repeat_disable;
+uniform vec4 fallen_sheet = vec4(0.0, 0.0, 1.0, 1.0);
+// The color of the mud in each biome and how wet its roads are, on the biomes' own sheet.
+uniform sampler2D road_looks : filter_linear, repeat_disable;
 
 varying vec3 spot;
 varying vec3 facing;
@@ -236,6 +253,9 @@ void fragment() {
 	// Carts keep to the same lines and churn the road to mud.
 	float mud = 0.0;
 	float pool = 0.0;
+	float fill = 0.0;
+	float damp = 0.0;
+	vec3 mud_tint = vec3(0.0);
 	vec2 rut_lean = vec2(0.0);
 	float rut = 0.0;
 	if (road_count > 0 && up.y > 0.75) {
@@ -257,9 +277,14 @@ void fragment() {
 			rut *= mud;
 			rut_lean *= mud;
 			// Rain stands in the lowest stretches.
+			vec4 way = texture(road_looks, (spot.xz - biome_sheet.xy) / biome_sheet.zw);
+			float soaked = way.a * wet / 0.6;
 			float low = smoothstep(0.875, 0.80, texture(patches, vec2(road.y / 29.0, road.x / 41.0 + 0.6)).g);
-			pool = smoothstep(0.66, 0.80, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * wet * 1.6 * close_up;
+			pool = smoothstep(0.66, 0.80, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * soaked * 1.6 * close_up;
 			pool = clamp(pool, 0.0, 1.0);
+			fill = (rut * 0.5 + low * 0.45 + (0.85 - blotch) * 1.1) * mud * soaked * 1.25 * close_up - step(soaked, 0.05);
+			damp = mud * soaked;
+			mud_tint = way.rgb;
 			k.a += (k.b + k.r * 0.8) * mud * 0.85;
 			k.b *= 1.0 - mud * 0.85;
 			k.r *= 1.0 - mud * 0.8;
@@ -277,9 +302,28 @@ void fragment() {
 	k.r *= mix(0.35, 1.9, ragged_by);
 	k.a *= mix(1.7, 0.5, ragged_by);
 	k = mix(k, k * k * (3.0 - 2.0 * min(k, vec4(1.0))), close_up * 0.8);
-	float total = k.r + k.g + k.b + k.a + ore;
+	float leaves = 0.0;
+	float needles = 0.0;
+	if (litter_on && kinds.r > 0.1) {
+		// They gather around trees and thin out in ragged drifts. Ground that was dug has none.
+		vec2 here = texture(fallen, (spot.xz - fallen_sheet.xy) / fallen_sheet.zw).rg;
+		float most = max(here.r, here.g);
+		float cover = smoothstep(0.28, 0.54, most + (tuft - 0.86) * 2.2 + (blotch - 0.85) * 1.2) * smoothstep(0.02, 0.15, most);
+		cover *= smoothstep(0.1, 0.5, kinds.r) * (1.0 - mud);
+		float soft = (k.r + k.a) * cover;
+		leaves = soft * here.r / max(here.r + here.g, 0.001);
+		needles = soft - leaves;
+		k.r *= 1.0 - cover;
+		k.a *= 1.0 - cover;
+	}
+	float scanned = mud_on ? k.a * smoothstep(0.1, 0.6, mud) : 0.0;
+	k.a -= scanned;
+	float total = k.r + k.g + k.b + k.a + ore + leaves + needles + scanned;
 	k /= total;
 	ore /= total;
+	leaves /= total;
+	needles /= total;
+	scanned /= total;
 	vec3 albedo = vec3(0.0);
 	vec3 bump = vec3(0.0);
 	vec3 orm = vec3(0.0);
@@ -287,6 +331,21 @@ void fragment() {
 	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
 	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
 	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	layer(spot, leaf_albedo, vec3(0.85, 0.98, 1.2), leaf_normal, leaf_orm, 2.35, leaves, sides, albedo, bump, orm);
+	layer(spot, needle_albedo, vec3(0.135, 0.128, 0.125), needle_normal, needle_orm, 2.0, needles, sides, albedo, bump, orm);
+	float soaked_in = 0.0;
+	float depth = 1.0;
+	if (scanned > 0.02) {
+		vec3 churned = vec3(0.0);
+		layer(spot, mud_albedo, mud_tint, mud_normal, mud_orm, 1.3, scanned, sides, albedo, bump, churned);
+		orm += churned;
+		// Water finds its level: it fills the hollows of the mud and leaves the lumps dry.
+		float deep = fill - 0.27 - churned.b / scanned * 0.42;
+		float only = smoothstep(0.3, 0.7, scanned);
+		pool = smoothstep(0.0, 0.05, deep) * only;
+		depth = clamp(deep * 5.0, 0.0, 1.0);
+		soaked_in = smoothstep(-0.22, 0.02, deep) * mud * only;
+	}
 	// Grey, weathered limestone: the scan's own brown is for its cracks.
 	float cliff = k.g * (1.0 - level);
 	float crack = 0.0;
@@ -346,24 +405,25 @@ void fragment() {
 	if (land.a > 0.01) {
 		// Its color, with the light and dark of the ground kept. Cliffs and mud take less of it.
 		float pale = clamp(dot(albedo, vec3(0.30, 0.55, 0.15)) / 0.055, 0.0, 2.2);
-		float much = land.a * mix(1.0, 0.42, k.g * (1.0 - level)) * (1.0 - mud * 0.45) * mix(0.72, 1.0, smoothstep(0.76, 0.92, wide)) * (1.0 - ore);
+		float much = land.a * mix(1.0, 0.42, k.g * (1.0 - level)) * (1.0 - max(mud, leaves + needles) * 0.45) * mix(0.72, 1.0, smoothstep(0.76, 0.92, wide)) * (1.0 - ore);
 		albedo = mix(albedo, land.rgb * mix(0.55, 1.25, pale / 2.2), much);
 		woods *= 1.0 - land.a * 0.75;
 	}
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
 	// Mud is dark and damp, darkest in the ruts.
-	float damp = mud * wet;
 	albedo = mix(albedo, albedo * vec3(0.66, 0.60, 0.55), damp);
 	albedo *= 1.0 - rut * 0.2;
 	bump.xz += rut_lean * 0.7 * (1.0 - pool) * close_up;
 	bump *= mix(1.35, 0.06, pool);
-	albedo = mix(albedo, vec3(0.035, 0.030, 0.024), pool * 0.88);
+	albedo *= mix(vec3(1.0), vec3(0.52, 0.49, 0.46), soaked_in);
+	albedo = mix(albedo, mud_on ? vec3(0.020, 0.017, 0.012) : vec3(0.035, 0.030, 0.024), pool * mix(0.35, 0.90, depth));
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(mix(up, vec3(0.0, 1.0, 0.0), pool) + bump), 0.0)).xyz);
 	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.15), 1.0, pool);
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
-	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.55, shine), 0.11, pool);
+	ROUGHNESS = mix(mix(mix(max(orm.g, 0.78), 0.55, shine), 0.42, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
+	shine = max(shine, soaked_in);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 }
