@@ -132,7 +132,8 @@ func build(floor_at := -INF, shade := RAYS) -> ArrayMesh:
 	var mesh := super.build()
 	if _at.is_empty():
 		return mesh
-	mesh.shadow_mesh = null  # It lacks the surface that comes next.
+	if mesh.shadow_mesh != null:
+		mesh.shadow_mesh = null  # It lacks the surface that comes next.
 	if floor_at > -INF:
 		for i in _at.size():
 			_pieces[i].g = clampf(1.0 - (_at[i].y - floor_at) / 0.16, 0.0, 1.0) * 0.9
