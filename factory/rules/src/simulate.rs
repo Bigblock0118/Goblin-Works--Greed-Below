@@ -219,7 +219,7 @@ impl World {
             let bin = self.part_at(member);
             if bin.kind == Kind::Bin && engine_part.rods.is_empty() && drive.track.is_none() {
                 let held = self.state_at(member).input;
-                let ready = held >= bin.set as i64 || held > 0 && self.save.stock.ore == 0;
+                let ready = held >= bin.set as i64 || held > 0 && self.runs_dry(member);
                 if progress == 0.0 && ready {
                     goal = 1;
                 } else if progress == 1.0 && held == 0 {
@@ -430,17 +430,19 @@ impl World {
         let State { input, output, .. } = *self.state_at(at);
         let status = match kind {
             Kind::Miner => {
-                if !self.layout.has_ore(self.wiring.nodes[at].pose.origin) {
+                let spot = self.wiring.nodes[at].pose.origin;
+                if !self.layout.has_ore(spot) {
                     Status::Says("no ore here")
                 } else if let Some(why) = self.stopped(at) {
                     why
-                } else if self.save.stock.ore == 0 {
+                } else if !self.ore_left(spot) {
                     Status::Says("seam empty")
                 } else if output >= 4 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta * self.runs_at(at).abs(), 5.0) {
-                        self.save.stock.ore -= 1;
+                    let pace = self.layout.seam_at(spot).map_or(1.0, |seam| seam.pace);
+                    if self.job_done(at, delta * self.runs_at(at).abs() * pace, 5.0) {
+                        self.take_ore(spot);
                         self.state_mut(at).output += 1;
                     }
                     Status::Says("mining")

@@ -14,6 +14,7 @@ pub mod parts;
 mod rails;
 pub mod recipes;
 mod rods;
+pub mod seams;
 mod simulate;
 mod span;
 mod spin;

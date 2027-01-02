@@ -39,6 +39,8 @@ pub(crate) struct Node {
     pub driver: Option<usize>,
     pub drive: Option<Box<Drive>>,
     pub route: Route,
+    /// True if it gets its ore from a seam that never runs out.
+    pub endless: bool,
 }
 
 /// A linked winch, hinge or ram.
@@ -199,6 +201,7 @@ impl World {
                 driver: None,
                 drive: None,
                 route: Route::Live,
+                endless: false,
             });
             if part.group != 0 {
                 wiring.groups.entry(part.group).or_default().push(at);
@@ -212,6 +215,7 @@ impl World {
             let end = if winds { wiring.rope(machines, at).1 } else { wiring.nodes[at].to };
             wiring.nodes[at].load = end;
         }
+        self.wire_seams(&mut wiring);
         wiring.join_rails(machines);
         self.wire_drives(&mut wiring);
         self.wiring = wiring;

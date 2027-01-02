@@ -33,6 +33,10 @@ uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 uniform vec4 metres = vec4(2.0);
 // Where ore shows at ground level: middle x and z, then half sizes. Zero for none.
 uniform vec4 ore_zone = vec4(0.0);
+// Seams that never run out: the same for each, then its lowest and highest y.
+uniform vec4 seam_zones[16];
+uniform vec2 seam_depths[16];
+uniform int seam_count = 0;
 
 // Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
 uniform vec4 near_player = vec4(0.0);
@@ -78,6 +82,12 @@ void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_
 	}
 }
 
+// How far inside a zone this spot is, with a ragged edge.
+float inside(vec4 zone, float ragged) {
+	vec2 edge = zone.zw - abs(spot.xz - zone.xy) + ragged;
+	return zone.z > 0.0 ? smoothstep(-1.5, 2.0, min(edge.x, edge.y)) : 0.0;
+}
+
 void fragment() {
 	vec2 off_player = abs(spot.xz - near_player.xy);
 	vec2 off_site = abs(spot.xz - near_site.xy);
@@ -101,10 +111,16 @@ void fragment() {
 	k.r -= worn;
 	k.a += worn;
 	float ore = 0.0;
-	if (ore_zone.z > 0.0) {
-		float ragged = texture(patches, spot.xz / 13.0).g;
-		vec2 edge = ore_zone.zw - abs(spot.xz - ore_zone.xy) + (blotch - 0.85) * 8.0 + (ragged - 0.85) * 10.0;
-		ore = smoothstep(-1.5, 2.0, min(edge.x, edge.y)) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
+	if (ore_zone.z > 0.0 || seam_count > 0) {
+		float ragged = (blotch - 0.85) * 8.0 + (texture(patches, spot.xz / 13.0).g - 0.85) * 10.0;
+		ore = inside(ore_zone, ragged) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
+		// Out on open ground a seam shows in streaks. Underground it shows in rock too.
+		float streaks = smoothstep(0.90, 0.80, texture(patches, spot.xz / 6.0).g);
+		for (int i = 0; i < seam_count; i++) {
+			vec2 y = seam_depths[i];
+			float deep = smoothstep(y.x - 0.5, y.x + 0.5, spot.y) * smoothstep(y.y + 0.5, y.y - 1.0, spot.y);
+			ore = max(ore, inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y)));
+		}
 		k *= 1.0 - ore;
 		// Rusty ground shows through trodden grit rather than lying like a carpet.
 		float grit = ore * smoothstep(0.93, 0.80, texture(patches, spot.zx / 19.0).g) * 0.45;

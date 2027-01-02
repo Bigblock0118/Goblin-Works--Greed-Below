@@ -1176,6 +1176,8 @@ func aim_text() -> String:
 		elif not _find_zipline_segment().is_empty() and (build_unlocked or not bool(world.stock().get("gated", false))):
 			lines.append("E   Hook Wrench & Zipline downhill (Space drops off)")
 		elif aimed_tag == "land" and not build_mode and tool in ["dig", "fill", "level", "ramp"]:
+			if tool == "dig" and not world.seam_at(hit_point).is_empty():
+				lines.append(Hud.seam_line(world.seam_at(hit_point)))
 			var near_lost: int = int(world.unanchored_near_dig(hit_point, dig_size))
 			if near_lost > 0:
 				lines.append("Warning: digging here undermines %d grounded part(s)!" % near_lost)
@@ -1200,6 +1202,8 @@ func aim_text() -> String:
 			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
+	if spec.k == "miner":
+		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
 		lines.append("Place a part against it to make it move, or press L to choose one.")
 	elif spec.k == "winch" and spec.to == 0:
@@ -2250,10 +2254,8 @@ func _ping_aimed() -> void:
 		label = ptitle if pst == "" else "%s (%s)" % [ptitle, pst]
 	elif aimed_tag == "camp_ore":
 		label = "Iron Seam"
-	elif aimed_tag == "land" and Geo.site_at(hit_point) == "quarry":
-		var qo := Geo.origin("quarry")
-		if Geo.ORE_ZONE.has_point(Vector2(hit_point.x - qo.x, hit_point.z - qo.z)):
-			label = "Iron Seam"
+	elif aimed_tag == "land" and not world.seam_at(hit_point).is_empty():
+		label = str(world.seam_at(hit_point).name)
 	elif aimed_tag.begins_with("tree:") or aimed_tag.begins_with("log:"):
 		label = "Oak Timber"
 	elif aimed_tag.begins_with("npc:"):

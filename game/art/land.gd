@@ -27,6 +27,17 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("metres", metres)
 		var ore := Geo.ORE_ZONE.get_center() + Vector2(Geo.origin("quarry").x, Geo.origin("quarry").z)
 		_material.set_shader_parameter("ore_zone", Vector4(ore.x, ore.y, Geo.ORE_ZONE.size.x / 2, Geo.ORE_ZONE.size.y / 2))
+		var seams := Geo.seams()
+		assert(seams.size() <= 16, "land.gdshader has room for 16 seams.")
+		var zones: PackedVector4Array = []
+		var depths: PackedVector2Array = []
+		for seam in seams:
+			var middle: Vector3 = (seam.from + seam.to) / 2.0
+			zones.append(Vector4(middle.x, middle.z, seam.to.x - middle.x, seam.to.z - middle.z))
+			depths.append(Vector2(seam.from.y, seam.to.y))
+		_material.set_shader_parameter("seam_zones", zones)
+		_material.set_shader_parameter("seam_depths", depths)
+		_material.set_shader_parameter("seam_count", seams.size())
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 	return _material
 
@@ -35,6 +46,7 @@ static func material() -> ShaderMaterial:
 static func far_material() -> ShaderMaterial:
 	var far: ShaderMaterial = material().duplicate()
 	far.set_shader_parameter("ore_zone", Vector4.ZERO)
+	far.set_shader_parameter("seam_count", 0)
 	return far
 
 

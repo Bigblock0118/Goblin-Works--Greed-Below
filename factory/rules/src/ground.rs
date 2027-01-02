@@ -124,8 +124,8 @@ impl World {
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 {
-                if self.save.stock.ore > 0 && self.layout.has_ore(tool_pos) {
-                    self.save.stock.ore -= 1;
+                if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) {
+                    self.take_ore(tool_pos);
                     self.save.stock.raw_ore += 1;
                 }
                 if self.save.stock.gated {
