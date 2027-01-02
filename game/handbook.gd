@@ -12,6 +12,8 @@ const BUILDING := "B switches between your tools and building. Left click places
 const GEARS := "Aim at a gear's rim to mesh another with it. A big gear driving a small one turns faster and weaker. A small one driving a big one turns slower and stronger. Each gear turns the other way from the last. Bevel gears turn a corner, and driveshafts carry turning in a straight line."
 const LOGIC := "A lever, trip plate, governor, linkage or timer pulls rods. Press L on it and on a clutch, winch, ram or hinge to join them. T pulls a lever by hand. A governor pulls while its driveshaft turns fast enough, and a timer passes a pull on after a few seconds."
 
+const CARTS := "A mine cart goes on the first rail of a track. Hold T beside it to push it, lead a winch's rope to it, or press E to ride it: up to four goblins fit.\n\nW pumps it along the way you look, S drags a foot, A and D lean, Space jumps off. Pumping together gets a cart up slopes that one goblin can't manage, and more feet stop it sooner. Lean into fast corners, and slow down before the end of the track, or you come off. Your pockets and the cart's load are safe either way."
+
 
 ## The pages, each {title, text}.
 static func pages() -> Array[Dictionary]:
@@ -25,6 +27,7 @@ static func pages() -> Array[Dictionary]:
 		{"title": "Connecting and faults", "text": CONNECTING},
 		{"title": "What machines make", "text": _machines(catalog.recipes)},
 		{"title": "What machines need", "text": _needs()},
+		{"title": "Mine carts", "text": CARTS},
 		{"title": "Gears", "text": GEARS},
 		{"title": "Levers and logic", "text": LOGIC},
 		{"title": "Materials", "text": "\n\n".join(materials)},

@@ -42,6 +42,10 @@ var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
 var driving := false  # Sitting on a hauler, pedalling.
+var aboard := false  # Sitting on a mine cart. riding.gd keeps it in its seat.
+var thrill := 0.0  # How fast that goes: at 1 its arms are in the air.
+var sway := 0  # Which way it leans there: -1 left, 1 right.
+var _swayed := 0.0
 var crouched := false  # Ducking: bent knees and head down.
 var airborne := false  # Known to be off the ground, as for another player's jump.
 var _duck := 0.0  # Eases towards `crouched`.
@@ -157,7 +161,7 @@ func _process(delta: float) -> void:
 	_lean = lerpf(_lean, clampf((_speed - was) / delta * 0.016, -0.16, 0.2), 1.0 - exp(-7.0 * delta))
 	_bank = lerpf(_bank, clampf(turned * _speed * 0.012, -0.14, 0.14), 1.0 - exp(-6.0 * delta))
 	# Stairs and ramps also lift it, but never this fast for how far it goes along.
-	var falls := not climbing and (airborne or (absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2))
+	var falls := not climbing and not aboard and (airborne or (absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2))
 	_duck = lerpf(_duck, float(crouched), 1.0 - exp(-12.0 * delta))
 	_air = lerpf(_air, float(falls), 1.0 - exp(-12.0 * delta))
 	_rising = lerpf(_rising, clampf(moved.y / 3.0, -1.0, 1.0) if falls else 0.0, 1.0 - exp(-10.0 * delta))
@@ -166,8 +170,8 @@ func _process(delta: float) -> void:
 	_step = fposmod(_step + ahead * covered * delta * TAU, TAU)
 	_time += delta
 	_land(delta, falls, moved.y)
-	var doing := job if not climbing and not driving and not falls and (job == "haul" or _walk < 0.15) else ""
-	var changed := "climb" if climbing else "drive" if driving else doing
+	var doing := job if not climbing and not driving and not aboard and not falls and (job == "haul" or _walk < 0.15) else ""
+	var changed := "climb" if climbing else "drive" if driving else "aboard" if aboard else doing
 	if changed != _doing:
 		_doing = changed
 		_start_blend()
@@ -176,6 +180,9 @@ func _process(delta: float) -> void:
 		_climb(_step)
 	elif driving:
 		_sit(_step)
+	elif aboard:
+		_swayed = lerpf(_swayed, float(sway), 1.0 - exp(-9.0 * delta))
+		_sit_low()
 	if doing != "":
 		GoblinJobs.apply(self, doing, _time)
 	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
@@ -444,6 +451,28 @@ func _sit(step: float) -> void:
 		_turn(side + "_foot", 0.0, 0.0, 0.0)
 		_turn(side + "_arm", 1.05, out * 0.35, out * -0.1)
 		_turn(side + "_forearm", 0.35, 0.0, 0.0)
+		_turn(side + "_hand", 0.0, 0.0, 0.0)
+
+
+## Puts it in its seat at once, as it moves with that.
+func sit(at: Vector3) -> void:
+	position = at
+	_goal = at
+
+
+## On the bed of a mine cart, legs out in front. It holds on, until it goes fast enough to cheer.
+func _sit_low() -> void:
+	skeleton.set_bone_pose_position(_bones.hips, Vector3(0, 0.13, 0.1))
+	_turn("hips", 0.0, 0.0, -_swayed * 0.16)
+	_turn("spine", lerpf(-0.1, 0.12, thrill), 0.0, -_swayed * 0.24)
+	var wave := sin(_time * 9.0) * 0.18 * thrill
+	for side: String in ["left", "right"]:
+		var out := -1.0 if side == "left" else 1.0
+		_turn(side + "_leg", 1.45, 0.0, out * 0.14)
+		_turn(side + "_shin", -0.35, 0.0, 0.0)
+		_turn(side + "_foot", 0.1, 0.0, 0.0)
+		_turn(side + "_arm", lerpf(0.5, 2.7, thrill) + wave * out, 0.0, out * lerpf(0.25, 0.35, thrill))
+		_turn(side + "_forearm", lerpf(0.45, 0.15, thrill), 0.0, 0.0)
 		_turn(side + "_hand", 0.0, 0.0, 0.0)
 
 

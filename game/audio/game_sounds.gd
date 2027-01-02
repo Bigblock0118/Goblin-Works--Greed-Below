@@ -424,7 +424,7 @@ func _rides(delta: float) -> void:
 		var voice: AudioStreamPlayer3D = _loops.get(id)
 		if voice != null:
 			voice.volume_db = _db(master_volume * machine_volume * clampf(pace / 2.5, 0.15, 1.0))
-			voice.pitch_scale = clampf(0.75 + pace * 0.1, 0.75, 1.25)
+			voice.pitch_scale = clampf(0.75 + pace * 0.1, 0.75, 1.25 if pace < 5.0 else 1.25 + (pace - 5.0) * 0.05)
 	for id: int in _was_at.keys():
 		if not seen.has(id):
 			_was_at.erase(id)

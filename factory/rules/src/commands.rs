@@ -35,6 +35,9 @@ pub enum Command {
     Work(Id),
     /// Pedals and steers a hauler, for as long as it is sent. Both go from -1 to 1.
     Steer { id: Id, pedal: f64, turn: f64 },
+    /// Rides a mine cart and pumps it along or brakes, for as long as it is sent. `push` is from -1
+    /// to 1, along its track.
+    Ride { id: Id, push: f64, brake: bool },
     /// Locks a hinge where it is, or sets it free.
     Lock(Id),
     Power,
@@ -259,6 +262,7 @@ impl World {
                 Ok(())
             }
             Command::Steer { id, pedal, turn } => self.steer(id, pedal, turn),
+            Command::Ride { id, push, brake } => self.ride(id, push, brake),
             Command::Lock(id) => self.lock(id),
             Command::Power => {
                 self.save.stock.power = !self.save.stock.power;

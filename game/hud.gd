@@ -22,7 +22,7 @@ const PARTS := {
 	"rail": ["Rail", "Lay these up to 10 m apart. Each joins the last, and the track bends and climbs between them."],
 	"dock": ["Docking clamp", "Goes on a rail partway along a track. It holds the cart there while a bin fills or tips, then sends it on."],
 	"hauler": ["Hauler", "A wagon that goes anywhere with a gentle enough slope. Build bins on its bed, then press E to drive it."],
-	"cart": ["Mine cart", "Goes on the first or last rail of a track. Build a bin or deck on it, then hold T to push it, or put a winch near one end."],
+	"cart": ["Mine cart", "Goes on the first or last rail of a track. Build a bin or deck on it, then hold T to push it, press E to ride it, or put a winch near one end."],
 	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
 	"clutch": ["Clutch", "Goes between two belts. Press T to stop or start everything after it."],

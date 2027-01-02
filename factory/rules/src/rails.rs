@@ -238,6 +238,7 @@ impl World {
             if self.is_rail(at) && self.wiring.nodes[at].load.is_none() {
                 let state = self.state_mut(at);
                 (state.progress, state.goal, state.hand, state.job) = (0.0, 0, 0.0, 0.0);
+                (state.speed, state.free) = (0.0, false);
             }
         }
     }

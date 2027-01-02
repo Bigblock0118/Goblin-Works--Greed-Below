@@ -247,6 +247,8 @@ pub struct World {
     pub(crate) current_actor: i64,
     /// The ore that each guest carries. See packs.rs.
     pub(crate) packs: BTreeMap<i64, i64>,
+    /// Who rides each mine cart. See ride.rs. Not saved.
+    pub(crate) riders: BTreeMap<Id, Vec<crate::ride::Rider>>,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
     /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
@@ -293,6 +295,7 @@ impl World {
             && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);
         self.save = save;
         self.packs.clear();
+        self.riders.clear();
         self.load.clear();
         self.revision += 1;
         if same {
