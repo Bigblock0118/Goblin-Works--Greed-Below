@@ -120,8 +120,8 @@ pub struct Stock {
     pub gated: bool,
     /// False in a save from before belts had a price.
     pub belts_paid: bool,
-    /// False in a save from before the machine groups were split. See unlocks.rs.
-    pub kits_split: bool,
+    /// Which changes to the groups of parts this save has been through. See unlocks.rs.
+    pub unlock_rules: i64,
     /// Ingots taken out of smelters and chests by hand, ever.
     pub picked_up: i64,
     /// Ore that crushers worked with nobody cranking, ever.
@@ -231,7 +231,7 @@ impl Default for Save {
                 unlocked: false,
                 gated: false,
                 belts_paid: true,
-                kits_split: true,
+                unlock_rules: crate::unlocks::RULES,
                 picked_up: 0,
                 crushed_alone: 0,
                 coin: 0,

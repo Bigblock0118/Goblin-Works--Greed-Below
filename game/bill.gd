@@ -18,7 +18,7 @@ static func text(bill: Dictionary, recipes: Array) -> String:
 		out.append("From scratch: " + _list(raw(bill, recipes), RAW))
 	if not bill.kits.is_empty():
 		var names: Array = bill.kits.map(func(kit: int) -> String: return Unlocks.title(kit))
-		out.append("To unlock once: %s (%s)" % [", ".join(names), _list(bill.kit_goods, bill.kit_goods.keys())])
+		out.append("Kits to unlock once: %s (%s)" % [", ".join(names), _list(bill.kit_goods, bill.kit_goods.keys())])
 	if int(bill.stronger) > 0:
 		out.append("Strengthening and silk cable are not counted.")
 	return "\n".join(out)

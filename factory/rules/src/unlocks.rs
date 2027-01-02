@@ -55,6 +55,9 @@ pub const UNLOCKS: [Unlock; 9] = [
     Unlock { kit: 9, goods: &[("silver", 1), ("crystal", 1)], deed: None, was: 5 },
 ];
 
+/// 1: the five groups became nine.
+pub const RULES: i64 = 1;
+
 pub fn unlock(kit: i64) -> Option<&'static Unlock> {
     UNLOCKS.iter().find(|unlock| unlock.kit == kit)
 }
@@ -115,7 +118,7 @@ impl World {
 
     /// Saves from before the groups were split keep every machine they had.
     pub(crate) fn split_old_kits(&mut self) {
-        if !std::mem::replace(&mut self.save.stock.kits_split, true) {
+        if std::mem::replace(&mut self.save.stock.unlock_rules, RULES) < 1 {
             for unlock in UNLOCKS.iter().filter(|unlock| unlock.was != 0) {
                 if self.save.kits.contains(&unlock.was) {
                     self.save.kits.insert(unlock.kit);

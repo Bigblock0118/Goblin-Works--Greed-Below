@@ -79,7 +79,7 @@ fn without_the_materials_nothing_is_taken() {
 #[test]
 fn an_old_save_keeps_every_machine_it_had() {
     let mut save: Save = campaign().save().clone();
-    save.stock.kits_split = false;
+    save.stock.unlock_rules = 0;
     save.kits = [1, 2, 3].into();
     let mut world = World::new(Layout::default());
     world.restore(save);
