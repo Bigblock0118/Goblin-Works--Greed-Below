@@ -244,6 +244,7 @@ static func _menus(suite: SceneTree) -> void:
 	var before: Object = game.world
 	await _press(suite, menu, "New Campaign")
 	suite.check(menu.is_open() and game.world == before, "New Campaign asks before it can replace the saved one")
+	suite.check(_button(menu, "Start at the quarry, without the tutorial") != null, "and lets whoever has played before pass the tutorial by")
 	await _press(suite, menu, "Cancel")
 
 	# A campaign that will not load offers a way back, and never starts a new one by itself.

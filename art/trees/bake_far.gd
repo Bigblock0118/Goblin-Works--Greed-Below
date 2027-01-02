@@ -1,7 +1,7 @@
 extends SceneTree
-## Takes the flat pictures that stand in for pines far away. Run it after changing Trees.pine():
+## Takes the flat pictures that stand in for trees far away. Run it after changing Trees.pine() or Trees.oak():
 ##   godot --path game --script ../art/trees/bake_far.gd
-## It needs a window, and writes game/art/textures/far_pine_color.png.
+## It needs a window, and writes far_pine_color.png and far_oak_color.png in game/art/textures.
 
 const WIDE := 256
 const HIGH := 512
@@ -30,15 +30,27 @@ func _run() -> void:
 	view.add_child(camera)
 	var tree := MeshInstance3D.new()
 	view.add_child(tree)
-	var sheet := Image.create_empty(WIDE * Trees.PINES, HIGH, false, Image.FORMAT_RGBA8)
-	for i in Trees.PINES:
-		tree.mesh = Trees.pine(i)
+	await _bake(view, camera, tree, "pine", Trees.PINES, Vector2i(WIDE, HIGH), 12.0)
+	# An oak is cut off at its stump, so both are needed.
+	var foot := MeshInstance3D.new()
+	foot.mesh = Trees.stump(0)
+	view.add_child(foot)
+	await _bake(view, camera, tree, "oak", Trees.OAKS, Vector2i(HIGH, HIGH), 8.0)
+	quit()
+
+
+func _bake(view: SubViewport, camera: Camera3D, tree: MeshInstance3D, kind: String, count: int, size: Vector2i, tall: float) -> void:
+	view.size = size * 4 if kind == "pine" else size * 3
+	camera.size = tall
+	camera.position.y = tall / 2.0
+	var sheet := Image.create_empty(size.x * count, size.y, false, Image.FORMAT_RGBA8)
+	for i in count:
+		tree.mesh = Trees.pine(i) if kind == "pine" else Trees.oak(i)
 		for frame in 4:
 			await RenderingServer.frame_post_draw
 		var picture := view.get_texture().get_image()
 		picture.convert(Image.FORMAT_RGBA8)
-		picture.resize(WIDE, HIGH, Image.INTERPOLATE_LANCZOS)
-		sheet.blit_rect(picture, Rect2i(0, 0, WIDE, HIGH), Vector2i(WIDE * i, 0))
-	sheet.save_png("res://art/textures/far_pine_color.png")
-	print("Took %d pictures" % Trees.PINES)
-	quit()
+		picture.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+		sheet.blit_rect(picture, Rect2i(Vector2i.ZERO, size), Vector2i(size.x * i, 0))
+	sheet.save_png("res://art/textures/far_%s_color.png" % kind)
+	print("Took %d pictures" % count)

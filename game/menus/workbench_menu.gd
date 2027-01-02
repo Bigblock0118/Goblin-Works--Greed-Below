@@ -227,7 +227,7 @@ func refresh() -> void:
 			btn.text = "Unlock"
 	var q_deliv: int = int(world.quarry_report().get("delivered", 0))
 	var rank: int = 1 if q_deliv >= 20 else 0
-	_quota_lbl.text = "Foreman's Quota Ledger: %d / 20 Quarry Rim Ingots   •   Charter Rank %d (%s)" % [q_deliv, rank, "QUARRY MASTER — Act 2 Marsh Charter Ready!" if rank >= 1 else "In Progress"]
+	_quota_lbl.text = "First order: %d / 20 ingots at the quarry rim   •   Charter Rank %d (%s)" % [q_deliv, rank, "QUARRY MASTER — Act 2 Marsh Charter Ready!" if rank >= 1 else "In Progress"]
 	_quota_lbl.add_theme_color_override("font_color", GOOD if rank >= 1 else GOLD)
 	if builder != null and "found_logs" in builder and not (builder.found_logs as Array).is_empty():
 		var log_lines: Array[String] = []
@@ -386,7 +386,7 @@ func _build_ui() -> void:
 		row.add_child(btn)
 		p2.add_child(row_box)
 		_kit_rows.append({"kit": kit, "btn": btn, "status": status_lbl})
-	p2.add_child(UiKit.heading("Foreman's Quota & Charter", 20))
+	p2.add_child(UiKit.heading("Orders and charter", 20))
 	_quota_lbl = _label("", 14, GOLD)
 	_quota_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p2.add_child(_quota_lbl)

@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -22,6 +23,7 @@ var world: World
 var player: Node3D
 var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
+var main_time: Callable  # What time of day it is, from 0 to 1.
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
@@ -492,22 +494,22 @@ func _place_props(site_name: String) -> void:
 ## Loose ore that shows where a seam reaches the surface.
 func _mark_seams(site_name: String) -> void:
 	for seam in Geo.SEAMS:
-		if seam.site != site_name or seam.kind != "iron":
+		if seam.site != site_name:
 			continue
 		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
 				var seam_rock := MeshInstance3D.new()
-				seam_rock.mesh = Items.outcrop()
+				seam_rock.mesh = Items.outcrop(seam.kind)
 				seam_rock.position = spot - Vector3.UP * 0.03
 				seam_rock.rotation.y = spot.x * 0.4
 				_scenery.add_child(seam_rock)
 
 
-func _add_ore_rock(at: Vector3, turn: float) -> void:
+func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
 	var ore := MeshInstance3D.new()
-	ore.mesh = Models.cargo("iron_ore")
+	ore.mesh = Models.cargo(model)
 	ore.position = at
 	ore.scale = Vector3.ONE * 1.6
 	ore.rotation_degrees.y = turn
@@ -1064,6 +1066,10 @@ func refresh() -> void:
 			var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
 			fittings.position = Geo.origin("yard")
 			_scenery.add_child(fittings)
+			var chamber := Chamber.new(func() -> float: return main_time.call() if main_time.is_valid() else 0.34,
+				func(spot: Vector3) -> bool: return world.land_distance(spot) > 0.0, load("res://art/textures/patches.jpg"))
+			chamber.position = Geo.origin("yard")
+			_scenery.add_child(chamber)
 		elif site == "quarry":
 			_place_npcs("quarry")
 			_add_rescue_goblin(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"})
@@ -1276,7 +1282,7 @@ func _sync_workers() -> void:
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
 				load_kind = Cargo.model(int(wd.get("cargo", 0)))
-			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.carry(Basket.holding(load_kind, int(wd.carried)) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1301,6 +1307,7 @@ func _show_ground() -> void:
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
+		HotPools.build(_ground, _get_water_mat())
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0

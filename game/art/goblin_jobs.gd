@@ -30,10 +30,8 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 			bends = {"spine": Vector3(-0.25, 0, 0), "head": Vector3(-0.15 if beat < 2.2 else 0.15, 0.3 if beat > 2.2 else 0.0, 0),
 				"right_arm": Vector3(0.7 + tap * 0.5, 0, 0.2), "right_forearm": Vector3(0.4 + tap * 0.9, 0, 0),
 				"left_arm": Vector3(0.8, 0, -0.2), "left_forearm": Vector3(0.6, 0, 0)}
-		"haul":  # Both arms under the load, leaning back against it. The legs keep walking.
-			bends = {"spine": Vector3(0.12, 0, 0),
-				"left_arm": Vector3(0.75, 0, -0.18), "left_forearm": Vector3(0.9, 0, 0.1), "left_hand": Vector3.ZERO,
-				"right_arm": Vector3(0.75, 0, 0.18), "right_forearm": Vector3(0.9, 0, -0.1), "right_hand": Vector3.ZERO}
+		"haul":  # A hand on each side of the basket, leaning back against it. The legs keep walking.
+			bends = {"spine": Vector3(0.1, 0, 0), "chest": Vector3.ZERO}
 		"doze":  # Sat down, chin on chest, breathing slowly.
 			var breathe := sin(time * 1.1)
 			bends = {"spine": Vector3(-0.1 + breathe * 0.03, 0, 0), "head": Vector3(-0.55 - breathe * 0.06, 0, 0.15),
@@ -83,3 +81,5 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 	# Whatever the legs are doing, the lowest boot stays on the ground.
 	var hips := goblin.skeleton.find_bone("hips")
 	goblin.skeleton.set_bone_pose_position(hips, goblin.skeleton.get_bone_pose_position(hips) + Vector3.DOWN * goblin.sole())
+	if job == "haul":
+		goblin.hold_load()

@@ -16,6 +16,8 @@ static func run_all(suite: SceneTree) -> void:
 	await _played_through(suite)
 	await _no_way_round(suite)
 	await _out_of_timber(suite)
+	await _skipped(suite)
+	await _light_ahead(suite)
 	await _saved_halfway(suite)
 	await _with_a_friend(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
@@ -342,6 +344,33 @@ static func _out_of_timber(suite: SceneTree) -> void:
 	await suite.frames(3)
 	var sheet := t.sheet()
 	suite.check(game.world.timber_left() == 0 and sheet.do.contains("Fell a tree") and sheet.toward.is_finite(), "with no timber left, the sheet leads to a tree")
+	await _close(suite, game)
+
+
+## Whoever has done it before can start at the quarry.
+static func _skipped(suite: SceneTree) -> void:
+	var game: Node3D = await _game(suite)
+	game.start_past_tutorial()
+	await suite.frames(20)
+	var st: Dictionary = game.world.stock()
+	suite.check(not game.builder.tutorial.active() and Geo.site_at(game.player.position) == "quarry", "a campaign can start at the quarry")
+	suite.check(["pick_tier", "axe_tier", "shovel_tier", "mallet_tier"].all(func(tool: String) -> bool: return int(st[tool]) == 1) and game.world.kit_unlocked(1)
+		and not game.world.kit_unlocked(2), "with the tutorial's tools and its kit")
+	suite.check(["dig", "fill", "axe"].all(func(tool: String) -> bool: return tool in game.builder.unlocked_tools) and game.builder.build_unlocked and game.world.timber_left() >= 8,
+		"in hand, and timber to start on (%s, %d)" % [game.builder.unlocked_tools, game.world.timber_left()])
+	await _close(suite, game)
+
+
+## Daylight through the crack points at the rockfall until somebody is through it.
+static func _light_ahead(suite: SceneTree) -> void:
+	var game: Node3D = await _game(suite)
+	await suite.frames(5)
+	var chamber: Chamber = game.view._scenery.find_child("Chamber", false, false)
+	suite.check(chamber != null and chamber._shine > 0.9, "daylight comes in over the rockfall")
+	for z: float in [12.6, 12.0, 11.4]:
+		game.world.execute({"c": "dig", "p": Vector3(16.3, 1.4, z), "size": 1.0})
+	await suite.frames(200)
+	suite.check(chamber._shine == 0.0 and not chamber._light.visible, "and the beam goes once the way is open")
 	await _close(suite, game)
 
 

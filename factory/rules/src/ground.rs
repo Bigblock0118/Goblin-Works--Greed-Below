@@ -125,8 +125,8 @@ impl World {
         if let Tool::Carve { .. } = tool {
             if done.spoil > 0 {
                 if self.layout.has_ore(tool_pos) && self.ore_left(tool_pos) {
-                    self.take_ore(tool_pos);
-                    self.save.stock.raw_ore += 1;
+                    let cargo = self.take_ore(tool_pos);
+                    self.save.stock.store(cargo, 1);
                 }
                 if self.save.stock.gated {
                     self.save.stock.flint += (done.spoil / 600).clamp(1, 2);

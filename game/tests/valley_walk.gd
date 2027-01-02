@@ -101,6 +101,17 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 			if Vector2(spot[0], spot[1]).distance_to(flat) < spot[2]:
 				blocking += 1
 	suite.check(blocking == 0, "no tree stands on a road or an open building ground (%d do)" % blocking)
+	var found: Dictionary = {}
+	for x in range(-440, 900, 20):
+		for z in range(-630, 630, 20):
+			var biome := Biomes.at(x, z)
+			found[biome] = found.get(biome, 0) + 1
+	suite.check(found.size() == Biomes.NAMES.size() - 1 and found.values().min() > 80, "eleven biomes lie under the sky, each of a good size (%s)" % found)
+	suite.check(Biomes.at(0, 0) == Biomes.MEADOW and Biomes.at(200, 0) == Biomes.MEADOW, "the camp and the quarry lie in the meadows")
+	for pool: Vector4 in HotPools.POOLS:
+		var bed: float = world.land_top(pool.x, pool.z)
+		var bank: float = world.land_top(pool.x + pool.w + 1.5, pool.z)
+		suite.check(bed < pool.y - 0.6 and bank > pool.y - 0.35, "the hot pool at (%d, %d) is a bowl (%.1f in %.1f)" % [pool.x, pool.z, bed, bank])
 	var id := Forest._ids[0]
 	var at := Forest._places[0]
 	forest.follow(at)
