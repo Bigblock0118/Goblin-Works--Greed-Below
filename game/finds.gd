@@ -65,6 +65,7 @@ func _free_spot(place: Dictionary, which: int) -> Vector3:
 			at.y = world.land_top(at.x, at.z)
 			var level := absf(at.y - floor_y) < 0.9 and absf(world.land_top(at.x + 0.7, at.z) - at.y) < 0.25 and absf(world.land_top(at.x, at.z + 0.7) - at.y) < 0.25
 			var apart := _piles.is_empty() or _piles[-1].global_position.distance_to(at) > 4.0
+			apart = apart and LeftBehind.laid.all(func(scene: Array) -> bool: return scene[1].distance_to(at) > 2.6)
 			if level and apart and _open(Ruins.look(place.kind).solid, out):
 				return at
 	return Vector3.INF
