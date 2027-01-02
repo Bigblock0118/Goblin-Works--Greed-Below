@@ -10,6 +10,7 @@ const ValleyWalk := preload("res://tests/valley_walk.gd")
 const CreatureGates := preload("res://tests/creature_gates.gd")
 const Rails := preload("res://tests/rails.gd")
 const Meters := preload("res://tests/meters.gd")
+const CheapShadows := preload("res://tests/cheap_shadows.gd")
 const Goods := preload("res://tests/goods.gd")
 const Seams := preload("res://tests/seams.gd")
 const Haulers := preload("res://tests/haulers.gd")
@@ -17,6 +18,7 @@ const Slapstick := preload("res://tests/slapstick.gd")
 const Tutorial := preload("res://tests/tutorial.gd")
 const Walking := preload("res://tests/walking.gd")
 const Jumping := preload("res://tests/jumping.gd")
+const Talking := preload("res://tests/talking.gd")
 const Lighting := preload("res://tests/lighting.gd")
 const CaveLook := preload("res://tests/cave.gd")
 const WaterLook := preload("res://tests/water.gd")
@@ -114,12 +116,14 @@ func _run() -> void:
 	await Rails.run_all(self)
 	Seams.run_all(self)
 	Meters.run_all(self)
+	CheapShadows.run_all(self)
 	Goods.run_all(self)
 	await Haulers.run_all(self)
 	await Slapstick.run_all(self)
 	await Tutorial.run_all(self)
 	await Walking.run_all(self)
 	await Jumping.run_all(self)
+	Talking.run_all(self)
 	Lighting.run_all(self)
 	WaterLook.run_all(self)
 	CaveLook.run_all(self)
@@ -178,6 +182,24 @@ func art() -> void:
 				bare.append(box.tag)
 			elif box.tag not in ["ramp", "steps"]:  # Trestles and treads reach below their slope.
 				look_over.call(box.tag, mesh, box.half * 2.0, 0.15)
+	# The baked parts must be what models.gd would make now.
+	var old: Array = []
+	Worn.unshaded = true
+	var baker := preload("res://art/bake_models.gd")
+	var list := baker.all()
+	for title: String in list:
+		if not ResourceLoader.exists(Models.BAKED % title):
+			old.append(title)
+			continue
+		var saved: Array = load(Models.BAKED % title).get_meta("print")
+		var made := baker.print_of(list[title].call())
+		var same := saved.size() == made.size()
+		for i in mini(saved.size(), made.size()):
+			same = same and saved[i][0] == made[i][0] and (saved[i][1] as Vector3).distance_to(made[i][1]) < 0.001 and saved[i][2] == made[i][2]
+		if not same:
+			old.append(title)
+	Worn.unshaded = false
+	check(old.is_empty(), "no baked part is out of date. If one is, run art/bake_models.gd %s" % [old])
 	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
 	check(bare.is_empty(), "everything has a real material %s" % [bare])
 

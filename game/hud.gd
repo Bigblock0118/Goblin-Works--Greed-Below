@@ -81,7 +81,7 @@ const CATEGORIES := [
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
 	["stone", "Stone", "Break rock with X. C moves and places it."],
-	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher."],
+	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher. Each goblin carries their own, 8 at most in a campaign."],
 	["silk", "Silk", "Gather it from webs in the grove with E."],
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
@@ -440,6 +440,7 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 		for label: Label in _amounts[id]:
 			match id:
 				"timber": label.text = str(timber)
+				"raw_ore": label.text = "%d/%d" % [int(left.get(id, stock[id])), World.ARMFUL] if gated else str(left.get(id, stock[id]))
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(left.get(id, stock[id]))
 	_power.get_parent().visible = not gated or not stock.power  # Early on, only news if they stand still.
