@@ -60,6 +60,10 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 | `goblin_skin` | Goblins |
 | `rune_stone` | Magic industry |
 
+## Goods
+
+Every good is one model in [`items.gd`](../game/art/items.gd). The same mesh lies in scrap piles, rides on belts, is carried by goblins and is pictured in the HUD, so a new good is added there and nowhere else. Tell goods apart by shape first and color second. Keep each one within a third of a metre and a few hundred triangles. An endless seam is drawn as `Items.outcrop()`, a banded ledge, so nobody takes it for loose ore.
+
 ## Giving a new part its look
 
 Add a function to [`game/art/models.gd`](../game/art/models.gd) and build the part from the pieces in [`shapes.gd`](../game/art/shapes.gd): `bar` for timber and metal, `turned` for anything round, `pipe`, `hoop`, `rivet` and `stone`. They set the scale, the grain and worn edges for you. Copy a part that is close to yours.

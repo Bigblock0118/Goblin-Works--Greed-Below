@@ -468,7 +468,11 @@ func _mark_seams(site_name: String) -> void:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0, Geo.ORES[seam.kind].model)
+				var seam_rock := MeshInstance3D.new()
+				seam_rock.mesh = Items.outcrop(seam.kind)
+				seam_rock.position = spot - Vector3.UP * 0.03
+				seam_rock.rotation.y = spot.x * 0.4
+				_scenery.add_child(seam_rock)
 
 
 func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
@@ -948,7 +952,6 @@ func shudder_log(idx: int, seg: int) -> void:
 
 func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
-	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
 	var spots: Array = []
 	if site_name == "yard":
 		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
@@ -1010,8 +1013,9 @@ func _place_scraps(site_name: String) -> void:
 		body.add_child(shape)
 		for i in clampi(ceili(sids.size() / 2.0), 1, 3):
 			var mesh := MeshInstance3D.new()
-			mesh.mesh = Models.prop(mesh_names[skind])
-			mesh.position = [Vector3.ZERO, Vector3(0.24, 0.0, 0.16), Vector3(0.04, 0.12, 0.08)][i]
+			mesh.mesh = Items.mesh(Items.SCRAPS[skind])
+			mesh.scale = Vector3.ONE * 1.75
+			mesh.position = [Vector3.ZERO, Vector3(0.36, 0.0, 0.24), Vector3(-0.3, 0.0, 0.26)][i]
 			mesh.rotation_degrees.y = i * 65.0
 			body.add_child(mesh)
 		_scenery.add_child(body)

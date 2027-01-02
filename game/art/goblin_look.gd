@@ -99,6 +99,7 @@ static func dress(goblin: Goblin, look: Dictionary) -> void:
 		goblin.set_meta("body", look.body)
 		GoblinMouth.rig(goblin, look.body, _shaped(look.body))
 		body.material_override = _material(look.body)
+		GoblinEyes.set_up(body.material_override, look.body)
 	var material: ShaderMaterial = body.material_override
 	for part: String in COLORS:
 		var color: Color = COLORS[part][look[part]][1]

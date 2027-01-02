@@ -54,6 +54,7 @@ var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
 var _tool: MeshInstance3D
 var _load: MeshInstance3D
+var _blink_in := randf_range(0.5, 4.0)  # Seconds until the next blink.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -125,6 +126,17 @@ func _speak(delta: float) -> void:
 	GoblinMouth.open(self, _mouth)
 
 
+## Now and then the lids close, each goblin in its own time.
+func _blink(delta: float) -> void:
+	var lids := body.material_override as ShaderMaterial
+	if lids == null:
+		return
+	_blink_in -= delta
+	lids.set_shader_parameter("blink", GoblinEyes.shut(-_blink_in))
+	if _blink_in < -GoblinEyes.BLINK:
+		_blink_in = randf_range(1.8, 5.5)
+
+
 func _process(delta: float) -> void:
 	if not animate or delta <= 0.0:
 		return
@@ -169,6 +181,7 @@ func _process(delta: float) -> void:
 	_blend(delta)
 	_look_round(delta)
 	_speak(delta)
+	_blink(delta)
 	if _gag != "":
 		_gag_time += delta
 		if not GoblinGags.apply(self, _gag, _gag_time):

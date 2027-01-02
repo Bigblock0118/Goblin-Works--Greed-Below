@@ -185,23 +185,16 @@ func _ready() -> void:
 			size = Vector3(minf(size.x, 1.1), size.y, minf(size.z, 0.7))
 		_pictures[kind] = _picture(Models.part(kind, size), 3.5 if kind == "hinge" else 1.0)  # Dark iron needs more light.
 	_pictures.timber = _pictures.beam
-	_pictures.stone = _picture(Models.cargo("quarry_rock"))
-	_pictures.silk = _picture(Models.cargo("spider_silk"), 0.6)
-	_pictures.iron = _picture(Models.cargo("iron_ingot"), 3.0)
-	_pictures.ore = _picture(Models.cargo("iron_ore"))
+	# Goods are pictured from the very models that lie on the ground and ride the belts.
+	for item: String in Items.ALL:
+		_pictures[item] = _picture(Items.mesh(item), _light_for(item), 0.0)
+	_pictures.iron = _pictures.iron_ingot
 	_pictures.raw_ore = _pictures.ore
-	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
 	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 2.0, 0.7)
 	for weapon: String in Arms.ALL:
 		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 2.0, 0.5 if weapon in ["skillet", "kettle"] else 0.0)
 	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0, 0.6)
-	_pictures.sticks = _picture(Models.prop("scrap_stick"), 1.6)
-	_pictures.flint = _picture(Models.prop("scrap_flint"), 1.6)
-	_pictures.fiber = _picture(Models.prop("scrap_fiber"), 1.6)
-	_pictures.rope = _pictures.fiber
-	_pictures.fittings = _picture(Models.fitting("rod_end"), 2.2)
-	_pictures.mechanisms = _picture(Models.part("gear", Vector3(0.7, 0.7, 0.2)), 1.6)
 	_pictures.torches = _pictures["tool_torch"]
 	_make_inventory()
 	_make_stock_bar()
@@ -209,6 +202,13 @@ func _ready() -> void:
 	_make_hotbar()
 	_make_radial()
 	refresh_slots()
+
+
+## Dark goods need more light to be made out on the dark tray.
+static func _light_for(item: String) -> float:
+	if item == "silk":
+		return 1.0
+	return 3.0 if item in ["charcoal", "coal", "flint", "iron_ingot", "steel_ingot", "fittings", "cable", "silver_ore", "slag"] else 1.5
 
 
 static func _key_name(key: Key) -> String:

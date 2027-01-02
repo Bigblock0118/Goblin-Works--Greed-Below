@@ -58,7 +58,17 @@ func _run() -> void:
 	game.add_child(benchmark)
 	var report: Dictionary = await benchmark.finished
 	check(report.results.size() == Benchmark.PLACES.size(), "every place is measured (%d)" % report.results.size())
-	check(game.world.data.parts.size() > 40, "the busy factory was built (%d parts)" % game.world.data.parts.size())
+	benchmark._build_belts("mixed")
+	var goods: Array = []
+	for id: int in game.world.ids():
+		if game.world.part(id).k == "slat_belt":
+			goods.append_array(Array(game.world.loads(id)))
+	var kinds := {}
+	for cargo: int in goods:
+		kinds[cargo] = true
+	check(goods.size() == Benchmark.BELT_ROWS * Benchmark.BELT_PARTS * Benchmark.BELT_LOAD and kinds.size() == Benchmark.Cargo.MODELS.size(), "the long belts are packed with every good (%d, %d kinds)" % [goods.size(), kinds.size()])
+	benchmark._build_factory()
+	check(game.world.data.parts.size() > 100, "the busy factory can be built (%d parts)" % game.world.data.parts.size())
 	check(game.creatures.den.beasts.size() >= 3, "the creatures came")
 	check(saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "") == before, "the player's saves and settings are left alone")
 	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
