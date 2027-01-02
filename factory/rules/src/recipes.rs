@@ -133,6 +133,16 @@ pub fn cargo_iron_equiv(cargo_code: i64) -> i64 {
     if cargo_code < 0 { 1 } else { 0 }
 }
 
+/// What a furnace makes of an ore. Two of it and some fuel give one ingot.
+pub fn smelts(ore: i64) -> Option<i64> {
+    match ore {
+        1 => Some(2),
+        3 => Some(4),
+        6 => Some(7),
+        _ => None,
+    }
+}
+
 /// Active processing recipe for a processor machine kind, if any.
 pub fn machine_recipe(kind: Kind) -> Option<&'static RecipeSpec> {
     RECIPES.iter().find(|r| r.machine == kind)

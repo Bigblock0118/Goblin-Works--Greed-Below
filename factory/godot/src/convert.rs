@@ -582,6 +582,7 @@ fn read_seam(value: Variant) -> Option<Seam> {
         from: from_vector(get(&dict, "from")?),
         to: from_vector(get(&dict, "to")?),
         pace: number(&dict.get("pace")?)?,
+        cargo: dict.get("cargo").and_then(|cargo| whole(&cargo)).unwrap_or(0),
     })
 }
 

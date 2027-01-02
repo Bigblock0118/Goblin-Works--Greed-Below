@@ -49,6 +49,20 @@ static func run_all(t: SceneTree) -> void:
 	t.check(Cargo.load_key(w, hopper).begins_with("E   load 1 timber (0/"), "one that feeds a sawmill takes timber (%s)" % Cargo.load_key(w, hopper))
 
 	_gate(t)
+	_ores(t)
+
+
+## Each seam on the real map, and a miner that gets the right thing from each.
+static func _ores(t: SceneTree) -> void:
+	var w: World = t.new_world()
+	for seam in Geo.seams():
+		var middle: Vector3 = (seam.from + seam.to) / 2.0
+		t.check(w.seam_at(middle).get("cargo", -1) == seam.cargo, "%s gives %s" % [seam.name, Cargo.NAMES[seam.cargo]])
+		if seam.cargo == 0:
+			continue
+		var top: float = w.land_top(middle.x, middle.z)
+		w.execute({"c": "place", "k": "miner", "p": Vector3(middle.x, top + 0.5, middle.z)})
+		t.check(not w.seam_at(w.pose(w.get_last_id()).origin).is_empty(), "a miner can stand on it (the ground is at %.1f m, the seam goes up to %.1f)" % [top, seam.to.y])
 
 
 ## A flap gate that takes coal out of a mixed chute.

@@ -1,5 +1,7 @@
 //! How parts connect: what a link does, when it is refused, and the links made for you as you build.
 use crate::{
+    goods::{COAL, LIMESTONE, plural},
+    recipes,
     commands::{Change, Outcome, ensure},
     maths::{Vec3, overlap, segment_hits, vec3},
     parts::*,
@@ -95,6 +97,16 @@ impl World {
             let wanted: Vec<&str> = a.kind.feeds().iter().map(|kind| kind.name()).collect();
             return Err(format!("A {} feeds: {}.", a.kind.name(), wanted.join(", ")));
         }
+        if a.kind == Kind::Miner
+            && let Some(at) = self.find(from)
+            && !self.miner_feeds(at, b.kind)
+        {
+            let ore = self.ore_at(self.place_of(at));
+            return Err(match ore {
+                0 => format!("Iron ore has to be crushed before a {} can use it.", b.kind.title()),
+                _ => format!("A {} has no use for {}.", b.kind.title(), plural(ore)),
+            });
+        }
         if a.kind == Kind::FlapGate {
             return self.plan_outlet(from, to);
         }
@@ -103,6 +115,19 @@ impl World {
             self.route(a_at, b_at).map_err(|why| capitalized(&why.to_string()) + ".")?;
         }
         Ok(vec![self.change(from, |part| part.to = to)])
+    }
+
+    /// True if this kind of machine can use what a miner digs where it stands.
+    fn miner_feeds(&self, miner: usize, kind: Kind) -> bool {
+        let ore = self.ore_at(self.place_of(miner));
+        match kind {
+            Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => ore == 0,
+            Kind::Smelter => recipes::smelts(ore).is_some() || ore == COAL,
+            Kind::BlastFurnace => recipes::smelts(ore).is_some() || matches!(ore, COAL | LIMESTONE),
+            Kind::SteamEngine => ore == COAL,
+            Kind::Chest => ore != 0,
+            _ => true,
+        }
     }
 
     /// Gives a flap gate its first or second outlet.
@@ -638,10 +663,11 @@ impl World {
                 let auto_ok =
                     !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
                 let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok && !by_choice(kind);
+                let used = part.kind != Kind::Miner || world.miner_feeds(from, kind);
                 let again = part.to == world.save.machines[to].id;
                 // A gate must not send things back to what fills it.
                 let gate = part.kind == Kind::FlapGate || kind == Kind::FlapGate;
-                takes && !again && concerns(to) && world.will_reach(from, to) && !(gate && world.leads_to(to, from))
+                takes && used && !again && concerns(to) && world.will_reach(from, to) && !(gate && world.leads_to(to, from))
             });
             if let Some(target) = target {
                 self.join(source, target);

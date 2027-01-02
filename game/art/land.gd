@@ -39,15 +39,21 @@ static func material() -> ShaderMaterial:
 		assert(seams.size() <= 16, "land.gdshader has room for 16 seams.")
 		var zones: PackedVector4Array = []
 		var depths: PackedVector2Array = []
+		var tints: PackedVector3Array = []
 		for seam in seams:
 			var middle: Vector3 = (seam.from + seam.to) / 2.0
 			zones.append(Vector4(middle.x, middle.z, seam.to.x - middle.x, seam.to.z - middle.z))
 			depths.append(Vector2(seam.from.y, seam.to.y))
+			for kind: Dictionary in Geo.ORES.values():
+				if kind.cargo == seam.cargo:
+					tints.append(kind.tint)
 		_material.set_shader_parameter("seam_count", seams.size())
 		zones.resize(16)
 		depths.resize(16)
+		tints.resize(16)
 		_material.set_shader_parameter("seam_zones", zones)
 		_material.set_shader_parameter("seam_depths", depths)
+		_material.set_shader_parameter("seam_tints", tints)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 		show_roads(Vector3.ZERO)
 		for map: String in ["albedo", "normal", "orm"]:

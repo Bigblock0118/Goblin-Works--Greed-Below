@@ -37,6 +37,7 @@ uniform vec4 ore_zone = vec4(0.0);
 // Seams that never run out: the same for each, then its lowest and highest y.
 uniform vec4 seam_zones[16];
 uniform vec2 seam_depths[16];
+uniform vec3 seam_tints[16];  // What the ore's color is multiplied by, for each kind of ore.
 uniform int seam_count = 0;
 
 // Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
@@ -207,6 +208,7 @@ void fragment() {
 		k.a = soil - k.r;
 	}
 	float ore = 0.0;
+	vec3 tint = ore_tint;
 	if (ore_zone.z > 0.0 || seam_count > 0) {
 		float ragged = (blotch - 0.85) * 8.0 + (texture(patches, spot.xz / 13.0).g - 0.85) * 10.0;
 		ore = inside(ore_zone, ragged) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
@@ -215,7 +217,11 @@ void fragment() {
 		for (int i = 0; i < seam_count; i++) {
 			vec2 y = seam_depths[i];
 			float deep = smoothstep(y.x - 0.5, y.x + 0.5, spot.y) * smoothstep(y.y + 0.5, y.y - 1.0, spot.y);
-			ore = max(ore, inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y)));
+			float here = inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y));
+			if (here > ore) {
+				ore = here;
+				tint = ore_tint * seam_tints[i];
+			}
 		}
 		k *= 1.0 - ore;
 		// Rusty ground shows through trodden grit rather than lying like a carpet.
@@ -276,7 +282,7 @@ void fragment() {
 	layer(spot, grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
 	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
 	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
-	layer(spot, ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	// Grey, weathered limestone: the scan's own brown is for its cracks.
 	float cliff = k.g * (1.0 - level);
 	float crack = 0.0;

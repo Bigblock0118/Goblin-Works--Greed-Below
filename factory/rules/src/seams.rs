@@ -6,7 +6,7 @@ use crate::parts::Kind;
 use crate::wiring::Wiring;
 use crate::world::{Machine, World};
 
-/// A box of ground with iron in it that never runs out, in world metres.
+/// A box of ground with ore in it that never runs out, in world metres.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seam {
     pub name: String,
@@ -14,6 +14,8 @@ pub struct Seam {
     pub to: Vec3,
     /// How fast a miner works here, next to the scored pit.
     pub pace: f64,
+    /// What comes out of it, as `goods` lists them.
+    pub cargo: i64,
 }
 
 impl Seam {
@@ -37,14 +39,21 @@ impl World {
         self.layout.seam_at(at).is_some() || self.save.stock.ore > 0
     }
 
-    /// Takes one ore out of the ground. Ask `ore_left` first.
-    /// Ore from an endless seam is counted as `drawn`, so that `iron_total` still adds up.
-    pub(crate) fn take_ore(&mut self, at: Vec3) {
-        if self.layout.seam_at(at).is_some() {
-            self.save.stock.drawn += 1;
-        } else {
+    /// What a miner digs up at a spot where there is ore.
+    pub(crate) fn ore_at(&self, at: Vec3) -> i64 {
+        self.layout.seam_at(at).map_or(0, |seam| seam.cargo)
+    }
+
+    /// Takes one ore out of the ground, and says what it is. Ask `ore_left` first.
+    /// Iron ore from an endless seam is counted as `drawn`, so that `iron_total` still adds up.
+    pub(crate) fn take_ore(&mut self, at: Vec3) -> i64 {
+        let cargo = self.ore_at(at);
+        if self.layout.seam_at(at).is_none() {
             self.save.stock.ore -= 1;
+        } else if cargo == 0 {
+            self.save.stock.drawn += 1;
         }
+        cargo
     }
 
     /// True if no more ore will reach this part, so a part load is all it will get.
