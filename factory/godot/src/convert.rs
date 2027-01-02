@@ -678,6 +678,15 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "retrofit" => Command::Retrofit(id()?),
         "undo" => Command::Undo,
         "redo" => Command::Redo,
+        "bring_blueprint" => Command::BringBlueprint {
+            name: word("name")?,
+            parts: {
+                let keys = Keys::default();
+                let parts: VarArray = get(c, "parts")?;
+                let read = |part: Variant| read_part(&part.try_to().ok()?, &keys);
+                parts.iter_shared().map(read).collect::<Option<_>>()?
+            },
+        },
         "blueprint" => Command::Blueprint { name: word("name")?, ids: ids()? },
         "stamp" => Command::Stamp {
             name: word("name")?,
