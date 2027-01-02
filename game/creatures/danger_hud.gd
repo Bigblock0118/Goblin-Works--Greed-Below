@@ -80,4 +80,6 @@ func words(hearts: Array, seen: Dictionary, deep: bool, friend_down: bool) -> St
 		return "Something is coming through the rock: %d s" % ceili(seen.warning)
 	if seen.pressure >= 50.0:
 		return "Dust falls from the roof. Something is listening."
+	if seen.calm > 0.0:
+		return "All quiet, for now."
 	return ""

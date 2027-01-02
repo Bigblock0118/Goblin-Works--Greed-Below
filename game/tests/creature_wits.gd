@@ -18,6 +18,8 @@ static func run_all(suite: SceneTree) -> void:
 	_wrecker(suite, game)
 	_stalking(suite, game)
 	_running(suite, game)
+	_manners(suite, game)
+	_waves(suite, game)
 	suite.root.remove_child(game)
 	game.queue_free()
 
@@ -103,3 +105,65 @@ static func _running(suite: SceneTree, game: Node3D) -> void:
 	den.hurt(grub, 9, 0.5, 1)
 	suite.check(grub.mood == "beaten", "one that hides can be finished off")
 	den.beasts.clear()
+
+
+## The setting for each game: attack, only hit back, or peaceful.
+static func _manners(suite: SceneTree, game: Node3D) -> void:
+	var den := Kinds._fresh(game)
+	var world: World = game.world
+	var room := Kinds._room(game)
+	var feet := room + Vector3(0.5, 0.0, 2.5)
+	var pace := func(t: float) -> Vector3: return feet + Vector3(sin(t * 2.0) * 0.4, 0.0, 0.0)
+	suite.check(den.manner == "attack", "creatures attack unless told otherwise")
+	game.creatures.next_manner()
+	suite.check(den.manner == "defend" and game.creatures.manner_words()[0] == "Only Hit Back", "the pause menu's button makes them only hit back")
+	for id: int in world.ids():  # Nothing else to go for.
+		if world.can_wedge(id):
+			world.jam(id)
+	for kind: String in Den.KINDS:
+		den.beasts.clear()
+		den.events.clear()
+		var beast := den.put_beast(kind, den.habits.foot(feet + Vector3(0, 0.5, -1.8)))
+		var left_alone := not Kinds._run(game, 6.0, pace, func() -> bool: return beast.prey != 0)
+		den.hurt(beast, 1, 0.1, 1)
+		suite.check(left_alone and Kinds._run(game, 6.0, pace, func() -> bool: return beast.prey == 1), "a %s leaves goblins be until one hits it" % kind)
+	suite.check(world.save_game(), "the game saves")
+	den.manner = "attack"
+	suite.check(world.load_game() and den.manner == "defend", "with the choice")
+	den.pressure = 80.0
+	game.creatures.next_manner()
+	suite.check(den.manner == "peaceful" and den.pressure == 0.0 and Kinds._run(game, 3.0, pace, func() -> bool: return den.beasts.is_empty()), "peaceful sends away whatever is there")
+	den.calm = 0.0
+	for i in 200:
+		den.hear(room, 30.0)
+	suite.check(den.pressure == 0.0 and not Kinds._run(game, 14.0, pace, func() -> bool: return den.warning >= 0.0 or not den.beasts.is_empty()), "and no noise wakes anything")
+	den.restore({"manner": "rude"})
+	suite.check(den.manner == "attack", "a damaged choice is the usual one")
+
+
+## Pressure, a short peak, then quiet.
+static func _waves(suite: SceneTree, game: Node3D) -> void:
+	var den := Kinds._fresh(game)
+	den.practice = AABB(Kinds._room(game) - Vector3(13, 4, 10), Vector3(24.0, 7.5, 25.0))
+	var room := Kinds._room(game)
+	den.focus = room
+	den._players = {1: room}
+	suite.check(den.crowd() == 1, "one goblin in the deep draws one creature")
+	den._players = {1: room, 2: room, 3: room + Vector3(1, 0, 0), 4: room + Vector3(0, 0, 1)}
+	suite.check(den.crowd() == Den.MOST_AT_ONCE, "four draw a few")
+	var far := room + Vector3(0, 0, 4)
+	den.calm = 0.0
+	den.warning = 0.1
+	var both := {1: far, 2: far + Vector3(1, 0, 0)}
+	var most := 0
+	for i in roundi((Den.NEXT_ONE + 3.0) * 60.0):
+		den.step(Kinds.TICK, both)
+		most = maxi(most, den.beasts.size())
+	suite.check(most == 2, "two goblins get two, one after the other (%d)" % most)
+	den.beasts.clear()
+	den.put_grub(room)
+	den.hurt(den.grub, 99, 0.0, 1)
+	den.practice = AABB()
+	for i in 120:
+		den.step(Kinds.TICK, both)
+	suite.check(den.beasts.is_empty() and den.calm > Den.CALM_LEAST - 3.0 and den.calm <= Den.CALM, "then it is quiet for a while (%.0f s)" % den.calm)
