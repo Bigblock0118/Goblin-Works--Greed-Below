@@ -33,7 +33,7 @@ const PARTS := {
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
 }
-const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL, KEY_B]
+const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
@@ -42,15 +42,16 @@ const CARRIED := [
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
 const CONTROLS := [
-	["Build", [["1 to =, and B", "Choose a part"], ["Left click", "Place"], ["Right click", "Remove"],
-		["Wheel or R", "Turn"], ["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or a part's setting"],
-		[";  '", "Deck width"], ["G", "Snapping on or off"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
+	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to =, and \\", "Choose a part (enters Build Mode)"],
+		["Left click", "Place"], ["Right click", "Remove"], ["Wheel or R", "Turn (hold Shift for 5°)"],
+		["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or setting (Shift for fine)"],
+		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["H", "Next copy"]]],
-	["Dig", [["X", "Dig, hold to go on"], ["C", "Fill"], ["M", "Level to your feet"],
-		["Q", "Ramp: press at one end, then at the other"], [",  .", "Size"]]],
+	["Hand tools (B)", [["Left click", "Use active hand tool (hold to keep digging)"], ["Wheel", "Switch tool: Pickaxe, Shovel, Level, Ramp"],
+		["X, C, M, Q", "Quick-use Dig, Fill, Level, Ramp"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"],
 		["F1, F2, F3", "Go to the yard, quarry, grove"], ["F4", "Restart the quarry test"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Free the mouse"]]],
@@ -110,7 +111,7 @@ func _ready() -> void:
 
 
 static func _key_name(key: Key) -> String:
-	return {KEY_MINUS: "-", KEY_EQUAL: "="}.get(key, OS.get_keycode_string(key))
+	return {KEY_MINUS: "-", KEY_EQUAL: "=", KEY_BACKSLASH: "\\"}.get(key, OS.get_keycode_string(key))
 
 
 ## What a machine needs to run, such as "Runs at 10 to 40 rpm, for 10 to 40 power.". Empty for other parts.
@@ -181,7 +182,14 @@ func show_part(kind: String, shape: String) -> void:
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
-	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape].filter(func(line: String) -> bool: return line != ""))
+	_about.text = "\n".join(["BUILD MODE: " + PARTS[kind][0], PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
+
+
+func show_tool(title_text: String, hint_text_line: String) -> void:
+	if _chosen != "":
+		_chosen = ""
+		refresh_slots()
+	_about.text = "\n".join([title_text, hint_text_line])
 
 
 func show_stock(stock: Dictionary, timber: int) -> void:

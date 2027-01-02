@@ -152,6 +152,8 @@ func _process(delta: float) -> void:
 	_fanned.clear()
 	for id: int in nodes:
 		var spec := world.part(id)
+		if spec.is_empty():
+			continue
 		if spec.from != 0 and not world.part(spec.from).is_empty():
 			if spec.k == "joint":
 				_driveshaft(spec.from, id)

@@ -7,18 +7,24 @@ const Hud := preload("res://hud.gd")
 
 const REACH := 10.0
 const GRID := 0.25
+const FINE_GRID := 0.05
 const TURN := 15
-const DIG_EVERY := 0.25  # Seconds between scoops while X is held.
+const FINE_TURN := 5
+const DIG_EVERY := 0.25  # Seconds between scoops while digging.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
+const TOOLS := ["dig", "fill", "level", "ramp"]
+const TOOL_NAMES := {"dig": "Pickaxe (Dig)", "fill": "Shovel (Fill)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
 
 var world: World
 var player: CharacterBody3D
 var send: Callable  # Sends a command to the world (or to the co-op host).
 
+var build_mode := false
+var tool := "dig"
 var kind := "deck"
 var yaw := 0
 var upright := false
@@ -66,6 +72,7 @@ func _ready() -> void:
 		show_inventory(false))
 	hud.copy_picked.connect(func(title: String) -> void:
 		blueprint = title
+		build_mode = true
 		message = "Holding %s. Press J to paste it." % title
 		show_inventory(false))
 
@@ -79,7 +86,7 @@ func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> v
 	_ghosts.add_child(mesh)
 
 
-func aim() -> void:
+func aim(force_build := false) -> void:
 	candidate = {}
 	aimed_id = 0
 	aimed_tag = ""
@@ -95,6 +102,9 @@ func aim() -> void:
 	aimed_tag = hit.collider.get_meta("tag", "")
 	hit_point = hit.position
 	hit_normal = hit.normal
+	if not build_mode and not force_build:
+		problem = ""
+		return
 	var body := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 	var command := {"c": "place", "k": kind, "p": Vector3.ZERO, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": aimed_id}
 	# Gears mesh and shafts line up by themselves.
@@ -119,10 +129,11 @@ func aim() -> void:
 		var at: Vector3 = sides[normal] + normal * extent
 		if snap:
 			# Line up with the part being built on. Parts are rarely on the world's own grid.
+			var grid := FINE_GRID if Input.is_physical_key_pressed(KEY_SHIFT) else GRID
 			var centre := world.pose(aimed_id).origin if aimed_id != 0 else Vector3.ZERO
 			for axis in 3:
 				if absf(normal[axis]) < 0.5:
-					at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], GRID)
+					at[axis] = centre[axis] + snappedf(at[axis] - centre[axis], grid)
 		command.p = at
 		candidate = command
 		problem = world.place_problem(command)
@@ -154,7 +165,7 @@ func _sides() -> Dictionary:
 
 
 func try_place() -> void:
-	aim()
+	aim(true)
 	if problem != "":
 		message = problem
 		return
@@ -256,10 +267,40 @@ func _dig() -> void:
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
 
 
+func _use_tool() -> void:
+	match tool:
+		"dig": _dig()
+		"fill":
+			if _on_land():
+				_do({"c": "fill", "p": hit_point, "size": dig_size})
+		"level":
+			if _on_land():
+				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
+		"ramp":
+			if not _on_land():
+				pass
+			elif ramp_from == Vector3.INF:
+				ramp_from = hit_point
+				message = "Ramp starts here. Click its other end (right click cancels)."
+			else:
+				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
+				ramp_from = Vector3.INF
+
+
 func _draw_preview() -> void:
 	for child in _ghosts.get_children():
 		_ghosts.remove_child(child)
 		child.queue_free()
+	if not build_mode and aimed_tag == "land":
+		var marker := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = dig_size
+		sphere.height = dig_size * 2.0
+		marker.mesh = sphere
+		marker.material_override = _mark if tool != "fill" else _good
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.position = hit_point
+		_ghosts.add_child(marker)
 	if not candidate.is_empty():
 		var spec := _candidate_spec()
 		if problem == "" or not _just_told():
@@ -419,7 +460,8 @@ func _physics_process(delta: float) -> void:
 	aim()
 	_draw_preview()
 	_next_dig -= delta
-	if _next_dig <= 0.0 and Input.is_physical_key_pressed(KEY_X) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	var digging_held := Input.is_physical_key_pressed(KEY_X) or (not build_mode and tool == "dig" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	if _next_dig <= 0.0 and digging_held and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_dig()
 	_message_left -= delta
 	_next_push -= delta
@@ -430,12 +472,17 @@ func _physics_process(delta: float) -> void:
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
 	hud.show_stock(world.stock(), world.timber_left())
-	hud.show_part(kind, shape_text())
+	if build_mode:
+		hud.show_part(kind, shape_text())
+	else:
+		hud.show_tool("HAND TOOLS: %s   (%.1f m wide)" % [TOOL_NAMES[tool], dig_size * 2.0],
+				"Left click: use tool   •   Wheel: switch tool   •   , . : size   •   B: Build Mode")
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 
 
-## Takes a part in hand, at its usual size.
+## Takes a part in hand, at its usual size, and enters Build Mode.
 func hold(part: String) -> void:
+	build_mode = true
 	kind = part
 	var size: Vector3 = World.KINDS[kind].size
 	length = size.x
@@ -464,7 +511,8 @@ func shape_text() -> String:
 	elif kind == "deck":
 		size = "%.1f x %.1f m   " % [length, width]
 	var cost := World.cost_of({"k": kind, "len": length, "wid": width})
-	return "%s%s%s   turned %d°   snapping %s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, "on" if snap else "off"]
+	var snap_text := "fine" if snap and Input.is_physical_key_pressed(KEY_SHIFT) else ("on" if snap else "off")
+	return "%s%s%s   turned %d°   snapping %s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text]
 
 
 ## What a click would do here, or why it can't.
@@ -489,13 +537,34 @@ func message_text() -> String:
 func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button != null and button.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var turn_step := FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN
 		match button.button_index:
-			MOUSE_BUTTON_LEFT: try_place()
+			MOUSE_BUTTON_LEFT:
+				if build_mode:
+					try_place()
+				else:
+					aim()
+					_use_tool()
 			MOUSE_BUTTON_RIGHT:
-				aim()
-				_do({"c": "remove", "ids": selected.duplicate() if aimed_id in selected else [aimed_id]})
-			MOUSE_BUTTON_WHEEL_UP: yaw = posmod(yaw + TURN, 360)
-			MOUSE_BUTTON_WHEEL_DOWN: yaw = posmod(yaw - TURN, 360)
+				if build_mode:
+					aim()
+					_do({"c": "remove", "ids": selected.duplicate() if aimed_id in selected else [aimed_id]})
+				elif ramp_from != Vector3.INF:
+					ramp_from = Vector3.INF
+					message = "Ramp cancelled."
+				elif tool == "dig" and aimed_tag == "land":
+					aim()
+					_do({"c": "fill", "p": hit_point, "size": dig_size})
+			MOUSE_BUTTON_WHEEL_UP:
+				if build_mode:
+					yaw = posmod(yaw + turn_step, 360)
+				else:
+					tool = TOOLS[posmod(TOOLS.find(tool) - 1, TOOLS.size())]
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if build_mode:
+					yaw = posmod(yaw - turn_step, 360)
+				else:
+					tool = TOOLS[posmod(TOOLS.find(tool) + 1, TOOLS.size())]
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
 		if hud.is_open():
@@ -518,20 +587,24 @@ func press(code: Key, ctrl := false) -> void:
 			show_inventory(false)
 		return
 	match code:
-		KEY_R: yaw = posmod(yaw + TURN, 360)
+		KEY_B:
+			build_mode = not build_mode
+			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES[tool]
+		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
 		KEY_TAB: show_inventory(true)
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_SEMICOLON, KEY_APOSTROPHE:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
 			var wide := code in [KEY_SEMICOLON, KEY_APOSTROPHE]
+			var size_step := 0.1 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.5
 			if aimed_id != 0:
 				_do({"c": "adjust", "id": aimed_id, "dir": direction, "wide": wide})
 			elif wide:
-				width = clampf(width + direction * 0.5, 0.5, 6.0)
+				width = clampf(width + direction * size_step, 0.5, 6.0)
 			else:
 				var limits: Array = World.LENGTHS.get(kind, [0.5, 8.0])
-				length = clampf(length + direction * 0.5, limits[0], limits[1])
+				length = clampf(length + direction * size_step, limits[0], limits[1])
 		KEY_L:
 			if link_from == 0:
 				link_from = aimed_id
@@ -589,15 +662,20 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
 			else:
 				_do({"c": "collect", "id": aimed_id}, "Collected.")
-		KEY_X: _dig()
+		KEY_X:
+			tool = "dig"
+			_dig()
 		KEY_C:
+			tool = "fill"
 			if _on_land():
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
 		KEY_M:
+			tool = "level"
 			if _on_land():
 				# At the height you stand on, so it also cuts a level way into a slope.
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
 		KEY_Q:
+			tool = "ramp"
 			if not _on_land():
 				pass
 			elif ramp_from == Vector3.INF:
