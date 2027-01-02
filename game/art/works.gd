@@ -37,6 +37,8 @@ static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniL
 
 ## The ground that the people who work here have spoiled, as [what stands there, where, how wide].
 static func _soil(parent: Node3D, spots: Array, height: Callable) -> void:
+	if not height.is_valid():
+		return  # There is no land to mark.
 	for spot: Array in spots:
 		Grime.trodden(parent, spot[1], spot[2], height)
 		if spot[0] in ["hoist", "crane"]:
