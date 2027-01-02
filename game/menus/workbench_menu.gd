@@ -39,16 +39,6 @@ const GOOD_FOR := {
 const TOOL_KEYS := ["pick", "axe", "shovel", "mallet", "wrench", ""]
 const STATION_NAMES := {"pocket": "by hand", "workbench": "at a Field Workbench", "anvil": "at a Blacksmith Anvil"}
 
-const KITS := [
-	{"id": 1, "title": "Water & Wind Power Kit", "parts": "Waterwheel, Windmill, Pulley, Clutch, Slat Belt, Sawmill, Lumberjack Camp", "timber": 6, "iron": 1},
-	{"id": 2, "title": "Winch, Lift & Steam Kit", "parts": "Winch, Sheave, Ram, Tipper, Rail, Mine Cart, Docking Clamp, Hauler, Pump, Water Pipe, Steam Boiler", "timber": 8, "iron": 2},
-	{"id": 3, "title": "Gears & Heavy Forge Kit", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers, Bellows, Blast Furnace", "timber": 8, "iron": 2},
-	{"id": 4, "title": "Auto-Miner", "parts": "Automated Quarry Miner", "timber": 10, "iron": 3},
-	{"id": 5, "title": "Mechanical Controls Kit", "parts": "Lever, Trip Plate, Governor, Linkage, Timer", "timber": 6, "iron": 2},
-]
-
-## A part that stands for each kit, for its picture.
-const KIT_PICTURES := ["wheel", "winch", "gear", "miner", "lever"]
 const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "lumber_camp", "sawmill", "trip_hammer"]
 
 const SKETCHBOOK := [
@@ -225,8 +215,12 @@ func _state(entry: Dictionary, have: Dictionary) -> Dictionary:
 		if rec.station == "workbench" and not _has_bench or rec.station == "anvil" and not _has_anvil:
 			out.blocked = "Stand near a %s to make it" % ("Field Workbench" if rec.station == "workbench" else "Blacksmith Anvil")
 	elif entry.has("kit"):
-		out.cost = {"timber": entry.kit.timber, "iron": entry.kit.iron}
-		out.done = world != null and bool(world.kit_unlocked(int(entry.kit.id)))
+		var group := _asks(entry.kit)
+		for good: Array in group.goods:
+			out.cost[good[0]] = int(good[1])
+		out.done = bool(group.open)
+		if not Unlocks.earned(group):
+			out.blocked = Unlocks.deed(group)
 	else:
 		out.cost = {}
 		var size: Vector3 = World.KINDS[entry.key].size
@@ -237,6 +231,14 @@ func _state(entry: Dictionary, have: Dictionary) -> Dictionary:
 		if world != null and not bool(world.kind_unlocked(entry.key)):
 			out.blocked = "Locked"
 	return out
+
+
+## What a group of machines asks for, and how far the crew is.
+func _asks(kit: int) -> Dictionary:
+	for group: Dictionary in world.unlocks() if world != null else []:
+		if int(group.kit) == kit:
+			return group
+	return {"goods": [], "open": false, "deed": "", "done": 0, "needed": 0}
 
 
 ## Parts cost nothing in a free build. Recipes and kits are charged for everywhere.
@@ -257,6 +259,9 @@ func refresh() -> void:
 		var free := _is_free(entry, have)
 		if state.done:
 			pocket.say_instead("Have it" if entry.has("rec") else "Unlocked")
+		elif entry.has("kit") and state.blocked != "":
+			var group := _asks(entry.kit)
+			pocket.say_instead("%d of %d" % [group.done, group.needed] if int(group.needed) > 1 else "Not yet", UiKit.SOFT)
 		else:
 			pocket.show_costs(state.cost.keys().map(func(id: String) -> Array:
 				return [_picture(id), state.cost[id] if free else int(have.get(id, 0)), state.cost[id]]))
@@ -282,7 +287,9 @@ func _tell(key: String) -> void:
 		under = state.blocked
 	elif entry.has("rec"):
 		under = "Made " + STATION_NAMES[entry.rec.station]
-	elif not entry.has("kit"):
+	elif entry.has("kit"):
+		under = "It still needs these" if not _enough(state.cost, have) else "Ready to unlock"
+	else:
 		under = "Free here. In a campaign it costs this" if free else "Set it down where you want it"
 	if key == wanted:
 		under = "Your next job. " + under
@@ -391,7 +398,7 @@ func _make() -> void:
 	var how := on_craft if entry.has("rec") else on_unlock
 	if not how.is_valid():
 		return
-	var err := str(how.call(chosen, _has_bench, _has_anvil) if entry.has("rec") else how.call(int(entry.kit.id)))
+	var err := str(how.call(chosen, _has_bench, _has_anvil) if entry.has("rec") else how.call(int(entry.kit)))
 	_told = err if err != "" else "Made it!" if entry.has("rec") else "Unlocked!"
 	_told_color = UiKit.GOOD if err == "" else UiKit.BAD
 	if err == "":
@@ -462,8 +469,12 @@ func _build_ui() -> void:
 	for kind: String in STATIONS:
 		var part: Array = load("res://hud.gd").PARTS[kind]
 		_add(grids[3], {"key": kind, "group": 3, "title": part[0], "image": kind, "text": part[1], "more": ""})
-	for i in KITS.size():
-		_add(grids[4], {"key": "kit:%d" % KITS[i].id, "group": 4, "kit": KITS[i], "title": KITS[i].title, "image": KIT_PICTURES[i], "text": "Lets you build: %s." % KITS[i].parts, "more": "Timber Iron ingots"})
+	for kit: int in Unlocks.GROUPS:
+		var group: Dictionary = Unlocks.GROUPS[kit]
+		_add(grids[4], {"key": "kit:%d" % kit, "group": 4, "kit": kit, "title": group.title, "image": group.part, "text": "%s
+
+Lets you build: %s." % [group.why, group.parts],
+			"more": "Timber Iron ingots Copper Brass Brick Limestone Silver Crystal"})
 
 	_go.focus_mode = Control.FOCUS_NONE
 	_go.pressed.connect(_make)

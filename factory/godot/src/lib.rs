@@ -6,7 +6,8 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
+use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, market, meters::Doing, orders, parts::*, porters,
+    unlocks::{self, Deed, unlock}};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -42,7 +43,11 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Op
         kits.insert(part.kind.kit());
     }
     kits.remove(&0);
-    let paid = kits.iter().filter_map(|&kit| kit_cost(kit)).fold((0, 0), |sum, kit| (sum.0 + kit.0, sum.1 + kit.1));
+    let mut paid = VarDictionary::new();
+    for &(good, count) in kits.iter().filter_map(|&kit| unlock(kit)).flat_map(|unlock| unlock.goods) {
+        let so_far = paid.get(good).and_then(|n| n.try_to::<i64>().ok()).unwrap_or(0);
+        paid.set(good, so_far + count);
+    }
     vdict! {
         "parts" => count,
         "timber" => cost.timber,
@@ -51,8 +56,7 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Op
         "fittings" => cost.fittings,
         "mechanisms" => cost.mechanisms,
         "kits" => &kits.into_iter().collect::<Array<i64>>(),
-        "kit_timber" => paid.0,
-        "kit_iron" => paid.1,
+        "kit_goods" => &paid,
         "stronger" => stronger,
     }
 }
@@ -321,6 +325,10 @@ impl GoblinFactory {
             self.mirror_all();
         } else {
             self.nothing_lent();
+            // `data` may be the handed-out dictionaries, changed in place. Note what they say now.
+            for at in 0..self.mirrors.len() {
+                self.refresh(at);
+            }
             self.mirror_extras(true);
         }
         true
@@ -339,6 +347,54 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// What can be sold and bought, or {} until buyers come: {coin, offers: [{offer, buyer, good, price, full,
+    /// have, always (or null if belts don't carry it)}], supplies: [{what, count, price}], hire (the
+    /// price of room for one more goblin, or 0 if nobody is left)}. See rules/src/market.rs.
+    #[func]
+    fn market(&self) -> VarDictionary {
+        let world = &self.world;
+        if !world.orders_open() {
+            return VarDictionary::new();
+        }
+        let offers = market::OFFERS.iter().enumerate().map(|(i, offer)| {
+            let always = if offer.cargo < 0 { Variant::nil() } else { world.sells_always(i).to_variant() };
+            vdict! { "offer" => i as i64, "buyer" => offer.buyer, "good" => offer.good, "price" => world.price(i),
+            "full" => offer.coin, "have" => world.good_left(offer.good), "always" => &always }
+        });
+        let supplies = market::SUPPLIES.iter().map(|&(what, count, price)| {
+            vdict! { "what" => what, "count" => count, "price" => price }
+        });
+        let hire = if world.save().stock.hired < market::HIRES { world.hire_price() } else { 0 };
+        vdict! { "coin" => world.save().stock.coin, "offers" => &offers.collect::<Array<VarDictionary>>(),
+        "supplies" => &supplies.collect::<Array<VarDictionary>>(), "hire" => hire }
+    }
+
+    /// What each group of machines asks for: {kit, open, goods: [[good, needed, had]], deed, done, needed}.
+    /// `deed` is "" if it only wants goods. See rules/src/unlocks.rs, and game/unlocks.gd for the words.
+    #[func]
+    fn unlocks(&self) -> Array<VarDictionary> {
+        let world = &self.world;
+        let tell = |unlock: &unlocks::Unlock| {
+            let goods: VarArray = unlock
+                .goods
+                .iter()
+                .map(|&(good, count)| varray![good, count, world.unlock_has(good)].to_variant())
+                .collect();
+            let (done, needed) = unlock.deed.map_or((0, 0), |deed| world.deed_done(deed));
+            let deed = match unlock.deed {
+                None => "",
+                Some(Deed::PickUp(_)) => "pick_up",
+                Some(Deed::CrushAlone(_)) => "crush_alone",
+                Some(Deed::Deliver(_)) => "deliver",
+                Some(Deed::Orders(_)) => "orders",
+                Some(Deed::Order(_)) => "order",
+            };
+            vdict! { "kit" => unlock.kit, "open" => world.kit_unlocked(unlock.kit), "goods" => &goods,
+            "deed" => deed, "done" => done, "needed" => needed }
+        };
+        unlocks::UNLOCKS.iter().map(tell).collect()
     }
 
     /// Every order: {id, done, active, wants: [[cargo, count, had so far]], crew, cables, steel}.
@@ -525,6 +581,18 @@ impl GoblinFactory {
     fn cart_ride(&self, id: i64) -> Vector2 {
         let (far, climb) = self.world.cart_ride(id);
         Vector2::new(far as f32, climb as f32)
+    }
+
+    /// How fast a mine cart rolls with goblins on it, in metres a second along its own X axis.
+    #[func]
+    fn cart_speed(&self, id: i64) -> f64 {
+        self.world.cart_speed(id)
+    }
+
+    /// Keeps ridden carts rolling on a guest's computer until the host says more.
+    #[func]
+    fn glide(&mut self, delta: f64) {
+        self.world.glide(delta);
     }
 
     /// How fast a hauler goes, in metres a second, and how far its front wheels are turned, in radians.
@@ -930,6 +998,29 @@ impl GoblinFactory {
     #[func]
     fn batter(&mut self, id: i64) -> bool {
         self.wedge(|world| world.batter(id))
+    }
+
+    /// What a thief could take from a machine: (kind of cargo, how much). Nothing is (0, 0).
+    #[func]
+    fn tempting(&self, id: i64) -> Vector2i {
+        self.world.tempting(id).map_or(Vector2i::ZERO, |(cargo, count)| Vector2i::new(cargo as i32, count as i32))
+    }
+
+    /// What a thief has: (kind of cargo, how much).
+    #[func]
+    fn loot(&self) -> Vector2i {
+        let stock = &self.world.save().stock;
+        Vector2i::new(stock.loot_cargo as i32, stock.loot as i32)
+    }
+
+    #[func]
+    fn swipe(&mut self, id: i64, most: i64) -> bool {
+        self.wedge(|world| world.swipe(id, most))
+    }
+
+    #[func]
+    fn return_loot(&mut self, actor: i64) -> bool {
+        self.wedge(|world| world.return_loot(actor))
     }
 
     /// Places joined to `from` by open tunnel, `least` to `most` metres away along it.

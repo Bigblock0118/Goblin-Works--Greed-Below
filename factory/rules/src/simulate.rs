@@ -29,6 +29,7 @@ impl World {
         self.pull_rods(delta);
         self.respin();
         self.step_hydraulics_and_boilers(delta);
+        self.step_riders(delta);
         for at in 0..self.save.machines.len() {
             if self.part_at(at).kind.drives() {
                 self.drive(at, delta);
@@ -39,6 +40,7 @@ impl World {
         }
         self.step_workers(delta);
         self.step_orders(delta);
+        self.step_market(delta);
     }
 
     fn step_hydraulics_and_boilers(&mut self, delta: f64) {
@@ -176,13 +178,17 @@ impl World {
             return;
         }
         if self.ungrounded(at) || self.track_undermined(at) {
-            self.state_mut(at).status = Status::Says(NO_GROUND);
+            let state = self.state_mut(at);
+            (state.speed, state.status) = (0.0, Status::Says(NO_GROUND));
             return;
         }
         if self.is_jammed(self.save.machines[at].id) {
             let state = self.state_mut(at);
             state.status = Status::Says(GRUB_JAM);
             state.speed = 0.0;
+            return;
+        }
+        if self.roll_cart(at, delta) {
             return;
         }
         let Part { kind, .. } = *self.part_at(at);
@@ -441,6 +447,7 @@ impl World {
                         let state = self.state_mut(at);
                         state.input -= recipe.input_count;
                         state.output += recipe.output_count;
+                        self.save.stock.crushed_alone += recipe.input_count;
                     }
                     Status::Says("crushing")
                 }
@@ -1001,6 +1008,6 @@ impl World {
     }
 }
 
-fn move_toward(from: f64, to: f64, by: f64) -> f64 {
+pub(crate) fn move_toward(from: f64, to: f64, by: f64) -> f64 {
     if (to - from).abs() <= by { to } else { from + (to - from).signum() * by }
 }
