@@ -67,6 +67,8 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 	game.player.position = o + Vector3(0, 12.1, -14)
 	await suite.frames(10)
 	var grizzle: Node = game.view._npcs["grizzle"]
+	# Stood still, or it can stroll out of the crater again before it is measured.
+	grizzle._wait = 10.0
 	var before: float = grizzle.to_global(grizzle._pos).y
 	var dug := w.execute({"c": "dig", "p": grizzle.to_global(grizzle._pos), "size": 2.0})
 	await suite.frames(90)
