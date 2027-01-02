@@ -36,7 +36,7 @@ const PARTS := {
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
-	"miner": ["Miner", "Digs whatever ore it stands on. Iron goes to a crusher, copper and silver to a smelter, coal and limestone to a furnace. The quarry pit runs out. The lean seam by the creek and the deep ones don't. Needs a belt."],
+	"miner": ["Miner", "Digs the ore it stands on. A belt from a waterwheel turns it, and the ore leaves by its spout."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed iron ore, or copper or silver ore as it is, into ingots with charcoal and passes them to a chest. Burns charcoal or coal that a belt brings, then your stock."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
@@ -688,6 +688,8 @@ func _make_hotbar() -> void:
 	bottom.add_child(_dialogue_box)
 	_about_box.add_theme_constant_override("separation", -4)
 	_about_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # Long ones ran off both sides of the screen.
+	_about.custom_minimum_size.x = 860
 	for label: Label in [_about_title, _about]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.025, 0.9))

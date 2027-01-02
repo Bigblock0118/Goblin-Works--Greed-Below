@@ -191,7 +191,7 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 ## Every piece of a part that moves on its own, or that stands still while the rest moves.
 const PIECES := ["hauler_bed", "cart_bed", "winch_still", "winch_moving", "winch_moving_silk", "clutch_still", "clutch_moving", "lever_still", "lever_moving",
 	"trip_still", "trip_moving", "linkage_still", "linkage_moving", "timer_still", "timer_moving", "windmill_moving", "dock_still", "dock_moving",
-	"crusher_still", "crusher_moving", "crusher_moving_back", "flap_gate_still", "flap_gate_moving"]
+	"crusher_still", "crusher_moving", "crusher_moving_back", "flap_gate_still", "flap_gate_moving", "miner_spout"]
 
 
 static func piece(title: String, size := Vector3.ONE) -> Mesh:

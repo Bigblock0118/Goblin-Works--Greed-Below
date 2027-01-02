@@ -16,10 +16,12 @@ const MOVING := {
 	"crushing_rollers": [["front", Vector3(0, -0.06, 0.2)], ["back", Vector3(0, -0.06, -0.2)]],
 	"pump": [["beam", Vector3(0.14, 0.34, 0)]],
 	"bellows": [["leaf", Vector3(0.3, 0.02, 0)], ["folds", Vector3(0, -0.055, 0)]],
-	"miner": [["drill", Vector3(0.26, -0.06, 0)]],
+	"miner": [["drill", Vector3.ZERO]],
 }
 ## The way the miner's drill points.
-const DRILL := Vector3(0.41, -0.912, 0)
+const DRILL := Vector3.DOWN
+## What the miner's spout turns about. miner_view.gd points it at whatever takes the ore.
+const SPOUT := Vector3(0, 0.38, 0)
 
 
 static func draws(kind: String) -> bool:
@@ -34,6 +36,9 @@ static func whole(kit: Worn, kind: String, size: Vector3) -> void:
 	for each: Array in MOVING.get(kind, []):
 		kit.here.origin = each[1]
 		moving(kit, kind, each[0])
+	if kind == "miner":
+		kit.here.origin = SPOUT
+		moving(kit, kind, "spout")
 	kit.here = Transform3D.IDENTITY
 
 
@@ -68,6 +73,7 @@ static func moving(kit: Worn, kind: String, piece: String) -> void:
 		"leaf": _leaf(kit)
 		"folds": _folds(kit)
 		"drill": _drill(kit)
+		"spout": _spout(kit)
 
 
 # ------------------------------------------------------------ Shared pieces
@@ -432,59 +438,78 @@ static func _hopper(kit: Worn, size: Vector3) -> void:
 	kit.pipe(Vector3(-0.07, -0.24, 0.3), Vector3(0.07, -0.24, 0.3), 0.014, "iron_bar", 8)
 
 
+## Read from the ground up: the auger goes into the ore, a belt turns it by any of the four axle ends,
+## it lifts the ore through the copper pipe, and the spout on top lets it out.
 static func _miner(kit: Worn) -> void:
-	for z: float in [-0.34, 0.34]:
-		_sill(kit, Vector3(-0.49, -0.44, z), Vector3(0.49, -0.44, z), 0.13, 0.115)
+	for z: float in [-0.38, 0.38]:
+		_sill(kit, Vector3(-0.49, -0.44, z), Vector3(0.49, -0.44, z), 0.12, 0.115)
 		for x: float in [-0.44, 0.44]:
-			kit.band(Vector3(x, -0.44, z), X, Y, 0.13, 0.115, 0.045)
-		for x: float in [-0.33, 0.3]:
-			_post(kit, Vector3(x, -0.38, z), Vector3(x, 0.28, z), 0.095)
-			kit.strap(Vector3(x, 0.19, z + signf(z) * 0.053), Vector3(x, 0.36, z + signf(z) * 0.053), 0.06, Z * signf(z))
-		kit.bar(Vector3(-0.43, 0.325, z), Vector3(0.43, 0.325, z), 0.1, 0.095, Y, "oak_beam", 0.008, "oak_end")
-		kit.bar(Vector3(-0.28, -0.34, z), Vector3(-0.02, 0.27, z), 0.055, 0.055, Z, "oak_beam", 0.005, "oak_end")
-	for x: float in [-0.33, 0.3]:
-		kit.bar(Vector3(x, -0.35, -0.42), Vector3(x, -0.35, 0.42), 0.1, 0.07, Y, "oak_beam", 0.007, "oak_end")
-		# Iron cradles for the boiler.
-		kit.bar(Vector3(x * 0.72, -0.245, -0.31), Vector3(x * 0.72, -0.245, 0.31), 0.07, 0.05, Y, "iron_plate", 0.002)
-	kit.soot = 0.32
-	# The copper boiler, hooped and riveted, black round its stack.
-	kit.turned(Vector3(-0.42, 0.02, 0), X, [Vector2(0, 0), Vector2(0.015, 0.1), Vector2(0.045, 0.18), Vector2(0.09, 0.23), Vector2(0.14, 0.25), Vector2(0.6, 0.25), Vector2(0.65, 0.22), Vector2(0.68, 0.14), Vector2(0.69, 0)], "copper_plate", 30, 0.002)
-	for x: float in [-0.25, -0.03, 0.17]:
-		kit.hoop(Vector3(x, 0.02, 0), X, 0.262, 0.045, 0.014, "iron_bar", 30)
-		for i in 14:
-			var out := Vector3(0, cos(i * TAU / 14), sin(i * TAU / 14))
-			kit.rivet(Vector3(x, 0.02, 0) + out * 0.262, out, "iron_bar", 0.009)
-	kit.soot = 0.7
-	kit.turned(Vector3(-0.14, 0.24, 0), Y, [Vector2(0, 0.1), Vector2(0.02, 0.095), Vector2(0.03, 0.06), Vector2(0.19, 0.052), Vector2(0.2, 0.075), Vector2(0.245, 0.08), Vector2(0.25, 0.05), Vector2(0.1, 0.04)], "iron_plate", 18)
-	kit.soot = 0.0
-	# A gauge glass and a valve at the back, and a pipe to the drill.
-	kit.turned(Vector3(-0.42, 0.06, 0), -X, [Vector2(0, 0.065), Vector2(0.03, 0.065), Vector2(0.035, 0.05), Vector2(0.03, 0)], "brass", 20)
-	kit.pipe(Vector3(0.05, 0.25, 0.12), Vector3(0.05, 0.31, 0.12), 0.018, "brass", 10)
-	kit.hoop(Vector3(0.05, 0.32, 0.12), Y, 0.035, 0.01, 0.008, "iron_bar", 12)
-	kit.pipe(Vector3(0.05, 0.285, 0.12), Vector3(0.28, 0.285, 0.1), 0.016, "copper_plate", 10)
-	kit.pipe(Vector3(0.28, 0.29, 0.1), Vector3(0.28, 0.05, 0.07), 0.016, "copper_plate", 10)
-	kit.turned(Vector3(0.26, -0.06, 0) - DRILL * 0.06, DRILL, [Vector2(0, 0), Vector2(0, 0.13), Vector2(0.03, 0.17), Vector2(0.1, 0.17), Vector2(0.1, 0.08)], "iron_plate", 20)
-	for i in 6:
-		var way := Basis(DRILL, i * TAU / 6) * Z
-		kit.nut(Vector3(0.26, -0.06, 0) + way * 0.168 + DRILL * 0.005, way, 0.014)
+			kit.band(Vector3(x, -0.44, z), X, Y, 0.12, 0.115, 0.045)
+		for x: float in [-0.37, 0.37]:
+			_post(kit, Vector3(x, -0.38, z), Vector3(x * 0.86, 0.2, z * 0.86), 0.09)
+			kit.strap(Vector3(x * 0.88, 0.1, z * 0.87 + signf(z) * 0.05), Vector3(x * 0.86, 0.28, z * 0.86 + signf(z) * 0.052), 0.055, Z * signf(z))
+		kit.bar(Vector3(-0.42, 0.24, z * 0.86), Vector3(0.42, 0.24, z * 0.86), 0.095, 0.09, Y, "oak_beam", 0.008, "oak_end")
+		# The rails that carry the bearings.
+		kit.bar(Vector3(-0.36, -0.1, z * 0.94), Vector3(0.36, -0.1, z * 0.94), 0.07, 0.085, Y, "oak_beam", 0.006, "oak_end")
+	for x: float in [-0.37, 0.37]:
+		kit.bar(Vector3(x, -0.36, -0.44), Vector3(x, -0.36, 0.44), 0.09, 0.07, Y, "oak_beam", 0.007, "oak_end")
+		kit.bar(Vector3(x * 0.94, -0.1, -0.36), Vector3(x * 0.94, -0.1, 0.36), 0.07, 0.085, Y, "oak_beam", 0.006, "oak_end")
+	for z: float in [-0.17, 0.17]:  # Two bars hold the pipe up.
+		kit.bar(Vector3(-0.0, 0.24, z * 2.1), Vector3(0.0, 0.24, z * 0.62), 0.07, 0.06, Y, "oak_beam", 0.004, "oak_end")
+	# The iron gear case, and an axle end on each side for a belt to turn.
+	kit.grease = 0.5
+	kit.turned(Vector3(0, -0.1, 0), Y, [Vector2(0, 0.06), Vector2(0, 0.17), Vector2(0.03, 0.19), Vector2(0.15, 0.19), Vector2(0.18, 0.17), Vector2(0.18, 0.1)], "iron_plate", 24, 0.002)
+	kit.grease = 0.0
+	for side in 4:
+		var way := Basis(Y, side * PI / 2) * X
+		kit.pipe(way * 0.17, way * 0.495, 0.026, "iron_ingot", 14)
+		kit.turned(way * 0.17, way, [Vector2(0, 0.07), Vector2(0.03, 0.07), Vector2(0.035, 0.045), Vector2(0.06, 0.04), Vector2(0.06, 0)], "iron_bar", 16)
+		_bearing(kit, way * 0.355, way, 0.09)
+		for i in 2:
+			var out := Basis(Y, side * PI / 2 + 0.5 + i * 0.57) * X
+			kit.rivet(Vector3(0, -0.01, 0) + out * 0.19, out, "iron_bar", 0.012)
+	# The pipe that the ore comes up, and the ring that the spout turns on.
+	kit.turned(Vector3(0, 0.15, 0), Y, [Vector2(0, 0.1), Vector2(0, 0.135), Vector2(0.02, 0.14), Vector2(0.04, 0.115), Vector2(0.21, 0.115), Vector2(0.22, 0.14), Vector2(0.235, 0.14), Vector2(0.235, 0.09)], "copper_plate", 26, 0.002)
+	kit.hoop(Vector3(0, 0.26, 0), Y, 0.122, 0.035, 0.012, "iron_bar", 24)
+	# What it has thrown up round the hole.
+	for i in 11:
+		var angle := i * TAU / 11 + kit._luck.randf_range(-0.2, 0.2)
+		var big := kit._luck.randf_range(0.022, 0.05)
+		kit.stone(Vector3(cos(angle), 0, sin(angle)) * kit._luck.randf_range(0.19, 0.27) + Vector3(0, -0.5 + big * 0.75, 0), Vector3(big, big * 0.7, big * 0.85), "iron_ore" if i % 2 == 0 else "loose_rock", 0.5, 0.15, Basis(Y, angle), 3)
 
 
 static func _drill(kit: Worn) -> void:
-	# An auger: a core with a cutting thread wound down it to the point.
-	kit.turned(Vector3.ZERO, DRILL, [Vector2(0, 0.07), Vector2(0.1, 0.06), Vector2(0.38, 0.022), Vector2(0.43, 0)], "iron_ingot", 14)
+	# An auger: a core with a cutting thread wound down it to the point, and the wheel that turns it.
+	kit.turned(Vector3(0, -0.06, 0), DRILL, [Vector2(0, 0.055), Vector2(0.3, 0.045), Vector2(0.4, 0.025), Vector2(0.43, 0)], "iron_ingot", 14)
+	kit.grease = 0.6
+	kit.cog(Vector3(0, 0.115, 0), Y, 0.25, 0.035, 22, "iron_bar", 0.0, 5)
+	kit.grease = 0.0
 	var side := Z
 	var ahead := DRILL.cross(side)
-	var steps := 54
+	var steps := 66
 	for i in steps:
 		var f := i / float(steps)
 		var g := (i + 1) / float(steps)
-		var a := f * TAU * 4.0
-		var b := g * TAU * 4.0
-		var far_a := lerpf(0.15, 0.03, f)
-		var far_b := lerpf(0.15, 0.03, g)
-		var from := (side * cos(a) + ahead * sin(a)) * far_a * 0.72 + DRILL * (0.06 + f * 0.33)
-		var to := (side * cos(b) + ahead * sin(b)) * far_b * 0.72 + DRILL * (0.06 + g * 0.33)
-		kit.bar(from, to, far_a * 0.56, 0.014, DRILL, "iron_bar", 0.0)
+		var a := f * TAU * 3.5
+		var b := g * TAU * 3.5
+		var far_a := lerpf(0.17, 0.05, smoothstep(0.55, 1.0, f))
+		var far_b := lerpf(0.17, 0.05, smoothstep(0.55, 1.0, g))
+		var from := (side * cos(a) + ahead * sin(a)) * far_a * 0.68 + DRILL * (0.13 + f * 0.33)
+		var to := (side * cos(b) + ahead * sin(b)) * far_b * 0.68 + DRILL * (0.13 + g * 0.33)
+		kit.bar(from, to, far_a * 0.62, 0.014, DRILL, "iron_bar", 0.0)
+
+
+## An open trough that leans out over the edge, along -z.
+static func _spout(kit: Worn) -> void:
+	kit.turned(Vector3(0, -0.005, 0), Y, [Vector2(0, 0.15), Vector2(0.018, 0.155), Vector2(0.025, 0.13), Vector2(0.085, 0.12), Vector2(0.095, 0.0)], "iron_plate", 22, 0.002)
+	var back := Vector3(0, 0.02, -0.08)
+	var lip := Vector3(0, -0.045, -0.47)
+	kit.bar(back, lip, 0.19, 0.014, Y, "iron_plate", 0.001)
+	for x: float in [-1.0, 1.0]:
+		var aside := X * x * 0.1
+		kit.bar(back + aside + Y * 0.035, lip + aside + Y * 0.035, 0.022, 0.085, Y, "oak_board", 0.003, "oak_end")
+		for f: float in [0.35, 0.85]:
+			kit.nut(back.lerp(lip, f) + aside + X * x * 0.011 + Y * 0.035, X * x, 0.011)
 
 
 # ------------------------------------------------------------ Power and heat
