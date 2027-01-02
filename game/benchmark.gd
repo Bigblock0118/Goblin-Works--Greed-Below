@@ -75,6 +75,8 @@ const CLOSE_UPS := [
 var game: Node  # main.gd
 var pictures_only := false
 var quit_when_done := false  # For running one thing after another.
+var step := ""  # "2/5" when "Run all measurements.bat" runs this as one of several steps.
+var _stamp := ""
 var seconds := 15.0  # Measured in each place.
 var settle := 3.0  # Let a place load before measuring it.
 var quality := "high"
@@ -114,6 +116,8 @@ func _ready() -> void:
 			only = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
+		elif arg.begins_with("--step="):
+			step = arg.get_slice("=", 1)
 		elif arg == "--quit":
 			quit_when_done = true
 		elif arg == "--pictures":
@@ -293,7 +297,9 @@ func _process(_delta: float) -> void:
 	var place: Dictionary = views()[_place]
 	var length: float = seconds * float(place.get("time", 1.0))
 	_clock += minf(ms, 100.0) / 1000.0  # A long stall mustn't skip past what comes after it.
-	_label.text = "Benchmark %d/%d: %s. Leave the mouse and keyboard alone. Esc stops it." % [_place + 1, views().size(), place.name]
+	_label.text = "%s%s, place %d of %d: %s. Leave the mouse and keyboard alone. Esc stops." % [
+		"" if step == "" else "Step %s. " % step.replace("/", " of "), "Pictures" if pictures_only else "Benchmark",
+		_place + 1, views().size(), place.name]
 	if pictures_only:
 		game.builder.hud.visible = false
 		_label.visible = _clock < settle - 0.5  # Out of the way before the picture.
@@ -310,6 +316,8 @@ func _process(_delta: float) -> void:
 	var picture := "%02d_%s.png" % [_place + 1, str(place.name).to_lower().replace(" ", "_")]
 	if not _pictures.has(picture) and DisplayServer.get_name() != "headless":
 		_pictures[picture] = get_viewport().get_texture().get_image()
+		if pictures_only:
+			_write_pictures()  # Nothing is being timed, so keep each one as it is taken.
 		_last_usec = 0  # Taking it stalls the graphics card, which is not the game's doing.
 		return
 	if pictures_only:
@@ -330,6 +338,10 @@ func _process(_delta: float) -> void:
 		result.merge({"place": place.name, "load_ms": _load_ms, "draw_calls": _draws / _frames.size(),
 			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size(), "long_frames": worst_of(_long), "longest_load": _load})
 		results.append(result)
+		# Kept after every place, so that stopping early loses nothing. The stall is not timed.
+		report = {"computer": _computer(), "results": results}
+		_write(text_of(report))
+		_write_pictures()
 		_next_place()
 
 
@@ -425,18 +437,8 @@ func _finish() -> void:
 	report = {"computer": _computer(), "results": results}
 	var text := "Pictures taken on %s.\n" % report.computer.graphics_card if pictures_only else text_of(report)
 	_label.visible = true
-	_folder = OS.get_executable_path().get_base_dir().path_join("benchmark-results") if OS.has_feature("template") \
-		else ProjectSettings.globalize_path("user://benchmark-results")
-	var stamp: String = str(report.computer.date).replace(":", "-").replace(" ", "_")
-	if not _save(_folder, stamp, text):
-		_folder = ProjectSettings.globalize_path("user://benchmark-results")  # The game's own folder is read-only.
-		_save(_folder, stamp, text)
-	var album := _folder.path_join("pictures_" + stamp)
-	if not _pictures.is_empty():
-		DirAccess.make_dir_recursive_absolute(album)
-		for file: String in _pictures:
-			(_pictures[file] as Image).save_png(album.path_join(file))
-		_pictures.clear()
+	_write(text)
+	_write_pictures()
 	print(text)
 	print("Saved to %s" % _folder)
 	_backdrop.visible = true
@@ -447,6 +449,31 @@ func _finish() -> void:
 	finished.emit(report)
 	if (quit_when_done or DisplayServer.get_name() == "headless") and get_tree().current_scene == game:
 		get_tree().quit(0)
+
+
+## Writes the report, under the same name each time it is called in one run.
+func _write(text: String) -> void:
+	if _stamp == "":
+		_stamp = str(report.computer.date).replace(":", "-").replace(" ", "_")
+		_folder = OS.get_executable_path().get_base_dir().path_join("benchmark-results") if OS.has_feature("template") \
+			else ProjectSettings.globalize_path("user://benchmark-results")
+	if not _save(_folder, _stamp, text):
+		_folder = ProjectSettings.globalize_path("user://benchmark-results")  # The game's own folder is read-only.
+		_save(_folder, _stamp, text)
+
+
+## Writes the pictures taken so far, and lets go of them. The names stay, so none is taken twice.
+func _write_pictures() -> void:
+	if _stamp == "":
+		if report.is_empty():
+			report = {"computer": _computer(), "results": results}
+		_write("Pictures taken on %s.\n" % report.computer.graphics_card)
+	var album := _folder.path_join("pictures_" + _stamp)
+	for file: String in _pictures:
+		if _pictures[file] != null:
+			DirAccess.make_dir_recursive_absolute(album)
+			(_pictures[file] as Image).save_png(album.path_join(file))
+			_pictures[file] = null
 
 
 func _save(folder: String, stamp: String, text: String) -> bool:
