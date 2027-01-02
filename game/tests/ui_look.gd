@@ -4,7 +4,7 @@ extends RefCounted
 const SCREEN := Rect2(-1, -1, 1282, 722)
 
 
-static func run(suite: SceneTree) -> void:
+static func run_all(suite: SceneTree) -> void:
 	print("-- The look of the menus and the HUD")
 	for piece: String in UiKit.PIECES:
 		suite.check(ResourceLoader.exists(UiKit.FOLDER % piece), "the picture for '%s' exists" % piece)
