@@ -6,6 +6,8 @@ const Geo := preload("res://geo.gd")
 const Den := preload("res://creatures/den.gd")
 const Depths := preload("res://creatures/depths.gd")
 const GrubView := preload("res://creatures/grub_view.gd")
+const LegsView := preload("res://creatures/legs_view.gd")
+const MarksView := preload("res://creatures/marks_view.gd")
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
 const ArmsView := preload("res://creatures/arms_view.gd")
@@ -19,6 +21,11 @@ const PRACTICE_ROOM := Vector3(-6.0, -9.0, 1.0)
 const GATE := 6.1  # How far along the passage its gate hangs.
 const PRACTICE_SPACE := AABB(Vector3(-13.0, -13.0, -10.0), Vector3(24.0, 7.5, 25.0))
 
+const WARNINGS := {
+	"stalker": "A Silk-Stalker! It's blind: stand still and it loses you. It hates steam and work-lamps.",
+	"delver": "An Ironback Delver! Step aside when it charges, so that it hits the wall. Plain oak won't stop it, iron straps (I) will.",
+}
+
 var game: Node  # main.gd
 var den := Den.new()
 var seen: Dictionary = {}  # The last picture from den.gd, here or on the host.
@@ -26,6 +33,7 @@ var seen: Dictionary = {}  # The last picture from den.gd, here or on the host.
 var _ticks := 0
 var _views: Dictionary = {}  # Creature id -> what draws it
 var _effects := ArmsView.new()
+var _marks := MarksView.new()
 var _wait := 0.0  # Seconds until this player's weapon is ready again.
 var _lid: MeshInstance3D  # On the left arm, with the skillet.
 var _lid_up := false
@@ -39,16 +47,18 @@ func _ready() -> void:
 	seen = den.picture()
 	_effects.world = game.world
 	add_child(_effects)
+	add_child(_marks)
 	add_child(_hud)
 	game.builder.strike = strike
 	game.builder.interact = interact
 	game.builder.fire = fire
 
 
-## The den and its arms hold each other, so they would never be freed.
+## The den, its arms and its habits hold each other, so they would never be freed.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		den.arms.den = null
+		den.habits.den = null
 
 
 func bind(world: RefCounted) -> void:
@@ -267,7 +277,9 @@ func _show_beasts(delta: float) -> void:
 	for beast: Dictionary in seen.beasts:
 		here[beast.id] = true
 		if not _views.has(beast.id):
-			var view := GrubView.new()
+			var view: Node3D = GrubView.new() if beast.kind == "grub" else LegsView.new()
+			if beast.kind != "grub":
+				view.kind = beast.kind
 			view.world = game.world
 			add_child(view)
 			_views[beast.id] = view
@@ -276,6 +288,7 @@ func _show_beasts(delta: float) -> void:
 		if not here.has(id):
 			_views[id].queue_free()
 			_views.erase(id)
+	_marks.show_marks(game.world, seen.get("webs", []), game.view.nodes)
 
 
 func _flinch(at: Vector3) -> void:
@@ -305,6 +318,7 @@ func _show(event: Dictionary) -> void:
 	var mine: bool = event.who == me()
 	var player: CharacterBody3D = game.player
 	var near: bool = player.position.distance_to(event.at) < 30.0
+	var who: String = Den.KINDS[event.get("kind", "grub")].short
 	match event.e:
 		"dust":
 			if near:
@@ -318,14 +332,43 @@ func _show(event: Dictionary) -> void:
 		"emerge":
 			_effects.dust(event.at)
 			_sound("blocked_machine", event.at)
+			if near and WARNINGS.has(event.get("kind", "")):
+				game.builder.message = WARNINGS[event.kind]
 		"windup":
+			_sound("wood_creaking" if event.get("kind", "") == "stalker" else "goblin_grunts", event.at)
+		"tink":
+			_sound("placing_part", event.at)
+			if mine:
+				game.builder.message = "Its plates turn that. Get behind it, or hit it while it's dazed."
+		"panic":
 			_sound("goblin_grunts", event.at)
+		"thud", "rush":
+			_sound("digging", event.at)
+			_effects.grit(event.at)
+		"batter":
+			_sound("placing_part", event.at)
+			_effects.grit(event.at)
+			if near:
+				_shake = 0.6
+		"loose":
+			_sound("wood_creaking", event.at)
+			_effects.grit(event.at)
+			if near:
+				_shake = 1.0
+				game.builder.message = "It knocked the oak loose! E sets it straight, and I straps it with iron, which holds."
+		"crash", "clank":
+			_sound("blocked_machine" if event.e == "clank" else "placing_part", event.at)
+			_effects.dust(event.at)
+			if near:
+				_shake = 1.0
+				player.add_kick(0.0, 0.03)
+				game.builder.message = "It's dazed! Hit it now."
 		"gnaw":
 			_sound("digging", event.at)
 		"jam":
 			_sound("blocked_machine", event.at)
 			if near:
-				game.builder.message = "The grub wedged a machine. Its cargo is safe. Press E on it to free it."
+				game.builder.message = "The %s %s a machine. Its cargo is safe. Press E on it to free it." % [who, "webbed" if who == "stalker" else "wedged"]
 		"freed":
 			_sound("placing_part", event.at)
 			if mine:
@@ -374,10 +417,10 @@ func _show(event: Dictionary) -> void:
 				game.builder.message = "The hammer came down on it!" if event.e == "pounded" else "Flattened! Your trap caught it."
 		"won":
 			if near:
-				game.builder.message = "The grub curls up and burrows off. The deep is quiet for now."
+				game.builder.message = "The %s has had enough and burrows off. The deep is quiet for now." % who
 		"leave":
 			if near:
-				game.builder.message = "The grub gives up and burrows away."
+				game.builder.message = "The %s gives up and burrows away." % who
 		"bite":
 			if mine:
 				var away: Vector3 = player.position - event.at

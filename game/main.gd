@@ -373,7 +373,7 @@ func start_creature_practice() -> void:
 	creatures.build_practice()
 	player.position = Geo.origin("grove") + Creatures.PRACTICE_START
 	player.rotation.y = PI * 0.5
-	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes it. Left click hits it. The lever starts a hammer that lures it, and Backspace sets the fallen gate again."
+	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes what lives here: a grub first, then a Silk-Stalker, then a Delver. Left click hits. The lever starts a hammer that lures it, and Backspace sets the fallen gate again."
 
 
 func _apply_settings() -> void:

@@ -17,6 +17,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _attack(suite)
 	await _traps(suite)
 	await _weapons(suite)
+	await load("res://tests/creature_kinds.gd").run_all(suite)
 	await _hands_on(suite)
 	await _coop(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
