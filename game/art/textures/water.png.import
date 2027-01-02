@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-
-
+uid="uid://831tulfalrvs"
+path.s3tc="res://.godot/imported/water.png-9f6769157d8282d5d03969cc2d4456bd.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,7 +12,7 @@ metadata={
 [deps]
 
 source_file="res://art/textures/water.png"
-
+dest_files=["res://.godot/imported/water.png-9f6769157d8282d5d03969cc2d4456bd.s3tc.ctex"]
 
 [params]
 

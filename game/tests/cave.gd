@@ -5,7 +5,6 @@ extends RefCounted
 static func run_all(suite: SceneTree) -> void:
 	print("-- Underground")
 	var world: RefCounted = suite.new_world()
-	world.reset()
 	var deep := Vector3i(41, -6, 14)  # A corner of the great cavern's floor.
 	var land: Array = world.land_surface(deep)[0]
 	var covered := Cave.shelter(world, land, deep)
