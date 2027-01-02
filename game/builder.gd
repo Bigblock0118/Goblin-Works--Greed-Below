@@ -1047,7 +1047,7 @@ func _draw_preview() -> void:
 			var smat: Material = null
 			if sk in ["wheel", "pulley", "clutch", "shaft", "sawmill", "trip_hammer"]:
 				smat = _socket_amber
-			elif sk in ["crusher", "smelter", "hopper", "chest", "bin", "chute", "slat_belt"]:
+			elif sk in ["crusher", "smelter", "hopper", "chest", "bin", "chute", "slat_belt", "flap_gate"]:
 				smat = _socket_green
 			elif sk in ["winch", "sheave", "ram", "hinge"]:
 				smat = _socket_tan
@@ -1267,6 +1267,8 @@ func aim_text() -> String:
 			lines.append("Not joined to the track. " + alone)
 		elif mover == 0:
 			lines.append("Put a mine cart on the first or last rail.")
+	elif spec.k == "flap_gate":
+		lines.append_array(Cargo.gate_lines(world, aimed_id, _name))
 	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k):
 		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
@@ -1304,6 +1306,8 @@ func aim_text() -> String:
 	var keys: Array[String] = []
 	if spec.k == "lever":
 		keys.append("T   pull" if world.state(aimed_id).goal == 0 else "T   push back")
+	elif spec.k == "flap_gate" and spec.rods.is_empty():
+		keys.append("T   share evenly again" if spec.set >= 2 else "T   sort out what went through last")
 	elif spec.k in PULLS or not spec.rods.is_empty():
 		pass  # A rod works it, not a hand.
 	elif spec.k == "clutch":
@@ -1364,7 +1368,7 @@ func aim_text() -> String:
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
 		keys.append("Backspace   Safe Reset")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
-		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "dock": "waits up to", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
+		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   change what it does" if spec.k == "flap_gate" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "dock": "waits up to", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k in ["timer", "dock"] else str(int(spec.set))])
 	lines.append("      ".join(keys))
 	return "\n".join(lines)
