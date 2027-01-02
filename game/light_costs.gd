@@ -2,6 +2,7 @@ extends Node
 ## Finds what each part of the picture costs on this computer. Start it with "-- --costs", and with
 ## --quality=low|medium|high (high if left out) or --windowed if you like. In a few places it switches one
 ## thing off at a time, holds the view still and compares the graphics card's time with everything on.
+## It takes about two and a half minutes. Add --full for every place and switch, about six.
 ## It plays in a sandbox and never saves.
 
 signal finished(report: Dictionary)
@@ -16,7 +17,14 @@ const PLACES := [
 	{"name": "Valley road", "feet": Vector3(130, 0.3, 47), "look": Vector3(128, 1, 38)},
 ]
 
+## What a run without --full times: the places and switches that still have something to decide.
+const SHORT_PLACES := ["Yard", "River", "Valley road"]
+const SHORT_SWITCHES := ["Smooth edges (MSAA) off", "Bounced light (SSIL)", "Reflections (SSR)", "Sun shadows",
+	"Soft-edged sun (0.5 degrees)", "Grass and stones", "Water", "Cracks with depth", "Fallen leaves and needles",
+	"Scanned road mud", "Ground edges by height", "Roads in the ground"]
+
 var game: Node  # main.gd
+var full := false
 var quality := "high"
 var windowed := false
 var step := ""  # "2/5" when "Run all measurements.bat" runs this as one of several steps.
@@ -39,6 +47,8 @@ func _ready() -> void:
 			quality = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
+		elif arg == "--full":
+			full = true
 		elif arg.begins_with("--step="):
 			step = arg.get_slice("=", 1)
 	var layer := CanvasLayer.new()
@@ -56,6 +66,22 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	game.time_of_day = NOON
 	game._last_tod = NOON
+
+
+## The places this run visits.
+func places_timed() -> Array:
+	return PLACES if full else PLACES.filter(func(p: Dictionary) -> bool: return p.name in SHORT_PLACES)
+
+
+## The switches this run tries.
+func switches_timed() -> Array:
+	return switches() if full else switches().filter(func(item: Array) -> bool: return item[0] in SHORT_SWITCHES)
+
+
+## "About 2 min 10 s", from seconds.
+static func about(left: float) -> String:
+	var whole := maxi(10, ceili(left / 10.0) * 10)
+	return "About %d s" % whole if whole < 60 else "About %d min %02d s" % [whole / 60, whole % 60]
 
 
 ## Everything that can be left out: a name, then what turns it off. Setting the quality again turns it back on.
@@ -145,13 +171,19 @@ func _run() -> void:
 	_roads = Land.material().get_shader_parameter("road_count")
 	_soft = game._daylight.sun.light_angular_distance
 	var places: Array = []
+	var visits := places_timed()
+	var items := switches_timed()
 	var began := Time.get_ticks_msec()
-	var total := PLACES.size() * switches().size()
-	var done := 0
-	var said := "%sLighting costs on %s quality. The same places and switches are timed again at each quality." % [
+	var timing := settle + seconds
+	var planned := visits.size() * (arrive + timing * (1 + 2 * items.size()))
+	var passed := 0.0  # Of the planned time. What is left is scaled by how long this much really took.
+	var said := "%sLighting costs on %s quality." % [
 		"" if step == "" else "Step %s. " % step.replace("/", " of "), quality.to_upper()]
-	for place: Dictionary in PLACES:
-		var where := "Place %d of %d: %s" % [places.size() + 1, PLACES.size(), place.name]
+	var left := func() -> String:
+		var pace := 1.0 if passed <= 0.0 else (Time.get_ticks_msec() - began) / 1000.0 / passed
+		return "%s left in this step." % about((planned - passed) * pace)
+	for place: Dictionary in visits:
+		var where := "Place %d of %d: %s" % [places.size() + 1, visits.size(), place.name]
 		_everything_on()
 		var player: CharacterBody3D = game.player
 		player.position = place.feet
@@ -159,18 +191,15 @@ func _run() -> void:
 		var way: Vector3 = place.look - (place.feet + Vector3.UP * player.STAND_EYE)
 		player.rotation.y = atan2(-way.x, -way.z)
 		player.camera.rotation.x = atan2(way.y, Vector2(way.x, way.z).length())
-		_label.text = "%s\n%s, loading. Esc stops." % [said, where]
+		_label.text = "%s\n%s, loading. %s Esc stops." % [said, where, left.call()]
 		await get_tree().create_timer(arrive).timeout
 		var rows: Array = []
-		var full := await _time()
-		var on := full
-		var items := switches()
+		var everything := await _time()
+		passed += arrive + timing
+		var on := everything
 		for i in items.size():
 			var item: Array = items[i]
-			var left := ""
-			if done > 0:
-				left = " About %d min left in this step." % ceili((Time.get_ticks_msec() - began) / 60000.0 * (total - done) / done)
-			_label.text = "%s\n%s, switch %d of %d (%s off).%s Esc stops." % [said, where, i + 1, items.size(), item[0], left]
+			_label.text = "%s\n%s, switch %d of %d (%s off). %s Esc stops." % [said, where, i + 1, items.size(), item[0], left.call()]
 			item[1].call()
 			var without := await _time()
 			_everything_on()
@@ -178,8 +207,8 @@ func _run() -> void:
 			var after := await _time()
 			rows.append({"part": item[0], "ms": (on + after) / 2.0 - without})
 			on = after
-			done += 1
-		places.append({"place": place.name, "gpu_ms": full, "parts": rows})
+			passed += 2.0 * timing
+		places.append({"place": place.name, "gpu_ms": everything, "parts": rows})
 		report = {"graphics_card": RenderingServer.get_video_adapter_name(), "quality": quality,
 			"resolution": "%dx%d" % [DisplayServer.window_get_size().x, DisplayServer.window_get_size().y], "places": places}
 		_save()  # After every place, so that stopping early keeps what is done.
