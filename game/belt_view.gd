@@ -89,6 +89,12 @@ func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, e
 		belt.path = [start.origin + start.basis.y * Models.BELT_TOP, off]
 		a = off
 		first = 1
+	var chute := Ports.way_out(spec.k, start.origin, way, _half(start, spec, way))
+	if not chute.is_empty() and chute[-1].distance_to(b) > SHORTEST * 1.5:
+		belt.path = chute
+		a = chute[-1]
+		first = chute.size() - 1
+		slides = slides and b.y < a.y  # A trough only where things would slide. Anything else gets a belt.
 	if next.k == "slat_belt":
 		b = _tip(end, next, a)
 		belt.path.append_array([b + UP * 0.1, end.origin + end.basis.y * Models.BELT_TOP])
@@ -98,15 +104,17 @@ func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, e
 		belt.long += belt.path[i].distance_to(belt.path[i + 1])
 	var p := belt.path[first]
 	var q := belt.path[first + 1]
-	var before := belt.path[0].distance_to(p) if first > 0 else 0.0
+	var before := 0.0
+	for i in first:
+		before += belt.path[i].distance_to(belt.path[i + 1])
 	var length := p.distance_to(q)
-	var out := 0.06 if spec.k == "slat_belt" else _reach(start, spec, way, 0.55)
+	var out := 0.06 if spec.k == "slat_belt" else 0.0 if first > 0 else _reach(start, spec, way, 0.55)
 	var into := 0.06 if next.k == "slat_belt" else _reach(end, next, way, 0.6)
 	if out + into > length - SHORTEST:  # Machines side by side: from one rim to the other.
 		var squeeze := maxf(0.0, length - SHORTEST) / maxf(out + into, 0.01)
 		out *= squeeze
 		into *= squeeze
-	belt.from = before + out
+	belt.from = before + out if chute.is_empty() else 0.2  # It shows once it is out from under the hood.
 	belt.to = before + length - into
 	if length < SHORTEST or spec.k == "chute":
 		belt.to = belt.long
@@ -127,7 +135,7 @@ func _make(belt: Belt, spec: Dictionary, next: Dictionary, start: Transform3D, e
 	_many(belt, "belt_frame", frames)
 	var about := turn * Basis(UP, PI)
 	_many(belt, "belt_end", [Transform3D(about, p), Transform3D(turn, p + along * run)])
-	_legs(belt, p, along, run, turn, maxf(0.35, _half(start, spec, way) - out + 0.12), maxf(0.35, _half(end, next, way) - into + 0.12))
+	_legs(belt, p, along, run, turn, 0.3 if first > 0 else maxf(0.35, _half(start, spec, way) - out + 0.12), maxf(0.35, _half(end, next, way) - into + 0.12))
 	add_slats(belt, Transform3D(turn, p), run)
 
 
