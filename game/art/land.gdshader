@@ -64,11 +64,13 @@ uniform float crack_deep = 0.28;
 varying vec3 spot;
 varying vec3 facing;
 varying vec4 kinds;
+varying float cave;  // 1 where cave.gd found a roof of land.
 
 void vertex() {
 	spot = VERTEX;
 	facing = NORMAL;
 	kinds = COLOR;
+	cave = UV.x;
 }
 
 void layer(vec3 at, sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
@@ -338,6 +340,17 @@ void fragment() {
 	bump.xz += rut_lean * 0.7 * (1.0 - pool) * close_up;
 	bump *= mix(1.35, 0.06, pool);
 	albedo = mix(albedo, vec3(0.035, 0.030, 0.024), pool * 0.88);
+	// No daylight, no moss: dark stone that drips, with thin water standing on the level floor.
+	float drip = 0.0;
+	float film = 0.0;
+	if (cave > 0.01) {
+		float grey = dot(albedo, vec3(0.3, 0.45, 0.25));
+		albedo = mix(albedo, mix(vec3(grey), albedo, 0.45) * vec3(0.74, 0.80, 0.86), cave);
+		drip = cave * smoothstep(0.70, 0.92, texture(patches, vec2(spot.x + spot.z, spot.y * 0.5) / 7.0).g);
+		film = cave * smoothstep(0.90, 0.97, up.y) * smoothstep(0.84, 0.79, texture(patches, spot.xz / 15.0).g * 0.75 + blotch * 0.25);
+		albedo *= 1.0 - drip * 0.3 - film * 0.45;
+		bump *= 1.0 - film * 0.93;
+	}
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(mix(up, vec3(0.0, 1.0, 0.0), pool) + bump), 0.0)).xyz);
 	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.15), 1.0, pool);
@@ -346,4 +359,6 @@ void fragment() {
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
 	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.55, shine), 0.11, pool);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
+	ROUGHNESS = mix(mix(ROUGHNESS, 0.38, drip), 0.07, film);
+	SPECULAR = mix(mix(SPECULAR, 0.45, drip), 0.5, film);
 }

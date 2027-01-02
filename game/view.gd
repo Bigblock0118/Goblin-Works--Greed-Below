@@ -320,6 +320,12 @@ func _place_props(site_name: String) -> void:
 	elif site_name == "cavern":
 		items = [
 			["lantern", Vector3(-3.0, -4.0, 2.0), 40.0, true],
+			# Posts that mark the way between the two tunnels.
+			["lantern", Vector3(-22.0, -4.0, 25.0), 130.0, true],
+			["lantern", Vector3(-13.0, -4.0, 17.5), -50.0, true],
+			["lantern", Vector3(8.5, -4.0, -7.0), 130.0, true],
+			["lantern", Vector3(17.0, -4.0, -18.0), -50.0, true],
+			["lantern", Vector3(25.0, -4.0, -21.5), 130.0, true],
 			["brazier_pot", Vector3(2.0, -4.0, -2.0), 0.0],
 			["ruined_gear", Vector3(6.0, -4.0, 4.0), -18.0],
 		]

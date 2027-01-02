@@ -146,12 +146,14 @@ func _make(chunk: Vector3i) -> void:
 		body.add_child(MeshInstance3D.new())
 		add_child(body)
 		_chunks[chunk] = body
+	var covered := Cave.shelter(world, surface[0], chunk)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface[0])
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
-	Undergrowth.strew(body, surface[0], chunk)
+	Undergrowth.strew(body, surface[0], chunk, covered)
+	Cave.strew(body, surface[0], chunk, covered)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:

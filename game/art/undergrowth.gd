@@ -13,7 +13,7 @@ static var _meshes: Array[Mesh] = []
 
 
 ## Strews a chunk from its own surface. `arrays` is what the chunk's mesh was made from.
-static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
+static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := PackedByteArray()) -> void:
 	for old in body.get_children():
 		if old is MultiMeshInstance3D:
 			old.queue_free()
@@ -31,6 +31,8 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		var at := points[i]
 		var up := normals[i].y
 		if up < 0.45 or soils[i].g + soils[i].r < 0.35:
+			continue
+		if not covered.is_empty() and covered[i] == 1:  # cave.gd says what lies where no daylight comes.
 			continue
 		# The same place always gets the same growth, whoever makes the chunk.
 		var luck := _hash(at)
