@@ -24,4 +24,5 @@ mod world;
 
 pub use commands::{Command, Place};
 pub use spin::Power;
+pub use walk::WaySearch;
 pub use world::{Machine, Save, Stock, Worker, World};

@@ -15,7 +15,12 @@ measures every frame. Leave the mouse and keyboard alone, and close other games 
 recording tools first. Esc stops it. At the end it shows a table, and saves it in the
 "benchmark-results" folder beside the game. Send back the newest .txt file.
 
+Under the table it lists the longest frames and what the game was doing in them.
+
 It plays in a sandbox and saves nothing of yours.
+
+To run only some places:
+  Goblinworks.exe -- --benchmark "--only=Busy quarry,Creature fight"
 
 The first run on a computer can stutter more, while the graphics driver prepares its
 shaders, so run it twice and send both.

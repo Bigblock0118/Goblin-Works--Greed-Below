@@ -106,6 +106,20 @@ impl GoblinFactory {
         out
     }
 
+    /// Starts working out these chunks in the background, first to last, in place of any asked
+    /// for earlier. Until then `land_surface` takes several milliseconds for each.
+    #[func]
+    fn make_land_ahead(&self, chunks: Array<Vector3i>) {
+        let chunks: Vec<Cell> = chunks.iter_shared().map(|c| [c.x, c.y, c.z]).collect();
+        self.world.land().make_ahead(&chunks);
+    }
+
+    /// Whether `land_surface` will be quick for this chunk.
+    #[func]
+    fn land_is_ready(&self, chunk: Vector3i) -> bool {
+        self.world.land().is_ready([chunk.x, chunk.y, chunk.z])
+    }
+
     /// Chunks that changed since this was last asked.
     #[func]
     fn take_remade(&mut self) -> Array<Vector3i> {

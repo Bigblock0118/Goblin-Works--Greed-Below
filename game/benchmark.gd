@@ -3,18 +3,21 @@ extends Node
 ## itself, measures every frame and writes a report. It plays in a sandbox and never saves, so the
 ## player's saves and settings stay as they were.
 ##
-## More flags: --seconds=<per place>, --quality=low|medium|high (high if left out), --windowed.
+## More flags: --seconds=<per place>, --quality=low|medium|high (high if left out), --windowed,
+## --only=<places, with commas between>.
 
 signal finished(report: Dictionary)
 
 const Geo := preload("res://geo.gd")
 const Examples := preload("res://examples.gd")
 const Creatures := preload("res://creatures/creatures.gd")
+const Watch := preload("res://benchmark_watch.gd")
 
 const SAVE := "user://goblinworks_benchmark.json"
 const BUILD_INFO := "res://build_info.json"  # Written when a playtest copy is made.
 const NOON := 0.45
 const TARGET_FPS := 60.0
+const LONGEST := 8  # Long frames of each place that the report explains.
 
 ## Where each measurement looks from: the player's feet and what they look at, moved through in turn.
 const PLACES := [
@@ -37,6 +40,8 @@ var seconds := 15.0  # Measured in each place.
 var settle := 3.0  # Let a place load before measuring it.
 var quality := "high"
 var windowed := false
+var only := ""
+var _watch := Watch.new()
 var results: Array[Dictionary] = []
 var report: Dictionary = {}
 
@@ -44,6 +49,7 @@ var _place := -1
 var _clock := 0.0
 var _last_usec := 0
 var _frames := PackedFloat32Array()
+var _long: Array[Dictionary] = []  # What happened in the frames that missed the target.
 var _draws := 0.0
 var _gpu := 0.0
 var _cpu := 0.0
@@ -61,6 +67,8 @@ func _ready() -> void:
 			settle = minf(settle, seconds)
 		elif arg.begins_with("--quality=") and arg.get_slice("=", 1) in ["low", "medium", "high"]:
 			quality = arg.get_slice("=", 1)
+		elif arg.begins_with("--only="):
+			only = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
 	process_physics_priority = -10  # Before the game reads the time of day.
@@ -76,6 +84,7 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 5)
 	layer.add_child(_label)
+	add_child(_watch)
 	_start.call_deferred()
 
 
@@ -95,6 +104,7 @@ func _start() -> void:
 	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[quality]
 	vp.scaling_3d_scale = 0.75 if quality == "low" else 1.0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	game.warm_up.again()
 	_next_place()
 
 
@@ -104,12 +114,16 @@ func _next_place() -> void:
 		_finish()
 		return
 	var place: Dictionary = PLACES[_place]
+	if only != "" and not place.name in only.split(","):
+		_next_place()
+		return
 	match str(place.get("build", "")):
 		"factory": _build_factory()
 		"creatures": _build_creatures()
 	_clock = 0.0
 	_last_usec = 0
 	_frames.clear()
+	_long.clear()
 	_draws = 0.0
 	_gpu = 0.0
 	_cpu = 0.0
@@ -172,15 +186,19 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var ms := 0.0 if _last_usec == 0 else (now - _last_usec) / 1000.0
 	_last_usec = now
+	var what := _watch.take(ms)
 	var place: Dictionary = PLACES[_place]
 	var length: float = seconds * float(place.get("time", 1.0))
 	_clock += minf(ms, 100.0) / 1000.0  # A long stall mustn't skip past what comes after it.
 	_label.text = "Benchmark %d/%d: %s. Leave the mouse and keyboard alone. Esc stops it." % [_place + 1, PLACES.size(), place.name]
-	if _clock < settle:
+	if _clock < settle or not game.warm_up.is_done():
 		_load_ms = maxf(_load_ms, ms)
 		_move(0.0)
 		return
 	if ms > 0.0:
+		if ms > 1000.0 / TARGET_FPS:
+			what["at"] = _clock - settle
+			_long.append(what)
 		var vp := get_viewport().get_viewport_rid()
 		_frames.append(ms)
 		_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
@@ -190,9 +208,16 @@ func _process(_delta: float) -> void:
 	if _clock >= settle + length and not _frames.is_empty():
 		var result := summary(_frames)
 		result.merge({"place": place.name, "load_ms": _load_ms, "draw_calls": _draws / _frames.size(),
-			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size()})
+			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size(), "long_frames": worst_of(_long)})
 		results.append(result)
 		_next_place()
+
+
+## The longest few, longest first.
+static func worst_of(frames: Array[Dictionary]) -> Array[Dictionary]:
+	var out := frames.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.ms > b.ms)
+	return out.slice(0, LONGEST)
 
 
 ## Frame times in milliseconds to the numbers in the report. The "low" figures are the frame rate of
@@ -261,6 +286,13 @@ static func text_of(data: Dictionary) -> String:
 		elif not stutter.is_empty():
 			verdict = "60 fps on average everywhere, but with stutters under it: %s." % names.call(stutter)
 		lines.append_array(["", verdict, "Weakest place: %s." % worst.place])
+	var long := PackedStringArray()
+	for r: Dictionary in data.results:
+		for frame: Dictionary in r.get("long_frames", []).slice(0, 3):
+			long.append("%-20s %5.1f s in: %s" % [r.place, frame.at, Watch.text_of(frame)])
+	if not long.is_empty():
+		lines.append_array(["", "The longest frames over %.1f ms, and what took the time:" % (1000.0 / TARGET_FPS)])
+		lines.append_array(long)
 	return "\n".join(lines) + "\n"
 
 
