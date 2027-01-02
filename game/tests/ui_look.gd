@@ -50,6 +50,10 @@ static func run_all(suite: SceneTree) -> void:
 	for page in 2:
 		hud._turn_to(page)
 		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
+	hud.cost_of_part = func(_kind: String) -> String: return "2 timber (have 12), 4 flint (have 20), 2 rope (have 1), 2 iron fittings (have 0), 2 iron mechanisms (have 0)"
+	hud._turn_to(0)
+	hud._point("trip_hammer")
+	await _fits(suite, hud._inventory, "inventory with a long parts list")
 	hud.close()
 	hud.show_part("beam", "4 m")
 	hud.show_quarry(true, 3, 60, 30, 61.0, {"bottleneck": "No quarry line built yet"})

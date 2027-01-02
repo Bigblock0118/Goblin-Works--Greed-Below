@@ -13,7 +13,7 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 
 ## Stock id, name for more than one, and the picture the HUD has of it.
-const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "fiber", "fiber"], ["pitch", "pitch", "pitch"], ["timber", "timber", "timber"],
+const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "reeds", "fiber"], ["pitch", "pitch", "pitch"], ["timber", "timber", "timber"],
 	["rope", "rope", "rope"], ["iron", "ingots", "iron"], ["fittings", "fittings", "fittings"], ["mechanisms", "mechanisms", "mechanisms"], ["torches", "torches", "torches"]]
 
 const KITS := [
@@ -256,6 +256,8 @@ func _show_stock(amounts: Dictionary) -> void:
 		words.add_child(_label(amounts[item[0]], 16, TEXT))
 		words.add_child(_label(str(item[1]).capitalize(), 13, SOFT))
 		one.add_child(words)
+		one.tooltip_text = Guide.about(item[0], GoblinFactory.catalog().get("craft_recipes", []))
+		one.mouse_filter = Control.MOUSE_FILTER_STOP
 		_stock_row.add_child(one)
 
 
@@ -352,7 +354,8 @@ func _recipe_cost_text(rec: Dictionary) -> String:
 	var out: Array[String] = []
 	var cost := _recipe_cost(rec)
 	for id: String in cost:
-		out.append("%d %s" % [cost[id], "stick" if cost[id] == 1 and id == "sticks" else id.replace("_", " ")])
+		var called: String = "reeds" if id == "fiber" else id.replace("_", " ")
+		out.append("%d %s" % [cost[id], "stick" if cost[id] == 1 and id == "sticks" else called])
 	return ", ".join(out)
 
 

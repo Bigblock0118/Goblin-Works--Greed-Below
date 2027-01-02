@@ -1090,7 +1090,7 @@ impl World {
             missing.push(format!("{} flint/cobble", rec.flint - self.flint_left()));
         }
         if self.save.stock.fiber < rec.fiber {
-            missing.push(format!("{} fiber", rec.fiber - self.save.stock.fiber));
+            missing.push(format!("{} reeds", rec.fiber - self.save.stock.fiber));
         }
         if self.save.stock.pitch < rec.pitch {
             missing.push(format!("{} pitch", rec.pitch - self.save.stock.pitch));
