@@ -47,7 +47,6 @@ var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
 var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
 var _mist_mat: StandardMaterial3D
-var _smoke_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
@@ -103,31 +102,29 @@ func _get_water_mat() -> ShaderMaterial:
 
 
 func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
+	if not is_mist:
+		return SiteFx.smoke(at, amount)
 	if _mist_mat == null:
 		_mist_mat = StandardMaterial3D.new()
 		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
-		_smoke_mat = StandardMaterial3D.new()
-		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
 	var p := CPUParticles3D.new()
 	p.mesh = Models.smoke_puff()
-	p.material_override = _mist_mat if is_mist else _smoke_mat
+	p.material_override = _mist_mat
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.amount = amount
-	p.lifetime = 2.6 if is_mist else 3.4
+	p.lifetime = 2.6
 	p.position = at
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 1.6 if is_mist else 0.18
-	p.direction = Vector3(0.0, 1.0, 0.25 if is_mist else 0.08).normalized()
-	p.spread = 48.0 if is_mist else 18.0
-	p.gravity = Vector3(0.0, 0.25 if is_mist else 0.38, 0.0)
-	p.initial_velocity_min = 0.55 if is_mist else 0.65
-	p.initial_velocity_max = 1.35 if is_mist else 1.25
-	p.scale_amount_min = 1.4 if is_mist else 0.65
-	p.scale_amount_max = 3.2 if is_mist else 1.85
+	p.emission_sphere_radius = 1.6
+	p.direction = Vector3(0.0, 1.0, 0.25).normalized()
+	p.spread = 48.0
+	p.gravity = Vector3(0.0, 0.25, 0.0)
+	p.initial_velocity_min = 0.55
+	p.initial_velocity_max = 1.35
+	p.scale_amount_min = 1.4
+	p.scale_amount_max = 3.2
 	p.angular_velocity_min = -18.0
 	p.angular_velocity_max = 18.0
 	return p
@@ -299,8 +296,21 @@ func _add_brook_rocks(o: Vector3) -> void:
 		_scenery.add_child(node)
 
 
+## Stores stacked out of the way: [cluster, where from the site's middle, yaw].
+const SITE_STORES := {
+	"yard": ["stores", Vector3(22.4, 0.0, -12.0), 0.0],
+	"quarry": ["stores", Vector3(-10.4, 0.0, 25.6), 40.0],
+}
+
+
 func _place_props(site_name: String) -> void:
 	var o := Geo.origin(site_name)
+	if SITE_STORES.has(site_name):
+		var store: Array = SITE_STORES[site_name]
+		var group := SiteProps.cluster(store[0], 0)
+		group.position = o + store[1]
+		group.rotation_degrees.y = store[2]
+		_scenery.add_child(group)
 	var items: Array = []
 	if site_name == "yard":
 		items = [
@@ -421,15 +431,19 @@ func _place_props(site_name: String) -> void:
 			fire.set_meta("base_energy", 2.0)
 			body.add_child(fire)
 			_lantern_lights.append(fire)
-			body.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
+			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
+			body.add_child(SiteFx.flame(Vector3(0.0, 0.88, 0.0)))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
 		holder.position = o + item[1]
 		holder.rotation_degrees.y = item[2]
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.prop(kind)
-		holder.add_child(mesh)
+		if kind in ["barrel", "crate"]:
+			holder.add_child(SiteProps.model(kind))
+		else:
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = Models.prop(kind)
+			holder.add_child(mesh)
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
@@ -513,9 +527,9 @@ func _make_prop_body(kind: String) -> Node3D:
 	match kind:
 		"crate":
 			var b := BoxShape3D.new()
-			b.size = Vector3(0.58, 0.58, 0.58)
+			b.size = Vector3(0.58, 0.54, 0.68)
 			col.shape = b
-			col.position.y = 0.29
+			col.position.y = 0.27
 		"barrel":
 			var c := CylinderShape3D.new()
 			c.radius = 0.33
@@ -1551,6 +1565,12 @@ func _sync_parts() -> void:
 				smoke.name = "Smoke"
 				body.add_child(smoke)
 				_smelter_smoke[id] = smoke
+			elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"]:
+				var dust := SiteFx.dust(Vector3(0.0, 0.45, 0.0))
+				dust.emitting = false
+				dust.name = "Dust"
+				body.add_child(dust)
+				_smelter_smoke[id] = dust
 			elif spec.k == "steam_engine":
 				var steam := _make_puff_particles(Vector3(-0.50, 0.72, 0.0), true, 16)
 				steam.emitting = false
@@ -1671,6 +1691,8 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = int(pst.get("goal", 0)) == 1
 				elif pk == "steam_engine":
 					smoke.emitting = float(pst.get("t", 0.0)) > 0.0 and int(pst.get("cargo", 0)) >= 20
+				elif pk in ["crusher", "cam_hammer", "crushing_rollers"]:
+					smoke.emitting = str(pst.get("status", "")).contains("crushing")
 				else:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
 
