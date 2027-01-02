@@ -18,7 +18,8 @@ func build() -> ArrayMesh:
 		tool.index()  # Corners that are exactly alike are worked out once, not once for each triangle.
 		tool.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, Art.material(name))
-	mesh.shadow_mesh = shadow_of(mesh)
+	if mesh.get_surface_count() > 0:  # Worn puts its own in afterwards.
+		mesh.shadow_mesh = shadow_of(mesh)
 	return mesh
 
 
