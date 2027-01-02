@@ -4,7 +4,7 @@ use crate::{
     parts::*,
     recipes,
     spin::STUCK,
-    walk::{DROP, Gait, Ground, Trip},
+    walk::{DROP, Gait, Ground, PER_STEP, Search, Trip},
     wiring::{Path, Route},
     world::World,
 };
@@ -874,17 +874,31 @@ impl World {
                     trip.target != id
                         || trip.revision != self.revision
                         || if trip.points.is_empty() {
-                            trip.retry <= 0.0
+                            trip.search.is_none() && trip.retry <= 0.0
                         } else {
                             trip.next >= trip.points.len()
                         }
                 });
                 if stale {
-                    let points = ground.route(at, to, there).unwrap_or_default();
-                    let trip = Trip { target: id, revision: self.revision, points, next: 0, retry: 3.0 };
+                    let trip = Trip {
+                        target: id,
+                        revision: self.revision,
+                        search: Some(Search::new(at, to)),
+                        lost: trips.get(&w.id).is_some_and(|old| old.target == id && old.lost),
+                        points: Vec::new(),
+                        next: 0,
+                        retry: 3.0,
+                    };
                     trips.insert(w.id, trip);
                 }
                 let trip = trips.get_mut(&w.id).unwrap();
+                if let Some(points) =
+                    trip.search.as_mut().and_then(|search| ground.look(search, there, PER_STEP))
+                {
+                    trip.search = None;
+                    trip.lost = points.is_empty();
+                    trip.points = points;
+                }
                 trip.retry -= delta;
                 let (mut left, mut how) = (stride, Gait::Walk);
                 while left > 0.0 && trip.next < trip.points.len() {
@@ -972,7 +986,7 @@ impl World {
                 let target_pos = self.wiring.nodes[target_at].pose.origin;
                 w.status = if gated && self.unlit(target_pos, &lights) {
                     "scared of the dark — place a torch!"
-                } else if self.trips.get(&w.id).is_some_and(|trip| trip.points.is_empty()) {
+                } else if self.trips.get(&w.id).is_some_and(|trip| trip.lost) {
                     "can't find a way there"
                 } else if w.carried > 0 {
                     "hauling cargo"

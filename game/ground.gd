@@ -7,6 +7,8 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const SIDE := 8.0  # Metres across a chunk.
 const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
+const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
+const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
 const REACH := 5  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
 const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
@@ -21,6 +23,7 @@ var _litter: Array[Dictionary] = []
 var _littered: Dictionary = {}  # site -> true
 var _here := Vector3i.MAX  # The chunk the player is in.
 var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
+var _waited := 0
 var _site := ""
 var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
 var _far: ShaderMaterial
@@ -91,12 +94,24 @@ func follow(at: Vector3) -> void:
 					_chunks[chunk].queue_free()
 				_chunks.erase(chunk)
 				_waiting.erase(chunk)
+		_waited = 0
+		world.make_land_ahead(_wanted)
 	if _wanted.is_empty():
 		_open_far()
 		return
-	for chunk: Vector3i in _wanted.slice(0, PER_TICK):
-		_have(chunk)
-	_wanted = _wanted.slice(PER_TICK)
+	# Working out new land is slow, so that is done in the background, and only what is ready is made.
+	var made := 0
+	var i := 0
+	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK:
+		if world.land_is_ready(_wanted[i]):
+			_have(_wanted.pop_at(i))
+			made += 1
+		else:
+			i += 1
+	_waited = 0 if made > 0 else _waited + 1
+	if _waited > PATIENCE:
+		_waited = 0
+		_have(_wanted.pop_front())
 
 
 ## Leaves the coarse surface out exactly where the land has been made in full.
