@@ -1,0 +1,48 @@
+name: Game tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its older run. Every commit on main gets its own.
+concurrency:
+  group: game-tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  game-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "factory -> target"
+      - name: Build the factory library
+        run: sh factory/build.sh
+      - name: Get Godot
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          zip="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          from="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -sSfL --retry 3 -O "$from/$zip" -O "$from/SHA512-SUMS.txt"
+          grep -F "  $zip" SHA512-SUMS.txt | sha512sum --check --strict
+          unzip -q "$zip"
+          echo "GODOT=$PWD/${zip%.zip}" >> "$GITHUB_ENV"
+      - name: Run every game test
+        run: tools/test-game.sh "$RUNNER_TEMP/game-test-logs"
+      - name: Keep the full logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: game-test-logs
+          path: ${{ runner.temp }}/game-test-logs
+          if-no-files-found: ignore

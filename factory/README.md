@@ -41,3 +41,5 @@ godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
 ```
 
 The first needs no Godot and takes seconds. The second checks the audio and voice banks (`AUDIO RESULT: PASS`). The third is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.
+
+On Linux, `GODOT=/path/to/godot tools/test-game.sh` from the repo folder runs the second and third together. GitHub runs it, and the Rust tests, for every pull request. It picks up any file named `game/tests/run_*.gd`, but `tools/goblinworks.ps1 finish` runs only `run_tests.gd`, so put a check there, or in a file it calls, if it must run in both.
