@@ -210,6 +210,8 @@ pub struct World {
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
+    /// The way each worker is walking, by its id. Worked out again after a load.
+    pub(crate) trips: HashMap<i64, crate::walk::Trip>,
 }
 
 impl World {

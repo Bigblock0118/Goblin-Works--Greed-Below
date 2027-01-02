@@ -959,6 +959,7 @@ func _place_npcs(site_name: String) -> void:
 		var patrol: Array[Vector3] = []
 		patrol.assign(entry[5])
 		npc.setup(entry[0], o + entry[2], entry[3], entry[4], player, patrol, entry[1], voice_sys)
+		npc.world = world
 		if site_name == "yard" and entry[0] == "grizzle":
 			_yard_grizzle = npc
 		_npcs[entry[0]] = npc
@@ -1293,6 +1294,7 @@ func _sync_workers() -> void:
 			body.add_child(col)
 			var gob := Goblin.new()
 			gob.name = "Goblin"
+			gob.top_level = true  # It moves itself, so that its legs see how far it has gone.
 			var seed_v: int = int(wd.get("look_seed", 1))
 			GoblinLook.dress(gob, GoblinLook.plain().merged({"body": GoblinBody.KINDS.keys()[posmod(seed_v, GoblinBody.KINDS.size())], "skin": seed_v % 3, "shirt": (seed_v / 3) % 5}, true))
 			body.add_child(gob)
@@ -1314,8 +1316,16 @@ func _sync_workers() -> void:
 		var gob_n := body.get_node_or_null("Goblin") as Goblin
 		if gob_n != null:
 			var step_v: Vector3 = wp - prev_pos
-			var yaw_w: float = atan2(-step_v.x, -step_v.z) if step_v.length() > 0.005 else gob_n.rotation.y
-			gob_n.go(Vector3.ZERO, yaw_w)
+			var along := Vector2(step_v.x, step_v.z).length()
+			# Up or down a ladder's pace with nowhere to go along. Anything faster is a fall.
+			gob_n.climbing = along < 0.005 and absf(step_v.y) > 0.005 and absf(step_v.y) < 0.07
+			var face := step_v
+			if along < 0.005:
+				# At its post it faces what it works on.
+				var post := int(wd.get("src" if int(wd.get("role", 0)) == 2 and int(wd.get("carried", 0)) == 0 else "dst", 0))
+				face = world.pose(post).origin - wp if post != 0 and not world.part(post).is_empty() else Vector3.ZERO
+			var yaw_w: float = atan2(-face.x, -face.z) if Vector2(face.x, face.z).length() > 0.005 else gob_n.rotation.y
+			gob_n.go(wp, yaw_w)
 			gob_n.rotation.x = 0.45 if float(wd.get("nap", 0.0)) > 0.0 else 0.0
 		var lbl_n := body.get_node_or_null("Label") as Label3D
 		if lbl_n != null:

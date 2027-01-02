@@ -5,18 +5,20 @@ class_name GoblinLook
 const SAVE := "user://goblin.json"
 
 ## Skin, hair and clothes colors. The first of each is the color the goblin was painted in.
+## Keep them natural: skin like moss, clay, bark and stone, and cloth like plant dyes that have faded.
+## Saved goblins store a color by its place in the list, so add new ones at the end.
 const COLORS := {
-	"skin": [["Goblin green", Color("6fae3a")], ["Moss", Color("56703a")], ["Lime", Color("a6c936")], ["Swamp teal", Color("2f8f7c")],
-			["Cave blue", Color("4a7fb0")], ["Bruise purple", Color("8560a8")], ["Ember red", Color("b5482f")], ["Mustard", Color("c79a2e")],
-			["Ash grey", Color("8b9088")]],
-	"hair": [["Dirty brown", Color("4a4638")], ["Coal black", Color("1d1b1a")], ["Rust", Color("a04a1c")], ["Straw", Color("c9a350")],
-			["Bone white", Color("d8d2c2")], ["Copper green", Color("3f9a80")], ["Beet", Color("962f58")]],
-	"shirt": [["Old canvas", Color("9f9586")], ["Brick", Color("93392a")], ["Dusk blue", Color("3d5f86")], ["Mustard", Color("b98a2b")],
-			["Forest", Color("40683f")], ["Plum", Color("6a3f68")], ["Soot", Color("3b3a39")]],
-	"trousers": [["Mud", Color("5a5142")], ["Soot", Color("2d2c2c")], ["Navy", Color("2c405f")], ["Rust", Color("80432a")],
-			["Forest", Color("37532f")], ["Sand", Color("a08c64")]],
-	"leather": [["Brown", Color("4b3a2c")], ["Black", Color("242120")], ["Oxblood", Color("662520")], ["Tan", Color("93673a")],
-			["Bottle green", Color("2c4a38")]],
+	"skin": [["Goblin green", Color("6fae3a")], ["Moss", Color("58643c")], ["Fern", Color("7a824a")], ["Lichen", Color("787b5a")],
+			["Slate", Color("65614f")], ["Peat", Color("5f5340")], ["Clay", Color("8a6449")], ["Ochre", Color("8a7348")],
+			["Ash grey", Color("8d8670")]],
+	"hair": [["Dirty brown", Color("4a4638")], ["Coal black", Color("1d1b1a")], ["Rust", Color("7a4526")], ["Straw", Color("a68c58")],
+			["Bone white", Color("c9c3b4")], ["Iron grey", Color("6d6b66")], ["Chestnut", Color("4f2f20")]],
+	"shirt": [["Old canvas", Color("9f9586")], ["Brick", Color("7a4438")], ["Dusk blue", Color("4f5f6e")], ["Mustard", Color("94783f")],
+			["Forest", Color("4b5b42")], ["Heather", Color("665460")], ["Soot", Color("3b3a39")]],
+	"trousers": [["Mud", Color("5a5142")], ["Soot", Color("2d2c2c")], ["Navy", Color("353f4c")], ["Rust", Color("674534")],
+			["Forest", Color("3d4a36")], ["Sand", Color("8f8163")]],
+	"leather": [["Brown", Color("4b3a2c")], ["Black", Color("242120")], ["Oxblood", Color("4d2a25")], ["Tan", Color("7f6142")],
+			["Bottle green", Color("343f36")]],
 }
 ## Each runs from -1 to 1, and 0 is the goblin as it was modelled.
 const SHAPES: Array[String] = ["ears", "nose", "head", "belly", "height"]
