@@ -13,6 +13,7 @@ mod haul;
 mod history;
 pub mod layout;
 mod links;
+mod loot;
 pub mod market;
 pub mod maths;
 pub mod meters;
