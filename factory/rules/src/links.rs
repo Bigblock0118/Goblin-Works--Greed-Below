@@ -1,5 +1,7 @@
 //! How parts connect: what a link does, when it is refused, and the links made for you as you build.
 use crate::{
+    goods::{COAL, LIMESTONE, plural},
+    recipes,
     commands::{Change, Outcome, ensure},
     maths::{Vec3, overlap, segment_hits, vec3},
     parts::*,
@@ -95,11 +97,51 @@ impl World {
             let wanted: Vec<&str> = a.kind.feeds().iter().map(|kind| kind.name()).collect();
             return Err(format!("A {} feeds: {}.", a.kind.name(), wanted.join(", ")));
         }
+        if a.kind == Kind::Miner
+            && let Some(at) = self.find(from)
+            && !self.miner_feeds(at, b.kind)
+        {
+            let ore = self.ore_at(self.place_of(at));
+            return Err(match ore {
+                0 => format!("Iron ore has to be crushed before a {} can use it.", b.kind.title()),
+                _ => format!("A {} has no use for {}.", b.kind.title(), plural(ore)),
+            });
+        }
+        if a.kind == Kind::FlapGate {
+            return self.plan_outlet(from, to);
+        }
         if a.kind != Kind::Bin && b.kind != Kind::Bin {
             let (Some(a_at), Some(b_at)) = (self.find(from), self.find(to)) else { return Err(two.into()) };
             self.route(a_at, b_at).map_err(|why| capitalized(&why.to_string()) + ".")?;
         }
         Ok(vec![self.change(from, |part| part.to = to)])
+    }
+
+    /// True if this kind of machine can use what a miner digs where it stands.
+    fn miner_feeds(&self, miner: usize, kind: Kind) -> bool {
+        let ore = self.ore_at(self.place_of(miner));
+        match kind {
+            Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => ore == 0,
+            Kind::Smelter => recipes::smelts(ore).is_some() || ore == COAL,
+            Kind::BlastFurnace => recipes::smelts(ore).is_some() || matches!(ore, COAL | LIMESTONE),
+            Kind::SteamEngine => ore == COAL,
+            Kind::Chest => ore != 0,
+            _ => true,
+        }
+    }
+
+    /// Gives a flap gate its first or second outlet.
+    fn plan_outlet(&self, gate: Id, to: Id) -> Plan {
+        let (Some(at), Some(end), Some(part)) = (self.find(gate), self.find(to), self.part(gate)) else {
+            return Ok(Vec::new());
+        };
+        let near = self.route(at, end).is_ok();
+        ensure(near, "A flap gate drops things into what is within 3 m and no higher. Put a belt or chute there.")?;
+        if [part.to, part.alt].contains(&to) {
+            return Ok(vec![self.change(gate, |_| ())]);
+        }
+        ensure(part.to == 0 || part.alt == 0, "Both outlets are in use. Press O on the flap gate to clear them.")?;
+        Ok(vec![self.change(gate, |part| if part.to == 0 { part.to = to } else { part.alt = to })])
     }
 
     /// Which of two parts would turn the other, if a belt can run between them.
@@ -612,7 +654,8 @@ impl World {
             // What these make goes into the shared stock until a player links them to something.
             let by_choice = |kind: Kind| matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::SteamEngine);
             let stocks = by_choice(part.kind) || part.kind == Kind::TripHammer;
-            if part.to != 0 || part.kind.feeds().is_empty() || stocks {
+            let full = part.to != 0 && (part.kind != Kind::FlapGate || part.alt != 0);
+            if full || part.kind.feeds().is_empty() || stocks {
                 continue;
             }
             let target = self.nearest(source, |world, to| {
@@ -620,7 +663,11 @@ impl World {
                 let auto_ok =
                     !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
                 let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok && !by_choice(kind);
-                takes && concerns(to) && world.will_reach(from, to)
+                let used = part.kind != Kind::Miner || world.miner_feeds(from, kind);
+                let again = part.to == world.save.machines[to].id;
+                // A gate must not send things back to what fills it.
+                let gate = part.kind == Kind::FlapGate || kind == Kind::FlapGate;
+                takes && used && !again && concerns(to) && world.will_reach(from, to) && !(gate && world.leads_to(to, from))
             });
             if let Some(target) = target {
                 self.join(source, target);

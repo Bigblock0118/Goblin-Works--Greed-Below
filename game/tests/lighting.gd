@@ -10,6 +10,7 @@ static func run_all(suite: SceneTree) -> void:
 	_day(suite)
 	_works(suite)
 	_undergrowth(suite)
+	_rocks(suite)
 	_trees(suite)
 
 
@@ -69,6 +70,21 @@ static func _undergrowth(suite: SceneTree) -> void:
 				on_road += 1 if near.distance_to(Vector2(at.x, at.z)) < 1.9 else 0
 		body.free()
 	suite.check(grown > 500 and on_road == 0, "turf and stones grow beside the road, not on it (%d, %d on it)" % [grown, on_road])
+
+
+static func _rocks(suite: SceneTree) -> void:
+	var solid := true
+	for i in Rocks.COUNT:
+		var boulder := Rocks.boulder(i)
+		var bulk: ConvexPolygonShape3D = boulder.get_child(1).shape
+		var box := Rocks.mesh(i).get_aabb()
+		solid = solid and bulk.points.size() >= 8 and absf(maxf(box.size.x, box.size.z) - Rocks.WIDE[i]) < 0.01 and box.position.y < 0.0
+		boulder.free()
+	suite.check(solid, "every boulder is as wide as it says, a little sunk, and can be bumped into")
+	var light := true
+	for i in Rocks.STONES:
+		light = light and Rocks.stone(i).surface_get_array_index_len(0) / 3 < 300
+	suite.check(light, "loose stones have under 300 triangles")
 
 
 static func _trees(suite: SceneTree) -> void:

@@ -1,5 +1,6 @@
 //! What belts, bins, carts and porters carry, and the fuel that furnaces keep beside their ore.
 //! Every item is in one place: on a belt, in a machine, in a porter's hands, or in the shared stock.
+use crate::flap;
 use crate::parts::{Id, Kind, State};
 use crate::recipes;
 use crate::wiring::Node;
@@ -40,6 +41,11 @@ pub fn plural(cargo: i64) -> &'static str {
         PLANKS => "planks",
         _ => "ore",
     }
+}
+
+/// Which ore a furnace has in it. Old saves don't say, and those could only hold iron.
+pub(crate) fn furnace_ore(state: &State) -> i64 {
+    if matches!(state.cargo, IRON | 3 | 6) { state.cargo } else { 1 }
 }
 
 /// The place in `State::hold` where a furnace keeps something it doesn't smelt.
@@ -110,17 +116,16 @@ impl World {
     /// What a machine passes on.
     pub(crate) fn out_cargo(&self, at: usize) -> i64 {
         let (kind, state) = (self.part_at(at).kind, self.state_at(at));
-        if let Some(recipe) = recipes::machine_recipe(kind) {
-            return recipe.output_cargo;
-        }
         match kind {
-            Kind::Miner => 0,
-            Kind::BlastFurnace => if state.goal == 1 { STEEL } else { IRON },
+            Kind::BlastFurnace if state.goal == 1 => STEEL,
+            Kind::Smelter | Kind::BlastFurnace => recipes::smelts(furnace_ore(state)).unwrap_or(IRON),
             Kind::Kiln => CHARCOAL,
             Kind::Sawmill => PLANKS,
             Kind::TripHammer => if state.goal == 1 { MECHANISMS } else { FITTINGS },
             Kind::Chest => in_chest(state),
-            _ => state.cargo,
+            kind if flap::mixes(kind) => state.kind_of(0),
+            // A miner notes what its seam gives.
+            _ => recipes::machine_recipe(kind).map_or(state.cargo, |recipe| recipe.output_cargo),
         }
     }
 
@@ -138,21 +143,32 @@ impl World {
         }
         let same_or_empty =
             (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
+        if matches!(part.kind, Kind::Smelter | Kind::BlastFurnace) {
+            let room = held < if part.kind == Kind::Smelter { 4 } else { 8 };
+            if state.goal == 1 && part.kind == Kind::BlastFurnace {
+                return cargo == IRON && room;
+            }
+            // One kind at a time, until the last of its ingots has left.
+            let empty = held == 0 && state.output == 0 && state.belt.is_empty();
+            return room && recipes::smelts(cargo).is_some() && (empty || furnace_ore(state) == cargo);
+        }
         if let Some(recipe) = recipes::machine_recipe(part.kind) {
             return cargo == recipe.input_cargo && held < recipe.max_input;
         }
         match part.kind {
+            // These take a mixture.
+            Kind::Chute | Kind::SlatBelt => held + state.output < 4,
+            Kind::FlapGate => held < flap::HOLDS,
             Kind::Chest => {
                 cargo >= IRON && (held == 0 || in_chest(state) == cargo) && held < part.set as i64
             }
-            Kind::BlastFurnace => cargo == (if state.goal == 1 { IRON } else { 1 }) && held < 8,
             Kind::TripHammer => cargo == IRON && held < 4,
             Kind::Kiln => matches!(cargo, TIMBER | PLANKS) && held < 4,
             Kind::Sawmill => cargo == TIMBER && held < 6,
             Kind::SteamEngine => matches!(cargo, CHARCOAL | COAL) && held < 4,
             Kind::Bin => same_or_empty && held < part.set as i64 && self.can_load(at),
             Kind::Hopper => same_or_empty && held < part.set as i64,
-            Kind::Chute | Kind::SlatBelt | Kind::Tipper => same_or_empty && held + state.output < 4,
+            Kind::Tipper => same_or_empty && held + state.output < 4,
             _ => false,
         }
     }
@@ -170,7 +186,9 @@ impl World {
             state.input += if cargo == COAL { 2 } else { 1 };
             return;
         }
-        if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
+        if flap::mixes(kind) {
+            state.line_up(cargo);
+        } else if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
             state.cargo = cargo;
         }
         state.input += 1;
@@ -269,7 +287,7 @@ impl World {
                 Kind::Smelter | Kind::BlastFurnace | Kind::SteamEngine => {
                     return if self.save.stock.charcoal > 0 { CHARCOAL } else { COAL };
                 }
-                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => next = to,
+                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper | Kind::FlapGate => next = to,
                 _ => break,
             }
         }
@@ -298,10 +316,13 @@ impl World {
         let out = self.out_cargo(at);
         let mut goods = vec![(out, state.belt.len() as i64)];
         match kind {
+            _ if flap::mixes(kind) => goods = state.mixture().map(|cargo| (cargo, 1)).collect(),
             Kind::Kiln | Kind::Sawmill => goods.extend([(TIMBER, state.input), (out, state.output)]),
             Kind::TripHammer => goods.push((out, state.output)),
+            Kind::Miner => goods.push((out, state.output)),
             Kind::SteamEngine => goods = vec![(CHARCOAL, state.input)],
             Kind::Smelter | Kind::BlastFurnace => {
+                goods.extend([(furnace_ore(state), state.input), (out, state.output)]);
                 goods.extend([(CHARCOAL, state.hold[0]), (COAL, state.hold[1]), (LIMESTONE, state.hold[2])]);
             }
             _ if crate::meters::carries(kind) => goods.push((out, state.input + state.output)),

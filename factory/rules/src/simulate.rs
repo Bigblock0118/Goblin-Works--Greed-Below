@@ -1,5 +1,6 @@
 //! What happens as time passes.
 use crate::{
+    flap,
     maths::Vec3,
     parts::*,
     recipes,
@@ -397,13 +398,15 @@ impl World {
                     why
                 } else if !self.ore_left(spot) {
                     Status::Says("seam empty")
-                } else if output >= 4 {
+                } else if output >= 4 || self.holds_other_ore(at, spot) {
                     Status::Says("output full")
                 } else {
                     let pace = self.layout.seam_at(spot).map_or(1.0, |seam| seam.pace);
                     if self.job_done(at, delta * self.runs_at(at).abs() * pace, 5.0) {
-                        self.take_ore(spot);
-                        self.state_mut(at).output += 1;
+                        let cargo = self.take_ore(spot);
+                        let state = self.state_mut(at);
+                        state.cargo = cargo;
+                        state.output += 1;
                     }
                     Status::Says("mining")
                 }
@@ -552,6 +555,7 @@ impl World {
                     Status::Holding { ore: total, room: 4, cargo: self.state_at(at).cargo }
                 }
             }
+            Kind::FlapGate => self.tip_flap(at, delta),
             Kind::SlatBelt => {
                 if let Some(why) = self.stopped(at) {
                     why
@@ -678,9 +682,16 @@ impl World {
         self.state_mut(at).status = status;
         if let Some(to) = self.wiring.nodes[at].to
             && !kind.feeds().is_empty()
+            && kind != Kind::FlapGate
         {
             self.feed(at, to, delta);
         }
+    }
+
+    /// True if a miner still has ore from another seam. It carries one kind at a time.
+    fn holds_other_ore(&self, at: usize, spot: Vec3) -> bool {
+        let state = self.state_at(at);
+        (state.output > 0 || !state.belt.is_empty()) && state.cargo != self.ore_at(spot)
     }
 
     /// True if bellows that turn blow into this furnace.
@@ -732,13 +743,17 @@ impl World {
         }
         let cargo = self.out_cargo(at);
         let accepts = self.accepts_cargo(to, cargo);
+        let mixed = flap::mixes(self.part_at(at).kind);
         if chute && self.state_at(at).belt.is_empty() {
             let state = self.state_mut(at);
-            let stock = if is_bin { &mut state.input } else { &mut state.output };
+            let ready = if is_bin { state.input } else { state.output } > 0;
             state.wait += delta;
-            if state.wait >= 0.25 && *stock > 0 && accepts {
+            if state.wait >= 0.25 && ready && accepts {
                 state.wait = 0.0;
-                *stock -= 1;
+                if mixed {
+                    state.step_out(0);
+                }
+                *if is_bin { &mut state.input } else { &mut state.output } -= 1;
                 self.deliver(to, cargo);
                 self.hold_cart(at);
                 self.hold_cart(to);
@@ -759,6 +774,9 @@ impl World {
         }
         let arrived = accepts && state.belt.first().is_some_and(|&front| front >= length);
         if arrived {
+            if mixed {
+                state.step_out(0);
+            }
             state.belt.remove(0);
         }
         let stock = if is_bin { &mut state.input } else { &mut state.output };
@@ -964,8 +982,10 @@ impl World {
                         } else {
                             let s = self.state_mut(target_at);
                             if s.output > 0 {
+                                let mixed = flap::mixes(skind);
+                                let cargo = if mixed { s.step_out(s.belt.len()) } else { out_c };
                                 s.output -= 1;
-                                Some(out_c)
+                                Some(cargo)
                             } else {
                                 None
                             }

@@ -6,6 +6,7 @@ signal part_picked(kind: String)
 signal copy_picked(title: String)
 
 const World := preload("res://world.gd")
+const Cargo := preload("res://cargo.gd")
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
 
@@ -33,14 +34,15 @@ const PARTS := {
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
-	"miner": ["Miner", "Digs iron ore and passes it to a bin or crusher. The quarry pit runs out. The lean seam by the creek and the deep ones don't. Needs a belt."],
+	"miner": ["Miner", "Digs whatever ore it stands on. Iron goes to a crusher, copper and silver to a smelter, coal and limestone to a furnace. The quarry pit runs out. The lean seam by the creek and the deep ones don't. Needs a belt."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
-	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest. Burns charcoal or coal that a belt brings, then your stock."],
+	"smelter": ["Smelter", "Turns crushed iron ore, or copper or silver ore as it is, into ingots with charcoal and passes them to a chest. Burns charcoal or coal that a belt brings, then your stock."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries raw ore, crushed ore or ingots (one kind at a time). Lifts when full and returns empty."],
 	"hopper": ["Hopper", "Buffers raw ore, crushed ore or ingots and feeds the next chute, belt or machine."],
 	"chute": ["Gravity chute", "Slides cargo downhill with no power needed. [ and ] change its length."],
-	"slat_belt": ["Powered slat belt", "Carries cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"slat_belt": ["Powered slat belt", "Carries any mixture of cargo across or uphill up to 45°. Needs a belt or driveshaft."],
+	"flap_gate": ["Flap gate", "Passes things on to two places within 3 m. Shares evenly, or press T to sort out what just went through. [ and ] change what it does, and a rod can work it."],
 	"tipper": ["Tipper coupler", "Catches a lifted bin at the top of a shaft and tips its cargo into a hopper, chute or machine."],
 	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
 	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
@@ -54,7 +56,7 @@ const PARTS := {
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
 	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
-	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your Quota Rank rises."],
+	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your charter rank rises."],
 	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
 	"windmill": ["Canvas Windmill", "60-130 power outdoors (scales with height). Gives 0 power underground."],
 	"pump": ["Water Pump", "Needs a flowing stream (Campaign) and power. Pushes 100 PSI into water pipes."],
@@ -73,7 +75,7 @@ const CATEGORIES := [
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock", "hauler"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],
-	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],
+	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt", "flap_gate"]],
 ]
 ## Stock id, name, and where it comes from or what it is for.
 const CARRIED := [
@@ -226,7 +228,7 @@ static func seam_line(seam: Dictionary) -> String:
 	if seam.is_empty():
 		return "No ore here."
 	var left := "never runs out" if seam.endless else "%d ore left" % seam.left
-	return "%s: %s, %s ore a minute" % [seam.name, left, number(float(seam.pace) * 12.0)]
+	return "%s: %s, %s %s a minute" % [seam.name, left, number(float(seam.pace) * 12.0), Cargo.NAMES[seam.cargo] if seam.cargo != 0 else "ore"]
 
 
 ## With one decimal if it needs one.

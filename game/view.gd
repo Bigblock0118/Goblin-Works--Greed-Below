@@ -25,6 +25,7 @@ var world: World
 var player: Node3D
 var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
+var main_time: Callable  # What time of day it is, from 0 to 1.
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
@@ -498,18 +499,18 @@ func _place_props(site_name: String) -> void:
 ## Loose ore that shows where a seam reaches the surface.
 func _mark_seams(site_name: String) -> void:
 	for seam in Geo.SEAMS:
-		if seam.site != site_name or seam.kind != "iron":
+		if seam.site != site_name:
 			continue
 		for part: Vector2 in [Vector2(0.2, 0.3), Vector2(0.5, 0.7), Vector2(0.75, 0.25)]:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
+				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0, Geo.ORES[seam.kind].model)
 
 
-func _add_ore_rock(at: Vector3, turn: float) -> void:
+func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
 	var ore := MeshInstance3D.new()
-	ore.mesh = Models.cargo("iron_ore")
+	ore.mesh = Models.cargo(model)
 	ore.position = at
 	ore.scale = Vector3.ONE * 1.6
 	ore.rotation_degrees.y = turn
@@ -1064,6 +1065,7 @@ func _site_steps() -> Array[Callable]:
 			out.append(_place_npcs.bind("yard"))
 			out.append(_build_yard_water.bind(Geo.origin("yard")))
 			out.append(_place_tutorial_fittings)
+			out.append(_place_chamber)
 		"quarry":
 			out.append(_place_npcs.bind("quarry"))
 			out.append(_add_rescue_goblin.bind(0, Geo.origin("quarry") + Vector3(-15.8, 0.0, -6.8), "Wedge", {"skin": 1, "shirt": 2, "hat": "pot"}))
@@ -1083,6 +1085,13 @@ func _place_tutorial_fittings() -> void:
 	var fittings := TutorialYard.new(func(gate: String) -> bool: return builder == null or builder.tutorial.gate_open(gate), _get_water_mat())
 	fittings.position = Geo.origin("yard")
 	_scenery.add_child(fittings)
+
+
+func _place_chamber() -> void:
+	var chamber := Chamber.new(func() -> float: return main_time.call() if main_time.is_valid() else 0.34,
+		func(spot: Vector3) -> bool: return world.land_distance(spot) > 0.0, load("res://art/textures/patches.jpg"))
+	chamber.position = Geo.origin("yard")
+	_scenery.add_child(chamber)
 
 
 ## The place being looked at.
@@ -1337,6 +1346,7 @@ func _show_ground() -> void:
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
+		HotPools.build(_ground, _get_water_mat())
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0
@@ -1707,6 +1717,8 @@ func _process(delta: float) -> void:
 			var out: bool = world.state(id).goal != 0
 			var lever: Node3D = nodes[id].get_node("Moving")
 			lever.position.x = move_toward(lever.position.x, 0.07 if out else 0.0, delta * 0.3)
+		elif spec.k == "flap_gate":
+			_flap(id, spec, delta)
 		elif spec.k == "dock":
 			var jaws: Node3D = nodes[id].get_node("Moving")
 			var holding: bool = str(world.state(id).status) == "holding"
@@ -1717,7 +1729,7 @@ func _process(delta: float) -> void:
 			HaulerView.roll(id, nodes[id], world, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
-		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():
+		elif spec.k in World.FEEDS and spec.k != "flap_gate" and not world.part(spec.to).is_empty():
 			_conveyor(id, spec)
 	for i in range(_laid, _moving.get_child_count()):
 		_moving.get_child(i).visible = false
@@ -1792,9 +1804,34 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_kind := Cargo.model(world.out_cargo(id))
-	for travelled: float in st.belt:
-		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+	if st.belt.is_empty():
+		return
+	var cargo := world.out_cargo(id)
+	var loads := world.loads(id)  # Belts can carry a mixture.
+	for i in st.belt.size():
+		var model := Cargo.model(loads[i] if i < loads.size() else cargo)
+		_lay(Models.cargo(model), Transform3D(_facing(b - a), a.lerp(b, st.belt[i] / length)))
+
+
+## Leans a flap gate's flap away from where the last thing went, and lays its two troughs.
+func _flap(id: int, spec: Dictionary, delta: float) -> void:
+	var pose := world.pose(id)
+	var side := 0.0
+	for outlet: int in [spec.to, spec.alt]:
+		if world.part(outlet).is_empty():
+			continue
+		var there := world.pose(outlet).origin + Vector3.UP * World.size_of(world.part(outlet)).y * 0.5
+		var way := 1.0 if (pose.affine_inverse() * there).x >= 0.0 else -1.0
+		if (outlet == spec.to) == (int(world.state(id).goal) == 0):
+			side = way
+		var mouth := pose * Vector3(way * 0.42, -0.26, 0)
+		var end := Vector3(there.x, minf(there.y + 0.1, mouth.y), there.z)
+		_run("trough", mouth, end.move_toward(mouth, 0.35))
+	var flap: Node3D = nodes[id].get_node("Moving")
+	flap.position = Models.FlapGate.PIVOT
+	flap.rotation.z = move_toward(flap.rotation.z, side * Models.FlapGate.LEAN, delta * 6.0)
+	if spec.set >= 2:
+		_lay(Models.cargo(Cargo.model(int(spec.set) - 2)), pose * Transform3D(Basis.from_scale(Vector3.ONE * 0.7), Models.FlapGate.SAMPLE))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.

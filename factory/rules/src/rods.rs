@@ -127,7 +127,7 @@ impl World {
                     changes.push((at, State { job, goal, ..state.clone() }));
                 }
                 Kind::Hinge if !part.rods.is_empty() => hinges.push((at, any())),
-                Kind::Clutch if !part.rods.is_empty() => {
+                Kind::Clutch | Kind::FlapGate if !part.rods.is_empty() => {
                     changes.push((at, State { goal: any().into(), ..state.clone() }));
                 }
                 Kind::Winch | Kind::Ram if !part.rods.is_empty() => {
@@ -165,7 +165,9 @@ impl World {
             let (Some(a), Some(b)) = (self.part(from), self.part(to)) else { return false };
             // A winch or hinge with a bin lifts the bin.
             let carries = matches!(a.kind, Kind::Bin | Kind::Chest) && b.kind.drives();
-            a.kind.pulls() && b.kind.is_pulled() && !carries
+            // Between these and a flap gate it is cargo that runs, not a rod.
+            let holds = matches!(a.kind, Kind::Bin | Kind::Hopper | Kind::Chest) && b.kind == Kind::FlapGate;
+            a.kind.pulls() && b.kind.is_pulled() && !carries && !holds
         };
         if fits(from, to) {
             Some((from, to))

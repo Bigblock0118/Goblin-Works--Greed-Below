@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal continue_pressed
 signal new_game_pressed
+signal skip_tutorial_pressed
 signal sandbox_pressed
 signal creatures_pressed
 signal load_slot_pressed(path: String)
@@ -118,6 +119,7 @@ func _ask_if_saved(start: Callable) -> void:
 		return
 	ask("New Campaign", "You have a saved campaign. Once you save the new one, the old one is only its backup, and the save after that replaces it. Copy it to a save slot to keep it.", [
 		["Start New Campaign", start],
+		["Start at the quarry, without the tutorial", skip_tutorial_pressed.emit],
 		["Cancel"]])
 
 

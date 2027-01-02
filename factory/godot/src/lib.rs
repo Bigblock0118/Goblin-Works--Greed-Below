@@ -704,21 +704,33 @@ impl GoblinFactory {
         self.world.part_cargo(id)
     }
 
+    /// The cargo number of each item that a belt, chute or flap gate carries, next to leave first.
+    #[func]
+    fn loads(&self, id: i64) -> PackedInt64Array {
+        self.world.loads(id).into_iter().collect()
+    }
+
+    /// What a flap gate with this setting does with what comes to it.
+    #[func]
+    fn flap_says(set: f64) -> GString {
+        factory_rules::flap::says(set).as_str().into()
+    }
+
     /// What a player loads by hand into a bin, hopper or chute, by cargo number.
     #[func]
     fn hand_cargo(&self, id: i64) -> i64 {
         self.world.hand_cargo(id)
     }
 
-    /// The ore in the ground at a spot: {name, pace, endless, left}. Empty if there is none.
+    /// The ore in the ground at a spot: {name, pace, endless, left, cargo}. Empty if there is none.
     /// `pace` is how fast a miner works there, next to the scored pit.
     #[func]
     fn seam_at(&self, at: Vector3) -> VarDictionary {
         let (layout, at) = (self.world.layout(), from_vector(at));
         let left = self.world.save().stock.ore;
         match layout.seam_at(at) {
-            Some(seam) => vdict! { "name" => seam.name.as_str(), "pace" => seam.pace, "endless" => true, "left" => 0 },
-            None if layout.has_ore(at) => vdict! { "name" => "Iron Seam", "pace" => 1.0, "endless" => false, "left" => left },
+            Some(seam) => vdict! { "name" => seam.name.as_str(), "pace" => seam.pace, "endless" => true, "left" => 0, "cargo" => seam.cargo },
+            None if layout.has_ore(at) => vdict! { "name" => "Iron Seam", "pace" => 1.0, "endless" => false, "left" => left, "cargo" => 0 },
             None => VarDictionary::new(),
         }
     }
@@ -833,6 +845,7 @@ impl GoblinFactory {
                 | Command::StrikeTree { .. }
                 | Command::StrikeLog { .. }
                 | Command::StartCampaign
+                | Command::SkipTutorial
                 | Command::UnlockKit { .. }
                 | Command::UnlockAllKits
                 | Command::Undo

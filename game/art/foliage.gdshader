@@ -3,19 +3,17 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // Sprays of needles and leaves, cut out by their outline and moved by the wind.
 // COLOR.r is how far a point bends, COLOR.g varies the tone from spray to spray, and COLOR.b is
 // how deep inside the crown it lies.
+#include "res://art/wind.gdshaderinc"
 
 uniform sampler2D spray : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 1.0;
+uniform float frost = 0.0;  // Snow lying on the sprays.
 
 void vertex() {
-	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float gust = sin(TIME * 1.45 + world_pos.x * 0.45 + world_pos.z * 0.38)
-		+ sin(TIME * 2.8 + world_pos.y * 0.7 + world_pos.x * 1.1) * 0.35;
-	float flex = COLOR.r * COLOR.r * sway;
-	VERTEX.x += gust * 0.045 * flex;
-	VERTEX.z += gust * 0.025 * flex;
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX += blown(MODEL_MATRIX, at, 0.10 * COLOR.r * COLOR.r * sway, COLOR.g);
 }
 
 void fragment() {
@@ -26,6 +24,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	float deep = COLOR.b;
 	ALBEDO = leaf.rgb * tint * mix(0.80, 1.15, COLOR.g) * mix(1.0, 0.5, deep);
+	ALBEDO = mix(ALBEDO, vec3(0.34, 0.38, 0.43), frost * smoothstep(0.25, 0.6, COLOR.g * 0.5 + leaf.g * 1.2) * (1.0 - deep * 0.7));
 	NORMAL_MAP = texture(bumps, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = 0.6;  // How far the light wraps around a spray.

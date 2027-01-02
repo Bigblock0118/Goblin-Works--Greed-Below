@@ -128,6 +128,8 @@ pub enum Kind {
     Cart,
     Dock,
     Hauler,
+    /// Passes what comes to it on to one of two outlets.
+    FlapGate,
 }
 use Kind::*;
 
@@ -148,13 +150,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 54] = [
+    pub const ALL: [Kind; 55] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
-        RunicRelay, Rail, Cart, Dock, Hauler,
+        RunicRelay, Rail, Cart, Dock, Hauler, FlapGate,
     ];
 
     pub fn name(self) -> &'static str {
@@ -213,6 +215,7 @@ impl Kind {
             Cart => "cart",
             Dock => "dock",
             Hauler => "hauler",
+            FlapGate => "flap_gate",
         }
     }
 
@@ -221,6 +224,7 @@ impl Kind {
         match self {
             Wheel => "waterwheel",
             Sheave => "rope pulley",
+            FlapGate => "flap gate",
             Bevel => "bevel gear",
             Shaft => "driveshaft",
             Joint => "universal joint",
@@ -314,6 +318,7 @@ impl Kind {
             Cart => vec3(1.6, 0.6, 1.1),
             Dock => vec3(0.5, 0.8, 0.4),
             Hauler => vec3(2.8, 0.7, 1.5),
+            FlapGate => vec3(0.9, 0.8, 0.7),
         }
     }
 
@@ -356,7 +361,7 @@ impl Kind {
             Chute | SlatBelt => (len / 2.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
-            Torch | PostLantern | WorkLamp | Hopper | Tipper => 1,
+            Torch | PostLantern | WorkLamp | Hopper | Tipper | FlapGate => 1,
             Workbench => 3,
             Kiln | Anvil => 2,
             Sawmill | TripHammer => 4,
@@ -372,7 +377,7 @@ impl Kind {
             PostLantern => PartCost { timber: 1, flint: 1, ..PartCost::default() },
             WorkLamp => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
             Chest => PartCost { timber: 2, ..PartCost::default() },
-            Bin | Hopper => PartCost { timber: 1, rope: 1, ..PartCost::default() },
+            Bin | Hopper | FlapGate => PartCost { timber: 1, rope: 1, ..PartCost::default() },
             Workbench => PartCost { timber: 3, flint: 2, rope: 1, ..PartCost::default() },
             Kiln => PartCost { timber: 2, flint: 4, ..PartCost::default() },
             Crusher => PartCost { timber: 3, flint: 4, rope: 1, ..PartCost::default() },
@@ -436,7 +441,7 @@ impl Kind {
         match self {
             Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
-            | SoupCauldron => 0,
+            | SoupCauldron | FlapGate => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
             Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock
             | Hauler => 2,
@@ -459,6 +464,8 @@ impl Kind {
             Timer => (3.0, 1.0, 60.0, 1.0),
             Dock => (5.0, 1.0, 60.0, 1.0),
             RunicRelay => (1.0, 1.0, 8.0, 1.0),
+            // See `flap`. The last one sorts out planks.
+            FlapGate => (crate::flap::SHARE, crate::flap::SHARE, 16.0, 1.0),
             _ => return None,
         };
         Some(Setting { default, min, max, step })
@@ -467,7 +474,21 @@ impl Kind {
     /// Which machines this one may pass material to.
     pub fn feeds(self) -> &'static [Kind] {
         match self {
-            Miner => &[Crusher, CamHammer, CrushingRollers, Bin, Hopper, Chute, SlatBelt],
+            Miner => &[
+                Crusher,
+                CamHammer,
+                CrushingRollers,
+                Bin,
+                Hopper,
+                Chute,
+                SlatBelt,
+                FlapGate,
+                // What needs no crushing. See `World::miner_feeds`.
+                Smelter,
+                BlastFurnace,
+                SteamEngine,
+                Chest,
+            ],
             Bin => &[
                 Crusher,
                 CamHammer,
@@ -484,14 +505,15 @@ impl Kind {
                 Kiln,
                 Sawmill,
                 SteamEngine,
+                FlapGate,
             ],
             Crusher | CamHammer | CrushingRollers => {
-                &[Smelter, BlastFurnace, Bin, Hopper, Chute, SlatBelt]
+                &[Smelter, BlastFurnace, Bin, Hopper, Chute, SlatBelt, FlapGate]
             }
             Smelter | BlastFurnace => {
-                &[Chest, Bin, Hopper, Chute, SlatBelt, TripHammer, BlastFurnace]
+                &[Chest, Bin, Hopper, Chute, SlatBelt, TripHammer, BlastFurnace, FlapGate]
             }
-            Hopper | Chute | SlatBelt | Tipper => &[
+            Hopper | Chute | SlatBelt | Tipper | FlapGate => &[
                 Crusher,
                 CamHammer,
                 CrushingRollers,
@@ -506,10 +528,11 @@ impl Kind {
                 Kiln,
                 Sawmill,
                 SteamEngine,
+                FlapGate,
             ],
-            Kiln => &[Smelter, BlastFurnace, SteamEngine, Chest, Bin, Hopper, Chute, SlatBelt],
-            Sawmill => &[Kiln, Chest, Bin, Hopper, Chute, SlatBelt],
-            TripHammer => &[Chest, Bin, Hopper, Chute, SlatBelt],
+            Kiln => &[Smelter, BlastFurnace, SteamEngine, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            Sawmill => &[Kiln, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            TripHammer => &[Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
             _ => &[],
         }
     }
@@ -657,7 +680,7 @@ impl Kind {
 
     /// A rod can work these.
     pub fn is_pulled(self) -> bool {
-        matches!(self, Linkage | Timer | RunicRelay | Clutch | Winch | Ram | Hinge)
+        matches!(self, Linkage | Timer | RunicRelay | Clutch | Winch | Ram | Hinge | FlapGate)
     }
 
     /// These can also move a hinge.
@@ -694,6 +717,8 @@ pub struct Part {
     pub on: Id,
     /// The part this feeds or moves, or that its rope goes over next, or 0.
     pub to: Id,
+    /// The second outlet of a flap gate, or 0.
+    pub alt: Id,
     /// The part whose belt turns this one, or 0.
     pub from: Id,
     /// What pulls on this by a rod.
@@ -739,6 +764,8 @@ pub struct State {
     pub output: i64,
     /// Kind of item carried by a bin or logistics part, as `goods` lists them: 0 is raw ore.
     pub cargo: i64,
+    /// The kind of each item that a belt, chute or flap gate carries, next to leave first.
+    pub line: Vec<i64>,
     /// Charcoal, coal and limestone that a furnace keeps beside its ore.
     pub hold: [i64; 3],
     /// Seconds into the current job.
@@ -864,6 +891,9 @@ impl Status {
                 | GRUB_JAM
                 | "seam empty"
                 | "no ore here"
+                | "leads nowhere"
+                | "that outlet leads nowhere"
+                | "full — the next item has nowhere to go"
                 | "no wind underground"
                 | "low water pressure"
                 | "dry — connect to water pump"

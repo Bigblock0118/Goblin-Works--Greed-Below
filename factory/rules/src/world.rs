@@ -1,7 +1,8 @@
 //! The state of the whole game, and questions about it.
 use crate::{
+    flap,
     ground,
-    goods::in_chest,
+    goods::{IRON, furnace_ore, in_chest},
     history::HistoryEntry,
     layout::Layout,
     maths::{Bounds, Pose, Vec3, overlap},
@@ -222,6 +223,8 @@ pub struct World {
     pub(crate) current_actor: i64,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
+    /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
+    pub(crate) stood: BTreeSet<Id>,
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
@@ -303,6 +306,7 @@ impl World {
     pub fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.stood.clear();
     }
 
     /// Where a machine is in the list.
@@ -664,21 +668,18 @@ impl World {
                     crushed += s.output + belt;
                     in_flight += s.input + s.output + belt;
                 }
-                Kind::Smelter => {
-                    crushed += s.input;
-                    in_flight += s.input + 2 * (s.output + belt);
-                }
-                Kind::BlastFurnace => {
-                    let in_eq = if s.cargo == 2 { 2 } else { 1 };
-                    if s.cargo != 2 {
+                Kind::Smelter | Kind::BlastFurnace => {
+                    if furnace_ore(s) == 1 {
                         crushed += s.input;
                     }
-                    in_flight += in_eq * s.input + 2 * (s.output + belt);
+                    in_flight += iron_in(k, s);
                 }
-                Kind::Miner => {
-                    in_flight += s.input + s.output + belt;
+                Kind::Miner => in_flight += iron_in(k, s),
+                kind if flap::mixes(kind) => {
+                    crushed += s.mixture().filter(|&cargo| cargo == 1).count() as i64;
+                    in_flight += s.mixed_iron();
                 }
-                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+                Kind::Bin | Kind::Hopper | Kind::Tipper => {
                     let count = s.input + s.output + belt;
                     if s.cargo == 1 {
                         crushed += count;
@@ -847,17 +848,20 @@ impl World {
 pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
     let belt = state.belt.len() as i64;
     match kind {
-        Kind::Miner | Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
+        Kind::Miner => (state.output + belt) * recipes::cargo_iron_equiv(state.cargo),
+        Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
             state.input + state.output + belt
         }
-        Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+        kind if flap::mixes(kind) => state.mixed_iron(),
+        Kind::Bin | Kind::Hopper | Kind::Tipper => {
             let each = recipes::cargo_iron_equiv(state.cargo);
             (state.input + state.output + belt) * each
         }
-        Kind::Smelter => state.input + 2 * (state.output + belt),
-        Kind::BlastFurnace => {
-            let in_eq = if state.cargo == 2 { 2 } else { 1 };
-            in_eq * state.input + 2 * (state.output + belt)
+        Kind::Smelter | Kind::BlastFurnace => {
+            let ore = furnace_ore(state);
+            // Steel has as much iron in it as the ingots it is made of.
+            let ingot = recipes::smelts(ore).unwrap_or(IRON);
+            recipes::cargo_iron_equiv(ore) * state.input + recipes::cargo_iron_equiv(ingot) * (state.output + belt)
         }
         Kind::Chest => recipes::cargo_iron_equiv(in_chest(state)) * state.input,
         Kind::TripHammer => 2 * state.input,
