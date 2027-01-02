@@ -404,7 +404,7 @@ func _make_testing(page: VBoxContainer) -> void:
 
 	page.add_child(UiKit.heading("Creatures", 20))
 	var creatures := _grid(page, 4)
-	for kind: Array in [["grub", "Spawn a grub"], ["stalker", "Spawn a stalker"], ["delver", "Spawn a delver"]]:
+	for kind: Array in [["grub", "Spawn a grub"], ["stalker", "Spawn a stalker"], ["delver", "Spawn a delver"], ["swagback", "Spawn a swagback"]]:
 		_button(creatures, kind[1], func() -> void: change(tools.spawn.bind(kind[0]), "It is in front of you.", true))
 	_button(creatures, "Clear all creatures", func() -> void: change(tools.clear_creatures, "Gone."))
 	_toggle(creatures, "Creatures can't hurt me", func() -> bool: return tools.unharmed,
