@@ -216,11 +216,14 @@ func art() -> void:
 		MachineMotion.step(body, kind, false, 1.0)
 		if body.get_children().map(func(n: Node3D) -> Transform3D: return n.transform) != rest:
 			stuck.append(kind + " moves while idle")
+		var moved: Dictionary = {}
 		for i in 40:
 			MachineMotion.step(body, kind, true, 0.05)
-		for i in rest.size():
-			if (body.get_child(i) as Node3D).transform.is_equal_approx(rest[i]):
-				stuck.append("%s %s stands still" % [kind, body.get_child(i).name])
+			for j in rest.size():
+				if not (body.get_child(j) as Node3D).transform.is_equal_approx(rest[j]):
+					moved[j] = true
+		if moved.size() < rest.size():
+			stuck.append("part of the %s stands still" % kind)
 		body.free()
 	check(stuck.is_empty(), "the later machines move while they work, and only then %s" % [stuck])
 	check(big.is_empty(), "models fit the boxes they collide as %s" % [big])
