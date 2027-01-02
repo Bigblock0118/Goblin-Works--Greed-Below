@@ -5,7 +5,7 @@ const TURN: [Point; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// A floor at 0 m and a 12 m cliff at the back.
 fn quarry() -> Land {
-    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.0 };
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.0, wander: 0.0 };
     let blocks = vec![
         block([0.0, -10.0, 0.0], [36.0, 10.0, 36.0], GRASS),
         block([0.0, 2.0, -24.0], [36.0, 10.0, 14.0], ROCK),
@@ -158,6 +158,7 @@ fn valley() -> Land {
         kind: GRASS,
         rough: 0.5,
         round: 0.2,
+        wander: 0.0,
     };
     let land = |x: f32, y: f32| Footprint {
         from: [x - 20.0, -20.0],

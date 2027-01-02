@@ -12,22 +12,28 @@ const MOST_CELLS := 6000
 static func build(holder: Node3D, world: RefCounted) -> void:
 	for stream: Dictionary in Geo.streams():
 		var line := rows(stream.points, stream.width)
-		holder.add_child(Water.node(Water.strip(line, maxi(4, roundi(stream.width / 2.0))), Water.look()))
+		holder.add_child(Water.node(Water.strip(line, maxi(4, roundi(stream.width / 2.0))), Water.brown() if stream.get("dark", false) else Water.look()))
 		Water.wet_banks(holder, line)
 	holder.add_child(Water.node(_pond(world, Geo.MARSH_WATER), Water.still()))
 
 
-## Running water along some points, as rows for Water.strip(). It foams where it is steep.
+## Running water along some points, as rows for Water.strip(). It foams where it is steep, and where
+## it drops over an edge it shoots out, falls and frays.
 static func rows(points: Array, width: float) -> Array:
 	var out: Array = []
-	var foam := 0.06
 	for i in points.size() - 1:
 		var run: Vector3 = points[i + 1] - points[i]
-		foam = clampf(absf(run.y) / run.length() * 2.2 + 0.12, 0.0, 0.5)
-		var steps := maxi(1, roundi(run.length() / 4.0))
+		var steep := absf(run.y) / maxf(run.length(), 0.01)
+		var falls := steep > 0.7
+		var steps := maxi(1, roundi(run.length() / (1.6 if falls else 4.0)))
 		for step in steps:
-			out.append([points[i] + run * step / steps, width, foam])
-	out.append([points[-1], width, foam])
+			var f := float(step) / steps
+			if falls:
+				var wide := width * (0.42 + 0.16 * f + 0.05 * sin(step * 1.7))
+				out.append([points[i] + Vector3(run.x * f, run.y * f * f, run.z * f), wide, lerpf(0.72, 1.0, minf(f * 4.0, 1.0))])
+			else:
+				out.append([points[i] + run * f, width, clampf(steep * 2.2 + 0.12, 0.0, 0.5)])
+	out.append([points[-1], width, out[-1][2]])
 	return out
 
 

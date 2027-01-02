@@ -73,6 +73,7 @@ func follow(at: Vector3) -> void:
 			_far.set_shader_parameter("near_player", Vector4.ZERO)
 			_far.set_shader_parameter("near_site", Vector4.ZERO)
 		_here = here
+		Land.show_roads(at)
 		_wanted.clear()
 		var keep: Dictionary = {}
 		for chunk: Vector3i in world.valley_chunks_around(at, REACH):

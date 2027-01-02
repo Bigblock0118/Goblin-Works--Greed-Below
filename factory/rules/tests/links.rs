@@ -7,7 +7,7 @@ use factory_rules::{
 };
 
 fn yard() -> World {
-    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2 };
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2, wander: 0.0 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site { name: "yard".into(), origin: Vec3::default(), solids: Vec::new() }],
