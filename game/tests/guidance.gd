@@ -32,6 +32,11 @@ static func menu(suite: SceneTree) -> void:
 	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
 	suite.root.add_child(craft)
 	craft._filter("flint")
+	var book := {}
+	for page: Dictionary in preload("res://handbook.gd").pages():
+		book[page.title] = page.text
+	suite.check(str(book["What machines make"]).contains("Smelter: 2 crushed ore and 1 charcoal makes 1 iron ingot in 10 s."), "the handbook reads the machines' recipes from the game")
+	suite.check(str(book["What machines need"]).contains("Crusher: Runs at "), "and what each machine needs to run")
 	var about: String = Guide.about("flint", GoblinFactory.catalog().craft_recipes)
 	suite.check(about.begins_with("Flint\nUsed for: Crude Stone Pick") and about.contains("To get more: "), "a material's tooltip says what it is for and where to get it")
 	var shown: Array = craft._craft_rows.filter(func(r: Dictionary) -> bool: return r.row.visible).map(func(r: Dictionary) -> String: return r.rec.id)
