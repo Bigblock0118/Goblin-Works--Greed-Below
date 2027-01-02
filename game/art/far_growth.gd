@@ -23,7 +23,7 @@ const ROOM := 3.0  # Metres that bushes keep off what players build.
 const BUSHY := [0.50, 0.70, 0.62, 0.42, 0.0, 0.42, 0.60, 0.55, 0.34, 0.22, 0.20, 0.26]
 const LEAVES := [Color(0.43, 0.43, 0.32, 0), Color(0.40, 0.43, 0.30, 0), Color(0.42, 0.44, 0.27, 0), Color(0.40, 0.43, 0.32, 0), Color(0, 0, 0, 0),
 	Color(0.38, 0.43, 0.36, 0), Color(0.33, 0.40, 0.28, 0), Color(0.46, 0.40, 0.33, 0), Color(0.62, 0.48, 0.30, 0), Color(0.22, 0.20, 0.18, 0),
-	Color(0.58, 0.53, 0.36, 0), Color(0.34, 0.38, 0.34, 0.85)]
+	Color(0.58, 0.53, 0.36, 0), Color(0.36, 0.32, 0.27, 0.42)]
 ## How much grass stands on it, and that grass's color as light.
 const GRASSY := [1.0, 0.85, 1.0, 0.7, 0.0, 0.7, 0.5, 1.0, 0.30, 0.16, 0.25, 0.14]
 const BLADES := [Color(1, 1, 1), Color(0.88, 0.95, 0.80), Color(0.86, 0.92, 0.74), Color(0.95, 0.95, 0.92), Color(1, 1, 1),

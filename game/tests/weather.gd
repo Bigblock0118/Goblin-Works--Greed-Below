@@ -55,4 +55,24 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(not rain.visible, "Dry weather draws no rain")
 	rain.fall(1.0, false, Vector3(0, 1.6, 0), 0.1)
 	suite.check(rain.visible and absf(rain.roof_at(4.5, 4.5) - 3.1) < 0.01 and absf(rain.roof_at(-4.5, 4.5)) < 0.01, "Rain lands on the roof and not under it")
+	suite.check(not Rain.roofed, "the open valley has no roof")
+	rain.fall(1.0, false, Vector3(4.5, 1.6, 4.5), 0.1)
+	suite.check(Rain.roofed, "and under a roof the rain sounds like it")
+	Rain.roofed = false
 	place.queue_free()
+
+	var ears: Node3D = preload("res://audio/places.gd").new()
+	suite.root.add_child(ears)
+	ears.rain = 1.0
+	for i in 600:
+		ears.update(0.1, "yard", false, Vector3.ZERO, 1.0)
+		if ears.beds.has("rain"):
+			break
+		await suite.physics_frame
+	suite.check(ears.beds.has("rain"), "rain can be heard")
+	ears.update(0.1, "cave", false, Vector3.ZERO, 1.0)
+	for i in 60:
+		ears.update(0.1, "cave", false, Vector3.ZERO, 1.0)
+	suite.check(not ears.beds.has("rain"), "but not in a cave")
+	ears.stop()
+	ears.free()

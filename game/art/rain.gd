@@ -11,6 +11,9 @@ const ABOVE := 30.0  # How far over the eye a roof is looked for.
 const BELOW := 25.0
 
 static var thick := 1.0  # The graphics setting changes this.
+## What the player hears goes by these: a roof over the eye, and snow in place of rain.
+static var roofed := false
+static var cold := false
 
 var _roofs := Image.create_empty(SIDE, SIDE, false, Image.FORMAT_RF)
 var _shown := ImageTexture.create_from_image(_roofs)
@@ -32,17 +35,19 @@ func _init() -> void:
 
 
 ## Call every tick with how hard it rains, from 0 to 1, and how cold it is where the eye is.
-func fall(much: float, cold: bool, eye: Vector3, delta: float) -> void:
+func fall(much: float, freezing: bool, eye: Vector3, delta: float) -> void:
 	var was := visible
+	cold = freezing
 	visible = much > 0.01
 	if not visible:
 		return
 	_fallen = fmod(_fallen + delta, 3600.0)
-	_snow = move_toward(_snow, float(cold), delta * 0.25) if was else float(cold)
+	_snow = move_toward(_snow, float(cold), delta * 0.5) if was else float(cold)
 	_look.set_shader_parameter("much", much * thick)
 	_look.set_shader_parameter("snow", _snow)
 	_look.set_shader_parameter("fallen", _fallen)
 	look_up(eye, RAYS if was else SIDE * SIDE)
+	roofed = roof_at(eye.x, eye.z) > eye.y + 0.2
 
 
 ## Finds what the rain lands on in the next few cells.

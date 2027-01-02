@@ -5,6 +5,8 @@ wagon_rolling, cue_craft, cue_milestone, places/cry.ogg and goblin_grunts.wav (t
 were generated on 2027-01-02 with ElevenLabs on a paid plan, by tools/audio/foley_sounds.py.
 axe_chop_*.wav and tree_fall.wav were made with ElevenLabs (tools/audio/foley_sounds.py).
 
+places/rain*.ogg and places/thunder_*.ogg were made with ElevenLabs on a paid plan (tools/audio/foley_sounds.py).
+
 Voices: see voices/.
 
 music/*.ogg are five of "Ironchest's Dungeon Music Loops" by Ironchest Games, CC0, tagged as made without AI:

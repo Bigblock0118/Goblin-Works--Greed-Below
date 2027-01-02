@@ -8,9 +8,13 @@ const FADE_SECONDS := 2.5
 ## Ambience sits a little under the sounds the player makes.
 const UNDER_DB := -3.0
 const OFF_DB := -60.0
+const THUNDER := ["thunder_0", "thunder_1", "thunder_2"]
 
 var place := ""
 var night := false
+## How hard it rains here, from 0 to 1, and whether there is a roof over the listener.
+var rain := 0.0
+var roofed := false
 ## Beds that are playing or fading out, by name.
 var beds: Dictionary = {}
 
@@ -18,6 +22,7 @@ var _mix: Dictionary = {}
 var _gain: Dictionary = {}  # bed name -> how far it has faded in, 0 to 1
 var _bed_db: Dictionary = {}
 var _waits: Array[float] = []
+var _thunder := 20.0  # Seconds until the next roll.
 var _shots: Array[AudioStreamPlayer3D] = []
 var _streams: Dictionary = {}
 var _asked: Dictionary = {}  # Those that were asked for, and may still be loading.
@@ -66,6 +71,8 @@ func update(delta: float, where: String, is_night: bool, ears: Vector3, volume: 
 	for entry: Array in spec.get("beds", []):
 		if _now(entry[2]):
 			wanted[entry[0]] = float(entry[1])
+	if rain > 0.02 and place != "" and place != "cave":
+		wanted["rain_roof" if roofed else "rain"] = linear_to_db(rain) - 1.0
 	var started := false  # One a tick, because finding the place to start from takes a while.
 	for bed_name: String in wanted:
 		_bed_db[bed_name] = wanted[bed_name]
@@ -84,6 +91,11 @@ func update(delta: float, where: String, is_night: bool, ears: Vector3, volume: 
 			continue
 		bed.volume_db = maxf(base + float(_bed_db[bed_name]) + linear_to_db(maxf(sin(gain * PI / 2.0), 0.001)), -80.0)
 	_one_offs(delta, spec.get("shots", []), ears, base)
+	if rain > 0.6 and place != "" and place != "cave":
+		_thunder -= delta
+		if _thunder <= 0.0:
+			_thunder = _luck.randf_range(25.0, 80.0)
+			_call_out(THUNDER, -3.0, ears, base)
 
 
 func _now(when: String) -> bool:
@@ -119,17 +131,22 @@ func _one_offs(delta: float, groups: Array, ears: Vector3, base: float) -> void:
 		if _waits[i] > 0.0:
 			continue
 		_waits[i] = _luck.randf_range(group.every[0], group.every[1])
-		for voice in _shots:
-			if not voice.playing:
-				var turn := _luck.randf_range(0.0, TAU)
-				voice.stream = _stream(group.names[_luck.randi() % group.names.size()])
-				if voice.stream == null:
-					break
-				voice.position = ears + Vector3(cos(turn), _luck.randf_range(0.1, 0.5), sin(turn)) * 12.0
-				voice.volume_db = base + float(group.db) - _luck.randf_range(0.0, 5.0)
-				voice.pitch_scale = _luck.randf_range(0.96, 1.04)
-				voice.play()
-				break
+		_call_out(group.names, float(group.db), ears, base)
+
+
+## Plays one of these from somewhere around the listener.
+func _call_out(names: Array, db: float, ears: Vector3, base: float) -> void:
+	for voice in _shots:
+		if not voice.playing:
+			var turn := _luck.randf_range(0.0, TAU)
+			voice.stream = _stream(names[_luck.randi() % names.size()])
+			if voice.stream == null:
+				return
+			voice.position = ears + Vector3(cos(turn), _luck.randf_range(0.1, 0.5), sin(turn)) * 12.0
+			voice.volume_db = base + db - _luck.randf_range(0.0, 5.0)
+			voice.pitch_scale = _luck.randf_range(0.96, 1.04)
+			voice.play()
+			return
 
 
 ## For others that play one of these sounds. Null until it has loaded.
