@@ -3,7 +3,7 @@
 use factory_land::Tool;
 use factory_rules::{
     Command, Machine, Place, Save, Stock, Worker,
-    layout::{Block, Layout, Site, Solid},
+    layout::{Block, Footprint, Layout, Site, Solid, Trail, Way},
     maths::{self, Pose, Vec3, vec3},
     parts::*,
 };
@@ -521,6 +521,8 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
         .and_then(|v| v.try_to::<AnyArray>().ok())
         .map(|arr| arr.iter_shared().map(read_block).collect::<Option<Vec<_>>>().unwrap_or_default())
         .unwrap_or_default();
+    let trails = read_list(dict, "trails", read_trail)?;
+    let footprints = read_list(dict, "footprints", read_footprint)?;
     let valley: bool = get(dict, "valley").unwrap_or(false);
     Some(Layout {
         spacing: number(&dict.get("spacing")?)?,
@@ -528,10 +530,49 @@ pub fn read_layout(dict: &VarDictionary) -> Option<Layout> {
         sites,
         land: get::<AnyArray>(dict, "land")?.iter_shared().map(read_block).collect::<Option<_>>()?,
         carves,
+        trails,
+        footprints,
         valley,
         ore_from: [zone.position.x, zone.position.y],
         ore_to: [zone.position.x + zone.size.x, zone.position.y + zone.size.y],
         webs: get_whole(dict, "webs")?,
+    })
+}
+
+/// A list that an older map may not have. Nothing if any of it makes no sense.
+fn read_list<T>(dict: &VarDictionary, key: &str, read: fn(Variant) -> Option<T>) -> Option<Vec<T>> {
+    match dict.get(key) {
+        Some(list) => list.try_to::<AnyArray>().ok()?.iter_shared().map(read).collect(),
+        None => Some(Vec::new()),
+    }
+}
+
+fn read_trail(value: Variant) -> Option<Trail> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    let point = |key| get::<Vector3>(&dict, key).map(|v| [v.x, v.y, v.z]);
+    Some(Trail {
+        from: point("from")?,
+        to: point("to")?,
+        width: number(&dict.get("width")?)? as f32,
+        tall: number(&dict.get("tall")?)? as f32,
+        way: match get_whole(&dict, "way")? {
+            0 => Way::Path,
+            1 => Way::Guide,
+            2 => Way::Tunnel,
+            _ => return None,
+        },
+    })
+}
+
+fn read_footprint(value: Variant) -> Option<Footprint> {
+    let dict: VarDictionary = value.try_to().ok()?;
+    let area: Rect2 = get(&dict, "area")?;
+    let edges: Vector4 = get(&dict, "edges")?;
+    Some(Footprint {
+        from: [area.position.x, area.position.y],
+        to: [area.position.x + area.size.x, area.position.y + area.size.y],
+        edges: [edges.x, edges.y, edges.z, edges.w],
+        under: number(&dict.get("under")?)? as f32,
     })
 }
 

@@ -1,7 +1,7 @@
 //! The fixed map: sites, cliffs, land and where ore is found.
 //! The game supplies it, so a new map needs no change to the rules.
 use crate::maths::{Bounds, Pose, Vec3, vec3};
-pub use factory_land::Block;
+pub use factory_land::{Block, Footprint, Trail, Way};
 use std::sync::Arc;
 
 /// A solid box that was built, not grown: a ledge, a ramp, a bench.
@@ -41,6 +41,10 @@ pub struct Layout {
     pub land: Vec<Block>,
     /// Subtractive cave/shaft/arch carve volumes for the valley map.
     pub carves: Vec<Block>,
+    /// Roads, tunnels and the lines that shape the ground between sites.
+    pub trails: Vec<Trail>,
+    /// Where each site makes its own land.
+    pub footprints: Vec<Footprint>,
     /// True when running on the continuous 1,024 x 1,024 m seamless valley map.
     pub valley: bool,
     /// Where a miner finds ore: the site's index, then its floor area from corner to corner (x, z).
