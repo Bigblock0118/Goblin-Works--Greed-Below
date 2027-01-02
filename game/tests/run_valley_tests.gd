@@ -2,6 +2,8 @@ extends "res://tests/run_tests.gd"
 ## godot --headless --fixed-fps 60 --path game --script res://tests/run_valley_tests.gd
 ## The valley on foot: the tutorial, the roads, and what lives there.
 
+const Crew := preload("res://tests/crew.gd")
+
 
 func checks() -> void:
 	await ValleyWalk.run_all(self)
