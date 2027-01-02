@@ -1,0 +1,60 @@
+extends SceneTree
+## godot --headless --fixed-fps 60 --path game --script res://tests/run_benchmark_tests.gd
+## Runs the whole benchmark quickly. The frame times mean nothing here; that it gets through every
+## place and writes a report is what is checked.
+
+const Benchmark := preload("res://benchmark.gd")
+
+var failures := 0
+
+
+class ScriptErrors extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _why: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_SCRIPT:
+			count += 1
+
+
+var script_errors := ScriptErrors.new()
+
+
+func _initialize() -> void:
+	OS.add_logger(script_errors)
+	root.gui_disable_input = true
+	_run()
+
+
+func check(ok: bool, what: String) -> void:
+	print("%s  %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		failures += 1
+
+
+func _run() -> void:
+	# A hundred frames at 100 fps with one of 100 ms.
+	var frames := PackedFloat32Array()
+	frames.resize(99)
+	frames.fill(10.0)
+	frames.append(100.0)
+	var s: Dictionary = Benchmark.summary(frames)
+	check(absf(s.avg_fps - 100000.0 / 1090.0) < 0.01 and absf(s.low1_fps - 10.0) < 0.01 and absf(s.slow_percent - 1.0) < 0.01, "one slow frame shows in the slowest 1%, not in the average")
+
+	var saves := ["user://goblinworks.json", "user://goblinworks_sandbox.json", "user://settings.cfg"]
+	var before := saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "")
+	var game: Node3D = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	var benchmark := Benchmark.new()
+	benchmark.game = game
+	benchmark.seconds = 0.2
+	benchmark.settle = 0.1
+	game.add_child(benchmark)
+	var report: Dictionary = await benchmark.finished
+	check(report.results.size() == Benchmark.PLACES.size(), "every place is measured (%d)" % report.results.size())
+	check(game.world.data.parts.size() > 40, "the busy factory was built (%d parts)" % game.world.data.parts.size())
+	check(game.creatures.den.beasts.size() >= 3, "the creatures came")
+	check(saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "") == before, "the player's saves and settings are left alone")
+	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
+	check(script_errors.count == 0, "no script errors (%d)" % script_errors.count)
+	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL"))
+	quit(0 if failures == 0 else 1)
