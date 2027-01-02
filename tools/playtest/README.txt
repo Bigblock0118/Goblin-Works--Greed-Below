@@ -32,5 +32,8 @@ To compare settings, run from a command prompt in this folder:
 To run only some places:
   Goblinworks.exe -- --benchmark "--only=Busy quarry,Creature fight"
 
+To see what each part of the picture costs the graphics card, double-click "Measure costs.bat".
+It takes about five minutes and writes a file starting with "costs_" to the same folder.
+
 Your saves are shared with the copy you update with goblinworks.ps1: both use the same
 save folder. To keep them safe while testing, start a new game rather than saving over one.

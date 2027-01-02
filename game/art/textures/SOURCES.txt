@@ -43,11 +43,17 @@ quarry_rock
   Author: Dario Barresi (Photography), Rico Cilliers (Processing)
   Size:   2.7 x 2.7 m
 
-grass
-  Asset:  Leafy Grass (leafy_grass)
-  Page:   https://polyhaven.com/a/leafy_grass
-  Author: Charlotte Baglioni (All)
+turf (the grass material; 2K)
+  Asset:  Forest Ground 01 (forrest_ground_01)
+  Page:   https://polyhaven.com/a/forrest_ground_01
+  Author: Rob Tuytel (All)
   Size:   2 x 2 m
+
+crags (2K; the B of its _orm is the height, not metal)
+  Asset:  Marble Cliff 06 (marble_cliff_06)
+  Page:   https://polyhaven.com/a/marble_cliff_06
+  Author: Amal Kumar (All)
+  Size:   8.1 x 8.1 m
 
 gravel
   Asset:  Rocky Trail (rocky_trail)

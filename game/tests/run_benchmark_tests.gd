@@ -61,6 +61,17 @@ func _run() -> void:
 	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
 	check(report.results.all(func(r: Dictionary) -> bool: return r.has("long_frames")), "and what happened in the long frames")
 	check(game.warm_up.is_done() and game.warm_up.get_node_or_null("delver") != null and not game.warm_up.visible, "the examples of what comes later are shown, then hidden")
+	await process_frame
+	benchmark.queue_free()
+	var costs := preload("res://light_costs.gd").new()
+	costs.game = game
+	costs.settle = 0.0
+	costs.seconds = 0.0
+	costs.arrive = 0.1
+	game.add_child(costs)
+	var parts: Dictionary = await costs.finished
+	check(parts.places.size() == costs.PLACES.size() and parts.places[0].parts.size() == costs.switches().size(), "the cost of every part of the picture is measured in every place")
+	check(game._daylight.sun.shadow_enabled and game._daylight._mist.visible, "everything is switched back on")
 	await process_frame  # The report is sent from inside the benchmark, which this frees.
 	root.remove_child(game)
 	game.queue_free()

@@ -112,12 +112,13 @@ static func _grade() -> GradientTexture1D:
 	return out
 
 
-## What each quality setting pays for. High adds light that bounces off the land.
+## What each quality setting pays for. Light that bounces off the land (SDFGI) is left out: it takes
+## the place of FILL and turns the shade black.
 func set_quality(quality: String) -> void:
 	var low := quality == "low"
 	var high := quality == "high"
 	env.ssao_enabled = not low
-	env.ssil_enabled = quality == "medium"
+	env.ssil_enabled = not low
 	env.volumetric_fog_enabled = not low
 	env.volumetric_fog_density = 0.0022
 	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.95)
@@ -125,18 +126,14 @@ func set_quality(quality: String) -> void:
 	env.volumetric_fog_length = 96.0
 	env.volumetric_fog_ambient_inject = 0.25
 	env.volumetric_fog_sky_affect = 0.0
-	env.sdfgi_enabled = high
-	env.sdfgi_use_occlusion = true
-	env.sdfgi_cascades = 4
-	env.sdfgi_min_cell_size = 0.25
-	env.sdfgi_bounce_feedback = 0.45
 	env.ssr_enabled = high
 	env.ssr_max_steps = 48
 	RenderingServer.directional_shadow_atlas_set_size(2048 if low else (8192 if high else 4096), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else (RenderingServer.SHADOW_QUALITY_SOFT_HIGH if high else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM))
 	sun.directional_shadow_max_distance = 90.0 if low else 150.0
-	Undergrowth.thick = 0.45 if low else 1.0
+	Undergrowth.thick = 0.45 if low else (2.0 if high else 1.0)
+	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 
 
 ## Which share of night, dusk and day a time has. Times run from 0 to 1 and noon is 0.5.
@@ -164,7 +161,6 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	env.ambient_light_color = _mix(FILL, part, 0.7)
 	env.ambient_light_energy = FILL_ENERGY * lerpf(0.06, 1.0, _shade)
 	env.ambient_light_sky_contribution = 0.5 * _shade
-	env.sdfgi_energy = lerpf(0.35, 1.0, _shade)
 	if _mist != null:
 		_mist.visible = _shade > 0.02
 		var from := sun.basis.z
