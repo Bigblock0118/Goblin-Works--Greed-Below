@@ -5,6 +5,7 @@ signal resumed
 signal save_requested
 signal load_requested
 signal main_menu_requested
+signal debug_requested
 
 const SettingsSheet := preload("res://menus/settings_sheet.gd")
 
@@ -79,6 +80,7 @@ func _build_ui() -> void:
 	_creatures_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_creatures_note.custom_minimum_size = Vector2(260, 62)  # Room for the longest, so that nothing jumps.
 	actions.add_child(_creatures_note)
+	_action(actions, "Debug and test (`)", func() -> void: debug_requested.emit())
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	space.custom_minimum_size.y = 20

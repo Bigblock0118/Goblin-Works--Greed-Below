@@ -37,6 +37,7 @@ const UiLook := preload("res://tests/ui_look.gd")
 const Guidance := preload("res://tests/guidance.gd")
 const FreeBuild := preload("res://tests/free_build.gd")
 const SaveSafety := preload("res://tests/save_safety.gd")
+const DebugMenu := preload("res://tests/debug_menu.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
@@ -152,6 +153,7 @@ func checks() -> void:
 	await WadingTests.run_all(self)
 	GrimeLook.run_all(self)
 	CaveLook.run_all(self)
+	await DebugMenu.run_all(self)
 	await CreatorSaves.run_all(self)
 	await UiLook.run_all(self)
 	Guidance.run_all(self)

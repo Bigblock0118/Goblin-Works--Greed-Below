@@ -23,6 +23,8 @@ const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
 const Critters := preload("res://wildlife/critters.gd")
 const Benchmark := preload("res://benchmark.gd")
+const DebugTools := preload("res://debug_tools.gd")
+const DebugMenu := preload("res://menus/debug_menu.gd")
 const LightCosts := preload("res://light_costs.gd")
 const WarmUp := preload("res://warm_up.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
@@ -43,6 +45,8 @@ var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var order_board := OrderBoard.new()
+var debug_tools := DebugTools.new()
+var debug_menu := DebugMenu.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
 var birds := Birds.new()
@@ -227,6 +231,14 @@ func _ready() -> void:
 		var err := net.join(addr)
 		main_menu.set_coop_status("Connecting to %s..." % addr if err == OK else "Join failed (%d)" % err))
 	add_child(main_menu)
+	debug_tools.name = "DebugTools"
+	debug_tools.game = self
+	add_child(debug_tools)
+	debug_menu.name = "DebugMenu"
+	debug_menu.game = self
+	debug_menu.tools = debug_tools
+	add_child(debug_menu)
+	pause_menu.debug_requested.connect(func() -> void: debug_menu.set_open(true))
 	_apply_settings()
 	var has_net_arg := false
 	for arg in OS.get_cmdline_user_args():
@@ -320,7 +332,7 @@ func stations_near(at: Vector3, reach := 6.5) -> Array[bool]:
 
 
 func _in_a_menu() -> bool:
-	return _menu_active or pause_menu.is_open() or workbench_menu.is_open() or order_board.is_open() or _creator != null or builder.hud.is_open()
+	return _menu_active or pause_menu.is_open() or workbench_menu.is_open() or order_board.is_open() or debug_menu.is_open() or _creator != null or builder.hud.is_open()
 
 
 func _ensure_menu_cam() -> Camera3D:
@@ -375,9 +387,12 @@ func _bind_world_session(w: World) -> void:
 		meta["crew"] = view.crew.feelings.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
+		meta["tested"] = debug_tools.tested
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
 		net.new_world = true
+		debug_tools.reset()
+		debug_tools.tested = bool(meta.get("tested", false))
 		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
@@ -430,6 +445,7 @@ func _leave_hosts_world() -> void:
 
 func _rebind_world(new_world: World) -> void:
 	_leave_hosts_world()
+	debug_tools.reset()
 	net.new_world = true
 	world = new_world
 	_bind_world_session(world)
