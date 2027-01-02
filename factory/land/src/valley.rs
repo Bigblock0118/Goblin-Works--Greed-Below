@@ -12,6 +12,8 @@ const PLAIN: f32 = 6.0;
 /// How near the edge of the diggable land the valley walls start to rise, and how high they get.
 const WALL_FROM: f32 = 32.0;
 const WALL_TALL: f32 = 72.0;
+/// A cut with sides this steep is a gorge. Anything gentler is the bed of a stream.
+pub const SHEER: f32 = 2.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -21,6 +23,8 @@ pub enum Way {
     Guide,
     /// An open passage with its floor on the line.
     Tunnel,
+    /// A gorge or a stream bed, cut down through whatever else the ground does.
+    Cut,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +32,7 @@ pub struct Trail {
     pub from: Point,
     pub to: Point,
     pub width: f32,
-    /// Headroom of a tunnel.
+    /// Headroom of a tunnel. For a cut, how far its sides climb with each metre outwards.
     pub tall: f32,
     pub way: Way,
 }
@@ -81,7 +85,7 @@ fn smooth(t: f32) -> f32 {
 
 impl Trail {
     /// Distance to the side of the line, how high the line is there, and how far past its ends.
-    fn beside(&self, x: f32, z: f32) -> (f32, f32, f32) {
+    pub fn beside(&self, x: f32, z: f32) -> (f32, f32, f32) {
         let run = [self.to[0] - self.from[0], self.to[2] - self.from[2]];
         let (px, pz) = (x - self.from[0], z - self.from[2]);
         let long = (run[0] * run[0] + run[1] * run[1]).sqrt().max(0.001);
@@ -195,7 +199,7 @@ impl Valley {
         let mut sum = PLAIN * total;
         let mut nearest = 1000.0f32;
         let mut worn = 0.0f32;
-        for trail in self.trails.iter().filter(|t| t.way != Way::Tunnel) {
+        for trail in self.trails.iter().filter(|t| matches!(t.way, Way::Path | Way::Guide)) {
             let (side, height, _) = trail.beside(x, z);
             let away = (side - trail.width / 2.0).max(0.0);
             let share = weigh(away) * if trail.way == Way::Path { 300.0 } else { 1.0 };
@@ -220,7 +224,24 @@ impl Valley {
         let wall = (1.0 - inside / WALL_FROM).clamp(0.0, 1.3);
         let rugged = 1.0 + 0.4 * noise([x * 0.022, 21.0, z * 0.022]) + 0.2 * noise([x * 0.08, 5.0, z * 0.08]);
         let height = sum / total + wild * hills + wall * wall * WALL_TALL * rugged;
-        Spot { height: height.clamp(-60.0, 124.0), wild, worn }
+        let mut spot = Spot { height: height.clamp(-60.0, 124.0), wild, worn };
+        for cut in self.trails.iter().filter(|t| t.way == Way::Cut) {
+            let (side, floor, _) = cut.beside(x, z);
+            let out = (side - cut.width / 2.0).max(0.0);
+            // Ribs and hollows, so that a long wall is not one flat face.
+            let ribs = noise([x * 0.07, 31.0, z * 0.07]) * 1.6 + noise([x * 0.21, 37.0, z * 0.21]) * 0.8;
+            let side_wall = if cut.tall >= SHEER {
+                floor + (out + ribs * smooth(out / 4.0)) * cut.tall
+            } else {
+                // Banks that steepen, so that a stream changes only the ground beside it.
+                floor + out * cut.tall * (1.0 + out * 0.5)
+            };
+            if side_wall < spot.height {
+                // Gravel on the bed, and bare ground up the sides.
+                spot = Spot { height: side_wall, wild: 0.0, worn: 1.0 - smooth(out - 0.5) };
+            }
+        }
+        spot
     }
 
     /// Whether the valley, and not a site, makes the ground at a place.

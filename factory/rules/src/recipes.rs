@@ -479,6 +479,56 @@ pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
         extra_in: &[("steel", 2)],
         ..BLANK_CRAFT
     },
+    // Weapons for the deep
+    CraftRecipeSpec {
+        id: "skillet",
+        title: "Cast-Iron Skillet & Pot-Lid (hold right click to block)",
+        station: "workbench",
+        timber: 1,
+        iron: 2,
+        tool_key: "skillet",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "spring_boot",
+        title: "Over-Wound Spring-Boot Launcher",
+        station: "workbench",
+        timber: 2,
+        rope: 2,
+        iron: 2,
+        tool_key: "boot",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "steam_kettle",
+        title: "Screaming Kettle Steam-Lance",
+        station: "workbench",
+        timber: 1,
+        tool_key: "kettle",
+        tool_tier: 1,
+        extra_in: &[("copper", 3), ("brass", 1)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "slime_jar",
+        title: "Fermented Marsh-Slime Jars (2)",
+        station: "pocket",
+        extra_in: &[("clay", 1), ("slime", 1)],
+        extra_out: &[("slime_jars", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "blasting_keg",
+        title: "\"Do Not Light Indoors\" Blasting Keg",
+        station: "workbench",
+        pitch: 1,
+        timber: 1,
+        extra_in: &[("coal", 2)],
+        extra_out: &[("kegs", 1)],
+        ..BLANK_CRAFT
+    },
 ];
 
 pub fn craft_recipe(id: &str) -> Option<&'static CraftRecipeSpec> {

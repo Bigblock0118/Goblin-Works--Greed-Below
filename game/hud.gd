@@ -6,6 +6,8 @@ signal part_picked(kind: String)
 signal copy_picked(title: String)
 
 const World := preload("res://world.gd")
+const Arms := preload("res://creatures/arms.gd")
+const ArmsModels := preload("res://creatures/arms_models.gd")
 
 ## Name and one-line description of each part.
 const PARTS := {
@@ -15,6 +17,7 @@ const PARTS := {
 	"ram": ["Ram", "Pushes the part you place against its end, or swings a hinge within 4 m. Needs a belt."],
 	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt. Slower lifts more."],
 	"rail": ["Rail", "Lay these up to 10 m apart. Each joins the last, and the track bends and climbs between them."],
+	"dock": ["Docking clamp", "Goes on a rail partway along a track. It holds the cart there while a bin fills or tips, then sends it on."],
 	"cart": ["Mine cart", "Goes on the first or last rail of a track. Build a bin or deck on it, then hold T to push it, or put a winch near one end."],
 	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
@@ -66,7 +69,7 @@ const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
 	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
-	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart"]],
+	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],
 	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],
@@ -89,7 +92,7 @@ const CONTROLS := [
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
-	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["Left click", "Use active hand tool (hold to keep digging)"],
+	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
@@ -161,6 +164,8 @@ func _ready() -> void:
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
 	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
+	for weapon: String in Arms.ALL:
+		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 1.8)
 	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0)
 	_pictures.sticks = _picture(Models.prop("scrap_stick"), 1.6)
 	_pictures.flint = _picture(Models.prop("scrap_flint"), 1.6)
@@ -277,10 +282,15 @@ func show_tool(active_tool: String, unlocked: Array[String], title_text: String,
 	_tool_bar.visible = not is_open()
 	var is_gated: bool = bool(stock.get("gated", false))
 	var torch_n: int = int(stock.get("torches", 0))
-	var base_names := {"dig": "Pickaxe", "fill": "Shovel", "axe": "Axe", "level": "Rake", "ramp": "Grader", "torch": "Torch"}
+	var base_names := {"dig": "Pickaxe", "fill": "Shovel", "axe": "Axe", "level": "Rake", "ramp": "Grader", "torch": "Torch", "skillet": "Skillet", "boot": "Boot", "kettle": "Kettle"}
 	for t: String in _tool_boxes:
 		var available: bool = (t in unlocked) or (t == "torch" and (not is_gated or torch_n > 0))
 		_tool_boxes[t].visible = true
+		if t in Arms.ALL:
+			# Weapons show once there is one, and jars and kegs share a key.
+			var have := Arms.count(stock, t)
+			_tool_boxes[t].visible = have != 0 and (t != "keg" or active_tool == "keg" or Arms.count(stock, "jar") == 0) and (t != "jar" or active_tool != "keg")
+			available = have != 0
 		_tool_boxes[t].modulate = Color(1, 1, 1, 1.0 if available else 0.42)
 		var label_text: String = str(base_names.get(t, t))
 		if t == "dig" and is_gated and int(stock.get("pick_tier", 0)) == 1:
@@ -291,6 +301,8 @@ func show_tool(active_tool: String, unlocked: Array[String], title_text: String,
 			label_text = "Hatchet"
 		elif t == "torch":
 			label_text = "Torch (%d)" % torch_n if is_gated else "Torch"
+		elif t in ["jar", "keg"]:
+			label_text = ("Jar" if t == "jar" else "Keg") + (" (%d)" % Arms.count(stock, t) if is_gated else "")
 		_tool_names[t].text = label_text
 		var chosen := t == active_tool and available
 		_tool_names[t].add_theme_color_override("font_color", GOLD if chosen else TEXT)
@@ -482,7 +494,8 @@ func _make_hotbar() -> void:
 	_tool_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_tool_bar.add_theme_constant_override("separation", 6)
 	bottom.add_child(_tool_bar)
-	for entry: Array in [["dig", "1", "Pickaxe"], ["fill", "2", "Shovel"], ["axe", "3", "Axe"], ["level", "4", "Rake"], ["ramp", "5", "Grader"], ["torch", "6", "Torch"]]:
+	for entry: Array in [["dig", "1", "Pickaxe"], ["fill", "2", "Shovel"], ["axe", "3", "Axe"], ["level", "4", "Rake"], ["ramp", "5", "Grader"], ["torch", "6", "Torch"],
+			["skillet", "7", "Skillet"], ["boot", "8", "Boot"], ["kettle", "9", "Kettle"], ["jar", "0", "Jars"], ["keg", "0", "Kegs"]]:
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
 		stack.custom_minimum_size.x = 72

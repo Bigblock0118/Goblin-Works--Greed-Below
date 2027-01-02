@@ -21,3 +21,29 @@ Regenerate with:
 godot --headless --path game --script res://audio/make_sounds.gd
 
 Hear them in game/audio/demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
+
+The sounds of the deep were synthesized on 2027-01-02 by make_creature_sounds.py in this folder (python, needs numpy),
+from noise, pulses and ringing tones, as 16-bit mono WAV at 32000 Hz. Outside source, licence and metadata: as above.
+
+deep_rumble.wav         the rock groans before something comes
+rock_burst.wav          a creature breaks out of the rock
+slam.wav                something heavy lands, or runs into a wall
+grub_chitter.wav        jaws click faster before a bite
+grub_gnaw.wav           chewing on a machine
+grub_squeal.wav         a grub is hurt
+stalker_hiss.wav        before it drops
+stalker_shriek.wav      hurt, or in a panic
+stalker_silk.wav        spinning a web
+delver_snort.wav        snorting and scraping before a charge
+delver_roar.wav         the charge
+delver_grunt.wav        a delver is hurt
+thwack.wav              a tool hits a creature
+plate_clank.wav         a tool glances off armor
+skillet_clang.wav       the skillet lands
+lid_gong.wav            a bite on the pot lid
+boot_spring.wav         the boot launcher
+kettle_scream.wav       a puff from the kettle
+jar_splat.wav           a slime jar breaks
+keg_blast.wav           a blasting keg goes off
+throw_whoosh.wav        a throw or a miss
+oak_crack.wav           oak is knocked loose

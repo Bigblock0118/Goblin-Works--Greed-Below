@@ -169,8 +169,9 @@ static func chute_relay(w: World) -> Dictionary:
 	return out
 
 
-## A mine railway from the quarry floor, out along the road and down to the marsh. A miner fills a
-## bin on the cart, a winch hauls it there and back, and a crusher and smelter finish the job.
+## A mine railway from the quarry floor, out along the road and down to the marsh. Two miners fill
+## two bins on the cart, and a winch hauls it there and back. A docking clamp stops it at a small
+## smelter on the way, which takes one load, and the other goes on to the marsh.
 static func railway(w: World) -> Dictionary:
 	var o := Geo.origin("quarry")
 	var out := {"rails": []}
@@ -185,23 +186,42 @@ static func railway(w: World) -> Dictionary:
 	out.cart = _put(w, "cart", Vector3.ZERO, {"on": out.rails[0]})
 	if out.cart == 0:
 		return out
-	out.bin = _put(w, "bin", w.pose(out.cart).origin + Vector3(0, 0.7, 0), {"on": out.cart})
+	var bed := w.pose(out.cart)
+	out.bin = _put(w, "bin", bed * Vector3(-0.4, 0.7, 0), {"on": out.cart})
+	out.second_bin = _put(w, "bin", bed * Vector3(0.4, 0.7, 0), {"on": out.cart})
 	out.miner = _put(w, "miner", o + Vector3(5, 0.5, 6.5))
+	out.second_miner = _put(w, "miner", o + Vector3(1, 0.5, 6.5))
 	out.winch = _put(w, "winch", o + Vector3(6, 0.3, 9))
 	out.wheel = _put(w, "wheel", o + Vector3(8.5, 0.75, 6))
 	_link(w, out.miner, out.bin)
+	_link(w, out.second_miner, out.second_bin)
 	_link(w, out.wheel, out.winch)
 	_link(w, out.wheel, out.miner)
-	var end: Vector3 = w.pose(out.rails[-1]).origin
-	out.crusher = _on_ground(w, "crusher", end + Vector3(-2.2, 0, 0), 0.5)
-	out.smelter = _on_ground(w, "smelter", end + Vector3(-3.9, 0, 0), 0.5)
-	out.chest = _on_ground(w, "chest", end + Vector3(-5.6, 0, 0), 0.4)
-	_link(w, _on_ground(w, "wheel", end + Vector3(-3, 0, 3), 0.75), out.crusher)
-	_link(w, out.bin, out.crusher)
-	_link(w, out.crusher, out.smelter)
-	_link(w, out.smelter, out.chest)
+	_link(w, out.wheel, out.second_miner)
+	out.chest = _smelter_by(w, out.bin, w.pose(out.rails[-1]).origin)
+	var stop: int = out.rails[10]
+	var at := w.pose(stop).origin
+	out.dock = _put(w, "dock", at + Vector3.RIGHT, {"on": stop})
+	out.halfway_chest = _smelter_by(w, out.second_bin, at)
 	return out
 
 
+## A crusher, smelter and chest in a row beside a track, for what a bin brings there.
+static func _smelter_by(w: World, bin: int, track: Vector3) -> int:
+	var crusher := _on_ground(w, "crusher", track + Vector3(-2.2, 0, 0), 0.5)
+	var smelter := _on_ground(w, "smelter", track + Vector3(-3.9, 0, 0), 0.5)
+	var chest := _on_ground(w, "chest", track + Vector3(-5.6, 0, 0), 0.4)
+	_link(w, _on_ground(w, "wheel", track + Vector3(-3, 0, 3), 0.75), crusher)
+	_link(w, bin, crusher)
+	_link(w, crusher, smelter)
+	_link(w, smelter, chest)
+	return chest
+
+
+## Stands a machine on the highest ground under it, since roads slope.
 static func _on_ground(w: World, kind: String, at: Vector3, up: float) -> int:
-	return _put(w, kind, Vector3(at.x, w.land_top(at.x, at.z) + up, at.z))
+	var top := -INF
+	for x: float in [-0.6, 0.6]:
+		for z: float in [-0.6, 0.6]:
+			top = maxf(top, w.land_top(at.x + x, at.z + z))
+	return _put(w, kind, Vector3(at.x, top + up, at.z))

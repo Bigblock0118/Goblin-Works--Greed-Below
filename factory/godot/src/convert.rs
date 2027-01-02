@@ -152,6 +152,11 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("goggles_tier", stock.goggles_tier);
     dict.set("pot_hat_tier", stock.pot_hat_tier);
     dict.set("rag_chute_tier", stock.rag_chute_tier);
+    dict.set("skillet_tier", stock.skillet_tier);
+    dict.set("boot_tier", stock.boot_tier);
+    dict.set("kettle_tier", stock.kettle_tier);
+    dict.set("slime_jars", stock.slime_jars);
+    dict.set("kegs", stock.kegs);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
     dict.set("power", stock.power);
@@ -406,6 +411,11 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         goggles_tier: get_whole(dict, "goggles_tier").unwrap_or(0),
         pot_hat_tier: get_whole(dict, "pot_hat_tier").unwrap_or(0),
         rag_chute_tier: get_whole(dict, "rag_chute_tier").unwrap_or(0),
+        skillet_tier: get_whole(dict, "skillet_tier").unwrap_or(0),
+        boot_tier: get_whole(dict, "boot_tier").unwrap_or(0),
+        kettle_tier: get_whole(dict, "kettle_tier").unwrap_or(0),
+        slime_jars: get_whole(dict, "slime_jars").unwrap_or(0),
+        kegs: get_whole(dict, "kegs").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
         power: get(dict, "power")?,
@@ -559,6 +569,7 @@ fn read_trail(value: Variant) -> Option<Trail> {
             0 => Way::Path,
             1 => Way::Guide,
             2 => Way::Tunnel,
+            3 => Way::Cut,
             _ => return None,
         },
     })
@@ -653,6 +664,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
             at: get::<Vector3>(c, "p").map(from_vector),
         },
         "use_torch" => Command::UseTorch,
+        "use_weapon" => Command::UseWeapon(get::<GString>(c, "k")?.to_string()),
         "zoop" => {
             let arr: VarArray = get(c, "places")?;
             let places: Vec<Place> = arr

@@ -82,6 +82,8 @@ pub enum Command {
         at: Option<Vec3>,
     },
     UseTorch,
+    /// Uses a weapon up if it can only be used once. Refused if there is none.
+    UseWeapon(String),
     Zoop {
         places: Vec<Place>,
     },
@@ -446,6 +448,22 @@ impl World {
                 }
                 Ok(())
             }
+            Command::UseWeapon(weapon) => {
+                let stock = &mut self.save.stock;
+                let (have, used_up) = match weapon.as_str() {
+                    "skillet" => (&mut stock.skillet_tier, 0),
+                    "boot" => (&mut stock.boot_tier, 0),
+                    "kettle" => (&mut stock.kettle_tier, 0),
+                    "jar" => (&mut stock.slime_jars, 1),
+                    "keg" => (&mut stock.kegs, 1),
+                    _ => return refuse("Unknown weapon."),
+                };
+                if stock.gated {
+                    ensure(*have > 0, "You have none of those. Make one at a workbench (C).")?;
+                    *have -= used_up;
+                }
+                Ok(())
+            }
             Command::Zoop { places } => self.zoop(&places),
             Command::RingBell(bell_id) => self.ring_bell(bell_id),
             Command::RescueWorker { rescue_id, at } => self.rescue_worker(rescue_id, at),
@@ -641,7 +659,7 @@ impl World {
     /// Why a new part cannot go here, if it can't.
     pub fn place_problem(&self, place: &Place) -> Outcome {
         let place = &self.settle(place)?;
-        let part = place.part();
+        let part = self.as_strong(place);
         ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
         if self.save.stock.gated && matches!(place.kind, Kind::Wheel | Kind::Pump) {
             ensure(
@@ -654,7 +672,9 @@ impl World {
         } else {
             ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
         }
-        self.need_space(&part, &[], "Blocked")
+        self.need_space(&part, &[], "Blocked")?;
+        self.can_strengthen(part.tier)?;
+        self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
     }
 
     fn need_space(&self, part: &Part, ignore: &[Id], what: &str) -> Outcome {
@@ -670,7 +690,8 @@ impl World {
     fn place(&mut self, place: &Place) -> Outcome {
         let place = &self.settle(place)?;
         self.place_problem(place)?;
-        let mut part = place.part();
+        let mut part = self.as_strong(place);
+        let tier = part.tier;
         if let Some(support) = self.part(place.on) {
             ensure(
                 !self.moved(place.on),
@@ -685,6 +706,7 @@ impl World {
         self.last_id = self.save.stock.next;
         self.save.stock.next += 1;
         self.commit(vec![Change { id: self.last_id, before: None, after: Some(part) }])?;
+        self.pay_to_strengthen(tier);
         self.connect_new(self.last_id);
         Ok(())
     }
@@ -828,6 +850,7 @@ impl World {
     pub(crate) fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
+        self.holds_up(&changes)?;
         self.apply(&changes, Way::Forward);
         let actor = self.current_actor;
         self.undo.push(HistoryEntry { actor, kind: EntryKind::Build(changes) });
@@ -927,6 +950,8 @@ impl World {
                     ensure(extra <= self.timber_left(), NO_TIMBER)?;
                 }
                 ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
+                let back = |c: &Change| Change { id: c.id, before: self.part(c.id).cloned(), after: c.target(way).cloned() };
+                self.holds_up(&changes.iter().map(back).collect::<Vec<_>>())?;
                 self.apply(changes, way);
             }
             EntryKind::Action(delta) => {
@@ -1118,7 +1143,12 @@ impl World {
         ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
         let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
+        let docked = self.docked(at);
         let state = self.state_mut(at);
+        if docked {
+            state.job = 0.0; // Send it on. Another press turns it around.
+            return Ok(());
+        }
         ensure(!hinge || state.free, "The hinge is locked. Press E on it to unlock it.")?;
         state.goal = match state.progress {
             // Up from where it hangs to where it was built, and only then further.
@@ -1413,10 +1443,13 @@ impl World {
         Ok(())
     }
 
-    fn stock_mat(&self, key: &str) -> i64 {
+    pub(crate) fn stock_mat(&self, key: &str) -> i64 {
         let s = &self.save.stock;
         match key {
             "clay" => s.clay,
+            "slime" => s.slime,
+            "slime_jars" => s.slime_jars,
+            "kegs" => s.kegs,
             "brick" => s.brick,
             "cut_stone" => s.cut_stone,
             "copper_ore" => s.copper_ore,
@@ -1438,10 +1471,13 @@ impl World {
         }
     }
 
-    fn add_stock_mat(&mut self, key: &str, delta: i64) {
+    pub(crate) fn add_stock_mat(&mut self, key: &str, delta: i64) {
         let s = &mut self.save.stock;
         match key {
             "clay" => s.clay += delta,
+            "slime" => s.slime += delta,
+            "slime_jars" => s.slime_jars += delta,
+            "kegs" => s.kegs += delta,
             "brick" => s.brick += delta,
             "cut_stone" => s.cut_stone += delta,
             "copper_ore" => s.copper_ore += delta,

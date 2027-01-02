@@ -4,6 +4,7 @@
 //! it only through [`World::execute`]; time passes only through [`World::step`].
 mod commands;
 mod crawl;
+mod docks;
 mod ground;
 pub mod layout;
 mod links;
@@ -13,6 +14,7 @@ mod rails;
 pub mod recipes;
 mod rods;
 mod simulate;
+mod span;
 mod spin;
 mod walk;
 mod wiring;
