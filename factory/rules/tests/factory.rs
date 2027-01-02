@@ -615,6 +615,7 @@ fn phase3_power_expansion_leaky_pipes_and_modular_processors() {
     st.mechanisms = 10;
     st.flint = 20;
     st.rope = 20;
+    st.picked_up = 5;
     cw.set_stock(st);
     cw.execute(Command::UnlockKit { kit: 1 }).unwrap();
     cw.execute(Command::UnlockKit { kit: 2 }).unwrap();

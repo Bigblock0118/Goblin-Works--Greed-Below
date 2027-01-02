@@ -121,6 +121,7 @@ func _ready() -> void:
 	builder.open_workbench = open_workbench
 	builder.open_orders = open_orders
 	builder.open_crafting = open_crafting
+	builder.turn_to_recipes = workbench_menu.show_uses
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -167,6 +168,7 @@ func _ready() -> void:
 	settings_manager.settings_changed.connect(_apply_settings)
 	add_child(settings_manager)
 	pause_menu.settings_manager = settings_manager
+	pause_menu.creatures = creatures
 	pause_menu.resumed.connect(func() -> void: _pause_player(false))
 	pause_menu.save_requested.connect(func() -> void:
 		builder.message = send.call({"c": "save"})
@@ -199,9 +201,13 @@ func _ready() -> void:
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	workbench_menu.turned_away.connect(func(page: String) -> void:
+		_pause_player(false, true)
+		builder.show_inventory(true, page))
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.send = send
 	order_board.closed.connect(func() -> void: _pause_player(false))
 	add_child(order_board)
 	main_menu.settings_manager = settings_manager
@@ -275,6 +281,7 @@ func open_workbench() -> void:
 func open_orders() -> void:
 	order_board.world = world
 	_pause_player(true)
+	order_board.pictures = builder.hud.pictures()
 	order_board.open()
 
 
@@ -625,11 +632,13 @@ func _wear(look: Dictionary) -> void:
 	net.wear(look)
 
 
-func _pause_player(paused: bool) -> void:
+## `keep_mouse` leaves the pointer free and where it is, for going from one menu to the next.
+func _pause_player(paused: bool, keep_mouse := false) -> void:
 	player.frozen = paused
 	player.set_process_unhandled_input(not paused)
 	builder.set_process_unhandled_input(not paused)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+	if not keep_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 ## Used by the local player's tools.

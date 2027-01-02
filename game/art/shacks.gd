@@ -182,7 +182,7 @@ static func porch(kit: Shapes, made: Dictionary, size: Vector3, from: float, to:
 static func bunkhouse(kit: Shapes, fine: Shapes, made: Dictionary) -> void:
 	var size := Vector3(10.0, 2.25, 5.0)
 	made.porch = true
-	shell(kit, made, size, 1.6, [[0, -2.6, 1.1, 0.0, 1.75], [0, 0.4, 0.9, 0.95, 1.6], [0, 3.2, 0.9, 0.95, 1.6], [1, -3.0, 0.8, 1.0, 1.6], [1, 2.0, 0.8, 1.0, 1.6], [2, 0.0, 0.7, 2.3, 2.9]], 0.06)
+	shell(kit, made, size, 1.6, [[0, -2.6, 1.1, 0.0, 1.75], [0, 0.4, 0.9, 0.95, 1.6], [0, 3.2, 0.9, 0.95, 1.6], [1, -3.0, 0.8, 1.0, 1.6], [1, 2.0, 0.8, 1.0, 1.6], [2, 0.0, 0.7, 2.3, 2.9]], 0.15)
 	porch(kit, made, size, -4.6, 4.6)
 	for i in 4:
 		var x := -3.9 + i * 2.35
@@ -190,7 +190,7 @@ static func bunkhouse(kit: Shapes, fine: Shapes, made: Dictionary) -> void:
 		Ruins._block(made, Vector3(x, 0.75, -1.85), Vector3(1.9, 1.5, 0.95))
 	_table(fine, Vector3(1.6, 0, 1.0), 1.7)
 	Ruins._block(made, Vector3(1.6, 0.35, 1.0), Vector3(1.7, 0.7, 0.8))
-	for stool: Vector3 in [Vector3(0.9, 0, 1.8), Vector3(2.1, 0, 0.2), Vector3(3.1, 0, 1.2)]:
+	for stool: Vector3 in [Vector3(0.9, 0, 1.8), Vector3(2.1, 0, 0.2)]:
 		_stool(fine, stool)
 	_stool(fine, Vector3(-0.6, 0.16, 0.9), Basis(X, 1.5))
 	# Boots by the door, and not in pairs.
