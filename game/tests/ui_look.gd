@@ -1,0 +1,73 @@
+extends RefCounted
+## Every screen is built from the same pieces and fits a 1280 x 720 screen. Called from run_tests.gd.
+
+const SCREEN := Rect2(-1, -1, 1282, 722)
+
+
+static func run_all(suite: SceneTree) -> void:
+	print("-- The look of the menus and the HUD")
+	for piece: String in UiKit.PIECES:
+		suite.check(ResourceLoader.exists(UiKit.FOLDER % piece), "the picture for '%s' exists" % piece)
+	suite.check(UiKit.font().has_char("³".unicode_at(0)) and UiKit.font().has_char("°".unicode_at(0)), "the typeface has every sign the HUD uses")
+	var window := SubViewport.new()
+	window.size = Vector2i(1280, 720)
+	suite.root.add_child(window)
+
+	var menu: CanvasLayer = preload("res://menus/main_menu.gd").new()
+	window.add_child(menu)
+	menu.open(true)
+	menu._continue_btn.show()
+	for panel: String in ["_main_col", "_saves_panel", "_coop_panel", "_options_panel"]:
+		menu._show_panel(menu.get(panel))
+		await _fits(suite, menu._root, "main menu, " + panel.trim_prefix("_"))
+	menu.queue_free()
+
+	var pause: CanvasLayer = preload("res://menus/pause_menu.gd").new()
+	window.add_child(pause)
+	pause.set_open(true)
+	await _fits(suite, pause._panel, "pause menu")
+	pause.queue_free()
+
+	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
+	window.add_child(craft)
+	craft._panel.show()
+	for tab in 3:
+		craft._select_tab(tab)
+		await _fits(suite, craft._panel, "crafting menu, tab %d" % (tab + 1))
+	craft.queue_free()
+
+	var hud: CanvasLayer = preload("res://hud.gd").new()
+	window.add_child(hud)
+	hud.open({"lift": {}, "bridge": {}})
+	for page in 2:
+		hud._turn_to(page)
+		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
+	hud.close()
+	hud.show_part("beam", "4 m")
+	hud.show_quarry(true, 3, 60, 30, 61.0, {"bottleneck": "No quarry line built yet"})
+	hud.show_tutorial("Across the ditch! Grab the Builder's Wrench from Clank and smelt 1 Iron Ingot.")
+	hud.show_subtitle("quartermaster", "Oi! Ten ingots up the rim!")
+	hud.show_prompts("Winch\nStalled: the load is too heavy.", "T: crank it", "")
+	await _fits(suite, hud._centre, "the HUD")
+	var order: Rect2 = hud._quarry_box.get_global_rect()
+	suite.check(not order.intersects(hud._stock_bar.get_global_rect()) and not order.intersects(hud._tutorial.get_parent().get_global_rect()), "the quarry order hides no stock and no tutorial")
+	suite.check(not hud._dialogue_box.get_global_rect().intersects(hud._hint.get_parent().get_global_rect()) and not hud._about_box.visible, "speech hides no prompt")
+	suite.check(hud._slot_boxes[0].get_theme_stylebox("panel") == UiKit.box("slot_on") and UiKit.box("slot_on").crest != null, "the slot in use has a pointer as well as a brass rim")
+	hud.queue_free()
+	window.queue_free()
+	await suite.process_frame
+
+
+static func _fits(suite: SceneTree, screen: Control, title: String) -> void:
+	for i in 3:  # Text that wraps settles over a few frames.
+		await suite.process_frame
+	var out := ""
+	for control: Control in screen.find_children("*", "Control", true, false):
+		var clipped := false
+		var above := control.get_parent()
+		while above != screen and above != null:
+			clipped = clipped or above is ScrollContainer
+			above = above.get_parent()
+		if (control is Button or control is Label or control is PanelContainer) and control.is_visible_in_tree() and not clipped and not SCREEN.encloses(control.get_global_rect()):
+			out = "%s %s" % [control.get("text") if control.get("text") != null else control.name, control.get_global_rect()]
+	suite.check(out == "", "%s fits the screen%s" % [title, "" if out == "" else ": " + out])

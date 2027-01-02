@@ -14,6 +14,7 @@ const Walking := preload("res://tests/walking.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
 const CreatorSaves := preload("res://tests/creator_saves.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
+const UiLook := preload("res://tests/ui_look.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
@@ -103,6 +104,7 @@ func _run() -> void:
 	await Walking.run_all(self)
 	await Wildlife.run_all(self)
 	await CreatorSaves.run_all(self)
+	await UiLook.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")
 	DirAccess.remove_absolute(LOOK_PATH)

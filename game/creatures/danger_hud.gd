@@ -3,14 +3,11 @@ extends CanvasLayer
 
 const Den := preload("res://creatures/den.gd")
 
-const RED := Color(0.86, 0.25, 0.18)
-const EMPTY := Color(0.2, 0.15, 0.12, 0.8)
-const GOLD := Color(1.0, 0.77, 0.32)
-
 var _row := HBoxContainer.new()
-var _text := Label.new()
+var _text := UiKit.label("", 19)
+var _plate: PanelContainer
 var _box := VBoxContainer.new()
-var _hearts: Array[Polygon2D] = []
+var _hearts: Array[TextureRect] = []
 var _soot := TextureRect.new()
 
 
@@ -25,13 +22,11 @@ func _ready() -> void:
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_row)
-	_text.add_theme_font_override("font", Art.ui_font())
-	_text.add_theme_font_size_override("font_size", 22)
-	_text.add_theme_color_override("font_color", GOLD)
-	_text.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03))
-	_text.add_theme_constant_override("outline_size", 8)
+	_box.theme = UiKit.theme()
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_box.add_child(_text)
+	_plate = UiKit.boxed(_text, "tag_brass")
+	_plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_box.add_child(_plate)
 
 
 ## Blackens the edges of the view for a while, after a keg goes off too close.
@@ -54,19 +49,10 @@ func soot() -> void:
 	create_tween().tween_property(_soot, "modulate:a", 0.0, 5.0)
 
 
-func _heart() -> Polygon2D:
-	var shape := Polygon2D.new()
-	var points := PackedVector2Array()
-	for i in 24:
-		var t := TAU * i / 24.0
-		points.append(Vector2(16, 14) + Vector2(pow(sin(t), 3.0) * 13.0, -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)) * 0.8))
-	shape.polygon = points
-	var holder := Control.new()
-	holder.custom_minimum_size = Vector2(34, 30)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(shape)
-	_row.add_child(holder)
-	return shape
+func _heart() -> TextureRect:
+	var heart := UiKit.image(UiKit.picture("heart"), Vector2(34, 34))
+	_row.add_child(heart)
+	return heart
 
 
 func show_danger(hearts: Array, most: int, seen: Dictionary, deep: bool, friend_down: bool) -> void:
@@ -74,9 +60,9 @@ func show_danger(hearts: Array, most: int, seen: Dictionary, deep: bool, friend_
 		_hearts.append(_heart())
 	_row.visible = deep or hearts[0] < most
 	for i in most:
-		_hearts[i].color = RED if i < hearts[0] else EMPTY
+		_hearts[i].texture = UiKit.picture("heart" if i < hearts[0] else "heart_lost")  # A lost one is cracked too.
 	_text.text = words(hearts, seen, deep, friend_down)
-	_text.visible = _text.text != ""
+	_plate.visible = _text.text != ""
 
 
 func words(hearts: Array, seen: Dictionary, deep: bool, friend_down: bool) -> String:

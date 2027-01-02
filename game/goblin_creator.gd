@@ -7,9 +7,6 @@ signal closed(look: Dictionary)
 const TITLES := {"body": "Body", "skin": "Skin", "hair": "Hair", "shirt": "Shirt", "trousers": "Trousers", "leather": "Apron and boots",
 		"ears": "Ears", "nose": "Nose", "head": "Head", "belly": "Belly", "height": "Height",
 		"hat": "Hat", "eyewear": "Eyewear", "beard": "Beard"}
-const INK := Color("e9dcc0")
-const FAINT := Color("a8977a")
-const BRASS := Color("c8963e")
 
 var look: Dictionary = GoblinLook.plain()
 var goblin := Goblin.new()
@@ -21,35 +18,43 @@ var _turn := PI + 0.35
 func _ready() -> void:
 	layer = 10
 	_before = look.duplicate()
+	add_child(UiKit.shade(1.0))
 	var screen := HBoxContainer.new()
 	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.add_theme_constant_override("separation", 0)
-	screen.theme = _theme()
+	screen.theme = UiKit.theme()
 	add_child(screen)
 	screen.add_child(_stage())
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 440
+	panel.custom_minimum_size.x = 500
 	screen.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
-	var title := Label.new()
-	title.text = "Your goblin"
-	title.add_theme_font_size_override("font_size", 28)
-	column.add_child(title)
+	column.add_child(UiKit.heading("Your goblin", 34))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(scroll)
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 8)
-	scroll.add_child(_rows)
-	var buttons := HBoxContainer.new()
+	var clear := MarginContainer.new()  # Keeps the sliders off the scroll bar.
+	clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clear.add_theme_constant_override("margin_right", 14)
+	clear.add_child(_rows)
+	scroll.add_child(clear)
+	var buttons := GridContainer.new()
+	buttons.columns = 2
+	buttons.add_theme_constant_override("h_separation", 8)
+	buttons.add_theme_constant_override("v_separation", 6)
 	column.add_child(buttons)
 	_button(buttons, "Surprise me", func() -> void: _change(GoblinLook.random()))
 	_button(buttons, "Start over", func() -> void: _change(GoblinLook.plain()))
 	_button(buttons, "Cancel", func() -> void: closed.emit(_before))
-	_button(buttons, "Done", func() -> void: closed.emit(look)).add_theme_color_override("font_color", BRASS)
+	_button(buttons, "Done", func() -> void: closed.emit(look)).add_theme_stylebox_override("normal", UiKit.box("button_on"))
+	for button: Button in buttons.get_children():
+		button.custom_minimum_size.y = 40
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_change(look)
 
 
@@ -126,15 +131,17 @@ func _color_row(part: String) -> void:
 	var group := ButtonGroup.new()
 	for i in colors.size():
 		var swatch := Button.new()
-		swatch.custom_minimum_size = Vector2(38, 30)
+		swatch.custom_minimum_size = Vector2(40, 32)
 		swatch.toggle_mode = true
 		swatch.button_group = group
 		swatch.button_pressed = i == look[part]
 		swatch.tooltip_text = colors[i][0]
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
-			var box := _box(colors[i][1], 0)
-			box.set_border_width_all(1 if state == "normal" else 3)
-			box.border_color = Color.BLACK if state == "normal" else (FAINT if state == "hover" else INK)
+			var box := StyleBoxFlat.new()
+			box.bg_color = colors[i][1]
+			box.set_corner_radius_all(4)
+			box.set_border_width_all(2 if state == "normal" else 4)
+			box.border_color = Color(0.11, 0.08, 0.06) if state == "normal" else (UiKit.SOFT if state == "hover" else UiKit.GOLD)
 			swatch.add_theme_stylebox_override(state, box)
 		swatch.pressed.connect(func() -> void:
 			_set_one(part, i)
@@ -177,38 +184,17 @@ func _choice_row(slot: String, kinds: Dictionary) -> void:
 func _heading(key: String, value: String) -> Label:
 	var row := HBoxContainer.new()
 	_rows.add_child(row)
-	var title := Label.new()
-	title.text = TITLES[key]
+	var title := UiKit.heading(TITLES[key], 19)
 	row.add_child(title)
 	var chosen := Label.new()
 	chosen.text = value
-	chosen.add_theme_color_override("font_color", FAINT)
+	chosen.add_theme_color_override("font_color", UiKit.SOFT)
 	row.add_child(chosen)
 	return chosen
 
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
+	var button := UiKit.button(text, 15, 32)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
-
-
-static func _box(color: Color, margin: int) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(3)
-	box.set_content_margin_all(margin)
-	return box
-
-
-static func _theme() -> Theme:
-	var theme := Theme.new()
-	theme.set_color("font_color", "Label", INK)
-	theme.set_stylebox("panel", "PanelContainer", _box(Color("2a211a"), 18))
-	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
-		var box := _box(Color("4a3a2b") if state == "normal" else (Color("5d4935") if state == "hover" else BRASS), 7)
-		theme.set_stylebox(state, "Button", box)
-		theme.set_color("font_%scolor" % ("" if state == "normal" else state + "_"), "Button", INK if state in ["normal", "hover"] else Color("21180f"))
-	return theme

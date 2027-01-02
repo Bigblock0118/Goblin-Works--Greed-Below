@@ -43,6 +43,29 @@ To use a model from Meshy or Blender instead, save it as `game/art/models/<part>
 
 The game's test fails if a part has no model or if the model doesn't fit its collision box, which is listed in `factory/rules/src/parts.rs`. A misspelled material shows bright pink. That is what stops a backlog of missing art.
 
+## Menus and the HUD
+
+Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/art/ui.gd). They are made from the same oak, iron, brass and canvas as the world. A new screen or entry uses them too, and never a `StyleBoxFlat`, a font or a color of its own.
+
+| Piece | Use it for |
+|---|---|
+| `UiKit.boxed(x, "board")` | A whole menu: planks in a frame of beams |
+| `UiKit.boxed(x)` or `"tag"` | Short text over the world: stock, what is under the crosshair, key hints |
+| `UiKit.boxed(x, "tag_brass")` | A short notice that needs an eye now |
+| `UiKit.boxed(x, "paper")` | Words from someone: orders, speech, the tutorial |
+| `UiKit.boxed(x, "row")` | One line of a list on a board |
+| `"slot"` and `"slot_on"` | A tray with a picture. The one in use has a brass rim and a pointer |
+| `UiKit.button(text)`, `"button_on"` | A plank to press. Brass ends mean chosen |
+| `UiKit.slider_row(...)` | A setting with a range |
+| `UiKit.heading(text)` | Titles. Use `UiKit.label` for anything with numbers, because the heading typeface has no clear zero |
+
+- **Set the theme once.** Give the top control `theme = UiKit.theme()`, and its buttons, sliders, fields and scroll bars follow.
+- **Keep it dark.** The pieces are darker than the world behind them, and the text stands out by being pale. `LAMP` in the script below sets how bright they all are.
+- **Leave the view clear.** HUD pieces stay at the edges and are only as big as their text. The middle belongs to the world.
+- **Say it in words too.** `GOOD` and `BAD` only support what the text, a picture or a shape already says.
+- **Fit a 1280 x 720 screen.** The game scales up from that size. The tests fail if a screen hangs over its edge.
+- **Draw with the script.** [`art/ui/make_ui.py`](../art/ui/make_ui.py) makes every picture from the game's textures, lit by one warm lamp. Add a piece there, list it in `PIECES`, and don't edit the pictures by hand.
+
 ## Changing the land
 
 Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds grass and loose stones. Add new land inside an area as blocks. The ground between areas comes from the lines in `trails()`, so a new road or hill there needs only its points. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
