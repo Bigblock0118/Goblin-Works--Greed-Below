@@ -143,6 +143,7 @@ func set_quality(quality: String) -> void:
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 	Land.material().set_shader_parameter("litter_on", not low)
 	Land.material().set_shader_parameter("mud_on", not low)
+	Water.set_quality(quality)
 	Land.material().set_shader_parameter("edges_on", not low)
 
 

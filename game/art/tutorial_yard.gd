@@ -91,48 +91,9 @@ func _flume() -> void:
 		var gone := i / 6.0
 		rows.append([near + Vector3(0, 0.1 - 2.45 * gone * gone - 0.05 * gone, 0.06 + 0.34 * gone), 1.0 + gone * 0.16, lerpf(0.8, 1.0, gone)])
 	add_child(Water.node(Water.strip(rows, 6), Water.look()))
-	_pool(Vector3(20.4, 0.05, -16.3))
-
-
-## A round, uneven pool with stones about its rim.
-func _pool(middle: Vector3) -> void:
-	const AROUND := 28
-	var rim: Array[Vector3] = []
-	for i in AROUND:
-		var turn := TAU * i / AROUND
-		var wide := 1.45 + 0.14 * sin(turn * 3.0 + 0.6) + 0.08 * sin(turn * 5.0 + 2.0)
-		rim.append(Vector3(cos(turn) * wide, 0, sin(turn) * wide * 0.95))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for ring in 3:
-		for i in AROUND:
-			for corner: Array in [[i, 0], [i + 1, 1], [i, 1], [i, 0], [i + 1, 0], [i + 1, 1]]:
-				var out := (ring + int(corner[1])) / 3.0
-				var at := rim[int(corner[0]) % AROUND] * out
-				st.set_normal(Vector3.UP)
-				st.set_color(Color(lerpf(0.6, 0.15, out), 0, 0))
-				st.set_uv(Vector2(at.x, at.z))
-				st.set_uv2(Vector2(0.5, 3.0))
-				st.add_vertex(at)
-	st.generate_tangents()
-	# It is only a few centimetres deep, so it has to be murky to show at all.
-	var look: ShaderMaterial = Water.look().duplicate()
-	look.set_shader_parameter("murk", 9.0)
-	look.set_shader_parameter("speed", 0.5)
-	var mesh := Water.node(st.commit(), look)
-	mesh.position = middle
-	add_child(mesh)
-	var kit := Shapes.new(hash("pool"))
-	for i in AROUND:
-		if i % 7 == 3:
-			continue
-		var size := 0.12 + 0.13 * absf(sin(i * 2.7))
-		var at := rim[i] * (1.0 + 0.06 * sin(i * 1.9)) + Vector3.UP * (size * 0.15 - 0.05)
-		kit.stone(at, Vector3(size * 1.3, size * 0.7, size), "loose_rock", 0.3, 0.22, Basis(Vector3.UP, i * 1.7), 3)
-	var stones := MeshInstance3D.new()
-	stones.mesh = kit.build()
-	stones.position = middle
-	add_child(stones)
+	var pool := Sources.pool()
+	pool.position = Vector3(20.4, 0.05, -16.3)
+	add_child(pool)
 
 
 func _physics_process(delta: float) -> void:

@@ -15,7 +15,7 @@
 
 ## 1. The 5-Stage "Nothing to Factory" Loop
 
-1. **Stage 0 · Bare Hands (Collapsed Chamber & Ravine):** Gather ground **Pit-Prop Sticks**, **Sharp Flint Cobbles**, and **Reeds / Plant Fiber** with `E`.
+1. **Stage 0 · Bare Hands (Collapsed Chamber & Ravine):** Snap **Dry Sticks** off dead roots and bushes, pry **Flint** out of the rock, and cut **Reeds** by the water with `E`.
 2. **Stage 1 · Pocket Crafting (`C` or `Tab -> Pocket Craft`, No Bench Required):**
    - **Crude Stone Pick** (`2 Sticks + 3 Flint + 1 Fiber`) — Breaks soft rockfall & surface iron vein.
    - **Crude Stone Hatchet** (`2 Sticks + 2 Flint + 1 Fiber`) — Chops fallen oak logs & trees into **Timber**.

@@ -70,6 +70,7 @@ var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
+var _wading := Wading.new()
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
 var _headlamp: SpotLight3D = null
@@ -93,6 +94,12 @@ func _ready() -> void:
 	sounds.player = player
 	sounds.clock = self
 	add_child(sounds)
+	_wading.name = "Wading"
+	_wading.player = player
+	_wading.world = world
+	_wading.sounds = sounds
+	_wading.others = _avatars
+	add_child(_wading)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
 	view.world = world
@@ -422,6 +429,7 @@ func _rebind_world(new_world: World) -> void:
 	view.world = world
 	builder.world = world
 	sounds.world = world
+	_wading.world = world
 	creatures.bind(world)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
