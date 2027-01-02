@@ -168,6 +168,7 @@ func _ready() -> void:
 	settings_manager.settings_changed.connect(_apply_settings)
 	add_child(settings_manager)
 	pause_menu.settings_manager = settings_manager
+	pause_menu.creatures = creatures
 	pause_menu.resumed.connect(func() -> void: _pause_player(false))
 	pause_menu.save_requested.connect(func() -> void:
 		builder.message = send.call({"c": "save"})

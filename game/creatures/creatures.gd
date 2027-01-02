@@ -85,6 +85,27 @@ func stirring() -> Vector3:
 	return seen.focus if seen.warning >= 0.0 else Vector3.INF
 
 
+const MANNER_WORDS := {
+	"attack": ["Attack", "They go for goblins and machines."],
+	"defend": ["Only Hit Back", "They still chew on machines, but leave goblins alone until somebody hits them."],
+	"peaceful": ["Peaceful", "Nothing wakes, however deep you dig."],
+}
+
+
+func manner_words() -> Array:
+	return MANNER_WORDS[seen.get("manner", "attack")]
+
+
+func may_change_manner() -> bool:
+	return not game.net.is_guest
+
+
+func next_manner() -> void:
+	if may_change_manner():
+		den.set_manner(Den.MANNERS[(Den.MANNERS.find(den.manner) + 1) % Den.MANNERS.size()])
+		seen = den.picture()
+
+
 func me() -> int:
 	return multiplayer.get_unique_id() if game.net.online else 1
 
