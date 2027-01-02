@@ -246,24 +246,26 @@ func _place_props(site_name: String) -> void:
 			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
 			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0, true],
 			# Collapsed Chamber & Tutorial Canyon lights (well lit).
-			["lantern", Vector3(14.5, 0.0, 17.8), 120.0, true],
-			["lantern", Vector3(18.0, 0.0, 14.8), -75.0, true],
-			["lantern", Vector3(17.9, 0.0, 9.2), -90.0, true],
-			["lantern", Vector3(17.9, 0.0, 4.6), -90.0, true],
-			["lantern", Vector3(14.5, 0.0, -0.4), 90.0, true],
+			["lantern", Vector3(18.0, 0.0, 24.9), 120.0, true],
+			["lantern", Vector3(18.9, 0.0, 29.3), 20.0, true],
+			["lantern", Vector3(28.6, 0.0, 28.2), -75.0, true],
+			["lantern", Vector3(24.6, 0.0, 23.6), -30.0, true],
+			["lantern", Vector3(22.2, 0.0, 9.9), -120.0, true],
+			["lantern", Vector3(21.3, 0.0, 4.3), -60.0, true],
+			["lantern", Vector3(21.9, 0.0, -1.0), -90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
-			["lantern", Vector3(18.6, 0.0, -8.3), -120.0, true],
-			["crate", Vector3(17.9, 0.0, 18.0), -15.0],
-			["barrel", Vector3(14.4, 0.0, 18.2), 0.0],
+			["lantern", Vector3(21.8, 0.0, -6.7), -120.0, true],
+			["crate", Vector3(25.6, 0.0, 23.7), -15.0],
+			["barrel", Vector3(19.8, 0.0, 29.3), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
-			["chop_stump", Vector3(14.9, 0.0, 8.8), 12.0],
+			["chop_stump", Vector3(24.6, 0.0, 11.0), 12.0],
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
 			["order_board", Vector3(13.4, 0.0, -8.2), 70.0],
 			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
 			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
-			["stone_wall", Vector3(16.3, -1.75, -3.72), 0.0],
-			["stone_wall", Vector3(16.3, -1.75, -5.88), 0.0],
+			["stone_wall", Vector3(16.0, -1.75, -3.72), 0.0], ["stone_wall", Vector3(19.5, -1.75, -3.74), 180.0],
+			["stone_wall", Vector3(16.0, -1.75, -5.88), 180.0], ["stone_wall", Vector3(19.5, -1.75, -5.86), 0.0], ["stone_wall", Vector3(22.9, -1.75, -5.88), 180.0],
 			["stone_wall", Vector3(-14.5, 0.0, -11.5), 12.0],
 		]
 		if world == null or not bool(world.stock().get("gated", false)):
@@ -271,7 +273,7 @@ func _place_props(site_name: String) -> void:
 			items += [
 				["crate", Vector3(17.0, 0.0, 15.2), 14.0],
 				["rubble_pile", Vector3(17.1, 0.0, 15.4), 20.0],
-				["crate", Vector3(14.8, 0.0, 4.9), -8.0],
+				["crate", Vector3(20.4, 0.0, 5.9), -8.0],
 				["crate", Vector3(17.2, 0.0, -1.4), -10.0],
 			]
 	elif site_name == "quarry":
@@ -406,20 +408,20 @@ func _place_props(site_name: String) -> void:
 		_add_interactive_bench(o + Geo.BENCHES.yard, -90.0)
 		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
 		# Timber mine-shaft frames inside the collapsed chamber.
-		for z: float in [14.2, 16.5, 18.8]:
-			for x: float in [14.2, 18.4]:
+		for z: float in [21.9, 23.4]:
+			for x: float in [20.2, 24.0]:
 				var post := MeshInstance3D.new()
-				post.mesh = Models.part("beam", Vector3(0.24, 2.8, 0.24))
-				post.position = o + Vector3(x, 1.4, z)
+				post.mesh = Models.part("beam", Vector3(0.24, 3.0, 0.24))
+				post.position = o + Vector3(x, 1.5, z)
 				_scenery.add_child(post)
 			var cap := MeshInstance3D.new()
 			cap.mesh = Models.part("beam", Vector3(4.6, 0.24, 0.24))
-			cap.position = o + Vector3(16.3, 2.85, z)
+			cap.position = o + Vector3(22.1, 3.05, z)
 			_scenery.add_child(cap)
 		_place_oak_barrier(o)
 		_place_trees(o, 0)
 		_place_yard_conifers(o)
-		_add_mishap_log(o + Vector3(14.55, 0.0, 15.8), 65.0, 0, "CREW #3 MISHAP LOG #1")
+		_add_mishap_log(o + Vector3(20.1, 0.05, 27.6), 65.0, 0, "CREW #3 MISHAP LOG #1")
 	_mark_seams(site_name)
 	if site_name == "quarry":
 		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
@@ -591,9 +593,9 @@ func _add_camp_ore(at: Vector3) -> void:
 
 
 func _place_oak_barrier(o: Vector3) -> void:
-	# Step 2 Fallen Oak Barrier across the canyon pass at X = 14.8..17.8, Z = 6.8 (tree idx = 8).
+	# Step 2 Fallen Oak Barrier across the canyon pass from wall to wall at Z = 6.8 (tree idx = 8).
 	for seg: int in [1, 2, 3]:
-		var x: float = 14.8 + float(seg - 1) * 1.5
+		var x: float = 15.95 + float(seg - 1) * 2.52
 		var body := StaticBody3D.new()
 		body.set_meta("tag", "log:8:%d" % seg)
 		body.set_meta("tree_idx", 8)
@@ -601,15 +603,14 @@ func _place_oak_barrier(o: Vector3) -> void:
 		body.position = o + Vector3(x, 0.0, 6.8)
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
-		box.size = Vector3(1.6, 2.2, 0.9)
+		box.size = Vector3(2.56, 2.2, 1.3)
 		shape.shape = box
 		shape.position.y = 1.1
 		body.add_child(shape)
-		for row: int in [0, 1]:
-			var m := MeshInstance3D.new()
-			m.mesh = Trees.log_piece(seg + row)
-			m.position.y = float(row) * 0.42
-			body.add_child(m)
+		var m := MeshInstance3D.new()
+		m.mesh = Trees.great_log(seg)
+		m.scale = Vector3(1.12, 1.0, 1.0)
+		body.add_child(m)
 		_scenery.add_child(body)
 		_log_nodes[8 * 8 + seg] = body
 
@@ -797,8 +798,8 @@ func _place_pickups() -> void:
 	var o := Geo.origin("yard")
 	var pickups: Array = [
 		["dig", Vector3(17.0, 0.86, 15.2), Vector3(0, 20, 22)],
-		["axe", Vector3(14.9, 0.88, 8.8), Vector3(10, 18, -22)],
-		["fill", Vector3(14.8, 0.86, 4.9), Vector3(0, -25, 22)],
+		["axe", Vector3(24.6, 0.88, 11.0), Vector3(10, 18, -22)],
+		["fill", Vector3(20.4, 0.86, 5.9), Vector3(0, -25, 22)],
 		["build", Vector3(17.2, 0.86, -1.4), Vector3(18, 25, -18)],
 	]
 	for p: Array in pickups:
@@ -825,11 +826,11 @@ func _place_npcs(site_name: String) -> void:
 	_yard_grizzle = null
 	if site_name == "yard":
 		npcs = [
-			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
+			["grizzle", "quartermaster", Vector3(20.6, 0.05, 24.6), 2.8, {"body": "goblin_grumpy", "skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "long"},
 				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
-			["splinter", "scout", Vector3(14.5, 0.0, 4.1), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "hat": "pointy"},
+			["splinter", "scout", Vector3(20.9, 0.0, 4.6), 0.5, {"body": "goblin_scout", "skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": 0.5, "hat": "pointy"},
 				[Vector3.ZERO, Vector3(0.7, 0.0, 0.1), Vector3(0.3, 0.0, 0.3)]],
-			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "goggles", "hat": "top_hat"},
+			["clank", "tinker", Vector3(17.2, 0.0, -1.7), -1.1, {"body": "goblin_tinker", "skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "goggles", "hat": "top_hat"},
 				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
 	elif site_name == "quarry":
@@ -903,9 +904,9 @@ func _place_scraps(site_name: String) -> void:
 		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
 		# once. The first three are enough for the pickaxe and the hatchet.
 		spots = [
-			[range(0, 4), 0, Vector3(14.75, 0.02, 17.0)], [range(4, 9), 1, Vector3(17.75, 0.02, 16.6)], [range(9, 12), 2, Vector3(17.75, 0.02, 15.5)],
+			[range(0, 4), 0, Vector3(18.6, 0.06, 27.4)], [range(4, 9), 1, Vector3(28.6, 0.06, 26.6)], [range(9, 12), 2, Vector3(25.2, 0.06, 25.0)],
 			# Past the oak, by Splinter: the spade, the mallet's rope and some over.
-			[range(12, 16), 0, Vector3(14.8, 0.02, 5.6)], [range(16, 21), 1, Vector3(14.8, 0.02, 4.7)], [range(21, 26), 2, Vector3(15.7, 0.02, 5.7)],
+			[range(12, 16), 0, Vector3(20.8, 0.02, 6.0)], [range(16, 21), 1, Vector3(21.7, 0.02, 5.9)], [range(21, 26), 2, Vector3(21.9, 0.02, 5.1)],
 			# The camp's stores, in a row. There is flint here for a kiln, a crusher and a smelter.
 			[range(29, 33), 0, Vector3(14.6, 0.02, -12.2)], [[33, 34, 35, 36, 37, 38, 200, 201, 202, 203], 1, Vector3(14.6, 0.02, -13.2)],
 			[range(39, 44), 2, Vector3(15.6, 0.02, -13.4)], [[26, 27, 28, 44, 45, 46], 3, Vector3(16.5, 0.02, -13.6)],
@@ -1084,7 +1085,7 @@ func refresh() -> void:
 		# He trips on the way out only as the player breaks through, not on later visits.
 		if _seen_step == 1 and builder.tutorial_step == 2:
 			_yard_grizzle.trip_after(1.6)
-		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+		_yard_grizzle.lead_to(Vector3(-0.9, 0.0, -13.4))
 	if site == "yard" and builder != null and builder.tutorial_step >= Tutorial.CAMP and is_instance_valid(_npcs.get("clank")):
 		_npcs["clank"].lead_to(Vector3(1.0, 0.0, -7.2))
 	_seen_step = builder.tutorial_step if builder != null else -1

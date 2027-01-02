@@ -355,7 +355,7 @@ static func _zero_to_factory_crafting_zoop_and_hotbar(suite: SceneTree) -> void:
 	suite.check(w.ids().is_empty() and w.timber_left() == 0 and int(w.stock().get("charcoal", 0)) == 0 and int(w.stock().get("iron", 0)) == 0, "ZeroStart: empty hands, 0 machines, 0 timber, 0 charcoal, 0 iron")
 
 	# Gather scraps for Crude Pick + Crude Hatchet + Hemp Rope.
-	var p := Vector3(16.3, 0.1, 17.5)
+	var p := TutorialLand.START
 	var sid := 0
 	for _i in 4:
 		w.execute({"c": "gather", "scrap": sid, "kind": 0, "p": p}); sid += 1
