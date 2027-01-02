@@ -32,7 +32,14 @@ pub struct Worker {
     pub src: Id,
     pub dst: Id,
     pub cargo: i64,
+    /// How many are in its basket, all of one kind.
     pub carried: i64,
+    /// The only kind of cargo a porter takes, or -1 for whatever fits where it goes.
+    pub want: i64,
+    /// Still filling its basket. Not saved: a porter goes on with what it has.
+    pub loading: bool,
+    /// Seconds since something last went in or out of the basket. Not saved.
+    pub wait: f64,
     pub nap: f64,
     pub status: String,
 }
@@ -221,6 +228,8 @@ pub struct World {
     pub revision: i64,
     pub last_id: Id,
     pub(crate) current_actor: i64,
+    /// The ore that each guest carries. See packs.rs.
+    pub(crate) packs: BTreeMap<i64, i64>,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
     /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
@@ -264,6 +273,7 @@ impl World {
         let same = new.len() == old.len()
             && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);
         self.save = save;
+        self.packs.clear();
         self.revision += 1;
         if same {
             self.repose_all();

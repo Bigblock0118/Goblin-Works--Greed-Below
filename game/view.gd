@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
+const Basket := preload("res://art/basket.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -1321,7 +1322,7 @@ func _sync_workers() -> void:
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
 				load_kind = Cargo.model(int(wd.get("cargo", 0)))
-			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+			gob_n.carry(Basket.holding(load_kind, int(wd.carried)) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1347,6 +1348,7 @@ func _show_ground() -> void:
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		HotPools.build(_ground, _get_water_mat())
+		Ruins.build(_ground, world.land_top)
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0

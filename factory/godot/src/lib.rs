@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, meters::Doing, parts::*};
+use factory_rules::{Command, Power, World, meters::Doing, parts::*, porters};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -145,7 +145,7 @@ impl GoblinFactory {
             })
             .collect();
         vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles,
-        "lengths" => &lengths, "needs" => &needs }
+        "lengths" => &lengths, "needs" => &needs, "armful" => factory_rules::packs::ARMFUL }
     }
 
     /// Data-driven resource and recipe registry covering Tiers 1–5.
@@ -304,6 +304,29 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// The ore in this player's arms. 1 is the host.
+    #[func]
+    fn carried(&self, actor: i64) -> i64 {
+        self.world.carried_by(actor)
+    }
+
+    /// What each guest carries, by peer id.
+    #[func]
+    fn packs(&self) -> VarDictionary {
+        self.world.packs().map(|(actor, ore)| (actor.to_variant(), ore.to_variant())).collect()
+    }
+
+    #[func]
+    fn set_packs(&mut self, packs: VarDictionary) {
+        let read = |(actor, ore): (Variant, Variant)| Some((actor.try_to().ok()?, ore.try_to().ok()?));
+        self.world.set_packs(packs.iter_shared().filter_map(read));
+    }
+
+    #[func]
+    fn drop_pack(&mut self, actor: i64) {
+        self.world.drop_pack(actor);
     }
 
     #[func]
@@ -577,6 +600,24 @@ impl GoblinFactory {
         workers_array(&self.world.save().workers)
     }
 
+    /// The kinds of cargo a porter could be told to carry. Empty if there is no choice.
+    #[func]
+    fn porter_choices(&self, worker_id: i64) -> Array<i64> {
+        self.world.porter_choices(worker_id).into_iter().collect()
+    }
+
+    /// What a porter told to carry `want` takes, in words.
+    #[func]
+    fn porter_says(&self, want: i64) -> GString {
+        porters::says(want).into()
+    }
+
+    /// How many things a porter's basket holds.
+    #[func]
+    fn basket_size(&self) -> i64 {
+        porters::BASKET
+    }
+
     #[func]
     fn worker_rescued(&self, rescue_id: i64) -> bool {
         self.world.save().rescued.contains(&rescue_id)
@@ -839,6 +880,7 @@ impl GoblinFactory {
                 | Command::RingBell(_)
                 | Command::RescueWorker { .. }
                 | Command::AssignWorker { .. }
+                | Command::PorterLoad { .. }
                 | Command::Blueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }

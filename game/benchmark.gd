@@ -34,6 +34,11 @@ const PLACES := [
 	{"name": "Workshop", "spot": "workshop"},
 	{"name": "Busy quarry", "build": "factory", "path": [[Vector3(200, 0.1, 18), Vector3(196, 6, -10)], [Vector3(208, 0.1, 6), Vector3(196, 4, -9)], [Vector3(192, 0.1, 8), Vector3(206, 1, 30)]]},
 	{"name": "Busy yard", "path": [[Vector3(4, 0.1, 12), Vector3(6, 3, 0)], [Vector3(-2, 0.1, 6), Vector3(-6, 2, -8)]]},
+	# The wider valley. "hide" leaves one thing out of the picture, to show what it costs.
+	{"name": "Forest", "path": [[Vector3(-236, 5.1, 4), Vector3(-270, 9, -50)], [Vector3(-236, 5.1, 4), Vector3(-270, 9, -50)]]},
+	{"name": "Forest without trees", "hide": "_forest", "path": [[Vector3(-236, 5.1, 4), Vector3(-270, 9, -50)], [Vector3(-236, 5.1, 4), Vector3(-270, 9, -50)]]},
+	{"name": "River crossing", "path": [[Vector3(-98, 2.1, 36), Vector3(-160, 3, 14)], [Vector3(-98, 2.1, 36), Vector3(-160, 3, 14)]]},
+	{"name": "Boulder field", "path": [[Vector3(304, 36.6, -472), Vector3(293, 39, -500)], [Vector3(304, 36.6, -472), Vector3(293, 39, -500)]]},
 	{"name": "Creature fight", "build": "creatures", "path": [[Vector3(396.5, -8.8, 4), Vector3(392, -8.5, -1)], [Vector3(394, -8.8, 3.5), Vector3(396, -8.5, -3)]]},
 ]
 
@@ -47,6 +52,9 @@ const CLOSE_UPS := [
 	{"name": "Oak", "at": [Vector3(190, 0.1, 18), Vector3(184.5, 2.5, 18)]},
 	{"name": "Oak bark close", "at": [Vector3(186.2, 0.1, 18.6), Vector3(184.5, 1.2, 18)]},
 	{"name": "Pines", "at": [Vector3(-10, 0.1, -9), Vector3(-15.5, 3, -14.5)]},
+	{"name": "Coldrush above the ford", "at": [Vector3(268, 28.1, -206), Vector3(222, 42, -262)]},
+	{"name": "Waterfall into the gorge", "at": [Vector3(540, 11.7, -36), Vector3(570, -4, -94)]},
+	{"name": "Far crag woods", "at": [Vector3(700, 26.1, -215), Vector3(735, 40, -260)]},
 	{"name": "Cavern rock close", "at": [Vector3(360, -45.7, 88), Vector3(356, -44.5, 84)]},
 	{"name": "Quarry early", "time_of_day": 0.28, "at": [Vector3(200, 0.1, 14), Vector3(192, 5, -12)]},
 	{"name": "Quarry late", "time_of_day": 0.74, "at": [Vector3(200, 0.1, 14), Vector3(192, 5, -12)]},
@@ -54,6 +62,7 @@ const CLOSE_UPS := [
 
 var game: Node  # main.gd
 var pictures_only := false
+var quit_when_done := false  # For running one thing after another.
 var seconds := 15.0  # Measured in each place.
 var settle := 3.0  # Let a place load before measuring it.
 var quality := "high"
@@ -73,6 +82,7 @@ var _gpu := 0.0
 var _cpu := 0.0
 var _load_ms := 0.0
 var _load: Dictionary = {}  # What happened in the longest frame while it loaded.
+var _hidden: Node3D
 var _label := Label.new()
 var _backdrop := ColorRect.new()
 var _done := false
@@ -91,6 +101,8 @@ func _ready() -> void:
 			only = arg.get_slice("=", 1)
 		elif arg == "--windowed":
 			windowed = true
+		elif arg == "--quit":
+			quit_when_done = true
 		elif arg == "--pictures":
 			pictures_only = true
 	process_physics_priority = -10  # Before the game reads the time of day.
@@ -151,6 +163,9 @@ func _next_place() -> void:
 	if only != "" and not place.name in only.split(","):
 		_next_place()
 		return
+	if _hidden != null:
+		_hidden.visible = true
+	_hidden = game.view.get(str(place.get("hide", ""))) as Node3D
 	match str(place.get("build", "")):
 		"factory": _build_factory()
 		"creatures": _build_creatures()
@@ -232,6 +247,8 @@ func _process(_delta: float) -> void:
 		_label.visible = _clock < settle - 0.5  # Out of the way before the picture.
 	if not game.warm_up.is_done():
 		_clock = minf(_clock, settle - 0.1)
+	if _hidden != null:
+		_hidden.visible = false
 	if _clock < settle:
 		if ms > _load_ms:
 			_load_ms = ms
@@ -376,7 +393,7 @@ func _finish() -> void:
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.text = "%s\nSaved to %s\n\nPress Enter to open that folder and close, or Esc to just close." % [text, _folder]
 	finished.emit(report)
-	if DisplayServer.get_name() == "headless" and get_tree().current_scene == game:
+	if (quit_when_done or DisplayServer.get_name() == "headless") and get_tree().current_scene == game:
 		get_tree().quit(0)
 
 

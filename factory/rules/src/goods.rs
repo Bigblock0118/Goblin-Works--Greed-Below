@@ -1,7 +1,7 @@
 //! What belts, bins, carts and porters carry, and the fuel that furnaces keep beside their ore.
 //! Every item is in one place: on a belt, in a machine, in a porter's hands, or in the shared stock.
 use crate::flap;
-use crate::parts::{Id, Kind, State};
+use crate::parts::{Id, Kind, Part, State};
 use crate::recipes;
 use crate::wiring::Node;
 use crate::world::{Stock, World};
@@ -91,6 +91,73 @@ impl Stock {
     }
 }
 
+/// True if a machine in this state has room for one more of this cargo. A bin may also have to be at
+/// its stop: ask `World::accepts_cargo`.
+pub(crate) fn has_room(part: &Part, state: &State, cargo: i64) -> bool {
+    let held = state.input;
+    if let Some(shelf) = shelf(part.kind, cargo) {
+        let steel = state.goal == 1;
+        return match cargo {
+            // Steel takes coal and limestone. Charcoal doesn't burn hot enough.
+            CHARCOAL if part.kind == Kind::BlastFurnace && steel => false,
+            LIMESTONE => steel && state.hold[shelf] < FURNACE_KEEPS,
+            _ => state.hold[0] + state.hold[1] < FURNACE_KEEPS,
+        };
+    }
+    let same_or_empty =
+        (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
+    if matches!(part.kind, Kind::Smelter | Kind::BlastFurnace) {
+        let room = held < if part.kind == Kind::Smelter { 4 } else { 8 };
+        if state.goal == 1 && part.kind == Kind::BlastFurnace {
+            return cargo == IRON && room;
+        }
+        // One kind at a time, until the last of its ingots has left.
+        let empty = held == 0 && state.output == 0 && state.belt.is_empty();
+        return room && recipes::smelts(cargo).is_some() && (empty || furnace_ore(state) == cargo);
+    }
+    if let Some(recipe) = recipes::machine_recipe(part.kind) {
+        return cargo == recipe.input_cargo && held < recipe.max_input;
+    }
+    match part.kind {
+        // These take a mixture.
+        Kind::Chute | Kind::SlatBelt => held + state.output < 4,
+        Kind::FlapGate => held < flap::HOLDS,
+        Kind::Chest => {
+            cargo >= IRON && (held == 0 || in_chest(state) == cargo) && held < part.set as i64
+        }
+        Kind::TripHammer => cargo == IRON && held < 4,
+        Kind::Kiln => matches!(cargo, TIMBER | PLANKS) && held < 4,
+        Kind::Sawmill => cargo == TIMBER && held < 6,
+        Kind::SteamEngine => matches!(cargo, CHARCOAL | COAL) && held < 4,
+        Kind::Bin => same_or_empty && held < part.set as i64,
+        Kind::Hopper => same_or_empty && held < part.set as i64,
+        Kind::Tipper => same_or_empty && held + state.output < 4,
+        _ => false,
+    }
+}
+
+/// Puts one item into a machine in this state.
+pub(crate) fn put_in(kind: Kind, state: &mut State, cargo: i64) {
+    if let Some(shelf) = shelf(kind, cargo) {
+        state.hold[shelf] += 1;
+        return;
+    }
+    if kind == Kind::SteamEngine {
+        // Its `cargo` is the water pressure. Coal burns twice as long.
+        state.input += if cargo == COAL { 2 } else { 1 };
+        return;
+    }
+    if flap::mixes(kind) {
+        state.line_up(cargo);
+    } else if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
+        state.cargo = cargo;
+    }
+    state.input += 1;
+    if crate::meters::carries(kind) {
+        state.made += 1;
+    }
+}
+
 impl World {
     /// Takes one item out of the shared stock to load by hand. False if there is none.
     fn fetch(&mut self, cargo: i64) -> bool {
@@ -130,71 +197,14 @@ impl World {
     }
 
     pub(crate) fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
-        let (part, state) = (self.part_at(at), self.state_at(at));
-        let held = state.input;
-        if let Some(shelf) = shelf(part.kind, cargo) {
-            let steel = state.goal == 1;
-            return match cargo {
-                // Steel takes coal and limestone. Charcoal doesn't burn hot enough.
-                CHARCOAL if part.kind == Kind::BlastFurnace && steel => false,
-                LIMESTONE => steel && state.hold[shelf] < FURNACE_KEEPS,
-                _ => state.hold[0] + state.hold[1] < FURNACE_KEEPS,
-            };
-        }
-        let same_or_empty =
-            (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
-        if matches!(part.kind, Kind::Smelter | Kind::BlastFurnace) {
-            let room = held < if part.kind == Kind::Smelter { 4 } else { 8 };
-            if state.goal == 1 && part.kind == Kind::BlastFurnace {
-                return cargo == IRON && room;
-            }
-            // One kind at a time, until the last of its ingots has left.
-            let empty = held == 0 && state.output == 0 && state.belt.is_empty();
-            return room && recipes::smelts(cargo).is_some() && (empty || furnace_ore(state) == cargo);
-        }
-        if let Some(recipe) = recipes::machine_recipe(part.kind) {
-            return cargo == recipe.input_cargo && held < recipe.max_input;
-        }
-        match part.kind {
-            // These take a mixture.
-            Kind::Chute | Kind::SlatBelt => held + state.output < 4,
-            Kind::FlapGate => held < flap::HOLDS,
-            Kind::Chest => {
-                cargo >= IRON && (held == 0 || in_chest(state) == cargo) && held < part.set as i64
-            }
-            Kind::TripHammer => cargo == IRON && held < 4,
-            Kind::Kiln => matches!(cargo, TIMBER | PLANKS) && held < 4,
-            Kind::Sawmill => cargo == TIMBER && held < 6,
-            Kind::SteamEngine => matches!(cargo, CHARCOAL | COAL) && held < 4,
-            Kind::Bin => same_or_empty && held < part.set as i64 && self.can_load(at),
-            Kind::Hopper => same_or_empty && held < part.set as i64,
-            Kind::Tipper => same_or_empty && held + state.output < 4,
-            _ => false,
-        }
+        let part = self.part_at(at);
+        (part.kind != Kind::Bin || self.can_load(at)) && has_room(part, self.state_at(at), cargo)
     }
 
     /// Puts one item into a machine that accepts it.
     pub(crate) fn deliver(&mut self, to: usize, cargo: i64) {
         let kind = self.part_at(to).kind;
-        let state = self.state_mut(to);
-        if let Some(shelf) = shelf(kind, cargo) {
-            state.hold[shelf] += 1;
-            return;
-        }
-        if kind == Kind::SteamEngine {
-            // Its `cargo` is the water pressure. Coal burns twice as long.
-            state.input += if cargo == COAL { 2 } else { 1 };
-            return;
-        }
-        if flap::mixes(kind) {
-            state.line_up(cargo);
-        } else if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
-            state.cargo = cargo;
-        }
-        state.input += 1;
-        if crate::meters::carries(kind) {
-            state.made += 1;
-        }
+        put_in(kind, self.state_mut(to), cargo);
     }
 
     /// True if something takes what this makes: a belt, a chute or a porter. Otherwise whatever it
@@ -296,6 +306,9 @@ impl World {
 
     /// Loads one item by hand. Ask `accepts_cargo` first.
     pub(crate) fn load_by_hand(&mut self, at: usize, cargo: i64) -> Result<(), String> {
+        if cargo == 0 {
+            self.need_carried_ore()?;
+        }
         if !self.fetch(cargo) {
             return Err(match cargo {
                 0 => "No raw ore carried. Mine the quarry floor with your Pickaxe.".into(),

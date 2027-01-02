@@ -686,6 +686,8 @@ func _execute_tool_impact(action: String) -> void:
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
 				_overshoot = 1.0
+				if bool(world.stock().get("gated", false)) and world.my_ore() >= World.ARMFUL and int(world.seam_at(hit_point).get("cargo", -1)) == 0:
+					message = "Your arms are full (%d ore), so this ore stays in the rock. Feed a machine or a bin." % World.ARMFUL
 		"fill":
 			if not _on_land():
 				return
@@ -1121,6 +1123,7 @@ func aim_text() -> String:
 					lines[-1] = "%s, %s" % [str(wd.get("name", "Goblin")), roles[clampi(int(wd.get("role", 0)), 0, 4)].to_lower()]
 					if str(wd.get("status", "")) != "":
 						lines.append(str(wd.status).left(1).to_upper() + str(wd.status).substr(1))
+					lines.append_array(Cargo.porter_lines(world, wd))
 			lines.append("E / L   Assign Role (Cranker / Porter / Stoker / Watchman)")
 		elif aimed_tag.begins_with("rescue:"):
 			lines.append("Stranded Crew #3 Goblin")
@@ -1289,13 +1292,13 @@ func aim_text() -> String:
 		var load_key := Cargo.load_key(world, aimed_id)
 		if load_key != "":
 			keys.append(load_key)
-	elif spec.k == "crusher" and world.stock().raw_ore > 0:
+	elif spec.k == "crusher" and world.my_ore() > 0:
 		var cap := 8
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
 		if held_in >= cap:
 			keys.append("Input full (%d/%d)" % [held_in, cap])
 		else:
-			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, int(world.stock().raw_ore)])
+			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, world.my_ore()])
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
@@ -1403,7 +1406,9 @@ func _physics_process(delta: float) -> void:
 			if mdir.length() > 16.0:
 				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
 	hud.show_radial(_radial_open, _radial_idx)
-	hud.show_stock(stock, world.timber_left(), world.components_left())
+	var left := world.components_left()
+	left.raw_ore = world.my_ore()  # The rest of it is in the other goblins' arms.
+	hud.show_stock(stock, world.timber_left(), left)
 	var in_quarry := Geo.site_at(player.position) == "quarry" and tutorial.step_id() != "road"
 	var qrep: Dictionary = world.quarry_report()
 	var delivered: int = int(qrep.get("delivered", 0))
@@ -1876,6 +1881,9 @@ func press(code: Key, ctrl := false) -> void:
 					link_from = 0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
+			if aimed_tag.begins_with("worker:"):
+				_change_load(int(aimed_tag.get_slice(":", 1)))
+				return
 			if not _push_cart():
 				_do({"c": "toggle", "id": aimed_id})
 			var tk: String = world.part(aimed_id).get("k", "")
@@ -1945,7 +1953,7 @@ func press(code: Key, ctrl := false) -> void:
 			if aimed_tag.begins_with("worker:"):
 				assign_worker_id = int(aimed_tag.get_slice(":", 1))
 				assign_src_id = 0
-				message = "Assigning Worker #%d: press E on Crusher/Winch (Cranker), Kiln (Stoker), Lever (Watchman), or Source -> Target (Porter)." % assign_worker_id
+				message = "Assigning Worker #%d: press E on Crusher/Winch (Cranker), Kiln (Stoker), Lever (Watchman), or Source -> Target (Porter). Shift+E on a kiln: carry its charcoal." % assign_worker_id
 				return
 			if aimed_tag.begins_with("rescue:"):
 				var rid: int = int(aimed_tag.get_slice(":", 1))
@@ -2128,6 +2136,19 @@ func _sync_tools_from_stock(stock: Dictionary) -> void:
 		tool = unlocked_tools[0]
 
 
+## Tells a porter to carry the next kind of thing that its destination takes.
+func _change_load(worker_id: int) -> void:
+	var choices: Array = world.porter_choices(worker_id)
+	if choices.is_empty():
+		message = "Only a porter who takes from a chest, bin, belt or chute can be told what to carry."
+		return
+	for wd: Dictionary in world.workers_list():
+		if int(wd.id) == worker_id:
+			choices.push_front(-1)
+			var want: int = choices[(choices.find(int(wd.want)) + 1) % choices.size()]
+			_do({"c": "porter_load", "worker": worker_id, "want": want}, "%s will carry %s." % [wd.name, world.porter_says(want)])
+
+
 func _handle_worker_assign_target(target_id: int) -> void:
 	var tk: String = str(world.part(target_id).get("k", ""))
 	if assign_src_id != 0:
@@ -2139,11 +2160,13 @@ func _handle_worker_assign_target(target_id: int) -> void:
 	if tk in ["crusher", "winch"]:
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 1, "src": 0, "dst": target_id}, "Assigned Cranker!")
 		assign_worker_id = 0
-	elif tk in ["kiln", "soup_cauldron", "steam_engine"]:
+	elif tk in ["kiln", "soup_cauldron", "steam_engine"] and not (tk == "kiln" and Input.is_physical_key_pressed(KEY_SHIFT)):
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 3, "src": 0, "dst": target_id}, "Assigned Stoker!")
+		assign_worker_id = 0
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
-	elif tk in ["miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
+		assign_worker_id = 0
+	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
 		assign_src_id = target_id
 		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
 	else:
