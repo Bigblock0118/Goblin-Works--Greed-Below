@@ -17,6 +17,7 @@ fn world() -> World {
         from: vec3(x, -18.0, -8.0),
         to: vec3(x + 12.0, 1.5, 8.0),
         pace,
+        cargo: 0,
     };
     World::new(Layout {
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],

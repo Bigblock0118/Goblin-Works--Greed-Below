@@ -9,6 +9,7 @@ uniform sampler2D spray : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 1.0;
+uniform float frost = 0.0;  // Snow lying on the sprays.
 
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -23,6 +24,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.45;
 	float deep = COLOR.b;
 	ALBEDO = leaf.rgb * tint * mix(0.80, 1.15, COLOR.g) * mix(1.0, 0.5, deep);
+	ALBEDO = mix(ALBEDO, vec3(0.34, 0.38, 0.43), frost * smoothstep(0.25, 0.6, COLOR.g * 0.5 + leaf.g * 1.2) * (1.0 - deep * 0.7));
 	NORMAL_MAP = texture(bumps, UV).rgb;
 	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = 0.6;  // How far the light wraps around a spray.

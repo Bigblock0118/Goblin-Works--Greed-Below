@@ -2,9 +2,9 @@ extends RefCounted
 ## What belts, bins and porters carry: names for the panel, and which model to draw.
 ## The numbers are the ones in factory/rules/src/goods.rs.
 
-const MODELS := {0: "iron_ore", 1: "quarry_rock", 2: "iron_ingot", 3: "copper_ore", 4: "copper_plate", 5: "steel_ingot", 8: "charcoal", 9: "coal_seam", 10: "limestone",
+const MODELS := {0: "iron_ore", 1: "quarry_rock", 2: "iron_ingot", 3: "copper_ore", 4: "copper_ingot", 5: "steel_ingot", 6: "silver_ore", 7: "silver_ingot", 8: "charcoal", 9: "coal_seam", 10: "limestone",
 	11: "timber", 12: "fittings", 13: "mechanisms", 14: "planks"}
-const NAMES := {0: "iron ore", 1: "crushed ore", 2: "iron ingot", 8: "charcoal", 9: "coal", 10: "limestone", 11: "timber"}
+const NAMES := {0: "iron ore", 1: "crushed ore", 2: "iron ingot", 3: "copper ore", 4: "copper ingot", 5: "steel ingot", 6: "silver ore", 7: "silver ingot", 8: "charcoal", 9: "coal", 10: "limestone", 11: "timber"}
 ## Where the shared stock keeps what a player can load by hand.
 const STOCK := {0: "raw_ore", 2: "iron", 8: "charcoal", 9: "coal", 10: "limestone"}
 ## These fill the shared stock until a player gives them somewhere else to put things.
@@ -37,6 +37,10 @@ static func lines(world: Object, id: int) -> Array[String]:
 	var out: Array[String] = []
 	var spec: Dictionary = world.part(id)
 	if spec.k in ["smelter", "blast_furnace"]:
+		var held := int(world.state(id).get("in", 0))
+		var ore := int(world.state(id).get("cargo", 0))
+		if held > 0:
+			out.append("Holds %d %s. It smelts one kind at a time" % [held, NAMES.get(ore if ore in [2, 3, 6] else 1)])
 		var hold: Array = world.state(id).get("hold", [0, 0, 0])
 		var beside: Array[String] = []
 		for i in 3:

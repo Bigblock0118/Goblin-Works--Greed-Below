@@ -33,6 +33,16 @@ static func build(kit: Shapes, kind: String) -> bool:
 				var out := Basis(Y, i * TAU / 10) * X
 				kit.bar(out * 0.09 + Y * 0.045, out * 0.13 + Y * 0.045, 0.03, 0.028, Y, "iron_bar", 0.0)
 			kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.11, 0), 0.018, "brass", 10)
+		"copper_ingot", "silver_ingot":
+			# Cast like the iron ones, in their own metal.
+			var metal := "copper_plate" if kind == "copper_ingot" else "steel_plate"
+			kit.bar(Vector3(-0.15, 0.05, 0), Vector3(0.15, 0.05, 0), 0.12, 0.08, Y, metal, 0.006)
+			kit.bar(Vector3(-0.16, 0.02, 0), Vector3(0.16, 0.02, 0), 0.15, 0.04, Y, metal, 0.006)
+		"silver_ore":
+			# Grey rock with bright metal showing through.
+			kit.stone(Vector3(0, 0.1, 0), Vector3(0.16, 0.12, 0.14), "quarry_rock", 0.3, 0.16)
+			for fleck: Array in [[Vector3(0.1, 0.16, 0.07), 0.05], [Vector3(-0.08, 0.17, 0.05), 0.045], [Vector3(0.02, 0.11, 0.12), 0.05], [Vector3(-0.12, 0.09, -0.05), 0.045], [Vector3(0.04, 0.19, -0.05), 0.05]]:
+				kit.stone(fleck[0], Vector3(fleck[1], fleck[1] * 0.7, fleck[1]), "steel_plate", 0.7, 0.2, Basis(Y, fleck[1] * 60.0), 2)
 		"charcoal":
 			# Burnt sticks, which keep the shape of the wood.
 			for stick: Array in [[-0.08, 0.1, 0.038, 0.0], [0.02, -0.15, 0.042, 0.0], [0.1, 0.2, 0.034, 0.0], [-0.03, 0.9, 0.036, 0.075]]:

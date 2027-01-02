@@ -26,14 +26,28 @@ const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
 ## Ore outside the scored pit, which never runs out. This list is all there is to change to move or add a
 ## seam: the rules, the ground's colour and the loose rocks on top all follow it. `from` and `to` are
 ## corners measured from the site's origin. `pace` is how fast a miner works there next to the pit, where
-## it digs 12 a minute. Only kind "iron" counts until miners can dig the rest.
+## it digs 12 a minute. `kind` is one of ORES.
 ## The lean seam lies past the scored area, in reach of a wheel in the creek. The deep ones start where
 ## the quarry stops being safe from what lives below.
+## Copper and silver need no crushing. Coal and limestone go straight to a furnace.
 const SEAMS: Array[Dictionary] = [
 	{"name": "Lean Iron Seam", "kind": "iron", "site": "quarry", "from": Vector3(-14, -18, 27.5), "to": Vector3(2, 1.5, 35.5), "pace": 0.5},
 	{"name": "Deep Iron Roots", "kind": "iron", "site": "quarry", "from": Vector3(-36, -60, -36), "to": Vector3(36, -18, 36), "pace": 1.5},
 	{"name": "Iron Motherlode", "kind": "iron", "site": "quarry", "from": Vector3(-36, -88, -36), "to": Vector3(36, -60, 36), "pace": 2.0},
+	{"name": "Marsh Copper Seam", "kind": "copper", "site": "marsh", "from": Vector3(8, -20, -24), "to": Vector3(60, 24, 24), "pace": 1.0},
+	{"name": "Mountain Coal Seam", "kind": "coal", "site": "mountain", "from": Vector3(-40, -40, 26), "to": Vector3(-6, -10.5, 44), "pace": 1.0},
+	{"name": "Mountain Limestone", "kind": "limestone", "site": "mountain", "from": Vector3(6, -30, 4), "to": Vector3(40, 1.5, 26), "pace": 1.0},
+	{"name": "Cavern Silver Vein", "kind": "silver", "site": "cavern", "from": Vector3(-14, -24, -14), "to": Vector3(14, 3, 14), "pace": 0.75},
 ]
+## What can be in a seam: its cargo number, as in factory/rules/src/goods.rs, the model for a loose piece, and
+## what the ground's ore color is multiplied by.
+const ORES := {
+	"iron": {"cargo": 0, "model": "iron_ore", "tint": Vector3.ONE},
+	"copper": {"cargo": 3, "model": "copper_ore", "tint": Vector3(0.55, 1.5, 1.15)},
+	"silver": {"cargo": 6, "model": "silver_ore", "tint": Vector3(0.95, 1.75, 2.1)},
+	"coal": {"cargo": 9, "model": "coal_seam", "tint": Vector3(0.14, 0.22, 0.25)},
+	"limestone": {"cargo": 10, "model": "limestone", "tint": Vector3(1.25, 2.1, 2.1)},
+}
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }
 ## The camp benches that stand in the map, by site. They work like a field workbench.
@@ -53,9 +67,8 @@ static func origin(site: String) -> Vector3:
 static func seams() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for seam in SEAMS:
-		if seam.kind == "iron":
-			var o := origin(seam.site)
-			out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace})
+		var o := origin(seam.site)
+		out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace, "cargo": ORES[seam.kind].cargo})
 	return out
 
 
@@ -231,7 +244,7 @@ static func land(site: String) -> Array[Dictionary]:
 
 ## Subtractive cave, shaft & gallery carve volumes for the seamless valley map.
 static func carves() -> Array[Dictionary]:
-	return [
+	var out: Array[Dictionary] = [
 		# 1. Flooded Marsh eastern copper gallery arches.
 		_block(Vector3(190, -14.4, 240), Vector3(220, -6, 256), Soil.ROCK, 0.6, 0.9),
 		# 2. Sunken Drain & Overlook Balcony leading toward Fungal Cavern.
@@ -252,6 +265,7 @@ static func carves() -> Array[Dictionary]:
 		_block(Vector3(521, -56, -171), Vector3(532, 28, -160), Soil.ROCK, 0.5, 0.8),
 		_block(Vector3(492, -62, -172), Vector3(532, -44, -132), Soil.ROCK, 0.7, 1.4),
 	]
+	return out + HotPools.bowls()
 
 
 static func _trail(way: Way, width: float, points: Array[Vector3], tall := 0.0) -> Array[Dictionary]:
@@ -304,7 +318,7 @@ static func trails() -> Array[Dictionary]:
 	out += _trail(Way.CUT, 6.0, gorge_river(0.65), 0.7)
 	# Whoever falls in can walk out again, through an old mine slope up to the mountain road.
 	out += _trail(Way.TUNNEL, 5.0, [Vector3(405.5, -32, -230), Vector3(312, 12, -230)], 4.5)
-	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(283.5, 21.8, -205.9), Vector3(270, 30, -190)])
+	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(286.5, 20.9, -209.4), Vector3(272.2, 29.9, -192.6), Vector3(270, 30, -190)])
 	# A level meadow at the west end of the valley, with room to build.
 	out += _trail(Way.GUIDE, 20.0, [Vector3(-206, -0.4, 14), Vector3(-180, -0.4, 14)])
 	# A hill behind the quarry for the castle to stand on.
@@ -328,6 +342,7 @@ static func trails() -> Array[Dictionary]:
 	out += _road(4.0, [Vector3(546, 24, -152), Vector3(610, 26, -222), Vector3(668, 26.9, -236), Vector3(750, 30, -230), Vector3(820, 34, -170)])
 	for river: Dictionary in Wilds.RIVERS:
 		out += Wilds.river_lines(river)
+	out += HotPools.ledges()
 	return out
 
 
