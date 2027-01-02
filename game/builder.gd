@@ -26,8 +26,8 @@ const TOOL_FEEL := {
 const HOLD_ONE: Array[Vector3] = [Vector3(0.31, -0.185, -0.64), Vector3(-0.16, 0.86, -0.46)]
 const HOLD_BOTH: Array[Vector3] = [Vector3(0.33, -0.16, -0.65), Vector3(0.72, 0.48, -0.50)]  # The long, heavy ones.
 const TWO_HANDED := ["dig", "fill", "axe", "level", "ramp"]
-const TOOL_SIZE := 0.85
-const TOOL_GIRTH := 0.72  # Slimmer than long, so that fingers close round the handle.
+const TOOL_SIZE := 1.25
+const TOOL_GIRTH := 0.95  # Slimmer than long, so that fingers close round the handle.
 const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
 const GRIP_APART := 0.16  # The left hand is this far nearer the end.
 const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
@@ -42,11 +42,11 @@ const ArmsModels := preload("res://creatures/arms_models.gd")
 const WEAPONS := ["skillet", "boot", "kettle", "jar"]  # On 7 to 0. Press 0 again for the keg.
 ## For each weapon: the point on it that the hand closes round, which way it is turned, and how big it is.
 const WEAPON_HOLD := {
-	"skillet": [Vector3(0, -0.12, 0), Vector3(0, 24, 0), 0.62],
-	"boot": [Vector3(0, -0.08, 0.04), Vector3(0, 6, 0), 0.62],
-	"kettle": [Vector3(0, -0.10, 0), Vector3(0, 10, 0), 0.62],
-	"jar": [Vector3(0, 0.19, 0), Vector3(0, 0, 0), 0.62],
-	"keg": [Vector3(0.11, 0.12, 0), Vector3(0, 30, 0), 0.62],  # Too fat to close on. It sits against the palm.
+	"skillet": [Vector3(0, -0.12, 0), Vector3(0, 24, 0), 0.9],
+	"boot": [Vector3(0, -0.08, 0.04), Vector3(0, 6, 0), 0.9],
+	"kettle": [Vector3(0, -0.10, 0), Vector3(0, 10, 0), 0.9],
+	"jar": [Vector3(0, 0.19, 0), Vector3(0, 0, 0), 0.8],
+	"keg": [Vector3(0.11, 0.12, 0), Vector3(0, 30, 0), 0.8],  # Too fat to close on. It sits against the palm.
 }
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
