@@ -27,6 +27,7 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		spots.append(PackedFloat32Array())
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	var kept := _kept_clear(middle)
+	var growth: float = Biomes.GROWTH[Biomes.quick(middle.x, middle.z, chunk.x * 977 + chunk.z)]
 	for i in points.size():
 		var at := points[i]
 		var up := normals[i].y
@@ -35,6 +36,8 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		# The same place always gets the same growth, whoever makes the chunk.
 		var luck := _hash(at)
 		if luck > 0.62 and luck < 0.77 or _bare(at, kept):
+			continue
+		if growth < 1.0 and (luck < 0.77 or luck > 0.845) and _hash(at * 11.0) > growth:
 			continue
 		var stand := Land.noise_at(at * 1.7)
 		var grassy := soils[i].r

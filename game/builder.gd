@@ -781,7 +781,7 @@ func _execute_tool_impact(action: String) -> void:
 					message = err
 				elif tree_idx >= Forest.FIRST:
 					view.shake_wild_tree(tree_idx)
-					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping pine... (%d/4)" % int(world.tree_hit_count(tree_idx))
+					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping... (%d/4)" % int(world.tree_hit_count(tree_idx))
 				elif bool(world.tree_felled(tree_idx)):
 					if view != null and view.has_method("shudder_tree"):
 						view.shudder_tree(tree_idx, player.global_position, not was_felled)

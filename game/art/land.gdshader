@@ -62,6 +62,10 @@ uniform float crag_metres = 8.1;
 uniform vec3 rock_face_tint = vec3(0.45, 0.465, 0.485);
 // How deep the cracks look up close, in metres. Zero where the graphics setting saves it.
 uniform float crack_deep = 0.28;
+// The color each part of the valley gives its ground, and how strongly, with the sheet's corner
+// and size in metres. See biomes.gd.
+uniform sampler2D biomes : filter_linear, repeat_disable;
+uniform vec4 biome_sheet = vec4(0.0, 0.0, 1.0, 1.0);
 
 varying vec3 spot;
 varying vec3 facing;
@@ -332,6 +336,14 @@ void fragment() {
 	bump.y += (seam - 0.5) * 0.15 * cliff;
 	// Hill turf: duller and greener than the scan, browner where it is thin.
 	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
+	vec4 land = texture(biomes, (spot.xz - biome_sheet.xy) / biome_sheet.zw);
+	if (land.a > 0.01) {
+		// Its color, with the light and dark of the ground kept. Cliffs and mud take less of it.
+		float pale = clamp(dot(albedo, vec3(0.30, 0.55, 0.15)) / 0.055, 0.0, 2.2);
+		float much = land.a * mix(1.0, 0.42, k.g * (1.0 - level)) * (1.0 - mud * 0.45) * mix(0.72, 1.0, smoothstep(0.76, 0.92, wide)) * (1.0 - ore);
+		albedo = mix(albedo, land.rgb * mix(0.55, 1.25, pale / 2.2), much);
+		woods *= 1.0 - land.a * 0.75;
+	}
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
 	// Mud is dark and damp, darkest in the ruts.
 	float damp = mud * wet;

@@ -49,6 +49,8 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("seam_zones", zones)
 		_material.set_shader_parameter("seam_depths", depths)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+		_material.set_shader_parameter("biomes", Biomes.tints())
+		_material.set_shader_parameter("biome_sheet", Vector4(Biomes.LOW.x - Biomes.STEP / 2.0, Biomes.LOW.y - Biomes.STEP / 2.0, Biomes.WIDE * Biomes.STEP, Biomes.ROWS * Biomes.STEP))
 		show_roads(Vector3.ZERO)
 		for map: String in ["albedo", "normal", "orm"]:
 			_material.set_shader_parameter("crag_" + map, load("res://art/textures/crags_%s.jpg" % map))
