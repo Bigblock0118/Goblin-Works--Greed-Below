@@ -845,3 +845,30 @@ fn building_uses_nothing_up_in_free_build() {
     world.execute(Command::Redo).unwrap();
     assert_eq!((world.save().machines.len(), world.timber_left()), (45, timber));
 }
+
+/// A player who walks asks for nearly the same columns of land over and over, so the map remembers them.
+#[test]
+fn land_around_a_walker_is_the_same_as_when_asked_for_the_first_time() {
+    use factory_land::{Block, Map, ROCK, Valley, ValleyBounds};
+    let make = || {
+        let bounds = ValleyBounds {
+            min: [-312.0, -96.0, -512.0],
+            max: [712.0, 128.0, 512.0],
+            dig_min: [-248.0, -88.0, -448.0],
+            dig_max: [648.0, 120.0, 448.0],
+        };
+        let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0 }];
+        Map::new_valley(
+            solid,
+            &[[200.0, 0.0, 0.0]],
+            Valley { bounds, carves: Vec::new(), trails: Vec::new(), footprints: Vec::new() },
+        )
+    };
+    let walked = make();
+    for step in 0..12 {
+        let at = [300.0 + step as f32 * 8.0, 10.0, 60.0 + step as f32 * 5.0];
+        let chunks = walked.chunks_around(at, 5);
+        assert!(!chunks.is_empty());
+        assert_eq!(chunks, make().chunks_around(at, 5));
+    }
+}

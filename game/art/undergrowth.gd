@@ -14,27 +14,50 @@ static var _meshes: Array[Mesh] = []
 
 ## Strews a chunk from its own surface. `arrays` is what the chunk's mesh was made from.
 static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := PackedByteArray()) -> void:
+	grow(begin(body, arrays, chunk, covered))
+
+
+## The same in steps, for land that is made while somebody walks: call `grow` with this until it is done.
+static func begin(body: Node3D, arrays: Array, chunk: Vector3i, covered := PackedByteArray()) -> Dictionary:
 	for old in body.get_children():
 		if old is MultiMeshInstance3D:
 			old.queue_free()
-	if thick <= 0.0:
-		return
-	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var soils: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var spots: Array[PackedFloat32Array] = []
 	for kind in Kind.size():
 		spots.append(PackedFloat32Array())
+	return {"body": body, "arrays": arrays, "chunk": chunk, "covered": covered, "spots": spots, "next": 0}
+
+
+## Goes on with what `begin` started, for about `usec` microseconds. True once it all stands there.
+static func grow(job: Dictionary, usec := -1) -> bool:
+	if thick <= 0.0:
+		return true
+	var from := Time.get_ticks_usec()
+	var body: Node3D = job.body
+	var arrays: Array = job.arrays
+	var chunk: Vector3i = job.chunk
+	var covered: PackedByteArray = job.covered
+	var spots: Array[PackedFloat32Array] = job.spots
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var soils: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	var kept := _kept_clear(middle)
 	var biome := Biomes.quick(middle.x, middle.z, chunk.x * 977 + chunk.z)
 	var growth: float = Biomes.GROWTH[biome]
 	# Where the land is too steep to stand on, by square metre, so that fallen rock can gather beside it.
-	var steep: Dictionary = {}
-	for i in points.size():
-		if normals[i].y < 0.4 and soils[i].g > 0.3:
-			steep[Vector2i(floori(points[i].x), floori(points[i].z))] = true
-	for i in points.size():
+	if not job.has("steep"):
+		var cliffs: Dictionary = {}
+		for i in points.size():
+			if normals[i].y < 0.4 and soils[i].g > 0.3:
+				cliffs[Vector2i(floori(points[i].x), floori(points[i].z))] = true
+		job.steep = cliffs
+	var steep: Dictionary = job.steep
+	var first: int = job.next
+	for i in range(first, points.size()):
+		if usec >= 0 and i % 8 == 7 and i > first and Time.get_ticks_usec() - from > usec:
+			job.next = i
+			return false
 		var at := points[i]
 		var up := normals[i].y
 		if up < 0.45 or soils[i].g + soils[i].r < 0.35:
@@ -91,6 +114,9 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := Packe
 			_put(spots[Kind.ROCK if luck < 0.84 else Kind.FLAT_ROCK], at - middle, luck, 0.3 + pow(_hash(at * 5.0), 3.0) * 1.1)
 		elif luck > 0.77 and luck < 0.79:
 			_put(spots[Kind.PEBBLES], at - middle, luck, 0.7 + _hash(at * 5.0) * 0.6)
+	job.next = points.size()
+	if usec >= 0 and first < points.size() and Time.get_ticks_usec() - from > usec / 2:
+		return false  # What follows takes a while too.
 	spots[Kind.FAR_HEATHER] = spots[Kind.HEATHER]
 	for kind in Kind.size():
 		if spots[kind].is_empty():
@@ -112,6 +138,7 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := Packe
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in [Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK, Kind.SCRUB, Kind.FERN, Kind.SMALL_FERN] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(node)
+	return true
 
 
 ## Whether a cliff rises or drops right beside this spot.

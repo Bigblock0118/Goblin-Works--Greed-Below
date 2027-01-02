@@ -1,6 +1,6 @@
 //! Copies of things that were built: saving one, putting it down, and joining it to what is there.
 use crate::{
-    commands::{Change, Outcome, ensure, refuse},
+    commands::{Change, Outcome, Place, ensure, refuse},
     maths::{Basis, Vec3, vec3},
     parts::{Id, Part, PartCost},
     world::World,
@@ -16,6 +16,16 @@ pub struct Look {
     pub parts: Vec<Part>,
     /// Where each new link with what is there already runs, and whether it is a belt that drives.
     pub joins: Vec<(Vec3, Vec3, bool)>,
+}
+
+/// A link that something new would have with a part that is there already.
+pub struct Join {
+    pub from: Vec3,
+    pub to: Vec3,
+    /// Is it a belt that turns something, rather than an outlet or what a machine moves?
+    pub drives: bool,
+    /// The part that is there already.
+    pub old: Id,
 }
 
 impl World {
@@ -129,9 +139,8 @@ impl World {
         Ok(())
     }
 
-    /// Tries a copy out on the side, without changing anything.
-    pub fn look_at_stamp(&mut self, name: &str, at: Vec3, yaw: i64, mirror: bool) -> Look {
-        let parts = self.copies(name, at, yaw, mirror).unwrap_or_default();
+    /// Tries something out on the side, without changing anything.
+    fn trial<T>(&mut self, run: impl FnOnce(&mut World) -> T) -> T {
         // The land and the map are big, so the trial only borrows them.
         let mut trial = World {
             save: self.save.clone(),
@@ -141,24 +150,48 @@ impl World {
             ..World::default()
         };
         trial.rewire();
-        let first = trial.save.stock.next;
-        let problem = trial.stamp(name, at, yaw, mirror).err();
+        let out = run(&mut trial);
+        (self.layout, self.land) = (trial.layout, trial.land);
+        out
+    }
+
+    /// The links between parts numbered from `first` on and older ones.
+    fn joins_from(&self, first: Id) -> Vec<Join> {
+        let new = |id: Id| id >= first;
+        let place = |id: Id| self.part(id).map(Part::origin);
         let mut joins = Vec::new();
-        if problem.is_none() {
-            let new = |id: Id| id >= first;
-            let place = |id: Id| trial.part(id).map(Part::origin);
-            for machine in &trial.save.machines {
-                let (id, part) = (machine.id, &machine.part);
-                for (other, drives) in [(part.to, false), (part.alt, false), (part.from, true)] {
-                    if other != 0 && new(id) != new(other)
-                        && let (Some(a), Some(b)) = (place(other), place(id))
-                    {
-                        joins.push(if drives { (a, b, true) } else { (b, a, false) });
-                    }
+        for machine in &self.save.machines {
+            let (id, part) = (machine.id, &machine.part);
+            for (other, drives) in [(part.to, false), (part.alt, false), (part.from, true)] {
+                if other != 0
+                    && new(id) != new(other)
+                    && let (Some(mine), Some(its)) = (place(id), place(other))
+                {
+                    let (from, to) = if drives { (its, mine) } else { (mine, its) };
+                    joins.push(Join { from, to, drives, old: if new(id) { other } else { id } });
                 }
             }
         }
-        (self.layout, self.land) = (trial.layout, trial.land);
+        joins
+    }
+
+    /// What putting down a copy would do.
+    pub fn look_at_stamp(&mut self, name: &str, at: Vec3, yaw: i64, mirror: bool) -> Look {
+        let parts = self.copies(name, at, yaw, mirror).unwrap_or_default();
+        let (problem, joins) = self.trial(|trial| {
+            let first = trial.save.stock.next;
+            let problem = trial.stamp(name, at, yaw, mirror).err();
+            let joins = if problem.is_none() { trial.joins_from(first) } else { Vec::new() };
+            (problem, joins.iter().map(|join| (join.from, join.to, join.drives)).collect())
+        });
         Look { problem, parts, joins }
+    }
+
+    /// What a single new part would be joined to. Empty if it can't go there.
+    pub fn look_at_place(&mut self, place: &Place) -> Vec<Join> {
+        self.trial(|trial| {
+            let first = trial.save.stock.next;
+            if trial.place(place).is_ok() { trial.joins_from(first) } else { Vec::new() }
+        })
     }
 }
