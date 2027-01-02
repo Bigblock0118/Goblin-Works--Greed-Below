@@ -38,6 +38,7 @@ func _init(of_world: World) -> void:
 	world = of_world
 	if _ids.is_empty():
 		_grow(world)
+		ForestFloor.cover(_places, _sizes, _kinds)
 	var groups: Dictionary = {}
 	for i in _ids.size():
 		var block := Vector2i((Vector2(_places[i].x, _places[i].z) / BLOCK).floor())
