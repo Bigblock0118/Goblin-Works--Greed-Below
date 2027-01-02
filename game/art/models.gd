@@ -8,6 +8,8 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
+const FlapGate := preload("res://art/flap_gate.gd")
+
 static var _made: Dictionary = {}
 
 
@@ -26,7 +28,7 @@ static func goblin(kind := GoblinBody.PLAIN) -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler", "flap_gate"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -72,6 +74,7 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"hopper": _hopper(kit)
 		"chute": _chute(kit, size)
 		"slat_belt": _slat_belt(kit, size)
+		"flap_gate": FlapGate.frame(kit)
 		"tipper": _tipper(kit)
 		"workbench": _workbench(kit, size)
 		"kiln": _kiln(kit, size)
@@ -178,7 +181,7 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 			_cart_bed(bed)
 			_made.cart_bed = bed.build()
 		return [_made.cart_bed, null]  # Its wheels are in rails_view.gd.
-	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock"] or ResourceLoader.exists(FILE % kind):
+	if not kind in ["winch", "clutch", "lever", "trip", "linkage", "timer", "windmill", "dock", "flap_gate"] or ResourceLoader.exists(FILE % kind):
 		return []
 	var key := ["halves", kind, silk, size]
 	if not _made.has(key):
@@ -190,6 +193,9 @@ static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 		elif kind == "clutch":
 			_clutch_frame(still)
 			_clutch_lever(moving)
+		elif kind == "flap_gate":
+			FlapGate.frame(still)
+			FlapGate.flap(moving)
 		elif kind == "dock":
 			_dock_post(still)
 			_dock_jaws(moving)
@@ -1186,6 +1192,7 @@ static func run(kind: String) -> Mesh:
 					kit.bar(Vector3(x, -0.02, 0), Vector3(x, -0.02, 1), 0.045, 0.11, Y, "oak_board", 0.003)
 				for z: float in [0.17, 0.5, 0.83]:
 					kit.pipe(Vector3(-0.2, -0.035, z), Vector3(0.2, -0.035, z), 0.025, "iron_bar", 10)
+			"trough": FlapGate.trough(kit)
 			"pull_rod": kit.pipe(Vector3.ZERO, Z, 0.014, "iron_bar", 8)
 			"driveshaft":
 				kit.turned(Vector3.ZERO, Z, [Vector2(0, 0.04), Vector2(1, 0.04)], "oak_beam", 8)

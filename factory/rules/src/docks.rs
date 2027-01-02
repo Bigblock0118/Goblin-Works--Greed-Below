@@ -111,7 +111,7 @@ impl World {
     /// Whether anything fills this bin, and whether any of that can reach it here.
     fn filled(&self, bin: usize) -> (bool, bool) {
         let feeders = (0..self.save.machines.len())
-            .filter(|&at| self.wiring.nodes[at].to == Some(bin) && !self.part_at(at).kind.feeds().is_empty());
+            .filter(|&at| [self.wiring.nodes[at].to, self.wiring.nodes[at].alt].contains(&Some(bin)) && !self.part_at(at).kind.feeds().is_empty());
         feeders.fold((false, false), |(_, here), at| (true, here || self.route(at, bin).is_ok()))
     }
 

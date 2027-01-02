@@ -22,7 +22,7 @@ const LOCK_SECONDS := 3.0
 const GUEST_REACH := 14.0
 const REST := 15  # Ticks without a change before a value is sent for certain.
 const STATION_REACH := 8.0  # A little more than the guest's own check, because positions arrive late.
-const HOST_ONLY := ["save", "load", "reset_test", "unlock_all_kits", "start_campaign", "example", "chop"]
+const HOST_ONLY := ["save", "load", "reset_test", "unlock_all_kits", "start_campaign", "skip_tutorial", "example", "chop"]
 
 var main: Node  # Provides `world` and run(command, actor).
 var is_guest := false
@@ -189,7 +189,7 @@ func claim_edit_lock(actor: int, command: Dictionary) -> String:
 	if is_guest or not online:
 		return ""
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch", "ring_bell", "rescue_worker", "assign_worker", "deliver_motherlode"]:
+	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "skip_tutorial", "gather", "craft", "use_torch", "ring_bell", "rescue_worker", "assign_worker", "deliver_motherlode"]:
 		return ""
 	var targets: Array[int] = _command_part_ids(command)
 	if targets.is_empty():

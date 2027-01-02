@@ -58,10 +58,12 @@ impl World {
             if part.kind != Kind::Miner || self.layout.seam_at(wiring.nodes[miner].base.origin).is_none() {
                 continue;
             }
-            let mut next = Some(miner);
-            while let Some(at) = next.filter(|&at| !wiring.nodes[at].endless) {
-                wiring.nodes[at].endless = true;
-                next = wiring.nodes[at].to;
+            let mut next = vec![miner];
+            while let Some(at) = next.pop() {
+                let node = &mut wiring.nodes[at];
+                if !std::mem::replace(&mut node.endless, true) {
+                    next.extend(node.to.into_iter().chain(node.alt));
+                }
             }
         }
     }

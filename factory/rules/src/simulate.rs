@@ -1,5 +1,6 @@
 //! What happens as time passes.
 use crate::{
+    flap,
     maths::Vec3,
     parts::*,
     recipes,
@@ -552,6 +553,7 @@ impl World {
                     Status::Holding { ore: total, room: 4, cargo: self.state_at(at).cargo }
                 }
             }
+            Kind::FlapGate => self.tip_flap(at, delta),
             Kind::SlatBelt => {
                 if let Some(why) = self.stopped(at) {
                     why
@@ -678,6 +680,7 @@ impl World {
         self.state_mut(at).status = status;
         if let Some(to) = self.wiring.nodes[at].to
             && !kind.feeds().is_empty()
+            && kind != Kind::FlapGate
         {
             self.feed(at, to, delta);
         }
@@ -732,13 +735,17 @@ impl World {
         }
         let cargo = self.out_cargo(at);
         let accepts = self.accepts_cargo(to, cargo);
+        let mixed = flap::mixes(self.part_at(at).kind);
         if chute && self.state_at(at).belt.is_empty() {
             let state = self.state_mut(at);
-            let stock = if is_bin { &mut state.input } else { &mut state.output };
+            let ready = if is_bin { state.input } else { state.output } > 0;
             state.wait += delta;
-            if state.wait >= 0.25 && *stock > 0 && accepts {
+            if state.wait >= 0.25 && ready && accepts {
                 state.wait = 0.0;
-                *stock -= 1;
+                if mixed {
+                    state.step_out(0);
+                }
+                *if is_bin { &mut state.input } else { &mut state.output } -= 1;
                 self.deliver(to, cargo);
                 self.hold_cart(at);
                 self.hold_cart(to);
@@ -759,6 +766,9 @@ impl World {
         }
         let arrived = accepts && state.belt.first().is_some_and(|&front| front >= length);
         if arrived {
+            if mixed {
+                state.step_out(0);
+            }
             state.belt.remove(0);
         }
         let stock = if is_bin { &mut state.input } else { &mut state.output };
@@ -964,8 +974,10 @@ impl World {
                         } else {
                             let s = self.state_mut(target_at);
                             if s.output > 0 {
+                                let mixed = flap::mixes(skind);
+                                let cargo = if mixed { s.step_out(s.belt.len()) } else { out_c };
                                 s.output -= 1;
-                                Some(out_c)
+                                Some(cargo)
                             } else {
                                 None
                             }
