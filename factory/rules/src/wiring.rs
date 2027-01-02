@@ -118,6 +118,8 @@ pub(crate) struct Wiring {
     /// The one or two rails that each rail is joined to.
     pub joined_rails: HashMap<usize, Vec<usize>>,
     pub gearing: Gearing,
+    /// What the belts use up in a campaign.
+    pub belts_cost: PartCost,
     /// What could press each trip plate.
     pub near_trips: Vec<(usize, Vec<usize>)>,
 }
@@ -229,6 +231,7 @@ impl World {
         wiring.join_rails(machines);
         self.wire_drives(&mut wiring);
         self.wiring = wiring;
+        self.wiring.belts_cost = self.belts_cost();
         self.repose_all();
         self.wire_routes();
         self.wire_obstacles();

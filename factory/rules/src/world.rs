@@ -118,6 +118,8 @@ pub struct Stock {
     pub kegs: i64,
     pub unlocked: bool,
     pub gated: bool,
+    /// False in a save from before belts had a price.
+    pub belts_paid: bool,
     pub power: bool,
 }
 
@@ -214,6 +216,7 @@ impl Default for Save {
                 kegs: 0,
                 unlocked: false,
                 gated: false,
+                belts_paid: true,
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -300,6 +303,7 @@ impl World {
         } else {
             self.rewire();
         }
+        self.settle_old_belts();
         self.respin();
         !same
     }
@@ -465,6 +469,7 @@ impl World {
     pub fn timber_left(&self) -> i64 {
         if self.save.stock.gated {
             let built: i64 = self.save.machines.iter().map(|m| m.part.campaign_cost().timber).sum();
+            let built = built + self.wiring.belts_cost.timber;
             self.save.stock.wood - self.save.stock.timber_spent - built
         } else {
             TIMBER + self.save.stock.wood - self.save.stock.timber_spent
@@ -491,7 +496,8 @@ impl World {
 
     pub fn fittings_left(&self) -> i64 {
         let built: i64 = if self.save.stock.gated {
-            self.save.machines.iter().map(|m| m.part.campaign_cost().fittings).sum()
+            self.save.machines.iter().map(|m| m.part.campaign_cost().fittings).sum::<i64>()
+                + self.wiring.belts_cost.fittings
         } else {
             0
         };
@@ -523,20 +529,20 @@ impl World {
             return Ok(());
         }
         let mut missing: Vec<String> = Vec::new();
-        if extra.timber > self.timber_left() {
-            missing.push(format!("{} timber", extra.timber - self.timber_left()));
+        if extra.timber > self.timber_left().max(0) {
+            missing.push(format!("{} timber", extra.timber - self.timber_left().max(0)));
         }
-        if extra.flint > self.flint_left() {
-            missing.push(format!("{} flint/cobble", extra.flint - self.flint_left()));
+        if extra.flint > self.flint_left().max(0) {
+            missing.push(format!("{} flint/cobble", extra.flint - self.flint_left().max(0)));
         }
-        if extra.rope > self.rope_left() {
-            missing.push(format!("{} rope", extra.rope - self.rope_left()));
+        if extra.rope > self.rope_left().max(0) {
+            missing.push(format!("{} rope", extra.rope - self.rope_left().max(0)));
         }
-        if extra.fittings > self.fittings_left() {
-            missing.push(format!("{} iron fittings", extra.fittings - self.fittings_left()));
+        if extra.fittings > self.fittings_left().max(0) {
+            missing.push(format!("{} iron fittings", extra.fittings - self.fittings_left().max(0)));
         }
-        if extra.mechanisms > self.mechanisms_left() {
-            missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left()));
+        if extra.mechanisms > self.mechanisms_left().max(0) {
+            missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left().max(0)));
         }
         if missing.is_empty() { Ok(()) } else { Err(format!("Need {}.", missing.join(", "))) }
     }
