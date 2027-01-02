@@ -384,7 +384,7 @@ void fragment() {
 	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
 	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	layer(spot, leaf_albedo, vec3(0.85, 0.98, 1.2), leaf_normal, leaf_orm, 2.35, leaves, sides, albedo, bump, orm);
-	layer(spot, needle_albedo, vec3(0.135, 0.128, 0.125), needle_normal, needle_orm, 2.0, needles, sides, albedo, bump, orm);
+	layer(spot, needle_albedo, vec3(0.125, 0.130, 0.100), needle_normal, needle_orm, 2.0, needles, sides, albedo, bump, orm);
 	float soaked_in = 0.0;
 	float depth = 1.0;
 	if (scanned > 0.02) {
@@ -483,7 +483,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet + marks.y * 0.95 + marks.x * 0.4, 0.0, 1.0);
-	ROUGHNESS = mix(mix(mix(max(orm.g, 0.78), 0.55, shine), 0.42, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
+	ROUGHNESS = mix(mix(mix(max(orm.g, 0.78), 0.55, shine), 0.50, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
 	shine = max(shine, soaked_in);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 }
