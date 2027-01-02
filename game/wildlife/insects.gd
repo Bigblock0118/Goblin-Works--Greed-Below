@@ -21,7 +21,10 @@ const AREAS := {
 	"cavern": [0, 0, 0, 0],
 	"workshop": [4, 0, 16, 0],
 }
-const WINGS := [Color(0.86, 0.8, 0.52), Color(0.78, 0.36, 0.08), Color(0.9, 0.88, 0.8), Color(0.36, 0.45, 0.62)]
+const WINGS := [Color(0.60, 0.55, 0.34), Color(0.50, 0.24, 0.09), Color(0.62, 0.60, 0.54), Color(0.27, 0.34, 0.46)]
+## The outlines of a front and a back wing, for a wing one unit long.
+const FORE := [Vector2(0, -0.18), Vector2(0.45, -0.60), Vector2(0.92, -0.80), Vector2(1.06, -0.62), Vector2(0.94, -0.26), Vector2(0.70, 0.02), Vector2(0, 0.06)]
+const HIND := [Vector2(0, 0), Vector2(0.58, 0.02), Vector2(0.82, 0.24), Vector2(0.76, 0.54), Vector2(0.50, 0.76), Vector2(0.24, 0.60), Vector2(0, 0.28)]
 
 var game: Node3D
 var butterflies: Array[Dictionary] = []
@@ -93,7 +96,7 @@ func _fill(spec: Array, eye: Vector3) -> void:
 	for i in spec[0] - butterflies.size() if light else 0:
 		var home: Variant = _spot(eye)
 		if home != null:
-			var body := _butterfly(WINGS[_luck.randi() % WINGS.size()], 0.115)
+			var body := _butterfly(WINGS[_luck.randi() % WINGS.size()], 0.05)
 			body.position = home + Vector3.UP * 0.5
 			butterflies.append({"node": body, "home": home, "to": body.position, "wait": 0.0, "clock": _luck.randf() * 9.0})
 	for i in spec[1] - dragonflies.size() if light else 0:
@@ -156,7 +159,7 @@ func _keep_moths(eye: Vector3, dark: bool) -> void:
 		if moths.any(func(moth: Dictionary) -> bool: return moth.lamp == id):
 			continue
 		for i in 3:
-			var body := _butterfly(Color(0.86, 0.8, 0.66), 0.065)
+			var body := _butterfly(Color(0.86, 0.8, 0.66), 0.035)
 			moths.append({"node": body, "lamp": id, "at": lamp.global_position, "clock": _luck.randf() * 20.0})
 
 
@@ -257,19 +260,30 @@ func _swarm(size: float, material: Material, count: int) -> MultiMeshInstance3D:
 
 
 ## Children "Body", "Left" and "Right". `span` is the length of one wing.
+## One wing: its color inside, a dark border round it, and a pale spot or two in the border.
+static func _wing(tris: Array, edge: Array, middle: Vector2, size: Vector2, color: Color, dark: Color) -> void:
+	var at := func(p: Vector2) -> Vector3: return Vector3(p.x * size.x, 0, p.y * size.y)
+	for i in edge.size():
+		var a: Vector2 = edge[i]
+		var b: Vector2 = edge[(i + 1) % edge.size()]
+		var inner_a := middle.lerp(a, 0.76)
+		var inner_b := middle.lerp(b, 0.76)
+		tris.append([at.call(middle), at.call(inner_a), at.call(inner_b), color.darkened(0.12 * (i % 2))])
+		tris.append([at.call(inner_a), at.call(a), at.call(b), dark])
+		tris.append([at.call(inner_a), at.call(b), at.call(inner_b), dark if i % 3 != 2 else color.lightened(0.2)])
+
+
 func _butterfly(color: Color, span: float) -> Node3D:
 	var key := "b%s%s" % [color.to_html(), span]
 	if not _meshes.has(key):
 		var s := span
-		var dark := color.darkened(0.7)
+		var dark := color.darkened(0.8)
 		var wings: Array = []
 		for side: float in [-1.0, 1.0]:
-			wings.append(_flat([
-				[Vector3(0, 0, -0.2 * s), Vector3(1.0 * side * s, 0, -0.75 * s), Vector3(0.9 * side * s, 0, 0.05 * s), color],
-				[Vector3(0, 0, -0.2 * s), Vector3(0.9 * side * s, 0, 0.05 * s), Vector3(0, 0, 0.15 * s), color.darkened(0.15)],
-				[Vector3(0, 0, 0.1 * s), Vector3(0.75 * side * s, 0, 0.2 * s), Vector3(0.35 * side * s, 0, 0.75 * s), color.darkened(0.3)],
-				[Vector3(1.0 * side * s, 0, -0.75 * s), Vector3(1.05 * side * s, 0, -0.35 * s), Vector3(0.9 * side * s, 0, 0.05 * s), dark],
-			]))
+			var tris: Array = []
+			_wing(tris, FORE, Vector2(0.5, -0.3), Vector2(side, 1) * s, color, dark)
+			_wing(tris, HIND, Vector2(0.4, 0.32), Vector2(side, 1) * s, color.darkened(0.2), dark)
+			wings.append(_flat(tris))
 		var body := _flat([[Vector3(-0.08 * s, 0, -0.5 * s), Vector3(0.08 * s, 0, -0.5 * s), Vector3(0, 0, 0.55 * s), dark]])
 		_meshes[key] = [body, wings[0], wings[1]]
 	return _winged(_meshes[key])
@@ -327,7 +341,7 @@ func _flat(triangles: Array) -> ArrayMesh:
 	material.roughness = 0.7
 	# A touch of their own light, or pale wings vanish in the dark.
 	material.emission_enabled = true
-	material.emission = Color(0.05, 0.045, 0.035)
+	material.emission = Color(0.02, 0.018, 0.014)
 	st.set_material(material)
 	return st.commit()
 

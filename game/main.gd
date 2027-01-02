@@ -80,9 +80,9 @@ func _ready() -> void:
 	_daylight = Art.light(self, true)
 	add_child(_cave)
 	player.position = Geo.SPAWNS[0]
-	player.fall_knockdown.connect(func(wheeze_text: String) -> void:
-		builder.hud.show_subtitle("You", wheeze_text)
-		sounds.play_named("blocked_machine"))
+	player.fall_knockdown.connect(func(pot_helmet: bool) -> void:
+		voices.fall(pot_helmet)
+		sounds.play_fall(pot_helmet))
 	player.zipline_spark.connect(func(at: Vector3) -> void:
 		view._spawn_jam_sparks(at))
 	add_child(player)
@@ -103,6 +103,7 @@ func _ready() -> void:
 	builder.player = player
 	builder.view = view
 	builder.voices = voices
+	builder.sounds = sounds
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
 	builder.editor_of = func(id: int) -> int:
@@ -707,7 +708,7 @@ func _physics_process(delta: float) -> void:
 			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat. There are letters on the order board."
 			_equip_crafted_gear("top_hat_trophy")
 		else:
-			builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
+			voices.show_text("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
 	var filled := int(st.get("orders_done", 0))
 	if _orders_done >= 0 and filled > _orders_done:
 		for order: Dictionary in world.orders():
