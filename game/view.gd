@@ -717,7 +717,7 @@ func _place_oak_barrier(o: Vector3) -> void:
 		body.add_child(shape)
 		for row: int in [0, 1]:
 			var m := MeshInstance3D.new()
-			m.mesh = Models.fallen_log(seg + row)
+			m.mesh = Trees.log_piece(seg + row)
 			m.position.y = float(row) * 0.42
 			body.add_child(m)
 		_scenery.add_child(body)
@@ -798,12 +798,12 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		stump_col.position.y = 0.26
 		body.add_child(stump_col)
 		var stump := MeshInstance3D.new()
-		stump.mesh = Models.tree_stump(idx % 3)
+		stump.mesh = Trees.stump(idx % 3)
 		stump.rotation_degrees.y = float(idx * 67)
 		body.add_child(stump)
 		var canopy := MeshInstance3D.new()
 		canopy.name = "Canopy"
-		canopy.mesh = Models.oak_canopy(idx % 3)
+		canopy.mesh = Trees.oak(idx)
 		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
@@ -821,7 +821,7 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 			lshape.position.y = 0.32
 			lbody.add_child(lshape)
 			var lmesh := MeshInstance3D.new()
-			lmesh.mesh = Models.fallen_log(seg)
+			lmesh.mesh = Trees.log_piece(seg)
 			lbody.add_child(lmesh)
 			lbody.visible = false
 			lshape.disabled = true
@@ -841,10 +841,7 @@ func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> St
 	col.shape = cyl
 	col.position.y = 2.25 * sc
 	body.add_child(col)
-	var tree := MeshInstance3D.new()
-	tree.mesh = Models.pine_tree(variant)
-	tree.scale = Vector3.ONE * sc
-	body.add_child(tree)
+	body.add_child(Trees.pine_node(variant, sc))
 	return body
 
 
@@ -858,7 +855,7 @@ func _place_yard_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 53), 0.9 + float(i % 3) * 0.14))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 53), 0.9 + float(i % 3) * 0.14))
 
 
 func _place_conifers(o: Vector3) -> void:
@@ -878,7 +875,7 @@ func _place_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
 ## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
@@ -941,7 +938,7 @@ func _plant_valley(holder: Node3D) -> void:
 				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
 			at.y = world.land_top(at.x, at.z)
 			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
-				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % 3, yaw, size)
+				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % Trees.PINES, yaw, size)
 				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
 				holder.add_child(pine)
 
