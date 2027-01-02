@@ -28,6 +28,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
 - **Grass:** it grows in drifts, tall and lush in the middle, short and thin at the edges, with ferns, docks and seed heads between. Blades share the two patterns that tint the turf, so keep `grass.gdshader` and `land.gdshader` in step.
 - **Loose rock:** [`Rocks`](../game/art/rocks.gd) has six boulders to bump into and four small stones to strew, all in the stone of the cliffs. Rubble gathers by itself at the top and foot of every cliff.
+- **Worked rock:** only the quarry walls (`worked_zone` in `land.gdshader`) show what digging bares: warm and cold beds, broken ledges, crooked iron veins, rows of half drill holes, and damp by the falls. Iron stays dark rust, never orange, so that it can't be taken for a machine's warning colour.
 - **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
 - **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
