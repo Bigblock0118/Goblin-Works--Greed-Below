@@ -671,6 +671,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "mine_vein" => Command::MineVeinAt { at: from_vector(get(c, "p")?) },
         "start_campaign" => Command::StartCampaign,
+        "skip_tutorial" => Command::SkipTutorial,
         "gather" => Command::Gather {
             scrap: get_whole(c, "scrap")?,
             kind: get_whole(c, "kind")?,

@@ -75,6 +75,8 @@ pub enum Command {
         at: Vec3,
     },
     StartCampaign,
+    /// For a player who has done the tutorial before: the kit it ends with.
+    SkipTutorial,
     Gather {
         scrap: i64,
         kind: i64,
@@ -384,6 +386,14 @@ impl World {
                 self.save.stock.gated = true;
                 self.save.stock.charcoal = 0;
                 self.save.tree_logs.insert(8 * 8);
+                Ok(())
+            }
+            Command::SkipTutorial => {
+                ensure(
+                    self.save.stock.gated && self.save.kits.is_empty() && self.save.machines.is_empty(),
+                    "The tutorial can only be skipped at the start of a campaign.",
+                )?;
+                self.save.kits.insert(1);
                 Ok(())
             }
             Command::Gather { scrap, kind, at } => self.gather(scrap, kind, at),

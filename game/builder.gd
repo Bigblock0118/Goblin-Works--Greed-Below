@@ -72,7 +72,7 @@ var dev_shortcuts := true
 var debug_run := OS.is_debug_build()  # False in the released game.
 
 const MISHAP_LOGS := [
-	"Crew #3 Log #1 (Collapsed Shaft): Clank's cousin dropped a boulder down the airshaft. Left hot soup on the brazier. Lash flint to pit-props (C) and bake timber in a Kiln before you freeze!",
+	"Crew #3 Log #1 (Collapsed Shaft): Clank's cousin dropped a boulder down the airshaft. Left hot soup on the brazier. Lash flint to a stick with reeds (C) and dig towards the daylight before you freeze!",
 	"Crew #3 Log #2 (Quarry Rim): Two ways up this 12 m cliff—winch lift or graded belt ramp. Tried flinging ore with a catapult; dented Grizzle's cooking pot. Marsh south of the creek has copper & leak-sealing slime!",
 	"Crew #3 Log #3 (Deep Warning): DO NOT PRY OPEN THE SINKHOLE PLANKS. Loud drop-hammers wake what sleeps below 30 m. Spin spider silk into braided cable and use quiet rollers if you like keeping your boots!",
 ]

@@ -92,6 +92,7 @@ func _ready() -> void:
 	view.world = world
 	view.player = player
 	view.builder = builder
+	view.main_time = func() -> float: return time_of_day
 	add_child(view)
 	builder.world = world
 	builder.player = player
@@ -187,6 +188,7 @@ func _ready() -> void:
 	main_menu.settings_manager = settings_manager
 	main_menu.continue_pressed.connect(_continue_game)
 	main_menu.new_game_pressed.connect(_begin.bind(start_new_game))
+	main_menu.skip_tutorial_pressed.connect(_begin.bind(start_past_tutorial))
 	main_menu.sandbox_pressed.connect(_begin.bind(start_sandbox_game))
 	main_menu.creatures_pressed.connect(_begin.bind(start_creature_practice))
 	main_menu.load_slot_pressed.connect(_load_slot)
@@ -484,6 +486,13 @@ func start_new_game() -> void:
 	get_tree().create_timer(0.7).timeout.connect(_greet)
 
 
+## A new campaign from the quarry on, with the tools and the kit that the tutorial leads to.
+func start_past_tutorial() -> void:
+	start_new_game()
+	builder.tutorial.skip()
+	player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
+
+
 ## Grizzle's first words wait until the creator is closed.
 func _greet() -> void:
 	_greet_waiting = _creator != null
@@ -667,7 +676,7 @@ func _physics_process(delta: float) -> void:
 		music_cues.play_cue("milestone")
 		if first_20:
 			voices.play_2d("qm_complete")
-			builder.message = "CHARTER RANK 1! Quarry Quota Complete (20/20 Ingots) — Foreman's Top Hat earned!"
+			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat."
 			_equip_crafted_gear("top_hat_trophy")
 		else:
 			builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
