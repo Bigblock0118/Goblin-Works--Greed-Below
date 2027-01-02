@@ -53,6 +53,7 @@ func _ready() -> void:
 	_steps.append(func() -> void: _shape(CylinderMesh.new(), Art.material("rope")))
 	# What is built, and the travelling slats of a belt.
 	_steps.append(func() -> void: _shape(Models.part("crusher", Vector3.ONE)))
+	_steps.append(func() -> void: _shape(Models.tool("torch_item")))  # Flame and lantern glass.
 	_steps.append(func() -> void: BeltView.add_slats(self, Transform3D.IDENTITY, 1.0))
 	_steps.append(func() -> void: _shape(MarksView.cocoon(Vector3.ONE, 1)))
 	for sound in Library.DEEP:

@@ -477,7 +477,7 @@ func _build_ui() -> void:
 
 func _add(grid: GridContainer, entry: Dictionary) -> void:
 	var key: String = entry.key
-	var pocket := Satchel.Pocket.new(_picture(entry.image), str(entry.title).get_slice(" (", 0), Vector2(112, 122), 52.0)
+	var pocket := Satchel.Pocket.new(_picture(entry.image), str(entry.title).get_slice(" (", 0).trim_prefix("Forged "), Vector2(112, 122), 52.0)
 	entry.pocket = pocket
 	entry.says = ("%s %s %s" % [entry.title, entry.text, entry.more]).to_lower()
 	pocket.mouse_entered.connect(_tell.bind(key))

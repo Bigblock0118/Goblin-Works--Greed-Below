@@ -139,3 +139,37 @@ fn a_copy_from_another_game_is_checked_and_needs_the_same_kits() {
     early.execute(bring(&[windmill])).unwrap();
     assert!(early.execute(stamp(0.0, 2.0, 0.0)).unwrap_err().contains("Workbench"));
 }
+
+#[test]
+fn looking_at_one_part_says_what_it_would_join_and_changes_nothing() {
+    let mut world = yard();
+    let smelter = place(&mut world, Kind::Smelter, 0.0, 0.0, 0.0);
+    let wheel = place(&mut world, Kind::Wheel, 0.0, 0.0, 6.0);
+    let before = built(&world);
+    let crusher = Place { kind: Kind::Crusher, at: vec3(-2.0, 0.5, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
+    let joins = world.look_at_place(&crusher);
+    assert_eq!(built(&world), before);
+    let to = |old: Id| joins.iter().find(|join| join.old == old).expect("a link");
+    assert!(!to(smelter).drives && to(smelter).from == crusher.at, "it would feed the smelter");
+    assert!(to(wheel).drives && to(wheel).to == crusher.at, "the waterwheel would turn it");
+    // Somewhere it can't go, it joins nothing.
+    assert!(world.look_at_place(&Place { at: vec3(0.0, 0.5, 0.0), ..crusher.clone() }).is_empty());
+    // What was shown is what is built.
+    world.execute(Command::Place(crusher)).unwrap();
+    let new = world.part(world.last_id).unwrap();
+    assert_eq!((new.to, new.from), (smelter, wheel));
+}
+
+#[test]
+fn a_row_stops_at_whatever_is_in_its_way() {
+    let mut world = yard();
+    let deck = |i: f32| Place { kind: Kind::Deck, at: vec3(i * 2.0, 0.075, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
+    let row: Vec<Place> = (0..5).map(|i| deck(i as f32)).collect();
+    assert_eq!(world.row_fits(&row), (5, Ok(())));
+    place(&mut world, Kind::Crusher, 6.0, 0.0, 0.0);
+    let (count, stop) = world.row_fits(&row);
+    assert!(count == 3 && stop.unwrap_err().contains("Blocked"));
+    assert!(world.execute(Command::Zoop { places: row.clone() }).is_err());
+    world.execute(Command::Zoop { places: row[..3].to_vec() }).unwrap();
+    assert_eq!(world.save().machines.len(), 4);
+}
