@@ -2,12 +2,15 @@
 use crate::{
     commands::{Change, Outcome, Place, ensure, refuse},
     maths::{Basis, Vec3, vec3},
-    parts::{Id, Part, PartCost},
+    parts::{BELT_REACH, Id, Kind, Part, PartCost, ROD_REACH},
     world::World,
 };
 
 /// The most parts a copy may have.
 const MOST: usize = 400;
+
+/// How far goods go between two parts at most, in metres.
+const FLOW_REACH: f64 = 25.0;
 
 /// What putting down a copy would do.
 pub struct Look {
@@ -26,6 +29,61 @@ pub struct Join {
     pub drives: bool,
     /// The part that is there already.
     pub old: Id,
+}
+
+/// Could a player have made these links and cut these lengths? A copy may come from a stranger's
+/// file, so a link that the game would never make must not get in with it.
+fn links_hold(parts: &[Part]) -> bool {
+    // Links were measured as things stood then, with lifts up and doors open, so there is some slack.
+    const SLACK: f64 = 10.0;
+    let at = |position: Id| usize::try_from(position - 1).ok().and_then(|at| parts.get(at));
+    let near = |a: &Part, b: &Part, reach: f64| f64::from(a.origin().distance_to(b.origin())) <= reach + SLACK;
+    let cut = |part: &Part| {
+        part.kind.lengths().is_none_or(|(least, most)| {
+            let fits = |length: f64| (least - 0.01..=most + 0.01).contains(&length);
+            fits(part.len) && (part.kind != Kind::Deck || fits(part.wid))
+        })
+    };
+    let passes = |a: &Part, b: &Part| {
+        let (from, to) = (a.kind, b.kind);
+        from.feeds().contains(&to)
+            || from.drives()
+            || from == Kind::Sheave
+            || matches!(
+                (from, to),
+                (Kind::Pump | Kind::WaterPipe, Kind::WaterPipe)
+                    | (Kind::WaterPipe, Kind::SteamEngine)
+                    | (Kind::Bellows, Kind::BlastFurnace | Kind::Smelter)
+            )
+    };
+    let turns = |a: &Part, b: &Part| {
+        a.kind.gives_power() && b.kind.takes_power() || a.kind == Kind::Joint && b.kind == Kind::Joint
+    };
+    // Following these from any part must come to an end. Goods may go around in a ring.
+    let ends = |next: &dyn Fn(&Part) -> Id| {
+        parts.iter().all(|part| {
+            let (mut here, mut steps) = (Some(part), 0);
+            while let Some(part) = here {
+                here = at(next(part));
+                steps += 1;
+                if steps > parts.len() {
+                    return false;
+                }
+            }
+            true
+        })
+    };
+    let moves = |part: &Part| if part.kind.drives() || part.kind == Kind::Sheave { part.to } else { 0 };
+    let sound = |part: &Part| {
+        cut(part)
+            && [part.to, part.alt]
+                .iter()
+                .all(|&to| at(to).is_none_or(|to| passes(part, to) && near(part, to, FLOW_REACH)))
+            && (part.alt == 0 || part.kind == Kind::FlapGate)
+            && at(part.from).is_none_or(|from| turns(from, part) && near(from, part, BELT_REACH))
+            && part.rods.iter().all(|&rod| at(rod).is_some_and(|rod| near(rod, part, ROD_REACH)))
+    };
+    parts.iter().all(sound) && ends(&|part| part.from) && ends(&|part| part.on) && ends(&moves)
 }
 
 impl World {
@@ -80,7 +138,8 @@ impl World {
                 && part.len >= 0.0
                 && part.wid >= 0.0
         };
-        ensure((1..=MOST).contains(&parts.len()) && parts.iter().all(sound), "That copy is damaged.")?;
+        let whole = (1..=MOST).contains(&parts.len()) && parts.iter().all(sound) && links_hold(&parts);
+        ensure(whole, "That copy is damaged.")?;
         // What a better material costs is paid for each part, so a copy never has any.
         let plain = |part: Part| Part { tier: 0, silk: false, ..part };
         self.keep_blueprint(name, parts.into_iter().map(plain).collect());

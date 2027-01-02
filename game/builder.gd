@@ -5,6 +5,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 const Designs := preload("res://designs.gd")
+const DesignFiles := preload("res://design_files.gd")
 const Placing := preload("res://placing.gd")
 const Hud := preload("res://hud.gd")
 const Guide := preload("res://guide.gd")
@@ -209,6 +210,7 @@ var _rung := 0.0  # How far up a ladder the hands have gone.
 
 
 func _ready() -> void:
+	get_window().files_dropped.connect(take_in)
 	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_fits, Color(0.34, 0.46, 0.2, 0.26)], [_clash, Color(0.85, 0.16, 0.1, 0.55)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -504,8 +506,6 @@ func _placed_feel(place: Dictionary) -> void:
 	_swing = 1.0
 	if player.has_method("add_kick"):
 		player.add_kick(-1.1, 0.008)
-	var low: float = World.size_of(place).y * 0.5
-	_spawn_debris((place.p as Vector3) + Vector3.DOWN * (0.0 if place.up else low), Vector3.UP, 5, false)
 
 
 ## Says what a part just placed was connected to.
@@ -1826,6 +1826,35 @@ func _save_design() -> void:
 	selected.clear()
 
 
+## Puts the copy in hand in a file, and shows the player where it is.
+func _share_design() -> void:
+	var parts: Array = designs.all(world).get(blueprint, [])
+	if parts.is_empty():
+		message = "No copy in hand. Press K on something you built, then Ctrl+K to share it."
+		return
+	var path := DesignFiles.write(blueprint, parts)
+	if path == "":
+		message = "The file could not be written."
+		return
+	message = "Saved %s.json. Send it to a friend, who drops it on their game window." % DesignFiles.named(blueprint)
+	if DisplayServer.get_name() != "headless":
+		OS.shell_show_in_file_manager(ProjectSettings.globalize_path(path))
+
+
+## Files that were dropped on the game's window.
+func take_in(paths: PackedStringArray) -> void:
+	for path: String in paths:
+		var got := DesignFiles.read(path)
+		if got.has("problem"):
+			message = got.problem
+			continue
+		var title: String = designs.take_in(DesignFiles.named(path.get_file().get_basename()), got.parts, world)
+		if build_mode:
+			_take_design(title)
+		else:
+			message = "Got %s. Press B, then Shift+H until you hold it." % title
+
+
 func _next_design() -> void:
 	var titles := designs.all(world).keys()
 	if titles.is_empty():
@@ -2276,7 +2305,10 @@ func press(code: Key, ctrl := false) -> void:
 			selected.clear()
 		KEY_U: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
 		KEY_K:
-			_save_design()
+			if ctrl:
+				_share_design()
+			else:
+				_save_design()
 		KEY_H:
 			if Input.is_physical_key_pressed(KEY_SHIFT) or not build_mode:
 				_next_design()

@@ -120,7 +120,14 @@ fn a_copy_from_another_game_is_checked_and_needs_the_same_kits() {
     astray[0].to = 7;
     let mut huge = parts.clone();
     huge[0].at[0] = f64::NAN;
-    for bad in [astray, huge, Vec::new()] {
+    let mut ring = parts.clone();
+    (ring[0].from, ring[1].from) = (2, 1);
+    let mut far = parts.clone();
+    far[1].at[0] += 200.0;
+    let mut mismade = parts.clone();
+    mismade[1].to = 1;
+    let beam = Part { kind: Kind::Beam, len: 400.0, to: 0, ..parts[0].clone() };
+    for bad in [astray, huge, Vec::new(), ring, far, mismade, vec![beam]] {
         assert!(world.execute(bring(&bad)).is_err());
     }
 

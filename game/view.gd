@@ -3,6 +3,7 @@ extends Node3D
 ## rules, and what you see is modelled to fit them. The land collides as the surface you see.
 ## Only the site near the player exists as nodes; the simulation keeps running for all of them.
 
+const Settle := preload("res://settle.gd")
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
@@ -52,6 +53,7 @@ var _laid := 0
 var _delta := 0.0
 var _built_revision := -1
 var _steps: Array[Callable] = []  # What is still to be built of a site that the player is walking into.
+var _settle := Settle.new()
 var _arriving := false  # Its machines are still being built.
 var _gone: Array[Node] = []  # Scenery of the last site, freed a little at a time.
 var _turned: Dictionary = {}  # Key from spin_of() -> how far those parts have turned together, in radians.
@@ -1346,6 +1348,8 @@ func _sync_parts() -> void:
 			nodes.erase(id)
 			_signatures.erase(id)
 			_smelter_smoke.erase(id)
+	var fresh := _settle.news(world)
+	var landed := 0
 	var from := Time.get_ticks_usec()
 	for id: int in wanted:
 		if not nodes.has(id):
@@ -1483,6 +1487,9 @@ func _sync_parts() -> void:
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
+			if fresh.has(id):
+				Settle.land(body, sz, landed)
+				landed += 1
 	_arriving = false
 
 

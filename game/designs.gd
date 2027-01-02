@@ -6,6 +6,7 @@ const World := preload("res://world.gd")
 const SHELF := "user://goblinworks_designs.json"
 const LOOK_EVERY := 0.1  # Seconds between looks while the player aims about.
 
+var path := SHELF  # Tests use their own.
 var look: Dictionary = {}  # As world.look_at_stamp() gives it, or empty.
 var _seen: Array = []  # What `look` is of.
 var _waiting: Dictionary = {}  # Names saved here that are not on the shelf yet.
@@ -22,7 +23,7 @@ func all(world: World) -> Dictionary:
 func shelf() -> Dictionary:
 	if not _read:
 		_read = true
-		var file := FileAccess.open(SHELF, FileAccess.READ)
+		var file := FileAccess.open(path, FileAccess.READ)
 		var found: Variant = JSON.parse_string(file.get_as_text()) if file != null else null
 		if found is Dictionary:
 			for title: Variant in found:
@@ -44,15 +45,38 @@ func keep(title: String) -> void:
 	_waiting[title] = true
 
 
+## Puts a design from a file on the shelf, and gives its name here. One that is there already
+## keeps its place, and a different one of the same name gets a number.
+func take_in(title: String, parts: Array, world: World) -> String:
+	var taken := all(world)
+	var name := title
+	var number := 2
+	while taken.has(name) and not _alike(taken[name], parts):
+		name = "%s %d" % [title, number]
+		number += 1
+	if not shelf().has(name):
+		shelf()[name] = parts.duplicate(true)
+		_write_shelf()
+	return name
+
+
+static func _alike(a: Array, b: Array) -> bool:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(a)), "", true) == JSON.stringify(JSON.parse_string(JSON.stringify(b)), "", true)
+
+
+func _write_shelf() -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(_shelf))
+
+
 func update(world: World, delta: float) -> void:
 	_next_look -= delta
 	for title: String in _waiting.keys():
 		if world.data.blueprints.has(title):
 			_waiting.erase(title)
 			shelf()[title] = (world.data.blueprints[title] as Array).duplicate(true)
-			var file := FileAccess.open(SHELF, FileAccess.WRITE)
-			if file != null:
-				file.store_string(JSON.stringify(_shelf))
+			_write_shelf()
 
 
 ## Works out how a copy would stand, unless nothing has changed.

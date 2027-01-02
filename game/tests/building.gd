@@ -162,5 +162,65 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(w.part(crusher).to == 0, "O takes the belt off (%s)" % b.message)
 	w.execute({"c": "place", "k": "smelter", "p": Vector3(-1.5, 0.6, -28), "yaw": 0})
 	suite.check(w.link_problem(crusher, w.last_id) != "", "a belt that is too long says why (%s)" % w.link_problem(crusher, w.last_id))
+	await clear.call()
+	await _sharing(suite, b, w)
+	await suite.frames(40)
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.75, 3), "yaw": 0})
+	var landing: int = w.last_id
+	await suite.frames(3)
+	var body: Node3D = game.view.nodes[landing]
+	var shown: Node3D = body.get_children().filter(func(one: Node) -> bool: return one is MeshInstance3D)[0]
+	var high := shown.position.y
+	await suite.frames(30)
+	suite.check(high > shown.position.y + 0.01 and absf(shown.position.y) < 0.001 and body.position.is_equal_approx(Vector3(0, 0.75, 3)), "a part drops into place, and its body never moves (%.3f)" % high)
 	apart.queue_free()
+	await suite.frames(2)
+
+
+## Designs as files: one goes out and comes back the same, and a stranger's can do no harm.
+static func _sharing(suite: SceneTree, b: Node3D, w: World) -> void:
+	const Files := preload("res://design_files.gd")
+	const Examples := preload("res://examples.gd")
+	var folder := "user://test_designs"
+	for build: Callable in [Examples.drawbridge, Examples.gearbox]:
+		build.call(w)
+		suite.check(w.execute({"c": "blueprint", "name": "sent", "ids": Array(w.ids())}) == "", "an example is copied")
+		var parts: Array = w.data.blueprints["sent"]
+		var path := Files.write("My mill: no. 1/2", parts, folder)
+		suite.check(path.get_file() == "My mill no 12.json", "a design is written to a file with a plain name (%s)" % path)
+		var got := Files.read(path)
+		suite.check(b.designs._alike(got.get("parts", []), parts), "and comes back the same (%s)" % got.get("problem", ""))
+		suite.check(w.execute({"c": "bring_blueprint", "name": "back", "parts": got.parts}) == "", "the rules take it in")
+		w.execute({"c": "remove", "ids": Array(w.ids())})
+	b.designs = preload("res://designs.gd").new()
+	b.designs.path = "user://test_shelf.json"
+	var shelf: Dictionary = b.designs.shelf()
+	var file := folder.path_join("My mill no 12.json")
+	var real: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file))
+	shelf.erase("My mill no 12")
+	b.build_mode = true
+	b.take_in(PackedStringArray([ProjectSettings.globalize_path(file)]))
+	suite.check(b.stamping and b.blueprint == "My mill no 12", "a file dropped on the window is taken in hand (%s)" % b.message)
+	b.take_in(PackedStringArray([ProjectSettings.globalize_path(file)]))
+	suite.check(b.blueprint == "My mill no 12", "the same file twice is one design")
+	b.hold("beam")
+	var tries := {
+		"no design": {"hello": 1}, "no parts": {Files.MARK: 1, "parts": []}, "a part that is a word": {Files.MARK: 1, "parts": ["beam"]},
+		"an unknown part": {Files.MARK: 1, "parts": [{"k": "nonsense", "p": [0, 0, 0]}]}, "a part with no place": {Files.MARK: 1, "parts": [{"k": "beam", "p": [0, "x", 0]}]},
+		"a part far off": {Files.MARK: 1, "parts": [{"k": "beam", "p": [0, 1e300, 0]}]},
+	}
+	for what: String in tries:
+		var bad := folder.path_join("bad.json")
+		FileAccess.open(bad, FileAccess.WRITE).store_string(JSON.stringify(tries[what]))
+		suite.check(Files.read(bad).has("problem"), "%s is refused (%s)" % [what, Files.read(bad).get("problem", "")])
+	real.parts[0]["tier"] = 3
+	real.parts[0]["silk"] = true
+	real.parts[0]["evil"] = "res://main.gd"
+	FileAccess.open(file, FileAccess.WRITE).store_string(JSON.stringify(real))
+	var cleaned: Dictionary = Files.read(file).parts[0]
+	suite.check(cleaned.tier == 0 and not cleaned.silk and not cleaned.has("evil"), "what a design should not have is left out")
+	DirAccess.remove_absolute(b.designs.path)
+	for name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(name))
+	DirAccess.remove_absolute(folder)
 	await suite.frames(2)
