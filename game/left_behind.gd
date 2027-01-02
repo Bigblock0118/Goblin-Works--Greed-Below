@@ -54,7 +54,8 @@ static func spots(height: Callable) -> Array[Array]:
 			var at := _beside(place, i, out, height)
 			if at.is_finite():
 				out.append([RUINS[place.kind][i], at, rad_to_deg(atan2(at.x - place.at.x, at.z - place.at.z))])
-	var roads: Array = Ruins.Geo.trails()
+	# Lines that only level the ground are no roads.
+	var roads: Array = Ruins.Geo.trails().filter(func(t: Dictionary) -> bool: return t.way != Ruins.Geo.Way.GUIDE)
 	for scene in OUTSIDE:
 		var at := _open(scene[1], roads, out, height)
 		if at.is_finite():
