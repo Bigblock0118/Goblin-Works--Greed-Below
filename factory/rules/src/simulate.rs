@@ -4,6 +4,7 @@ use crate::{
     parts::*,
     recipes,
     spin::STUCK,
+    walk::{DROP, Gait, Ground, Trip},
     wiring::{Path, Route},
     world::World,
 };
@@ -18,6 +19,8 @@ const SWING_LIMIT: f64 = 3.0;
 /// Weight that can be pushed by hand, and how fast, in radians a second.
 const PUSH_LIMIT: i64 = 12;
 const PUSH_SPEED: f64 = 0.8;
+/// How fast a worker drops when the ground goes from under it, in metres a second.
+const FALL: f32 = 6.0;
 
 impl World {
     /// Runs the factory for `delta` seconds: everything that moves, then everything that works.
@@ -51,10 +54,7 @@ impl World {
         }
         let mut psi = vec![0i64; count];
         for at in 0..count {
-            if self.part_at(at).kind == Kind::Pump
-                && !self.ungrounded(at)
-                && self.runs_at(at).abs() > 0.0
-            {
+            if self.part_at(at).kind == Kind::Pump && !self.ungrounded(at) && self.runs_at(at).abs() > 0.0 {
                 psi[at] = 100;
             }
         }
@@ -120,9 +120,7 @@ impl World {
                 Kind::SteamEngine => {
                     let mut in_p = 0i64;
                     for &src in &adj[at] {
-                        if psi[src] > 0
-                            && matches!(self.part_at(src).kind, Kind::WaterPipe | Kind::Pump)
-                        {
+                        if psi[src] > 0 && matches!(self.part_at(src).kind, Kind::WaterPipe | Kind::Pump) {
                             in_p = in_p.max(psi[src]);
                         }
                     }
@@ -164,9 +162,7 @@ impl World {
         }
         for at in 0..count {
             if self.part_at(at).kind == Kind::SteamEngine {
-                let whistle = self
-                    .net_at(at)
-                    .is_some_and(|n| n.gives > 0.0 && n.needs >= n.gives * 0.85);
+                let whistle = self.net_at(at).is_some_and(|n| n.gives > 0.0 && n.needs >= n.gives * 0.85);
                 self.state_mut(at).goal = i64::from(whistle);
             }
         }
@@ -334,7 +330,13 @@ impl World {
         }
         match kind {
             Kind::Miner => 0,
-            Kind::BlastFurnace => if self.state_at(at).goal == 1 { 5 } else { 2 },
+            Kind::BlastFurnace => {
+                if self.state_at(at).goal == 1 {
+                    5
+                } else {
+                    2
+                }
+            }
             _ => self.state_at(at).cargo,
         }
     }
@@ -342,7 +344,8 @@ impl World {
     pub(crate) fn accepts_cargo(&self, at: usize, cargo: i64) -> bool {
         let (part, state) = (self.part_at(at), self.state_at(at));
         let held = state.input;
-        let same_or_empty = (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
+        let same_or_empty =
+            (state.input == 0 && state.output == 0 && state.belt.is_empty()) || state.cargo == cargo;
         if let Some(recipe) = recipes::machine_recipe(part.kind) {
             return cargo == recipe.input_cargo && held < recipe.max_input;
         }
@@ -753,17 +756,104 @@ impl World {
         }
     }
 
+    /// Underground with no light near.
+    fn unlit(&self, at: Vec3, lights: &[Vec3]) -> bool {
+        self.land.distance([at.x, at.y + 3.5, at.z]) < 0.3
+            && !lights.iter().any(|l| l.distance_to(at) <= 14.0)
+    }
+
+    /// Walks every worker who has somewhere to go, and drops any who have nothing underfoot.
+    /// Says for each whether it is at its post.
+    fn move_workers(&mut self, stride: f32, delta: f64, lights: &[Vec3]) -> Vec<bool> {
+        let mut trips = std::mem::take(&mut self.trips);
+        let ground = Ground::new(self);
+        let mut moved = Vec::with_capacity(self.save.workers.len());
+        for w in &self.save.workers {
+            let mut at = Vec3 { x: w.pos[0] as f32, y: w.pos[1] as f32, z: w.pos[2] as f32 };
+            let id = if w.role == 2 && w.carried == 0 { w.src } else { w.dst };
+            let target = self.find(id).map(|i| {
+                let size = self.part_at(i).size();
+                (self.wiring.nodes[i].pose.origin, size.x.max(size.z) * 0.5 + 0.9)
+            });
+            let there = |p: Vec3| {
+                target.is_some_and(|(to, near)| {
+                    let flat = Vec3 { x: to.x - p.x, y: 0.0, z: to.z - p.z };
+                    flat.length() <= near && (-1.2..=2.2).contains(&(to.y - p.y))
+                })
+            };
+            let climbing = trips
+                .get(&w.id)
+                .and_then(|trip| trip.points.get(trip.next))
+                .is_some_and(|point| point.1 == Gait::Climb);
+            let arrived = !climbing && there(at);
+            let staying = w.nap > 0.0
+                || arrived
+                || target.is_none_or(|(to, _)| self.save.stock.gated && self.unlit(to, lights));
+            if staying {
+                trips.remove(&w.id);
+            } else if let Some((to, _)) = target {
+                let stale = trips.get(&w.id).is_none_or(|trip| {
+                    trip.target != id
+                        || trip.revision != self.revision
+                        || if trip.points.is_empty() {
+                            trip.retry <= 0.0
+                        } else {
+                            trip.next >= trip.points.len()
+                        }
+                });
+                if stale {
+                    let points = ground.route(at, to, there).unwrap_or_default();
+                    let trip = Trip { target: id, revision: self.revision, points, next: 0, retry: 3.0 };
+                    trips.insert(w.id, trip);
+                }
+                let trip = trips.get_mut(&w.id).unwrap();
+                trip.retry -= delta;
+                let (mut left, mut how) = (stride, Gait::Walk);
+                while left > 0.0 && trip.next < trip.points.len() {
+                    let (point, gait) = trip.points[trip.next];
+                    how = gait;
+                    let far = at.distance_to(point);
+                    if far <= left {
+                        at = point;
+                        left -= far;
+                        trip.next += 1;
+                    } else {
+                        at = at + (point - at) * (left / far);
+                        left = 0.0;
+                    }
+                }
+                if !trip.points.is_empty() && how != Gait::Climb {
+                    match ground.floor(at.x, at.y, at.z, DROP) {
+                        Some(floor) => at.y = floor,
+                        // Dug away or filled in since the route was found.
+                        None => {
+                            trips.remove(&w.id);
+                        }
+                    }
+                }
+            }
+            // Nothing holds up a goblin who isn't on its way somewhere.
+            if trips.get(&w.id).is_none_or(|trip| trip.points.is_empty()) {
+                if let Some(floor) = ground.floor(at.x, at.y, at.z, 60.0) {
+                    at.y = floor.max(at.y - FALL * delta as f32);
+                }
+            }
+            moved.push((at, arrived));
+        }
+        self.trips = trips;
+        for (w, (at, _)) in self.save.workers.iter_mut().zip(&moved) {
+            w.pos = [at.x.into(), at.y.into(), at.z.into()];
+        }
+        moved.into_iter().map(|(_, arrived)| arrived).collect()
+    }
+
     fn step_workers(&mut self, delta: f64) {
         if self.save.workers.is_empty() {
             return;
         }
-        let soup_active = self
-            .save
-            .machines
-            .iter()
-            .any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0);
+        let soup_active =
+            self.save.machines.iter().any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0);
         let pace = if soup_active { 1.25 } else { 0.75 };
-        let move_speed = 2.4 * pace * delta;
         let lights: Vec<Vec3> = self
             .save
             .machines
@@ -772,12 +862,18 @@ impl World {
             .filter(|(_, m)| {
                 matches!(
                     m.part.kind,
-                    Kind::Torch | Kind::PostLantern | Kind::WorkLamp | Kind::Kiln | Kind::Smelter | Kind::SoupCauldron
+                    Kind::Torch
+                        | Kind::PostLantern
+                        | Kind::WorkLamp
+                        | Kind::Kiln
+                        | Kind::Smelter
+                        | Kind::SoupCauldron
                 )
             })
             .map(|(i, _)| self.wiring.nodes[i].pose.origin)
             .collect();
         let gated = self.save.stock.gated;
+        let arrived = self.move_workers((2.4 * pace * delta) as f32, delta, &lights);
 
         for wi in 0..self.save.workers.len() {
             let mut w = self.save.workers[wi].clone();
@@ -787,29 +883,30 @@ impl World {
                 self.save.workers[wi] = w;
                 continue;
             }
-            let cur = Vec3 { x: w.pos[0] as f32, y: w.pos[1] as f32, z: w.pos[2] as f32 };
             let target_id = if w.role == 2 && w.carried == 0 { w.src } else { w.dst };
             let Some(target_at) = self.find(target_id) else {
-                w.status = if w.role == 0 { "idle — press E to assign".into() } else { "target missing".into() };
+                w.status =
+                    if w.role == 0 { "idle — press E to assign".into() } else { "target missing".into() };
                 self.save.workers[wi] = w;
                 continue;
             };
-            let target_pos = self.wiring.nodes[target_at].pose.origin;
-            let in_dark = gated
-                && self.land.distance([target_pos.x, target_pos.y + 3.5, target_pos.z]) < 0.3
-                && !lights.iter().any(|l| l.distance_to(target_pos) <= 14.0);
-            if in_dark {
-                w.status = "scared of the dark — place a torch!".into();
+            if !arrived[wi] {
+                let target_pos = self.wiring.nodes[target_at].pose.origin;
+                w.status = if gated && self.unlit(target_pos, &lights) {
+                    "scared of the dark — place a torch!"
+                } else if self.trips.get(&w.id).is_some_and(|trip| trip.points.is_empty()) {
+                    "can't find a way there"
+                } else if w.carried > 0 {
+                    "hauling cargo"
+                } else {
+                    "walking to post"
+                }
+                .into();
                 self.save.workers[wi] = w;
                 continue;
             }
-            let dist = cur.distance_to(target_pos);
-            if dist > 1.75 {
-                let dir = (target_pos - cur).normalized();
-                let step = move_speed.min(f64::from(dist)) as f32;
-                let np = cur + dir * step;
-                w.pos = [np.x.into(), np.y.into(), np.z.into()];
-                w.status = if w.carried > 0 { "hauling cargo".into() } else { "walking to post".into() };
+            if gated && self.unlit(self.wiring.nodes[target_at].pose.origin, &lights) {
+                w.status = "scared of the dark — place a torch!".into();
                 self.save.workers[wi] = w;
                 continue;
             }
