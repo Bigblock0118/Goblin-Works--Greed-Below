@@ -52,8 +52,14 @@ uniform int road_count = 0;
 uniform float close_up = 1.0;
 // How wet the ground is, from 0 to 1.
 uniform float wet = 0.6;
-// How much larger than the scan the cliffs' big cracks are.
-uniform float crag_size = 4.7;
+// The cracked cliff face: color, normal, and openness, roughness and height in one. Its size in metres.
+uniform sampler2D crag_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D crag_normal : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D crag_orm : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float crag_metres = 8.1;
+uniform vec3 rock_face_tint = vec3(0.45, 0.465, 0.485);
+// How deep the cracks look up close, in metres. Zero where the graphics setting saves it.
+uniform float crack_deep = 0.28;
 
 varying vec3 spot;
 varying vec3 facing;
@@ -65,12 +71,12 @@ void vertex() {
 	kinds = COLOR;
 }
 
-void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
+void layer(vec3 at, sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_map, float size, float amount, vec3 sides,
 		inout vec3 albedo, inout vec3 bump, inout vec3 orm) {
 	if (amount < 0.02) {
 		return;
 	}
-	vec3 p = spot / size;
+	vec3 p = at / size;
 	vec3 dx = dFdx(spot) / size;
 	vec3 dy = dFdy(spot) / size;
 	for (int axis = 0; axis < 3; axis++) {
@@ -101,21 +107,44 @@ float inside(vec4 zone, float ragged) {
 	return zone.z > 0.0 ? smoothstep(-1.5, 2.0, min(edge.x, edge.y)) : 0.0;
 }
 
-// Rock seen from farther off: the big cracks and ledges that the fine scan is too small to show.
-void crags(vec3 sides, float amount, inout vec3 albedo, inout vec3 bump, inout float dark) {
-	vec3 p = spot / (metres.g * crag_size);
+// Where a look lands on the cracked face, when the cracks have real depth. Only worth it close by.
+vec3 into_cracks(vec3 sides, vec3 eye, float deep) {
+	int axis = sides.x > sides.z ? 0 : 2;
+	vec3 step_in = -eye / max(abs(eye[axis]), 0.3) * deep / 14.0;
+	vec2 size = vec2(1.0, -1.0) / crag_metres;
+	vec2 uv = (axis == 0 ? spot.zy : spot.xy) * size;
+	vec2 go = (axis == 0 ? step_in.zy : step_in.xy) * size;
+	vec2 ux = dFdx(uv);
+	vec2 uy = dFdy(uv);
+	float last = 0.0;
+	for (int i = 0; i < 14; i++) {
+		float gap = (1.0 - textureGrad(crag_orm, uv + go * float(i), ux, uy).b) - float(i) / 14.0;
+		if (gap <= 0.0) {
+			float back = last / max(last - gap, 1e-4);
+			return spot + step_in * (float(i) - 1.0 + back) * float(i > 0);
+		}
+		last = gap;
+	}
+	return spot + step_in * 13.0;
+}
+
+// The broken blocks, ledges and cracks of a cliff. The rock scan adds the grain of the stone.
+void crags(vec3 at, vec3 sides, inout vec3 color, inout vec3 bump, inout float open) {
+	vec3 p = at / crag_metres;
+	vec3 dx = dFdx(spot) / crag_metres;
+	vec3 dy = dFdy(spot) / crag_metres;
 	for (int axis = 0; axis < 3; axis++) {
-		float share = sides[axis] * amount;
-		if (share < 0.05) {
+		float share = sides[axis];
+		if (share < 0.02) {
 			continue;
 		}
-		vec2 uv = axis == 0 ? vec2(p.z, -p.y * 0.8) : (axis == 1 ? p.xz : vec2(p.x, -p.y * 0.8));
-		vec2 n = texture(rock_normal, uv).rg * 2.0 - 1.0;
-		bump += (axis == 0 ? vec3(0.0, n.y, n.x) : (axis == 1 ? vec3(n.x, 0.0, -n.y) : vec3(n.x, n.y, 0.0))) * share * 1.5;
-		float deep = texture(rock_orm, uv).r;
-		float pale = dot(texture(rock_albedo, uv).rgb, vec3(0.333));
-		dark += smoothstep(0.92, 0.55, deep) * share;
-		albedo *= mix(1.0, mix(0.42, 1.42, smoothstep(0.05, 0.30, pale)), share);
+		vec2 uv = axis == 0 ? vec2(p.z, -p.y) : (axis == 1 ? p.xz : vec2(p.x, -p.y));
+		vec2 ux = axis == 0 ? vec2(dx.z, -dx.y) : (axis == 1 ? dx.xz : vec2(dx.x, -dx.y));
+		vec2 uy = axis == 0 ? vec2(dy.z, -dy.y) : (axis == 1 ? dy.xz : vec2(dy.x, -dy.y));
+		vec2 n = textureGrad(crag_normal, uv, ux, uy).rg * 2.0 - 1.0;
+		bump += (axis == 0 ? vec3(0.0, n.y, n.x) : (axis == 1 ? vec3(n.x, 0.0, -n.y) : vec3(n.x, n.y, 0.0))) * share;
+		color += textureGrad(crag_albedo, uv, ux, uy).rgb * share;
+		open += textureGrad(crag_orm, uv, ux, uy).r * share;
 	}
 }
 
@@ -165,6 +194,16 @@ void fragment() {
 	float worn = k.r * smoothstep(0.84, 0.74, blotch);
 	k.r -= worn;
 	k.a += worn;
+	// On banks, sod and bare soil invade each other in tongues, so that no border runs straight. Rock stays bare.
+	float bank = smoothstep(0.93, 0.80, up.y) * smoothstep(0.12, 0.3, up.y) * smoothstep(0.15, 0.02, max(k.g, kinds.g));
+	if (bank > 0.01) {
+		float run_by = spot.x + spot.z;
+		float tongue = texture(patches, vec2(run_by, spot.y * 1.4) / 11.0).g * 0.6 + texture(patches, vec2(run_by, spot.y * 1.2) / 3.7 + 0.4).b * 0.4;
+		float soil = k.r + k.a;
+		float sod = smoothstep(0.815, 0.865, tongue + (up.y - 0.7) * 0.06);
+		k.r = mix(k.r, soil * sod, bank);
+		k.a = soil - k.r;
+	}
 	float ore = 0.0;
 	if (ore_zone.z > 0.0 || seam_count > 0) {
 		float ragged = (blotch - 0.85) * 8.0 + (texture(patches, spot.xz / 13.0).g - 0.85) * 10.0;
@@ -207,7 +246,7 @@ void fragment() {
 			rut_lean *= mud;
 			// Rain stands in the lowest stretches.
 			float low = smoothstep(0.875, 0.80, texture(patches, vec2(road.y / 29.0, road.x / 41.0 + 0.6)).g);
-			pool = smoothstep(0.50, 0.72, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * wet * 1.6 * close_up;
+			pool = smoothstep(0.66, 0.80, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * wet * 1.6 * close_up;
 			pool = clamp(pool, 0.0, 1.0);
 			k.a += (k.b + k.r * 0.8) * mud * 0.85;
 			k.b *= 1.0 - mud * 0.85;
@@ -220,32 +259,54 @@ void fragment() {
 			rut_lean = across * rut_lean.x;
 		}
 	}
+	// Grass creeps out along the ground and thins in tufts. It never fades like paint.
+	float tuft = texture(patches, spot.xz / 1.7 + spot.y * 0.21).g * 0.6 + texture(patches, spot.zx / 0.43).b * 0.4;
+	float ragged_by = mix(1.0, smoothstep(0.78, 0.93, tuft), close_up);
+	k.r *= mix(0.35, 1.9, ragged_by);
+	k.a *= mix(1.7, 0.5, ragged_by);
+	k = mix(k, k * k * (3.0 - 2.0 * min(k, vec4(1.0))), close_up * 0.8);
 	float total = k.r + k.g + k.b + k.a + ore;
 	k /= total;
 	ore /= total;
 	vec3 albedo = vec3(0.0);
 	vec3 bump = vec3(0.0);
 	vec3 orm = vec3(0.0);
-	layer(grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
-	layer(rock_albedo, rock_tint, rock_normal, rock_orm, metres.g, k.g, sides, albedo, bump, orm);
-	layer(gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
-	layer(earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
-	layer(ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	layer(spot, grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
+	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
+	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
+	layer(spot, ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	// Grey, weathered limestone: the scan's own brown is for its cracks.
 	float cliff = k.g * (1.0 - level);
-	float stone_grey = dot(albedo, vec3(0.30, 0.45, 0.25));
-	albedo = mix(albedo, vec3(stone_grey) * vec3(1.03, 1.0, 0.96), k.g * 0.82);
 	float crack = 0.0;
-	if (k.g > 0.05) {
-		crags(sides, k.g, albedo, bump, crack);
+	if (k.g > 0.02) {
+		vec3 at = spot;
+		vec3 to_eye = CAMERA_POSITION_WORLD - spot;
+		float away = length(to_eye);
+		float deep = crack_deep * close_up * smoothstep(0.35, 0.7, k.g) * smoothstep(0.75, 0.5, up.y) * smoothstep(20.0, 10.0, away);
+		if (deep > 0.01) {
+			at = into_cracks(sides, to_eye / away, deep);
+		}
+		vec3 grain = vec3(0.0);
+		vec3 grain_bump = vec3(0.0);
+		vec3 grain_orm = vec3(0.0);
+		layer(at, rock_albedo, vec3(1.0), rock_normal, rock_orm, metres.g, 1.0, sides, grain, grain_bump, grain_orm);
+		vec3 face = vec3(0.0);
+		vec3 face_bump = vec3(0.0);
+		float open = 0.0;
+		crags(at, sides, face, face_bump, open);
+		crack = smoothstep(0.85, 0.35, open);
+		float pale = dot(face, vec3(0.30, 0.45, 0.25));
+		vec3 stone = mix(vec3(pale), face, 0.22) * rock_face_tint * mix(0.62, 1.38, smoothstep(0.04, 0.34, dot(grain, vec3(0.333))));
+		albedo += stone * k.g;
+		bump += (face_bump * 1.25 + grain_bump * 0.55) * k.g;
+		orm += vec3(grain_orm.r * mix(0.45, 1.0, open), grain_orm.g, 0.0) * k.g;
 	}
-	albedo *= 1.0 - crack * 0.55;
 	// Beds of rock: uneven, tipped and broken off, never ruled lines.
 	float along = spot.x + spot.z;
 	float warp = texture(patches, vec2(along / 23.0, spot.y / 31.0)).g * 9.0 + blotch * 2.0;
 	float bed = texture(patches, vec2(along / 67.0, (spot.y + along * 0.07 + warp * 0.9) / 7.5)).g;
 	float seam = smoothstep(0.80, 0.96, bed);
-	albedo *= mix(1.0, mix(0.66, 1.16, seam), cliff);
+	albedo *= mix(1.0, mix(0.82, 1.10, seam), cliff);
 	// Moss and turf cling in patches, thickest where the rock leans back.
 	// Seen from far off, woods darken every slope that is not sheer.
 	float woods = (1.0 - close_up) * smoothstep(0.78, 0.90, texture(patches, mix(vec2(spot.x + spot.z, spot.y * 1.7), spot.xz, smoothstep(0.5, 0.8, up.y)) / 71.0).g + up.y * 0.10) * smoothstep(0.10, 0.35, up.y) * smoothstep(8.0, 22.0, spot.y);
@@ -255,7 +316,7 @@ void fragment() {
 	float ochre = smoothstep(0.82, 0.96, texture(patches, vec2(along / 14.0, spot.y / 11.0)).g);
 	albedo = mix(albedo, albedo * vec3(1.12, 0.96, 0.82), ochre * cliff * 0.5);
 	float run = smoothstep(0.86, 0.97, texture(patches, vec2(along / 5.0, spot.y / 38.0)).g);
-	albedo *= 1.0 - run * cliff * 0.28 * close_up;
+	albedo *= 1.0 - run * cliff * 0.20 * close_up;
 	// Splashed earth and scree colour at the foot.
 	float foot = cliff * (1.0 - smoothstep(0.2, 2.4, spot.y + (blotch - 0.85) * 4.0)) * step(-0.05, spot.y);
 	albedo = mix(albedo, albedo * vec3(0.72, 0.67, 0.60), foot * 0.5);
@@ -263,23 +324,23 @@ void fragment() {
 	vec2 split_at = vec2(along / 9.0 + warp * 0.012, spot.y / 47.0);
 	float split_here = texture(patches, split_at).g;
 	float split = smoothstep(0.815, 0.755, split_here + (texture(patches, vec2(along / 2.1, spot.y / 3.7)).g - 0.85) * 0.22);
-	albedo *= 1.0 - split * cliff * 0.62 * close_up;
+	albedo *= 1.0 - split * cliff * 0.22 * close_up;
 	float split_lean = (texture(patches, split_at + vec2(0.012, 0.0)).g - split_here) * 5.0 * cliff;
-	bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(split_lean, -0.6, 0.6);
-	bump.y += (seam - 0.5) * 0.45 * cliff;
+	bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(split_lean, -0.2, 0.2);
+	bump.y += (seam - 0.5) * 0.15 * cliff;
 	// Hill turf: duller and greener than the scan, browner where it is thin.
 	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
 	// Mud is dark and damp, darkest in the ruts.
 	float damp = mud * wet;
 	albedo = mix(albedo, albedo * vec3(0.66, 0.60, 0.55), damp);
-	albedo *= 1.0 - rut * 0.35;
+	albedo *= 1.0 - rut * 0.2;
 	bump.xz += rut_lean * 0.7 * (1.0 - pool) * close_up;
 	bump *= mix(1.35, 0.06, pool);
 	albedo = mix(albedo, vec3(0.035, 0.030, 0.024), pool * 0.88);
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(mix(up, vec3(0.0, 1.0, 0.0), pool) + bump), 0.0)).xyz);
-	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.3), 1.0, pool);
+	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.15), 1.0, pool);
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);

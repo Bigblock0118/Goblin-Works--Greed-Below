@@ -1,12 +1,12 @@
 [gd_resource type="ORMMaterial3D" format=3]
 
-[ext_resource type="Texture2D" path="res://art/textures/grass_albedo.jpg" id="1"]
-[ext_resource type="Texture2D" path="res://art/textures/grass_normal.jpg" id="2"]
-[ext_resource type="Texture2D" path="res://art/textures/grass_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://art/textures/turf_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://art/textures/turf_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://art/textures/turf_orm.jpg" id="3"]
 
 [resource]
 resource_name = "grass"
-albedo_color = Color(0.52, 0.57, 0.42, 1)
+albedo_color = Color(0.52, 0.55, 0.44, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
