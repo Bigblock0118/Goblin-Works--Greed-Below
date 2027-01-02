@@ -4,6 +4,7 @@ extends CanvasLayer
 signal resumed
 signal save_requested
 signal load_requested
+signal main_menu_requested
 
 const TEXT := Color(0.95, 0.91, 0.82)
 const SOFT := Color(0.76, 0.7, 0.6)
@@ -115,6 +116,12 @@ func _build_ui() -> void:
 	var resume_btn := _button("Resume (Esc)")
 	resume_btn.pressed.connect(_on_resume_pressed)
 	col.add_child(resume_btn)
+
+	var menu_btn := _button("Main Menu")
+	menu_btn.pressed.connect(func() -> void:
+		set_open(false)
+		main_menu_requested.emit())
+	col.add_child(menu_btn)
 
 	var quit_btn := _button("Quit to Desktop")
 	quit_btn.pressed.connect(func() -> void: get_tree().quit())

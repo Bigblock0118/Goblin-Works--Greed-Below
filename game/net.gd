@@ -67,6 +67,11 @@ func send_position(at: Vector3, yaw: float) -> void:
 		_position.rpc(at, yaw)
 
 
+func send_time(tod: float) -> void:
+	if not is_guest and connected():
+		_time.rpc(tod)
+
+
 ## Changes this player's goblin for everyone.
 func wear(new_look: Dictionary) -> void:
 	look = new_look
@@ -95,6 +100,8 @@ func _welcome(id: int) -> void:
 	_share_digs()
 	_land.rpc_id(id, main.world.pack_land(), main.world.land_checksum())
 	_state.rpc_id(id, main.world.data)
+	if "time_of_day" in main:
+		_time.rpc_id(id, float(main.time_of_day))
 
 
 func _share_digs() -> void:
@@ -153,3 +160,9 @@ func _position(at: Vector3, yaw: float) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _look(worn: Dictionary) -> void:
 	peer_dressed.emit(multiplayer.get_remote_sender_id(), worn)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _time(tod: float) -> void:
+	if is_guest and "time_of_day" in main:
+		main.time_of_day = tod

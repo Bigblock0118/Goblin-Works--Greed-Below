@@ -13,6 +13,9 @@ const GameSounds := preload("res://audio/game_sounds.gd")
 const Voices := preload("res://audio/voices.gd")
 const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
+const MainMenu := preload("res://menus/main_menu.gd")
+const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
+const DAY_LENGTH := 840.0  # 14-minute full day/night cycle.
 
 var world := World.new()
 var player := Player.new()
@@ -23,6 +26,13 @@ var sounds := GameSounds.new()
 var voices := Voices.new()
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
+var main_menu := MainMenu.new()
+var workbench_menu := WorkbenchMenu.new()
+var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
+var _time_sync_wait := 0.0
+var _menu_cam: Camera3D = null
+var _menu_active := false
+var _started_game := false
 var _last_iron := -1
 var _last_raw_ore := 0
 var _was_jammed := false
@@ -49,8 +59,10 @@ func _ready() -> void:
 	add_child(view)
 	builder.world = world
 	builder.player = player
+	builder.view = view
 	builder.voices = voices
 	builder.send = send
+	builder.open_workbench = open_workbench
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -80,28 +92,54 @@ func _ready() -> void:
 		if builder.message == "": builder.message = "Loaded."
 		pause_menu.set_open(false)
 		_pause_player(false))
+	pause_menu.main_menu_requested.connect(_open_main_menu)
 	add_child(pause_menu)
+	workbench_menu.world = world
+	workbench_menu.on_unlock = func(kit_id: int) -> String:
+		var err: String = send.call({"c": "unlock_kit", "kit": kit_id})
+		if err == "":
+			sounds.play_named("placing_part")
+		return err
+	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	add_child(workbench_menu)
+	main_menu.settings_manager = settings_manager
+	main_menu.continue_pressed.connect(_continue_game)
+	main_menu.new_game_pressed.connect(start_new_game)
+	main_menu.load_slot_pressed.connect(_load_slot)
+	main_menu.save_slot_pressed.connect(_save_slot)
+	main_menu.host_pressed.connect(func() -> void:
+		var err := net.host()
+		main_menu.set_coop_status("Hosting on port %d!" % Net.PORT if err == OK else "Host failed (%d)" % err)
+		if err == OK:
+			start_new_game())
+	main_menu.join_pressed.connect(func(addr: String) -> void:
+		var err := net.join(addr)
+		main_menu.set_coop_status("Joining %s..." % addr if err == OK else "Join failed (%d)" % err)
+		if err == OK:
+			_leave_menu_to_player())
+	add_child(main_menu)
 	_apply_settings()
+	var has_net_arg := false
 	for arg in OS.get_cmdline_user_args():
 		var error := OK
 		if arg == "--host":
+			has_net_arg = true
 			error = net.host()
 			builder.message = "Hosting on port %d." % Net.PORT
 		elif arg.begins_with("--join="):
+			has_net_arg = true
 			error = net.join(arg.get_slice("=", 1))
 			builder.message = "Joining..."
 		if error != OK:
 			builder.message = "Could not start co-op (error %d)." % error
 
-
 	if get_tree().current_scene == self:
-		player.position = Vector3(16.0, 0.1, 15.0)
-		builder.start_tutorial()
-		if not FileAccess.file_exists(look_path):
-			open_creator()  # The first time anyone plays.
-		get_tree().create_timer(0.7).timeout.connect(func() -> void:
-			if is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
-				view._yard_grizzle.speak("tut_grizzle_start"))
+		if has_net_arg:
+			_started_game = true
+			player.position = Vector3(16.3, 0.1, 17.5)
+			builder.start_tutorial()
+		else:
+			_open_main_menu()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -110,11 +148,126 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key.physical_keycode == KEY_F7:
 		open_creator()
-	elif key.physical_keycode == KEY_ESCAPE and _creator == null and not builder.hud.is_open():
+	elif key.physical_keycode == KEY_ESCAPE and not main_menu.is_open() and not workbench_menu.is_open() and _creator == null and not builder.hud.is_open():
 		var open := not pause_menu.is_open()
 		pause_menu.set_open(open)
 		_pause_player(open)
 		get_viewport().set_input_as_handled()
+
+
+func open_workbench() -> void:
+	if workbench_menu.is_open():
+		return
+	workbench_menu.world = world
+	_pause_player(true)
+	workbench_menu.open()
+
+
+func _ensure_menu_cam() -> Camera3D:
+	if _menu_cam == null:
+		_menu_cam = Camera3D.new()
+		_menu_cam.name = "MenuCamera"
+		add_child(_menu_cam)
+	var qo: Vector3 = Geo.origin("quarry")
+	_menu_cam.position = qo + Vector3(11.0, 15.5, 19.0)
+	_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
+	return _menu_cam
+
+
+func _open_main_menu() -> void:
+	_menu_active = true
+	player.position = Geo.origin("quarry") + Vector3(0.0, 0.1, 12.0)
+	player.velocity = Vector3.ZERO
+	if view.has_method("refresh"):
+		view.refresh()
+	_ensure_menu_cam().current = true
+	builder.hud.visible = false
+	_pause_player(true)
+	main_menu.open(_started_game)
+
+
+func _leave_menu_to_player() -> void:
+	_menu_active = false
+	_started_game = true
+	main_menu.close()
+	if _menu_cam != null:
+		_menu_cam.current = false
+	if player.camera != null:
+		player.camera.current = true
+	builder.hud.visible = true
+	_pause_player(false)
+
+
+func _rebind_world(new_world: World) -> void:
+	world = new_world
+	view.world = world
+	builder.world = world
+	sounds.world = world
+	workbench_menu.world = world
+	if "_grounds" in view:
+		for g: Node in view._grounds.values():
+			if is_instance_valid(g):
+				g.queue_free()
+		view._grounds.clear()
+	view.site = ""
+	view._built_revision = -1
+
+
+func _continue_game() -> void:
+	_skip_next_ingot_bark = true
+	world.save_path = "user://goblinworks.json"
+	if world.load_game():
+		builder.unlock_all()
+		_leave_menu_to_player()
+		player.position = Vector3(16.3, 0.1, -10.0)
+		builder.message = "Welcome back!"
+	else:
+		start_new_game()
+
+
+func _load_slot(path: String) -> void:
+	_skip_next_ingot_bark = true
+	world.save_path = path
+	if world.load_game():
+		world.save_path = "user://goblinworks.json"
+		builder.unlock_all()
+		_leave_menu_to_player()
+		player.position = Vector3(16.3, 0.1, -10.0)
+		builder.message = "Loaded save slot."
+
+
+func _save_slot(path: String) -> void:
+	var prev: String = world.save_path
+	world.save_path = path
+	world.save_game()
+	world.save_path = prev
+
+
+func start_new_game() -> void:
+	_rebind_world(World.new())
+	world.save_path = "user://goblinworks.json"
+	world.execute({"c": "start_campaign"})
+	# Salvaged Camp starter smelting line (unlocked at kit 0).
+	world.execute({"c": "place", "k": "crusher", "p": Vector3(16.3, 0.5, -9.6)})
+	var crusher_id: int = world.last_id
+	world.execute({"c": "place", "k": "smelter", "p": Vector3(16.3, 0.5, -11.3)})
+	var smelter_id: int = world.last_id
+	world.execute({"c": "place", "k": "chest", "p": Vector3(16.3, 0.4, -13.0)})
+	var chest_id: int = world.last_id
+	world.execute({"c": "link", "from": crusher_id, "to": smelter_id})
+	world.execute({"c": "link", "from": smelter_id, "to": chest_id})
+	_last_iron = 0
+	_last_raw_ore = 0
+	time_of_day = 0.34
+	player.position = Vector3(16.3, 0.1, 17.5)
+	player.velocity = Vector3.ZERO
+	_leave_menu_to_player()
+	builder.start_tutorial()
+	if not FileAccess.file_exists(look_path):
+		open_creator()
+	get_tree().create_timer(0.7).timeout.connect(func() -> void:
+		if is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
+			view._yard_grizzle.speak("tut_grizzle_start"))
 
 
 func _apply_settings() -> void:
@@ -175,6 +328,10 @@ func send(command: Dictionary) -> String:
 
 ## Applies a command to the authoritative world.
 func run(command: Dictionary) -> String:
+	if command.get("c") == "morning":
+		time_of_day = 0.28
+		net.send_time(time_of_day)
+		return ""
 	if command.get("c") != "example":
 		return world.execute(command)
 	var before: int = world.data.parts.size()
@@ -227,19 +384,45 @@ func _physics_process(delta: float) -> void:
 		player.position.y += 0.15
 		player.velocity.y = 0.0
 	if player.position.y < -20.0:
-		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 0:
-			player.position = Vector3(16.0, 0.1, 15.0)
+		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 1:
+			player.position = Vector3(16.3, 0.1, 17.5)
 		else:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
-	# Darken sunlight and sky ambient while inside the collapsed mine cave.
-	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 10.5 and player.position.x <= 21.5 and player.position.z >= 9.2 and player.position.z <= 20.5 and player.position.y < 3.1
+	if not net.is_guest:
+		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)
+		_time_sync_wait -= delta
+		if _time_sync_wait <= 0.0:
+			_time_sync_wait = 2.0
+			net.send_time(time_of_day)
+	if _menu_active and _menu_cam != null:
+		var t: float = Time.get_ticks_msec() * 0.00022
+		var qo: Vector3 = Geo.origin("quarry")
+		_menu_cam.position = qo + Vector3(11.0 + sin(t) * 3.5, 15.5 + cos(t * 0.7) * 0.9, 19.0 + cos(t) * 2.5)
+		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
+	# Smooth Day/Night arc + cave darkening when inside the collapsed mine chamber.
+	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
+	var day_f: float = clampf((sin((time_of_day - 0.25) * TAU) + 0.18) / 1.18, 0.0, 1.0)
+	var dusk_f: float = exp(-pow((time_of_day - 0.73) / 0.07, 2.0)) + exp(-pow((time_of_day - 0.25) / 0.06, 2.0))
+	dusk_f = clampf(dusk_f, 0.0, 1.0)
+	var sun_col: Color = Color(0.52, 0.66, 0.90).lerp(Color(1.0, 0.92, 0.80), day_f).lerp(Color(1.0, 0.58, 0.32), dusk_f * 0.75)
+	var sun_e: float = lerpf(0.28, 1.7, day_f) * (0.14 if in_cave else 1.0)
+	var amb_e: float = lerpf(0.22, 1.0, day_f) * (0.12 if in_cave else 1.0)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		sun.light_energy = lerpf(sun.light_energy, 0.18 if in_cave else 1.7, 1.0 - exp(-6.0 * delta))
+		var elev: float = lerpf(-14.0, -64.0, sin(clampf((time_of_day - 0.20) / 0.58, 0.0, 1.0) * PI))
+		var azim: float = lerpf(-72.0, 78.0, time_of_day)
+		sun.rotation_degrees = Vector3(elev, azim, 0.0)
+		sun.light_color = sun_col
+		sun.light_energy = lerpf(sun.light_energy, sun_e, 1.0 - exp(-6.0 * delta))
 	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
-		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, 0.12 if in_cave else 1.0, 1.0 - exp(-6.0 * delta))
+		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
+		world_env.environment.fog_light_color = Color(0.08, 0.11, 0.18).lerp(Color(0.72, 0.70, 0.64), day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.55)
+		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
+		if sky_mat != null:
+			sky_mat.sky_top_color = Color(0.04, 0.07, 0.14).lerp(Color(0.25, 0.43, 0.63), day_f)
+			sky_mat.sky_horizon_color = Color(0.10, 0.14, 0.24).lerp(Color(0.78, 0.76, 0.68), day_f).lerp(Color(0.92, 0.52, 0.32), dusk_f * 0.70)
 	player.sprint_blocked = builder.build_mode
 
 

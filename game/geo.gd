@@ -60,28 +60,42 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-36, -20, -36), Vector3(-23.2, 0.6, 36), Soil.ROCK, 0.9, 0.45))
 		out.append(_block(Vector3(-36, -20, -36), Vector3(-25.5, 5.5, 36), Soil.ROCK, 1.0, 0.6))
 		out.append(_block(Vector3(-36, -20, -36), Vector3(-28.5, 13.0, 36), Soil.ROCK, 1.0, 0.8))
+	elif site == "yard":
+		# Open flat yard for tests & free building (X in [-36.0, 13.6] completely flat at Y = 0).
+		out.append(_block(Vector3(-36.0, -20.0, -36.0), Vector3(13.6, 0.0, 36.0), Soil.GRASS, 0.9, 0.2))
+		# Eastern Tutorial Canyon corridor floor (X = 13.5..24.5) split by two physical chasms.
+		# South floor: Collapsed Chamber + Fallen Oak Pass (Z = 3.6..36.0).
+		out.append(_block(Vector3(13.5, -20.0, 3.6), Vector3(36.0, 0.0, 36.0), Soil.GRASS, 0.7, 0.2))
+		# Soft earth mound beside Splinter for Step 3 digging/filling.
+		out.append(_block(Vector3(13.9, -1.5, 4.0), Vector3(16.1, 1.3, 5.8), Soil.EARTH, 0.5, 0.6))
+		# Step 3 Washed-Out Ditch (Z = 0.6..3.6, floor at Y = -2.8 m).
+		out.append(_block(Vector3(13.5, -20.0, 0.4), Vector3(19.5, -2.8, 3.8), Soil.EARTH, 0.6, 0.2))
+		# Middle Wrench Pier (Z = -3.4..0.6, Y = 0.0).
+		out.append(_block(Vector3(13.5, -20.0, -3.4), Vector3(19.5, 0.0, 0.6), Soil.GRAVEL, 0.5, 0.2))
+		# Step 4 Broken Walkway Chasm (Z = -6.2..-3.4, floor at Y = -2.8 m).
+		out.append(_block(Vector3(13.5, -20.0, -6.4), Vector3(19.5, -2.8, -3.2), Soil.ROCK, 0.7, 0.2))
+		# North Ruined Camp Smelting & Workbench Terrace (Z = -36.0..-6.2, open westward into Yard).
+		out.append(_block(Vector3(13.5, -20.0, -36.0), Vector3(36.0, 0.0, -6.2), Soil.GRASS, 0.8, 0.2))
 	else:
 		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
 	if site == "yard":
 		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
 		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
-		# Collapsed mine chamber (sealed tightly against sky leaks; player + Grizzle start at X=16, Z=15).
-		out.append(_block(Vector3(8.5, -2.0, 8.2), Vector3(13.5, 8.5, 23.5), Soil.ROCK, 0.9, 0.2))
-		out.append(_block(Vector3(18.5, -2.0, 8.2), Vector3(23.5, 8.5, 23.5), Soil.ROCK, 0.9, 0.2))
-		out.append(_block(Vector3(8.5, -2.0, 17.5), Vector3(23.5, 8.5, 23.5), Soil.ROCK, 0.9, 0.2))
-		out.append(_block(Vector3(8.5, 2.85, 7.6), Vector3(23.5, 8.5, 23.5), Soil.ROCK, 0.9, 0.2))
-		# Thickened cave-in rock seal blocking the tunnel exit until dug through.
-		out.append(_block(Vector3(11.2, -2.0, 7.6), Vector3(20.8, 4.4, 11.6), Soil.ROCK, 0.8, 0.2))
-		# Natural eastern, southern, western, and northern hills framing the Yard hollow
-		# (keeps X in [-10.5, 11.5], Z in [-11.5, 14.5] completely flat and clear).
-		out.append(_block(Vector3(21.5, -2.0, -28.0), Vector3(36.0, 7.5, 36.0), Soil.ROCK, 0.95, 1.4))
-		out.append(_block(Vector3(26.5, -2.0, -28.0), Vector3(36.0, 12.0, 36.0), Soil.ROCK, 1.0, 1.6))
-		out.append(_block(Vector3(13.5, -2.0, -28.0), Vector3(23.5, 4.5, -13.0), Soil.EARTH, 0.8, 1.4))
-		out.append(_block(Vector3(-36.0, -2.0, 19.0), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5))
+		# West & East canyon walls enclosing the 5-step tutorial corridor (X = 14.0..18.6).
+		out.append(_block(Vector3(11.9, -4.0, -7.2), Vector3(14.0, 8.5, 24.0), Soil.ROCK, 0.9, 0.2))
+		out.append(_block(Vector3(18.6, -4.0, -18.0), Vector3(24.5, 9.0, 24.0), Soil.ROCK, 0.9, 0.2))
+		# Collapsed Chamber south back wall, roof, and Step 1 cave-in rock seal.
+		out.append(_block(Vector3(11.9, -4.0, 19.5), Vector3(24.5, 9.0, 24.5), Soil.ROCK, 0.9, 0.2))
+		out.append(_block(Vector3(11.9, 2.9, 10.2), Vector3(24.5, 9.0, 24.5), Soil.ROCK, 0.9, 0.2))
+		out.append(_block(Vector3(11.9, -2.0, 10.4), Vector3(20.5, 4.4, 13.8), Soil.ROCK, 0.8, 0.2))
+		# Outer decorative hills framing the Yard hollow (clear of X in [-10.5, 11.5], Z in [-11.5, 14.5]).
+		out.append(_block(Vector3(22.5, -2.0, -28.0), Vector3(36.0, 8.5, 36.0), Soil.ROCK, 0.95, 1.4))
+		out.append(_block(Vector3(26.5, -2.0, -28.0), Vector3(36.0, 12.5, 36.0), Soil.ROCK, 1.0, 1.6))
+		out.append(_block(Vector3(-36.0, -2.0, 20.5), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5))
 		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8))
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6))
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-25.0, 9.5, 36.0), Soil.ROCK, 1.0, 1.8))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -17.0), Soil.EARTH, 0.85, 1.8))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -18.5), Soil.EARTH, 0.85, 1.8))
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0))
 	elif site == "quarry":
 		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))

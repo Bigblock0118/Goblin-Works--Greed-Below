@@ -407,6 +407,26 @@ impl GoblinFactory {
         self.world.chopped(tree)
     }
 
+    #[func]
+    fn tree_felled(&self, tree: i64) -> bool {
+        self.world.tree_felled(tree)
+    }
+
+    #[func]
+    fn log_chopped(&self, tree: i64, seg: i64) -> bool {
+        self.world.log_chopped(tree, seg)
+    }
+
+    #[func]
+    fn kit_unlocked(&self, kit: i64) -> bool {
+        self.world.kit_unlocked(kit)
+    }
+
+    #[func]
+    fn kind_unlocked(&self, kind: GString) -> bool {
+        Kind::named(&kind.to_string()).is_some_and(|k| self.world.kind_unlocked(k))
+    }
+
     // ------------------------------------------------------------ Changes
 
     /// Applies one player command. Returns "" on success, otherwise the reason it was refused.
@@ -416,7 +436,17 @@ impl GoblinFactory {
         let Some(command) = read_command(&command) else {
             return if is_place { "Unknown part." } else { "Unknown command." }.into();
         };
-        let extras = matches!(command, Command::Harvest { .. } | Command::Blueprint { .. });
+        let extras = matches!(
+            command,
+            Command::Harvest { .. }
+                | Command::Blueprint { .. }
+                | Command::Chop { .. }
+                | Command::FellTree { .. }
+                | Command::ChopLog { .. }
+                | Command::StartCampaign
+                | Command::UnlockKit { .. }
+                | Command::UnlockAllKits
+        );
         self.take_back();
         let outcome = self.world.execute(command);
         self.mirror_build();
@@ -535,6 +565,9 @@ impl GoblinFactory {
         self.data.set("loose", &loose_array(&save.loose));
         if extras {
             self.data.set("webs", &webs_dict(&save.webs));
+            self.data.set("trees", &webs_dict(&save.trees));
+            self.data.set("tree_logs", &webs_dict(&save.tree_logs));
+            self.data.set("kits", &webs_dict(&save.kits));
             self.data.set("blueprints", &blueprints_dict(&save.blueprints, &self.keys));
         }
     }

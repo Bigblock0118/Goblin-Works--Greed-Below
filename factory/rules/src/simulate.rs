@@ -231,14 +231,30 @@ impl World {
                 }
             }
             Kind::Crusher => {
-                if let Some(why) = self.stopped(at) {
+                let hand = self.state_at(at).hand;
+                let turning = self.runs_at(at).abs();
+                if hand > 0.0 && turning == 0.0 {
+                    self.state_mut(at).hand = (hand - delta).max(0.0);
+                    if input == 0 {
+                        Status::Says("waiting for ore")
+                    } else if output >= 2 {
+                        Status::Says("output full")
+                    } else {
+                        if self.job_done(at, delta * 2.0, 5.0 - 0.001) {
+                            let state = self.state_mut(at);
+                            state.input -= 1;
+                            state.output += 1;
+                        }
+                        Status::Says("crushing (by hand)")
+                    }
+                } else if let Some(why) = self.stopped(at) {
                     why
                 } else if input == 0 {
                     Status::Says("waiting for ore")
                 } else if output >= 2 {
                     Status::Says("output full")
                 } else {
-                    if self.job_done(at, delta * self.runs_at(at).abs(), 5.0 - 0.001) {
+                    if self.job_done(at, delta * turning, 5.0 - 0.001) {
                         let state = self.state_mut(at);
                         state.input -= 1;
                         state.output += 1;

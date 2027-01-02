@@ -32,8 +32,10 @@ pub struct Stock {
     /// Rock dug and not yet used, in litres.
     pub stone: i64,
     pub wood: i64,
+    pub timber_spent: i64,
     pub spent: i64,
     pub unlocked: bool,
+    pub gated: bool,
     pub power: bool,
 }
 
@@ -47,6 +49,10 @@ pub struct Save {
     pub loose: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
     pub trees: BTreeSet<i64>,
+    /// Encoded as `tree * 8` (felled) and `tree * 8 + seg` (`seg` 1..=3 chopped).
+    pub tree_logs: BTreeSet<i64>,
+    /// Unlocked Act 1 Camp Workbench machine kits (1..=5).
+    pub kits: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
 }
@@ -65,13 +71,17 @@ impl Default for Save {
                 silk: 0,
                 stone: 0,
                 wood: 0,
+                timber_spent: 0,
                 spent: 0,
                 unlocked: false,
+                gated: false,
                 power: true,
             },
             loose: BTreeSet::new(),
             webs: BTreeSet::new(),
             trees: BTreeSet::new(),
+            tree_logs: BTreeSet::new(),
+            kits: BTreeSet::new(),
             blueprints: Vec::new(),
         }
     }
@@ -263,11 +273,30 @@ impl World {
     }
 
     pub fn timber_left(&self) -> i64 {
-        TIMBER + self.save.stock.wood - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+        let base = if self.save.stock.gated { 4 } else { TIMBER };
+        base + self.save.stock.wood
+            - self.save.stock.timber_spent
+            - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
     }
 
     pub fn chopped(&self, tree: i64) -> bool {
         self.save.trees.contains(&tree)
+    }
+
+    pub fn tree_felled(&self, tree: i64) -> bool {
+        self.save.trees.contains(&tree) || self.save.tree_logs.contains(&(tree * 8))
+    }
+
+    pub fn log_chopped(&self, tree: i64, seg: i64) -> bool {
+        self.save.trees.contains(&tree) || self.save.tree_logs.contains(&(tree * 8 + seg))
+    }
+
+    pub fn kit_unlocked(&self, kit: i64) -> bool {
+        !self.save.stock.gated || kit <= 0 || self.save.kits.contains(&kit)
+    }
+
+    pub fn kind_unlocked(&self, kind: Kind) -> bool {
+        self.kit_unlocked(kind.kit())
     }
 
     /// Iron in the whole world, counted in ore units (an ingot is two). Should stay at ORE.

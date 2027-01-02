@@ -29,6 +29,18 @@ pub const FLIP: f64 = 4.0;
 pub const SILK_COST: i64 = 6;
 pub const IRON_COST: i64 = 5;
 
+/// Cost of an Act 1 Camp Workbench machine kit as (timber, iron ingots).
+pub fn kit_cost(kit: i64) -> Option<(i64, i64)> {
+    match kit {
+        1 => Some((6, 1)),
+        2 => Some((8, 2)),
+        3 => Some((8, 2)),
+        4 => Some((10, 3)),
+        5 => Some((6, 2)),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Beam,
@@ -54,6 +66,9 @@ pub enum Kind {
     Governor,
     Linkage,
     Timer,
+    Torch,
+    PostLantern,
+    WorkLamp,
 }
 use Kind::*;
 
@@ -74,9 +89,9 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 23] = [
+    pub const ALL: [Kind; 26] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
-        Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer,
+        Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
     ];
 
     pub fn name(self) -> &'static str {
@@ -104,6 +119,9 @@ impl Kind {
             Governor => "governor",
             Linkage => "linkage",
             Timer => "timer",
+            Torch => "torch",
+            PostLantern => "post_lantern",
+            WorkLamp => "work_lamp",
         }
     }
 
@@ -116,6 +134,9 @@ impl Kind {
             Shaft => "driveshaft",
             Joint => "universal joint",
             Trip => "trip plate",
+            Torch => "wall torch",
+            PostLantern => "post lantern",
+            WorkLamp => "hanging work-lamp",
             _ => self.name(),
         }
     }
@@ -146,6 +167,9 @@ impl Kind {
             Governor => vec3(0.3, 0.5, 0.5),
             Linkage => vec3(0.5, 0.4, 0.25),
             Timer => vec3(0.3, 0.6, 0.3),
+            Torch => vec3(0.3, 0.7, 0.3),
+            PostLantern => vec3(0.5, 1.4, 0.5),
+            WorkLamp => vec3(0.4, 0.7, 0.4),
         }
     }
 
@@ -175,7 +199,20 @@ impl Kind {
             Beam | Shaft => (len / 3.0).ceil() as i64,
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
+            Torch | PostLantern | WorkLamp => 1,
             _ => 0,
+        }
+    }
+
+    /// Which Act 1 reverse-engineering kit unlocks this part (0 = starter).
+    pub fn kit(self) -> i64 {
+        match self {
+            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp => 0,
+            Wheel | Pulley | Clutch => 1,
+            Winch | Sheave | Ram => 2,
+            Gear | Bevel | Shaft | Joint => 3,
+            Miner => 4,
+            Lever | Trip | Governor | Linkage | Timer => 5,
         }
     }
 

@@ -198,3 +198,58 @@ fn a_tunnel_opens_a_way_for_a_belt() {
     }
     world.execute(link).unwrap();
 }
+
+#[test]
+fn chopping_all_three_log_sections_grants_twelve_timber_and_clears_tree() {
+    let mut world = quarry();
+    world.execute(Command::FellTree { tree: 8 }).unwrap();
+    assert!(world.tree_felled(8));
+    assert!(!world.chopped(8));
+    let before = world.timber_left();
+    for seg in 1..=3 {
+        world.execute(Command::ChopLog { tree: 8, seg }).unwrap();
+    }
+    assert!(world.chopped(8));
+    assert_eq!(world.timber_left(), before + 12);
+    assert!(world.execute(Command::ChopLog { tree: 8, seg: 1 }).is_err());
+}
+
+#[test]
+fn campaign_gating_manual_crusher_and_workbench_unlock_conserve_iron() {
+    let mut world = quarry();
+    world.execute(Command::StartCampaign).unwrap();
+    assert!(!world.kind_unlocked(Kind::Wheel));
+    assert!(world.kind_unlocked(Kind::Crusher));
+    assert!(world.kind_unlocked(Kind::Torch));
+    assert!(world.execute(Command::Place(Place {
+        kind: Kind::Wheel,
+        at: vec3(0.0, 0.75, 0.0),
+        yaw: 0,
+        up: false,
+        len: None,
+        wid: None,
+        on: 0,
+    })).is_err());
+    for seg in 1..=3 {
+        world.execute(Command::ChopLog { tree: 8, seg }).unwrap();
+    }
+    let crusher = place(&mut world, Kind::Crusher, 0.0, 0.5, 0.0, 0);
+    let smelter = place(&mut world, Kind::Smelter, 0.0, 0.5, -1.5, 0);
+    let chest = place(&mut world, Kind::Chest, 0.0, 0.4, -3.0, 0);
+    link(&mut world, crusher, smelter);
+    link(&mut world, smelter, chest);
+    world.execute(Command::MineVein).unwrap();
+    world.execute(Command::MineVein).unwrap();
+    world.execute(Command::Feed(crusher)).unwrap();
+    world.execute(Command::Feed(crusher)).unwrap();
+    for _ in 0..60 {
+        world.execute(Command::Work(crusher)).unwrap();
+        run(&mut world, 1);
+    }
+    world.execute(Command::Collect(chest)).unwrap();
+    assert!(world.save().stock.iron >= 1);
+    assert_eq!(world.iron_total(), ORE);
+    world.execute(Command::UnlockKit { kit: 1 }).unwrap();
+    assert!(world.kind_unlocked(Kind::Wheel));
+    assert_eq!(world.iron_total(), ORE);
+}

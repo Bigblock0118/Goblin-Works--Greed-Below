@@ -110,8 +110,10 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("silk", stock.silk);
     dict.set("stone", stock.stone);
     dict.set("wood", stock.wood);
+    dict.set("timber_spent", stock.timber_spent);
     dict.set("spent", stock.spent);
     dict.set("unlocked", stock.unlocked);
+    dict.set("gated", stock.gated);
     dict.set("power", stock.power);
 }
 
@@ -137,6 +139,8 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     dict.set("loose", &loose_array(&save.loose));
     dict.set("webs", &webs_dict(&save.webs));
     dict.set("trees", &webs_dict(&save.trees));
+    dict.set("tree_logs", &webs_dict(&save.tree_logs));
+    dict.set("kits", &webs_dict(&save.kits));
     dict.set("blueprints", &blueprints_dict(&save.blueprints, keys));
     dict
 }
@@ -265,8 +269,10 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         // Saves from before smooth land counted whole blocks of a cubic metre.
         stone: get_whole(dict, "stone")? * if dict.contains_key("dug") { 1000 } else { 1 },
         wood: get_whole(dict, "wood").unwrap_or(0),
+        timber_spent: get_whole(dict, "timber_spent").unwrap_or(0),
         spent: get_whole(dict, "spent")?,
         unlocked: get(dict, "unlocked")?,
+        gated: get(dict, "gated").unwrap_or(false),
         power: get(dict, "power")?,
     })
 }
@@ -300,6 +306,14 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
         webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
         trees: dict
             .get("trees")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
+        tree_logs: dict
+            .get("tree_logs")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
+        kits: dict
+            .get("kits")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
             .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
         blueprints: get::<VarDictionary>(dict, "blueprints")?
@@ -408,6 +422,12 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "grade" => Command::Dig(Tool::Grade { from: place("from")?, to: place("to")?, width: size()? }),
         "harvest" => Command::Harvest { web: get_whole(c, "web")? },
         "chop" => Command::Chop { tree: get_whole(c, "tree")? },
+        "fell_tree" => Command::FellTree { tree: get_whole(c, "tree")? },
+        "chop_log" => Command::ChopLog { tree: get_whole(c, "tree")?, seg: get_whole(c, "seg")? },
+        "mine_vein" => Command::MineVein,
+        "start_campaign" => Command::StartCampaign,
+        "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "unlock_all_kits" => Command::UnlockAllKits,
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),
         "unlock" => Command::Unlock,

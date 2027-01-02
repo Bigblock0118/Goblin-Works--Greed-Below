@@ -33,6 +33,12 @@ var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
 var _mist_mat: StandardMaterial3D
 var _smoke_mat: StandardMaterial3D
+var _tree_hits: Dictionary = {}  # tree idx -> chop count
+var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
+var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
+var _log_hits: Dictionary = {}  # tree*8+seg -> chop count
+var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
+var _log_nodes: Dictionary = {}  # tree*8+seg -> StaticBody3D
 
 
 func _ready() -> void:
@@ -231,26 +237,33 @@ func _place_props(site_name: String) -> void:
 			["crate", Vector3(-3.2, 0, 2.5), 18.0],
 			["crate", Vector3(-3.8, 0, 1.9), -12.0],
 			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
-			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0],
-			["lantern", Vector3(14.2, 0.0, 15.8), 110.0],
-			["lantern", Vector3(17.7, 0.0, 12.6), -70.0],
-			["crate", Vector3(17.6, 0.0, 16.4), -15.0],
-			["barrel", Vector3(14.3, 0.0, 16.8), 0.0],
+			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0, true],
+			# Collapsed Chamber & Tutorial Canyon lights (well lit).
+			["lantern", Vector3(14.5, 0.0, 17.8), 120.0, true],
+			["lantern", Vector3(18.0, 0.0, 14.8), -75.0, true],
+			["lantern", Vector3(17.9, 0.0, 9.2), -90.0, true],
+			["lantern", Vector3(17.9, 0.0, 4.6), -90.0, true],
+			["lantern", Vector3(14.5, 0.0, -0.4), 90.0, true],
+			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
+			["crate", Vector3(17.2, 0.0, -1.4), -10.0],
+			["crate", Vector3(17.9, 0.0, 18.0), -15.0],
+			["barrel", Vector3(14.4, 0.0, 18.2), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
-			["rubble_pile", Vector3(16.6, 0.0, 13.2), 20.0],
-			["chop_stump", Vector3(-4.4, 0.0, 3.2), 12.0],
-			["brazier_pot", Vector3(-6.0, 0.0, 5.2), 25.0],
-			["incident_board", Vector3(-11.2, 0.0, 11.5), 25.0],
-			["banner", Vector3(-12.2, 0.0, 8.8), 18.0],
-			["banner", Vector3(12.2, 0.0, 5.5), -24.0],
+			["rubble_pile", Vector3(17.1, 0.0, 15.4), 20.0],
+			["chop_stump", Vector3(14.9, 0.0, 8.8), 12.0],
+			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
+			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
+			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
+			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
+			["stone_wall", Vector3(16.3, -1.1, -3.3), 0.0],
+			["stone_wall", Vector3(16.3, -1.1, -6.3), 0.0],
 			["stone_wall", Vector3(-14.5, 0.0, -11.5), 12.0],
-			["scaffold", Vector3(11.6, 0.0, 10.6), -90.0],
 		]
 	elif site_name == "quarry":
 		items = [
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
-			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0],
-			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0],
+			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0, false],
+			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0, true],
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
 			["ruined_machine", Vector3(9.5, 0.0, 7.0), -25.0],
@@ -266,7 +279,7 @@ func _place_props(site_name: String) -> void:
 		]
 	else:
 		items = [
-			["lantern", Vector3(-2.0, 0, 2.0), 20.0],
+			["lantern", Vector3(-2.0, 0, 2.0), 20.0, false],
 			["crate", Vector3(1.8, 0, 0.8), -15.0],
 			["barrel", Vector3(2.5, 0, 0.5), 0.0],
 			["brazier_pot", Vector3(-3.8, 0.0, 3.6), 15.0],
@@ -274,27 +287,44 @@ func _place_props(site_name: String) -> void:
 		]
 	for item: Array in items:
 		var kind: String = item[0]
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.prop(kind)
-		mesh.position = o + item[1]
-		mesh.rotation_degrees.y = item[2]
-		if kind == "lantern":
-			var light := OmniLight3D.new()
-			light.position = Vector3(0.32, 0.9, 0)
-			light.light_color = Color(1.0, 0.72, 0.35)
-			light.light_energy = 1.6
-			light.omni_range = 8.0
-			mesh.add_child(light)
-			_lantern_lights.append(light)
-		elif kind == "brazier_pot":
+		if kind == "brazier_pot":
+			var body := StaticBody3D.new()
+			body.set_meta("tag", "brazier")
+			body.position = o + item[1]
+			body.rotation_degrees.y = item[2]
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(1.0, 1.4, 1.0)
+			shape.shape = box
+			shape.position.y = 0.7
+			body.add_child(shape)
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = Models.prop(kind)
+			body.add_child(mesh)
 			var fire := OmniLight3D.new()
 			fire.position = Vector3(0.0, 0.45, 0.0)
 			fire.light_color = Color(1.0, 0.62, 0.24)
 			fire.light_energy = 2.0
 			fire.omni_range = 9.0
-			mesh.add_child(fire)
+			body.add_child(fire)
 			_lantern_lights.append(fire)
-			mesh.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
+			body.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
+			_scenery.add_child(body)
+			continue
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = Models.prop(kind)
+		mesh.position = o + item[1]
+		mesh.rotation_degrees.y = item[2]
+		if kind == "lantern":
+			var bright: bool = bool(item[3]) if item.size() > 3 else false
+			var light := OmniLight3D.new()
+			light.position = Vector3(0.32, 0.9, 0)
+			light.light_color = Color(1.0, 0.72, 0.35)
+			light.light_energy = 1.65 if bright else 0.55
+			light.omni_range = 8.5 if bright else 4.5
+			light.set_meta("base_energy", light.light_energy)
+			mesh.add_child(light)
+			_lantern_lights.append(light)
 		elif kind == "banner":
 			mesh.add_child(_make_banner_cloth())
 		elif kind == "sign":
@@ -315,19 +345,27 @@ func _place_props(site_name: String) -> void:
 			mesh.add_child(lbl)
 		_scenery.add_child(mesh)
 	if site_name == "yard":
-		for z: float in [12.2, 14.5, 16.8]:
-			for x: float in [13.7, 18.3]:
+		# Interactive Camp Workbench, exposed ore vein, and Quarry travel arch.
+		_add_interactive_bench(o + Vector3(18.6, 0.5, -12.8), -90.0)
+		_add_camp_ore(o + Vector3(19.0, 0.0, -9.2))
+		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
+		# Timber mine-shaft frames inside the collapsed chamber.
+		for z: float in [14.2, 16.5, 18.8]:
+			for x: float in [14.2, 18.4]:
 				var post := MeshInstance3D.new()
 				post.mesh = Models.part("beam", Vector3(0.24, 2.8, 0.24))
 				post.position = o + Vector3(x, 1.4, z)
 				_scenery.add_child(post)
 			var cap := MeshInstance3D.new()
-			cap.mesh = Models.part("beam", Vector3(5.0, 0.24, 0.24))
-			cap.position = o + Vector3(16.0, 2.85, z)
+			cap.mesh = Models.part("beam", Vector3(4.6, 0.24, 0.24))
+			cap.position = o + Vector3(16.3, 2.85, z)
 			_scenery.add_child(cap)
+		_place_oak_barrier(o)
 		_place_trees(o, 0)
 		_place_yard_conifers(o)
 	if site_name == "quarry":
+		_add_interactive_bench(o + Vector3(-13.2, 0.8, 15.5), 90.0)
+		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
 		_build_quarry_water(o)
 		_place_conifers(o)
 		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
@@ -338,6 +376,112 @@ func _place_props(site_name: String) -> void:
 			ore.rotation_degrees.y = spot.x * 23.0
 			_scenery.add_child(ore)
 		_place_trees(o, 4)
+
+
+func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "camp_bench")
+	body.position = at
+	body.rotation_degrees.y = yaw_deg
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.0, 1.0, 1.0)
+	shape.shape = box
+	body.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = Models.place("bench", Vector3(2.0, 1.0, 1.0))
+	body.add_child(mesh)
+	var lbl := Label3D.new()
+	lbl.text = "CAMP WORKBENCH"
+	lbl.position = Vector3(0, 0.95, 0)
+	lbl.pixel_size = 0.0038
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(1.0, 0.82, 0.42)
+	lbl.outline_size = 8
+	lbl.visibility_range_end = 10.0
+	body.add_child(lbl)
+	_scenery.add_child(body)
+
+
+func _add_camp_ore(at: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "camp_ore")
+	body.position = at
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.3, 1.0, 1.3)
+	shape.shape = box
+	shape.position.y = 0.5
+	body.add_child(shape)
+	var kit := Shapes.new(88)
+	kit.stone(Vector3(0, 0.35, 0), Vector3(0.55, 0.42, 0.50), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 4)
+	var rock := MeshInstance3D.new()
+	rock.mesh = kit.build()
+	body.add_child(rock)
+	for off: Vector3 in [Vector3(-0.22, 0.42, 0.24), Vector3(0.24, 0.34, -0.18), Vector3(0.0, 0.58, 0.04)]:
+		var ore := MeshInstance3D.new()
+		ore.mesh = Models.cargo("iron_ore")
+		ore.position = off
+		ore.scale = Vector3.ONE * 1.45
+		ore.rotation_degrees.y = off.x * 90.0
+		body.add_child(ore)
+	_scenery.add_child(body)
+
+
+func _add_travel_arch(at: Vector3, yaw_deg: float, tag: String, title_text: String) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", tag)
+	body.position = at
+	body.rotation_degrees.y = yaw_deg
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.8, 3.0, 0.8)
+	shape.shape = box
+	shape.position.y = 1.5
+	body.add_child(shape)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = Models.prop("travel_arch")
+	body.add_child(mesh)
+	var lbl := Label3D.new()
+	lbl.text = title_text
+	lbl.position = Vector3(0, 3.18, 0.16)
+	lbl.pixel_size = 0.0048
+	lbl.modulate = Color(1.0, 0.88, 0.62)
+	lbl.outline_size = 8
+	body.add_child(lbl)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.0, 2.2, 0.0)
+	light.light_color = Color(1.0, 0.76, 0.42)
+	light.light_energy = 1.4
+	light.omni_range = 7.5
+	light.set_meta("base_energy", 1.4)
+	body.add_child(light)
+	_lantern_lights.append(light)
+	_scenery.add_child(body)
+
+
+func _place_oak_barrier(o: Vector3) -> void:
+	# Step 2 Fallen Oak Barrier across the canyon pass at X = 14.8..17.8, Z = 6.8 (tree idx = 8).
+	for seg: int in [1, 2, 3]:
+		var x: float = 14.8 + float(seg - 1) * 1.5
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "log:8:%d" % seg)
+		body.set_meta("tree_idx", 8)
+		body.set_meta("log_seg", seg)
+		body.position = o + Vector3(x, 0.0, 6.8)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.6, 2.2, 0.9)
+		shape.shape = box
+		shape.position.y = 1.1
+		body.add_child(shape)
+		for row: int in [0, 1]:
+			var m := MeshInstance3D.new()
+			m.mesh = Models.fallen_log(seg + row)
+			m.position.y = float(row) * 0.42
+			body.add_child(m)
+		_scenery.add_child(body)
+		_log_nodes[8 * 8 + seg] = body
 
 
 func _place_trees(o: Vector3, base_idx: int) -> void:
@@ -372,6 +516,27 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
+		# Three fallen log sections revealed once the oak finishes tipping over.
+		for seg: int in [1, 2, 3]:
+			var lbody := StaticBody3D.new()
+			lbody.set_meta("tag", "log:%d:%d" % [idx, seg])
+			lbody.set_meta("tree_idx", idx)
+			lbody.set_meta("log_seg", seg)
+			lbody.position = at + Vector3(float(seg - 2) * 1.55, 0.0, 1.35)
+			lbody.rotation_degrees.y = float(idx * 17 + seg * 8)
+			var lshape := CollisionShape3D.new()
+			var lbox := BoxShape3D.new()
+			lbox.size = Vector3(1.5, 0.65, 0.65)
+			lshape.shape = lbox
+			lshape.position.y = 0.32
+			lbody.add_child(lshape)
+			var lmesh := MeshInstance3D.new()
+			lmesh.mesh = Models.fallen_log(seg)
+			lbody.add_child(lmesh)
+			lbody.visible = false
+			lshape.disabled = true
+			_scenery.add_child(lbody)
+			_log_nodes[idx * 8 + seg] = lbody
 
 
 func _place_yard_conifers(o: Vector3) -> void:
@@ -417,12 +582,12 @@ func _place_conifers(o: Vector3) -> void:
 func _place_pickups() -> void:
 	var o := Geo.origin("yard")
 	var pickups: Array = [
-		["dig", Vector3(16.6, 0.48, 13.2), Vector3(0, 20, 35)],
-		["fill", Vector3(-6.2, 0.35, 2.8), Vector3(0, -30, 30)],
-		["axe", Vector3(-4.4, 0.78, 3.2), Vector3(12, 12, -25)],
-		["level", Vector3(-7.4, 0.35, 3.6), Vector3(0, 15, 25)],
-		["ramp", Vector3(-8.2, 0.35, 2.2), Vector3(0, 45, 20)],
-		["build", Vector3(-2.6, 0.65, 2.1), Vector3(85, 15, 0)],
+		["dig", Vector3(17.1, 0.48, 15.4), Vector3(0, 20, 35)],
+		["axe", Vector3(14.9, 0.78, 8.8), Vector3(12, 12, -25)],
+		["fill", Vector3(15.1, 0.75, 4.8), Vector3(0, -30, 30)],
+		["level", Vector3(14.5, 0.55, 5.3), Vector3(0, 15, 25)],
+		["ramp", Vector3(15.6, 0.55, 5.3), Vector3(0, 45, 20)],
+		["build", Vector3(17.2, 0.65, -1.4), Vector3(85, 15, 0)],
 	]
 	for p: Array in pickups:
 		var body := StaticBody3D.new()
@@ -448,12 +613,12 @@ func _place_npcs(site_name: String) -> void:
 	_yard_grizzle = null
 	if site_name == "yard":
 		npcs = [
-			["grizzle", "quartermaster", Vector3(15.2, 0.0, 13.4), 2.6, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
-				[Vector3.ZERO, Vector3(1.8, 0.0, -0.3), Vector3(1.6, 0.0, 1.4), Vector3(-0.4, 0.0, 1.2)]],
-			["splinter", "scout", Vector3(-5.2, 0.0, 2.2), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4, "eyewear": "goggles", "hat": "cap"},
-				[Vector3.ZERO, Vector3(2.4, 0.0, 0.6), Vector3(1.5, 0.0, 2.6), Vector3(-1.2, 0.0, 1.8)]],
-			["clank", "tinker", Vector3(2.8, 0.0, 1.8), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "bandana"},
-				[Vector3.ZERO, Vector3(2.5, 0.0, -1.2), Vector3(1.2, 0.0, 2.2), Vector3(-1.5, 0.0, 0.8)]],
+			["grizzle", "quartermaster", Vector3(15.0, 0.0, 16.0), 2.8, {"skin": 1, "shirt": 1, "ears": 0.4, "nose": 0.7, "belly": 0.6, "height": 0.5, "hat": "pot", "beard": "bushy"},
+				[Vector3.ZERO, Vector3(1.1, 0.0, -0.3), Vector3(0.9, 0.0, 0.9), Vector3(-0.3, 0.0, 0.6)]],
+			["splinter", "scout", Vector3(17.3, 0.0, 4.9), 1.3, {"skin": 2, "shirt": 4, "ears": 0.8, "nose": -0.3, "height": -0.4, "eyewear": "goggles", "hat": "cap"},
+				[Vector3.ZERO, Vector3(0.6, 0.0, 0.6), Vector3(-0.4, 0.0, 0.9), Vector3(-0.5, 0.0, -0.4)]],
+			["clank", "tinker", Vector3(15.1, 0.0, -1.4), -1.1, {"skin": 0, "shirt": 3, "ears": 0.2, "nose": 0.3, "head": 0.4, "eyewear": "monocle", "hat": "bandana"},
+				[Vector3.ZERO, Vector3(0.8, 0.0, -0.5), Vector3(0.5, 0.0, 0.8), Vector3(-0.4, 0.0, 0.4)]],
 		]
 	elif site_name == "quarry":
 		npcs = [
@@ -480,11 +645,45 @@ func _clear(parent: Node) -> void:
 		child.queue_free()
 
 
+func tree_hits(idx: int) -> int:
+	return int(_tree_hits.get(idx, 0))
+
+
+func hit_tree(idx: int, from_pos: Vector3) -> bool:
+	var count: int = int(_tree_hits.get(idx, 0)) + 1
+	_tree_hits[idx] = count
+	_tree_shudder[idx] = 1.0
+	if count >= 4:
+		for child in _scenery.get_children():
+			if str(child.get_meta("tag", "")) == "tree:%d" % idx:
+				var canopy := child.get_node_or_null("Canopy") as Node3D
+				if canopy != null:
+					var away: Vector3 = (child.global_position - from_pos)
+					away.y = 0.0
+					if away.length_squared() < 0.01:
+						away = Vector3.FORWARD
+					var fall_axis := Vector3.UP.cross(away.normalized()).normalized()
+					_falling_trees[idx] = {"node": canopy, "axis": fall_axis, "t": 0.0}
+				break
+		return true
+	return false
+
+
+func hit_log(idx: int, seg: int) -> bool:
+	var key: int = idx * 8 + seg
+	var count: int = int(_log_hits.get(key, 0)) + 1
+	_log_hits[key] = count
+	_log_shudder[key] = 1.0
+	return count >= 2
+
+
 func refresh() -> void:
 	var here := Geo.site_at(player.position)
 	if here != site:
 		site = here
 		_lantern_lights.clear()
+		_log_nodes.clear()
+		_falling_trees.clear()
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
@@ -506,11 +705,18 @@ func refresh() -> void:
 			child.visible = not gone
 			child.get_child(0).disabled = gone
 		elif tag.begins_with("tree:"):
-			var gone: bool = world.tree_chopped(int(tag.get_slice(":", 1)))
+			var idx: int = int(tag.get_slice(":", 1))
+			var felled: bool = world.tree_felled(idx)
 			var canopy := child.get_node_or_null("Canopy") as Node3D
-			if canopy != null:
-				canopy.visible = not gone
-			child.get_child(0).disabled = gone
+			if canopy != null and not _falling_trees.has(idx):
+				canopy.visible = not felled
+			child.get_child(0).disabled = felled
+		elif tag.begins_with("log:"):
+			var tidx: int = int(child.get_meta("tree_idx", 0))
+			var seg: int = int(child.get_meta("log_seg", 1))
+			var show_log: bool = world.tree_felled(tidx) and not _falling_trees.has(tidx) and not world.log_chopped(tidx, seg)
+			child.visible = show_log
+			child.get_child(0).disabled = not show_log
 		elif tag.begins_with("pickup:") and builder != null:
 			var item_key := tag.get_slice(":", 1)
 			var taken: bool = builder.build_unlocked if item_key == "build" else (item_key in builder.unlocked_tools)
@@ -555,7 +761,7 @@ func _sync_parts() -> void:
 				moving.name = "Moving"
 				moving.mesh = halves[1]
 				body.add_child(moving)
-			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer"]:
+			if not spec.k in ["beam", "deck", "hinge", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]:
 				var label := Label3D.new()
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 				label.font_size = 40
@@ -565,6 +771,26 @@ func _sync_parts() -> void:
 				label.name = "Status"
 				label.visibility_range_begin = 3.5  # Any closer, and the crosshair says it instead.
 				body.add_child(label)
+			if spec.k in ["torch", "post_lantern", "work_lamp"]:
+				var l := OmniLight3D.new()
+				if spec.k == "torch":
+					l.position = Vector3(0.0, 0.24, 0.0)
+					l.light_color = Color(1.0, 0.64, 0.28)
+					l.light_energy = 1.45
+					l.omni_range = 7.5
+				elif spec.k == "post_lantern":
+					l.position = Vector3(0.11, 0.36, 0.0)
+					l.light_color = Color(1.0, 0.76, 0.40)
+					l.light_energy = 1.85
+					l.omni_range = 11.5
+				else:
+					l.position = Vector3(0.0, -0.08, 0.0)
+					l.light_color = Color(1.0, 0.86, 0.60)
+					l.light_energy = 2.35
+					l.omni_range = 15.5
+				l.set_meta("base_energy", l.light_energy)
+				body.add_child(l)
+				_lantern_lights.append(l)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
 			if spec.k == "smelter":
@@ -626,7 +852,43 @@ func _process(delta: float) -> void:
 	for i in _lantern_lights.size():
 		var light := _lantern_lights[i]
 		if is_instance_valid(light):
-			light.light_energy = 1.5 + sin(t * 7.3 + i * 2.1) * 0.14 + cos(t * 13.1 + i) * 0.08
+			var base_e: float = float(light.get_meta("base_energy", 1.5))
+			light.light_energy = base_e + sin(t * 7.3 + i * 2.1) * (base_e * 0.09) + cos(t * 13.1 + i) * (base_e * 0.05)
+	for tidx: int in _tree_shudder.keys():
+		var amt: float = float(_tree_shudder[tidx]) - delta * 4.5
+		if amt <= 0.0:
+			_tree_shudder.erase(tidx)
+		else:
+			_tree_shudder[tidx] = amt
+		for child in _scenery.get_children():
+			if str(child.get_meta("tag", "")) == "tree:%d" % tidx:
+				var canopy := child.get_node_or_null("Canopy") as Node3D
+				if canopy != null and not _falling_trees.has(tidx):
+					canopy.rotation.z = sin(amt * 28.0) * amt * 0.06
+				break
+	for tidx: int in _falling_trees.keys():
+		var info: Dictionary = _falling_trees[tidx]
+		var ft: float = float(info.t) + delta
+		var node: Node3D = info.node
+		if not is_instance_valid(node) or ft >= 1.0:
+			if is_instance_valid(node):
+				node.visible = false
+				node.rotation = Vector3.ZERO
+			_falling_trees.erase(tidx)
+		else:
+			info.t = ft
+			var eased: float = ft * ft
+			var axis: Vector3 = info.axis
+			node.basis = Basis(axis, eased * deg_to_rad(88.0))
+	for lkey: int in _log_shudder.keys():
+		var amt: float = float(_log_shudder[lkey]) - delta * 5.0
+		if amt <= 0.0:
+			_log_shudder.erase(lkey)
+		else:
+			_log_shudder[lkey] = amt
+		var ln: Node3D = _log_nodes.get(lkey)
+		if ln != null and is_instance_valid(ln):
+			ln.rotation.z = sin(amt * 32.0) * amt * 0.05
 	_laid = 0
 	_advanced.clear()
 	_delta = delta

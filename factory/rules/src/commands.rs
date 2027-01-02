@@ -48,6 +48,19 @@ pub enum Command {
     Chop {
         tree: i64,
     },
+    FellTree {
+        tree: i64,
+    },
+    ChopLog {
+        tree: i64,
+        seg: i64,
+    },
+    MineVein,
+    StartCampaign,
+    UnlockKit {
+        kit: i64,
+    },
+    UnlockAllKits,
     Collect(Id),
     Feed(Id),
     Unlock,
@@ -167,7 +180,11 @@ impl World {
             Command::Adjust { id, direction, wide } => self.adjust(id, direction.signum() as f64, wide),
             Command::Toggle(id) => self.toggle(id),
             Command::Work(id) => {
-                if let Some(at) = self.mover_of(id).and_then(|id| self.find(id)) {
+                if self.part(id).is_some_and(|p| p.kind == Kind::Crusher) && !self.turning(id) {
+                    if let Some(at) = self.find(id) {
+                        self.state_mut(at).hand = HAND_TIME;
+                    }
+                } else if let Some(at) = self.mover_of(id).and_then(|id| self.find(id)) {
                     self.state_mut(at).hand = HAND_TIME;
                 }
                 Ok(())
@@ -200,6 +217,54 @@ impl World {
                 self.save.stock.wood += 12;
                 Ok(())
             }
+            Command::FellTree { tree } => {
+                ensure((0..16).contains(&tree), "No tree there.")?;
+                self.save.tree_logs.insert(tree * 8);
+                Ok(())
+            }
+            Command::ChopLog { tree, seg } => {
+                ensure((0..16).contains(&tree) && (1..=3).contains(&seg), "No log there.")?;
+                ensure(!self.log_chopped(tree, seg), "Already chopped.")?;
+                self.save.tree_logs.insert(tree * 8);
+                self.save.tree_logs.insert(tree * 8 + seg);
+                self.save.stock.wood += 4;
+                if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) {
+                    self.save.trees.insert(tree);
+                }
+                Ok(())
+            }
+            Command::MineVein => {
+                ensure(self.save.stock.ore > 0, "Seam empty.")?;
+                self.save.stock.ore -= 1;
+                self.save.stock.raw_ore += 1;
+                Ok(())
+            }
+            Command::StartCampaign => {
+                self.save.stock.gated = true;
+                self.save.tree_logs.insert(8 * 8);
+                Ok(())
+            }
+            Command::UnlockKit { kit } => {
+                let Some((timber_cost, iron_cost)) = kit_cost(kit) else {
+                    return refuse("Unknown machine kit.");
+                };
+                ensure(!self.save.kits.contains(&kit), "Already unlocked.")?;
+                if self.timber_left() < timber_cost || self.save.stock.iron < iron_cost {
+                    return refuse(format!("Need {timber_cost} timber and {iron_cost} iron ingots."));
+                }
+                self.save.stock.timber_spent += timber_cost;
+                self.save.stock.iron -= iron_cost;
+                self.save.stock.spent += iron_cost;
+                self.save.kits.insert(kit);
+                Ok(())
+            }
+            Command::UnlockAllKits => {
+                self.save.stock.gated = false;
+                for kit in 1..=5 {
+                    self.save.kits.insert(kit);
+                }
+                Ok(())
+            }
             Command::Collect(id) => {
                 let chest = self.find(id).filter(|&at| self.part_at(at).kind == Kind::Chest);
                 let Some(chest) = chest else { return refuse("That is not a chest.") };
@@ -226,6 +291,7 @@ impl World {
     /// Why a new part cannot go here, if it can't.
     pub fn place_problem(&self, place: &Place) -> Outcome {
         let part = place.part();
+        ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
         ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
         self.need_space(&part, &[], "Blocked")
     }
@@ -473,6 +539,11 @@ impl World {
             let at = self.find(id).unwrap_or(0);
             let state = self.state_mut(at);
             state.goal = 1 - state.goal;
+            return Ok(());
+        }
+        if part.kind == Kind::Crusher && !self.turning(id) {
+            let at = self.find(id).unwrap_or(0);
+            self.state_mut(at).hand = HAND_TIME;
             return Ok(());
         }
         let clutch = part.kind == Kind::Clutch;

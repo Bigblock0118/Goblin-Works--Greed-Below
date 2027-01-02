@@ -26,7 +26,7 @@ static func goblin() -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -66,6 +66,9 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"smelter": _smelter(kit)
 		"chest": _chest(kit, size)
 		"bin": _bin(kit)
+		"torch": _torch(kit)
+		"post_lantern": _post_lantern(kit)
+		"work_lamp": _work_lamp(kit)
 		_:
 			push_error("No model for '%s'. Add one in res://art/models.gd." % kind)
 			kit.stone(Vector3.ZERO, size / 2, "missing")
@@ -486,6 +489,46 @@ static func _bin(kit: Shapes) -> void:
 		kit.stone(Vector3(cos(angle) * far, 0.2 - far * 0.15, sin(angle) * far), Vector3(0.085, 0.07, 0.08), "iron_ore", 0.35, 0.16, Basis(Vector3(1, i, 2).normalized(), angle), 3)
 
 
+## Handheld / wall-mounted flickering torch (fits 0.3 x 0.7 x 0.3).
+static func _torch(kit: Shapes) -> void:
+	kit.bar(Vector3(0, -0.32, 0), Vector3(0, 0.16, 0), 0.055, 0.055, Z, "oak_beam", 0.006, "oak_end")
+	kit.hoop(Vector3(0, -0.10, 0), Y, 0.048, 0.036, 0.014, "iron_bar", 12)
+	kit.hoop(Vector3(0, 0.15, 0), Y, 0.056, 0.03, 0.012, "iron_bar", 12)
+	kit.hoop(Vector3(0, 0.24, 0), Y, 0.084, 0.024, 0.012, "iron_bar", 12)
+	for i in 4:
+		var ang: float = i * TAU / 4.0
+		var bot := Vector3(cos(ang) * 0.048, 0.14, sin(ang) * 0.048)
+		var top := Vector3(cos(ang) * 0.086, 0.26, sin(ang) * 0.086)
+		kit.pipe(bot, top, 0.010, "iron_bar", 6)
+	kit.turned(Vector3(0, 0.15, 0), Y, [Vector2(0, 0.042), Vector2(0.06, 0.074), Vector2(0.11, 0.066), Vector2(0.15, 0.024), Vector2(0.16, 0.0)], "embers", 12, 0.006)
+
+
+## Sturdy timber lantern post (fits 0.5 x 1.4 x 0.5).
+static func _post_lantern(kit: Shapes) -> void:
+	kit.stone(Vector3(-0.11, -0.62, 0), Vector3(0.11, 0.06, 0.11), "quarry_rock", 0.78, 0.06)
+	kit.bar(Vector3(-0.11, -0.58, 0), Vector3(-0.11, 0.65, 0), 0.10, 0.10, Z, "oak_beam", 0.008, "oak_end")
+	kit.bar(Vector3(-0.15, 0.60, 0), Vector3(0.16, 0.60, 0), 0.07, 0.07, Y, "oak_beam", 0.005, "oak_end")
+	kit.bar(Vector3(-0.08, 0.34, 0), Vector3(0.06, 0.58, 0), 0.045, 0.045, Z, "oak_beam", 0.004)
+	kit.pipe(Vector3(0.11, 0.45, 0), Vector3(0.11, 0.58, 0), 0.012, "iron_bar", 8)
+	kit.turned(Vector3(0.11, 0.42, 0), Y, [Vector2(0, 0.092), Vector2(0.05, 0.036), Vector2(0.06, 0.0)], "brass", 12)
+	kit.turned(Vector3(0.11, 0.25, 0), Y, [Vector2(0, 0.055), Vector2(0.03, 0.082), Vector2(0.13, 0.082), Vector2(0.16, 0.04)], "embers", 12)
+	kit.turned(Vector3(0.11, 0.23, 0), Y, [Vector2(0, 0.068), Vector2(0.025, 0.068)], "iron_plate", 12)
+
+
+## Industrial copper-hooded hanging work-lamp (fits 0.4 x 0.7 x 0.4).
+static func _work_lamp(kit: Shapes) -> void:
+	kit.hoop(Vector3(0, 0.30, 0), Z, 0.035, 0.016, 0.01, "iron_bar", 10)
+	kit.pipe(Vector3(0, 0.16, 0), Vector3(0, 0.29, 0), 0.016, "iron_bar", 8)
+	kit.turned(Vector3(0, 0.06, 0), Y, [Vector2(0, 0.165), Vector2(0.05, 0.115), Vector2(0.10, 0.055), Vector2(0.11, 0.03)], "copper_plate", 18, 0.002)
+	kit.hoop(Vector3(0, -0.20, 0), Y, 0.095, 0.02, 0.012, "brass", 14)
+	for i in 4:
+		var ang: float = i * TAU / 4.0
+		var p_top := Vector3(cos(ang) * 0.115, 0.06, sin(ang) * 0.115)
+		var p_bot := Vector3(cos(ang) * 0.095, -0.20, sin(ang) * 0.095)
+		kit.pipe(p_top, p_bot, 0.008, "brass", 6)
+	kit.turned(Vector3(0, -0.18, 0), Y, [Vector2(0, 0.045), Vector2(0.05, 0.085), Vector2(0.17, 0.085), Vector2(0.22, 0.04)], "embers", 14)
+
+
 # ------------------------------------------------------------ The map
 
 ## Fixed pieces of the map, by the first word of their tag. Returns null for land.
@@ -786,6 +829,16 @@ static func prop(kind: String) -> Mesh:
 				kit.stone(Vector3(12.5, 3.5, -1.5), Vector3(3.0, 3.5, 2.2), "cut_stone", 0.92, 0.03)
 				for i in 7:
 					kit.stone(Vector3(-5.5 + i * 1.85, 15.6, 4.7), Vector3(0.48, 0.65, 0.45), "cut_stone", 0.95, 0.02)
+			"travel_arch":
+				for side: float in [-1.0, 1.0]:
+					kit.bar(Vector3(side * 1.15, -0.05, 0.0), Vector3(side * 1.15, 2.75, 0.0), 0.24, 0.24, Z, "oak_beam", 0.015, "oak_end")
+					kit.bar(Vector3(side * 1.10, 2.15, 0.0), Vector3(side * 0.55, 2.68, 0.0), 0.14, 0.14, Z, "oak_beam", 0.01)
+					kit.hoop(Vector3(side * 1.15, 2.62, 0.0), Y, 0.16, 0.08, 0.02, "iron_bar", 8)
+				kit.bar(Vector3(-1.42, 2.75, 0.0), Vector3(1.42, 2.75, 0.0), 0.26, 0.24, Y, "oak_beam", 0.016, "oak_end")
+				kit.bar(Vector3(-0.92, 3.18, 0.08), Vector3(0.92, 3.18, 0.08), 0.08, 0.54, Z, "oak_planks", 0.008, "oak_end")
+				kit.pipe(Vector3(0.0, 2.38, 0.0), Vector3(0.0, 2.64, 0.0), 0.016, "iron_bar", 8)
+				kit.turned(Vector3(0.0, 2.18, 0.0), Y, [Vector2(0, 0.07), Vector2(0.05, 0.11), Vector2(0.16, 0.09), Vector2(0.20, 0.0)], "embers", 10)
+				kit.turned(Vector3(0.0, 2.36, 0.0), Y, [Vector2(0, 0.13), Vector2(0.06, 0.02)], "brass", 10)
 		_made[key] = kit.build()
 	return _made[key]
 
@@ -979,5 +1032,18 @@ static func smoke_puff() -> Mesh:
 	if not _made.has(key):
 		var kit := Shapes.new(911)
 		kit.stone(Vector3.ZERO, Vector3(0.28, 0.22, 0.26), "canvas", 0.05, 0.25, Basis.IDENTITY, 3)
+		_made[key] = kit.build()
+	return _made[key]
+
+
+## Horizontal fallen oak log section ready to split into timber with the Axe.
+static func fallen_log(variant := 0) -> Mesh:
+	var key := "fallen_log:%d" % variant
+	if not _made.has(key):
+		var kit := Shapes.new(951 + variant * 19)
+		kit.bar(Vector3(-0.76, 0.24, 0.0), Vector3(0.76, 0.24, 0.0), 0.44, 0.42, Y, "oak_beam", 0.025, "oak_end")
+		kit.turned(Vector3(-0.22 + float(variant % 2) * 0.4, 0.36, 0.08), Vector3(0.2, 0.85, 0.45).normalized(), [Vector2(0, 0.095), Vector2(0.28, 0.055), Vector2(0.32, 0.0)], "oak_beam", 8, 0.01)
+		if variant % 2 == 1:
+			kit.turned(Vector3(0.32, 0.32, -0.10), Vector3(-0.35, 0.72, -0.6).normalized(), [Vector2(0, 0.08), Vector2(0.24, 0.045), Vector2(0.26, 0.0)], "oak_beam", 8, 0.01)
 		_made[key] = kit.build()
 	return _made[key]

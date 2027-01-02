@@ -32,10 +32,13 @@ const PARTS := {
 	"smelter": ["Smelter", "Turns crushed ore and charcoal into ingots and passes them to a chest. Only its conveyor has to be turned."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
 	"bin": ["Bin", "Carries ore. On a lift or a powered hinge, it goes up when full and comes back empty."],
+	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
+	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
+	"work_lamp": ["Work-Lamp", "Bright copper-hooded hanging lamp for deep quarry pits, cranes and lifts. Costs 1 timber."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
-	["Structure", ["beam", "deck", "chest", "bin"]],
+	["Structure & Light", ["beam", "deck", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave"]],
 	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
@@ -74,6 +77,7 @@ const BACK := Color(0.08, 0.06, 0.045, 0.82)
 ## The part on each of SLOT_KEYS. The others are only in the inventory.
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
+var is_unlocked: Callable
 
 var _chosen := ""
 var _pictures: Dictionary = {}
@@ -567,9 +571,12 @@ func _describe(kind: String) -> void:
 	var size: Vector3 = World.KINDS[kind].size
 	var cost := World.cost_of({"k": kind, "len": size.x, "wid": size.z})
 	var key := _key_name(SLOT_KEYS[slots.find(kind)]) if kind in slots else "none yet"
+	var locked_note := ""
+	if is_unlocked.is_valid() and not bool(is_unlocked.call(kind)):
+		locked_note = "\n[Locked — Reverse-engineer at Camp Workbench]"
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
-	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind))
+	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind)) + locked_note
 	_part_facts.text = "%s        Hotbar key: %s" % ["Free" if cost == 0 else "%d timber, more if bigger" % cost, key]
 
 

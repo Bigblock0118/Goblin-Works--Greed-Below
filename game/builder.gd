@@ -29,8 +29,10 @@ const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)
 
 var world: World
 var player: CharacterBody3D
+var view: Node3D
 var voices
 var send: Callable  # Sends a command to the world (or to the co-op host).
+var open_workbench: Callable
 
 var build_mode := false
 var tool := "dig"
@@ -108,6 +110,8 @@ func _ready() -> void:
 		wp[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		wp[0].albedo_color = wp[1]
 	add_child(hud)
+	hud.is_unlocked = func(k: String) -> bool:
+		return world == null or bool(world.kind_unlocked(k))
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
 		player.camera.add_child(_arms)
@@ -340,7 +344,7 @@ func start_tutorial() -> void:
 	build_unlocked = false
 	build_mode = false
 	tool = ""
-	tutorial_step = 0
+	tutorial_step = 1
 
 
 func unlock_all() -> void:
@@ -349,16 +353,41 @@ func unlock_all() -> void:
 	if tool == "":
 		tool = "dig"
 	tutorial_step = -1
+	if world != null and bool(world.stock().get("gated", false)):
+		send.call({"c": "unlock_all_kits"})
+
+
+func _oak_barrier_cleared() -> int:
+	if world == null:
+		return 0
+	var count: int = 0
+	for seg: int in [1, 2, 3]:
+		if bool(world.log_chopped(8, seg)):
+			count += 1
+	return count
+
+
+func _any_kit_unlocked() -> bool:
+	if world == null:
+		return false
+	for kid: int in [1, 2, 3, 4, 5]:
+		if bool(world.kit_unlocked(kid)):
+			return true
+	return false
 
 
 func tutorial_text() -> String:
+	var has_pick: int = 1 if "dig" in unlocked_tools else 0
+	var has_axe: int = 1 if "axe" in unlocked_tools else 0
+	var has_shovel: int = 1 if "fill" in unlocked_tools else 0
+	var has_wrench: int = 1 if build_unlocked else 0
+	var iron_n: int = mini(1, int(world.stock().get("iron", 0))) if world != null else 0
 	match tutorial_step:
-		0: return "Grizzle: \"Oi! Roof caved in! Grab me Pickaxe (E) and dig us out through that rubble!\""
-		1: return "Grizzle: \"Whack that cave-in ahead (Left-click) until we can walk outside!\""
-		2: return "Grizzle: \"Daylight! Step outside and talk to Splinter by the crates (E)!\""
-		3: return "Splinter: \"Take this Shovel, Rake & Grader! Move some dirt (Left-click), then see Clank.\""
-		4: return "Splinter: \"Tidy-ish! Now go talk to Clank by the right side (E) for the Builder's Wrench.\""
-		5: return "Clank: \"Press B for Build Mode, pick Deck (2), and Left-click to build! Then try the Quarry (F2)!\""
+		1: return "STEP 1/5 — COLLAPSED CHAMBER: Grab Pickaxe [%d/1] & break through the rockfall to daylight" % has_pick
+		2: return "STEP 2/5 — FALLEN OAK BARRIER: Grab Axe from stump [%d/1] & chop fallen oak logs [%d/3]" % [has_axe, _oak_barrier_cleared()]
+		3: return "STEP 3/5 — WASHED-OUT DITCH: Grab Shovel [%d/1], dig dirt mound & fill/ramp across the ditch" % has_shovel
+		4: return "STEP 4/5 — FIRST INGOT: Grab Wrench [%d/1], bridge gap (B), mine 2 ore, feed (E) & crank Crusher (Hold T) -> Collect 1 Ingot [%d/1]" % [has_wrench, iron_n]
+		5: return "STEP 5/5 — CAMP WORKBENCH: Press E on the Camp Workbench to unlock your first Machine Kit [%d/1]" % (1 if _any_kit_unlocked() else 0)
 		_: return ""
 
 
@@ -426,6 +455,13 @@ func _execute_tool_impact(action: String) -> void:
 	aim()
 	match action:
 		"dig":
+			if aimed_tag == "camp_ore":
+				var feel_ore: Dictionary = TOOL_FEEL.dig
+				if player.has_method("add_kick"):
+					player.add_kick(feel_ore.kick, feel_ore.shake)
+				_spawn_debris(hit_point, hit_normal, 8, true)
+				_do({"c": "mine_vein"}, "+1 Iron Ore! Feed it into the Crusher (E)!")
+				return
 			if not _on_land():
 				return
 			var soil: int = world.land_soil(hit_point)
@@ -439,8 +475,6 @@ func _execute_tool_impact(action: String) -> void:
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			_do({"c": "dig", "p": hit_point, "size": dig_size})
-			if tutorial_step == 1 and player.position.z < 9.5:
-				tutorial_step = 2
 		"fill":
 			if not _on_land():
 				return
@@ -468,17 +502,33 @@ func _execute_tool_impact(action: String) -> void:
 			if tutorial_step == 3:
 				tutorial_step = 4
 		"axe":
-			if not aimed_tag.begins_with("tree:"):
-				message = "Aim at an oak tree to chop timber!"
-				return
-			var feel: Dictionary = TOOL_FEEL.axe
-			if player.has_method("add_kick"):
-				player.add_kick(feel.kick, feel.shake)
-			_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
-			var tree_idx := int(aimed_tag.get_slice(":", 1))
-			_do({"c": "chop", "tree": tree_idx}, "+12 Timber!")
-			if voices != null:
-				voices.trigger_bark("on_tree_chopped")
+			if aimed_tag.begins_with("tree:"):
+				var feel: Dictionary = TOOL_FEEL.axe
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick, feel.shake)
+				_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
+				var tree_idx: int = int(aimed_tag.get_slice(":", 1))
+				var felled_now: bool = view.hit_tree(tree_idx, player.global_position) if view != null else true
+				if not felled_now:
+					message = "Chopping oak... (%d/4)" % (view.tree_hits(tree_idx) if view != null else 1)
+				else:
+					_do({"c": "fell_tree", "tree": tree_idx}, "TIMBER! Chop the fallen logs for wood!")
+					if voices != null:
+						voices.trigger_bark("on_tree_chopped")
+			elif aimed_tag.begins_with("log:"):
+				var feel_l: Dictionary = TOOL_FEEL.axe
+				if player.has_method("add_kick"):
+					player.add_kick(feel_l.kick, feel_l.shake)
+				_spawn_debris(hit_point, hit_normal, 8, false, _wood_mat)
+				var tidx: int = int(aimed_tag.get_slice(":", 1))
+				var seg: int = int(aimed_tag.get_slice(":", 2))
+				var split_now: bool = view.hit_log(tidx, seg) if view != null else true
+				if not split_now:
+					message = "Splitting log... (1/2)"
+				else:
+					_do({"c": "chop_log", "tree": tidx, "seg": seg}, "+4 Timber!")
+			else:
+				message = "Aim at an oak tree or fallen log with the Axe!"
 		"level":
 			if not _on_land():
 				return
@@ -676,6 +726,24 @@ func aim_text() -> String:
 			var item_key := aimed_tag.get_slice(":", 1)
 			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
 			lines.append("E   Pick up %s" % label)
+		elif aimed_tag == "brazier":
+			lines.append("Camp Brazier")
+			lines.append("E   Wait until morning")
+		elif aimed_tag == "camp_bench":
+			lines.append("Camp Workbench")
+			lines.append("E   Reverse-engineer Act 1 machines")
+		elif aimed_tag == "travel:quarry":
+			lines.append("Quarry Tunnel Cart")
+			lines.append("E   Travel to The Quarry")
+		elif aimed_tag == "travel:yard":
+			lines.append("Camp Return Cart")
+			lines.append("E   Travel to Ruined Camp")
+		elif aimed_tag.begins_with("log:"):
+			lines.append("Fallen Oak Log")
+			lines.append("Left-click with Axe to split for +4 Timber")
+		elif aimed_tag == "camp_ore":
+			lines.append("Exposed Iron Vein")
+			lines.append("Left-click with Pickaxe to mine raw ore")
 		elif aimed_tag.begins_with("web:"):
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
@@ -752,6 +820,8 @@ func aim_text() -> String:
 		keys.append("E   collect")
 	elif spec.k in ["bin", "crusher"] and world.stock().raw_ore > 0:
 		keys.append("E   feed 1 ore (%d carried)" % world.stock().raw_ore)
+	if spec.k == "crusher" and not world.turning(aimed_id):
+		keys.append("Hold T   crank by hand")
 	if spec.k in World.SETTINGS and not (spec.k == "winch" and hinge != 0):
 		keys.append("[ ]   change when it pulls" if spec.k == "linkage" else "[ ]   %s %s" % [{"governor": "pulls from", "timer": "waits", "winch": "lift", "ram": "push"}.get(spec.k, "holds"),
 				"%.2f m" % spec.set if spec.k in ["winch", "ram"] else "%s rpm" % Hud.number(spec.set * World.WHEEL_RPM) if spec.k == "governor" else "%d s" % spec.set if spec.k == "timer" else str(int(spec.set))])
@@ -816,8 +886,21 @@ func _physics_process(delta: float) -> void:
 		if world.part(id).get("k") == "chest":
 			delivered += int(world.state(id).get("input", 0))
 	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time)
-	if tutorial_step == 1 and player.position.z < 9.5:
+	if tutorial_step == 1 and "dig" in unlocked_tools and player.position.z < 10.1:
 		tutorial_step = 2
+		message = "Daylight! Grab the Axe from the stump and chop the fallen oak barrier!"
+	elif tutorial_step == 2 and bool(world.tree_chopped(8)):
+		tutorial_step = 3
+		message = "Path cleared! Meet Splinter and grab the Shovel to cross the washed-out ditch."
+	elif tutorial_step == 3 and "fill" in unlocked_tools and player.position.z < 0.3 and player.position.y > -0.4:
+		tutorial_step = 4
+		message = "Across the ditch! Grab the Builder's Wrench from Clank and smelt 1 Iron Ingot."
+	elif tutorial_step == 4 and int(stock.get("iron", 0)) >= 1:
+		tutorial_step = 5
+		message = "First ingot smelted! Press E on the Camp Workbench to unlock your first Machine Kit!"
+	elif tutorial_step == 5 and bool(stock.get("gated", false)) and _any_kit_unlocked():
+		tutorial_step = -1
+		message = "Act 1 Open! Take the Quarry Cart (or F2) and deliver 20 Iron Ingots to the Quarry Rim!"
 	hud.show_tutorial(tutorial_text())
 	if build_mode:
 		hud.show_part(kind, shape_text())
@@ -1081,7 +1164,11 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
 			_do({"c": "toggle", "id": aimed_id})
-			_pushing = 0 if world.part(aimed_id).get("k", "") in ["lever", "clutch"] else world.mover_of(aimed_id)
+			var tk: String = world.part(aimed_id).get("k", "")
+			if tk == "crusher":
+				_pushing = aimed_id
+			else:
+				_pushing = 0 if tk in ["lever", "clutch"] else world.mover_of(aimed_id)
 			_next_push = PUSH_EVERY
 		KEY_P: _do({"c": "power"})
 		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
@@ -1139,6 +1226,19 @@ func press(code: Key, ctrl := false) -> void:
 					elif item_key == "fill" and tutorial_step == 2:
 						tutorial_step = 3
 					message = "Picked up %s!" % TOOL_NAMES.get(item_key, item_key)
+			elif aimed_tag == "brazier":
+				_do({"c": "morning"}, "Rested by the fire until crisp morning.")
+			elif aimed_tag == "camp_bench":
+				if open_workbench.is_valid():
+					open_workbench.call()
+			elif aimed_tag == "travel:quarry":
+				player.position = Geo.SPAWNS[1]
+				player.velocity = Vector3.ZERO
+				message = "Arrived at The Quarry."
+			elif aimed_tag == "travel:yard":
+				player.position = Vector3(16.3, 0.1, -13.8)
+				player.velocity = Vector3.ZERO
+				message = "Returned to the Ruined Camp."
 			elif aimed_tag.begins_with("web:"):
 				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
 			elif aimed_tag == "bench":
