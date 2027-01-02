@@ -41,7 +41,15 @@ static func run_all(t: SceneTree) -> void:
 	t.check(_waiting(body) == 0, "the belt takes it")
 	t.check(body.get_node("Spout").global_basis.z.dot(Vector3.BACK) < -0.99, "the spout points at the crusher")
 	body.free()
+	ways_out(t)
 
 
 static func _waiting(body: Node3D) -> int:
 	return body.get_node("Spout").get_children().filter(func(lump: Node3D) -> bool: return lump.visible).size()
+
+
+## The way out is a fall from the chute onto the belt, whichever way the next machine lies.
+static func ways_out(t: SceneTree) -> void:
+	var down := Ports.way_out("miner", Vector3.ZERO, Vector3.RIGHT, 0.5)
+	t.check(down.size() == 3 and down[0].y > down[1].y and down[1].y > down[2].y and down[2].x > down[1].x, "ore slides down the chute and drops onto the belt")
+	t.check(Ports.way_out("beam", Vector3.ZERO, Vector3.RIGHT, 0.5).is_empty(), "what makes nothing has no chute")

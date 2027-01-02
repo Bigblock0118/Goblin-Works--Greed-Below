@@ -6,8 +6,8 @@ extends RefCounted
 const World := preload("res://world.gd")
 const Cargo := preload("res://cargo.gd")
 ## Where the waiting lumps lie, from the spout's pivot. The rules stop a miner at four.
-const LUMPS := [Vector3(0.02, 0.0, -0.39), Vector3(-0.03, 0.02, -0.27), Vector3(0.03, 0.04, -0.15), Vector3(-0.01, 0.085, -0.3)]
-const LUMP := 0.17
+const LUMPS := [Vector3(0.06, -0.09, -0.4), Vector3(-0.06, -0.07, -0.36), Vector3(0.03, -0.02, -0.22), Vector3(0.0, 0.01, -0.36)]
+const LUMP := 0.19
 
 
 static func add(body: Node3D) -> void:

@@ -1546,6 +1546,8 @@ func _physics_process(delta: float) -> void:
 					target.origin + Vector3.UP * half.abs().dot(high) + target.basis.x.slide(Vector3.UP).normalized() * high.x * aside)
 			if world.part(id).k == "slat_belt":  # On the rail, out of the way of its loads.
 				arm.global_position += target.basis.z * (high.z - 0.1) - Vector3.UP * 0.05
+			elif world.part(id).k == "miner":  # On a back corner of its frame, which is lower than its pipe.
+				arm.global_position = target * Vector3(0.35, -0.04, 0.35)
 			arm.show_state(canon, delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
