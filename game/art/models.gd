@@ -1160,19 +1160,7 @@ static func _web(kit: Shapes, size: Vector3) -> void:
 
 ## Goods on a belt.
 static func cargo(kind: String) -> Mesh:
-	if not _made.has(kind):
-		var kit := Shapes.new(7)
-		if kind == "iron_ingot":
-			kit.bar(Vector3(-0.15, 0.05, 0), Vector3(0.15, 0.05, 0), 0.12, 0.08, Y, kind, 0.006)
-			kit.bar(Vector3(-0.16, 0.02, 0), Vector3(0.16, 0.02, 0), 0.15, 0.04, Y, kind, 0.006)
-		elif kind == "steel_ingot":
-			kit.bar(Vector3(-0.16, 0.055, 0), Vector3(0.16, 0.055, 0), 0.13, 0.085, Y, "iron_plate", 0.004)
-			kit.bar(Vector3(-0.17, 0.02, 0), Vector3(0.17, 0.02, 0), 0.16, 0.04, Y, "iron_plate", 0.004)
-		else:
-			kit.stone(Vector3(0, 0.1, 0), Vector3(0.16, 0.12, 0.14), kind, 0.3, 0.16)
-			kit.stone(Vector3(0.14, 0.06, 0.08), Vector3(0.07, 0.06, 0.06), kind, 0.3, 0.16)
-		_made[kind] = kit.build()
-	return _made[kind]
+	return Items.mesh({"iron_ore": "ore", "quarry_rock": "stone", "spider_silk": "silk"}.get(kind, kind))
 
 
 ## One metre of belt, rope or rod along z, from the origin. Lay lengths of it end to end.
@@ -1444,25 +1432,6 @@ static func prop(kind: String) -> Mesh:
 				kit.pipe(Vector3(0.0, 2.38, 0.0), Vector3(0.0, 2.64, 0.0), 0.016, "iron_bar", 8)
 				kit.turned(Vector3(0.0, 2.18, 0.0), Y, [Vector2(0, 0.07), Vector2(0.05, 0.11), Vector2(0.16, 0.09), Vector2(0.20, 0.0)], "embers", 10)
 				kit.turned(Vector3(0.0, 2.36, 0.0), Y, [Vector2(0, 0.13), Vector2(0.06, 0.02)], "brass", 10)
-			"scrap_stick":
-				kit.bar(Vector3(-0.34, 0.05, -0.08), Vector3(0.32, 0.07, 0.10), 0.055, 0.050, Y, "oak_beam", 0.008, "oak_end")
-				kit.bar(Vector3(-0.24, 0.06, 0.14), Vector3(0.28, 0.11, -0.12), 0.048, 0.044, Y, "oak_beam", 0.008, "oak_end")
-				kit.bar(Vector3(-0.18, 0.04, -0.18), Vector3(0.20, 0.06, 0.18), 0.040, 0.038, Y, "oak_beam", 0.006, "oak_end")
-			"scrap_flint":
-				kit.stone(Vector3(-0.12, 0.09, -0.05), Vector3(0.14, 0.10, 0.12), "loose_rock", 0.45, 0.22, Basis.IDENTITY, 3)
-				kit.stone(Vector3(0.13, 0.07, 0.08), Vector3(0.11, 0.08, 0.10), "cut_stone", 0.50, 0.20, Basis(Y, 0.8), 3)
-				kit.stone(Vector3(0.0, 0.06, -0.16), Vector3(0.09, 0.07, 0.08), "loose_rock", 0.40, 0.24, Basis(Y, 1.7), 3)
-			"scrap_fiber":
-				for i in 5:
-					var ang: float = i * TAU / 5.0
-					var base := Vector3(cos(ang) * 0.08, 0.0, sin(ang) * 0.08)
-					var tip := Vector3(cos(ang) * 0.22, 0.34 + float(i % 2) * 0.08, sin(ang) * 0.22)
-					kit.bar(base, tip, 0.045, 0.025, Y, "rope", 0.005)
-				kit.hoop(Vector3(0, 0.07, 0), Y, 0.11, 0.05, 0.015, "rope", 10)
-			"scrap_pitch":
-				kit.bar(Vector3(-0.22, 0.05, 0.0), Vector3(0.22, 0.08, 0.04), 0.10, 0.06, Y, "oak_beam", 0.008, "oak_end")
-				kit.stone(Vector3(-0.04, 0.11, 0.02), Vector3(0.10, 0.08, 0.09), "brass", 0.25, 0.24, Basis.IDENTITY, 3)
-				kit.stone(Vector3(0.10, 0.09, -0.05), Vector3(0.08, 0.06, 0.07), "embers", 0.25, 0.22, Basis.IDENTITY, 3)
 			"rag_chute_canopy":
 				kit.bar(Vector3(-0.78, 0.0, 0.0), Vector3(0.78, 0.0, 0.0), 0.06, 0.06, Y, "oak_beam", 0.006, "oak_end")
 				kit.bar(Vector3(-0.82, 0.16, 0.0), Vector3(0.82, 0.16, 0.0), 1.05, 0.04, Y, "canvas", 0.008)

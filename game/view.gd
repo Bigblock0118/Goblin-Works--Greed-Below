@@ -510,7 +510,11 @@ func _mark_seams(site_name: String) -> void:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0)
+				var seam_rock := MeshInstance3D.new()
+				seam_rock.mesh = Items.outcrop()
+				seam_rock.position = spot - Vector3.UP * 0.03
+				seam_rock.rotation.y = spot.x * 0.4
+				_scenery.add_child(seam_rock)
 
 
 func _add_ore_rock(at: Vector3, turn: float) -> void:
@@ -1031,7 +1035,6 @@ func shudder_log(idx: int, seg: int) -> void:
 
 func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
-	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
 	var spots: Array = []
 	if site_name == "yard":
 		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
@@ -1093,8 +1096,9 @@ func _place_scraps(site_name: String) -> void:
 		body.add_child(shape)
 		for i in clampi(ceili(sids.size() / 2.0), 1, 3):
 			var mesh := MeshInstance3D.new()
-			mesh.mesh = Models.prop(mesh_names[skind])
-			mesh.position = [Vector3.ZERO, Vector3(0.24, 0.0, 0.16), Vector3(0.04, 0.12, 0.08)][i]
+			mesh.mesh = Items.mesh(Items.SCRAPS[skind])
+			mesh.scale = Vector3.ONE * 1.75
+			mesh.position = [Vector3.ZERO, Vector3(0.36, 0.0, 0.24), Vector3(-0.3, 0.0, 0.26)][i]
 			mesh.rotation_degrees.y = i * 65.0
 			body.add_child(mesh)
 		_scenery.add_child(body)
@@ -1332,8 +1336,8 @@ func _sync_workers() -> void:
 			gob_n.go(wp, yaw_w)
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
-				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
-			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
+				load_kind = Items.CARGO[clampi(int(wd.get("cargo", 0)), 0, Items.CARGO.size() - 1)]
+			gob_n.carry(Items.mesh(load_kind) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1786,9 +1790,13 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_kind := "steel_ingot" if int(st.get("cargo", 0)) == 5 else ("iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k in ["crusher", "cam_hammer", "crushing_rollers"] or int(st.get("cargo", 0)) == 1) else "iron_ore"))
+	var cargo_code := int(st.get("cargo", 0))
+	if spec.k == "smelter" and cargo_code != 5:
+		cargo_code = 2
+	elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"] and cargo_code == 0:
+		cargo_code = 1
 	for travelled: float in st.belt:
-		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+		_lay(Items.cargo(cargo_code), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.
