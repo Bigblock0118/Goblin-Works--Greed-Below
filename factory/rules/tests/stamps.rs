@@ -160,13 +160,17 @@ fn pieces_of_a_line_that_touch_pass_things_on() {
     let before = built(&world);
     assert_eq!(world.place_problem(&belt), Ok(()));
     let joins = world.look_at_place(&belt);
-    assert!(joins.len() == 1 && joins[0].old == hopper && joins[0].from == vec3(0.0, 1.4, 0.0), "the hopper would fill it");
+    let seen: Vec<_> = joins.iter().map(|join| (join.old, join.from, join.drives)).collect();
+    assert_eq!(seen, [(hopper, vec3(0.0, 1.4, 0.0), false)], "the hopper would fill it");
     assert_eq!(built(&world), before, "looking changes nothing");
     world.execute(Command::Place(belt)).unwrap();
     assert_eq!(world.part(hopper).unwrap().to, world.last_id);
+    // Belts laid end to end run on the way that they were laid.
+    let next = by_hand(&mut world, Kind::SlatBelt, vec3(4.96, 1.2, 0.0));
+    assert_eq!((world.part(next - 1).unwrap().to, world.part(next).unwrap().to), (next, 0));
     // A gap needs a belt.
-    by_hand(&mut world, Kind::Crusher, vec3(5.0, 0.5, 0.0));
-    assert_eq!(world.part(world.last_id - 1).unwrap().to, 0);
+    let crusher = by_hand(&mut world, Kind::Crusher, vec3(8.0, 0.5, 0.0));
+    assert_eq!((crusher, world.part(next).unwrap().to), (next + 1, 0));
     // Somewhere it can't go, a part joins nothing.
     let blocked = Place { kind: Kind::Crusher, at: vec3(0.0, 1.4, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
     assert!(world.look_at_place(&blocked).is_empty());

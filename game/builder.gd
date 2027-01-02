@@ -39,6 +39,8 @@ const GRIP_APART := 0.16  # The left hand is this far nearer the end.
 const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
 const TAKE_AFTER := 0.35  # Seconds to hold right click before a part comes away.
 const REST := 0.08  # Seconds the part in hand stays put before its links are worked out.
+const LONGEST := 25.0  # Metres. No conveyor goes further, and a drive belt reaches 15.
+const DRAG_AFTER := 300  # Ms. Hold L longer than this and letting go connects.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const ARMS_VIEW := 75.0  # The field of view that the hands and tools are posed for.
@@ -148,6 +150,9 @@ var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
 var _fits := StandardMaterial3D.new()  # A wash over the part in hand, which shows its own wood and iron.
 var _clash := StandardMaterial3D.new()
+var _strap := StandardMaterial3D.new()  # The belt being run from one part to another.
+var _strap_bad := StandardMaterial3D.new()
+var _link_since := 0  # When L went down on the first part, in ms.
 var _sweep := StandardMaterial3D.new()
 var _arms := Node3D.new()
 var _fp_goblin: Goblin = null
@@ -205,6 +210,10 @@ func _ready() -> void:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
+	for pair: Array in [[_strap, Color(0.5, 0.36, 0.2)], [_strap_bad, Color(0.72, 0.16, 0.1)]]:
+		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pair[0].albedo_color = pair[1]
+		pair[0].cull_mode = BaseMaterial3D.CULL_DISABLED
 	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -531,7 +540,28 @@ func _joined(id: int) -> String:
 		said.append("Its belt runs to the %s." % _name(spec.from))
 	elif spec.k in TURNING and world.speed(id) != 0.0:
 		said.append("It turns%s." % _pace(world.speed(id)))
+	var reach := _could_join(id)
+	if reach != "":
+		said.append("Press L on it to connect it to the %s." % reach)
 	return " ".join(said)
+
+
+## The nearest part that a belt could join this one to, if it still needs one.
+func _could_join(id: int) -> String:
+	var spec := world.part(id)
+	var joins := func(k: String) -> bool: return World.FEEDS.has(k) or World.NEEDS.has(k) or k in ["wheel", "windmill", "steam_engine", "pulley", "clutch", "chest"]
+	if not joins.call(spec.k):
+		return ""
+	var at := world.pose(id).origin
+	var best := LONGEST
+	var name := ""
+	for other: int in world.ids():
+		var far := at.distance_to(world.pose(other).origin)
+		var next := world.part(other)
+		if other != id and far < best and joins.call(next.k) and next.to != id and next.from != id and world.link_problem(id, other) == "":
+			best = far
+			name = _name(other)
+	return name
 
 
 ## How fast and which way, such as " backwards at 10 rpm".
@@ -1048,6 +1078,7 @@ func _draw_preview() -> void:
 	if link_from != 0:
 		for id in _find_partners():
 			_ghost(world.pose(id), world.part(id), _good, 1.04)
+		_draw_stretch()
 		return
 	# Target plane / slope preview for Rake (level) and Grader (ramp).
 	if not build_mode and aimed_tag == "land" and tool in ["level", "ramp"]:
@@ -1067,6 +1098,38 @@ func _draw_preview() -> void:
 					_sweep_warning = "Motion sweep hits %s around %d%% travel" % [why, roundi(step_t * 100.0)]
 				var mat: Material = (_mark if is_equal_approx(step_t, 1.0) else _sweep) if clear else _bad
 				_ghost(xf, world.part(id), mat)
+
+
+## The belt being run, slung from the first part to whatever the player points at.
+func _draw_stretch() -> void:
+	var from := world.pose(link_from).origin
+	var camera: Camera3D = player.camera
+	var to := hit_point
+	if aimed_id != 0 and aimed_id != link_from:
+		to = world.pose(aimed_id).origin
+	elif aimed_id == link_from or aimed_id == 0 and aimed_node == null:
+		to = camera.global_position - camera.global_basis.z * 2.5 + Vector3.DOWN * 0.3
+	var long := from.distance_to(to)
+	if long < 0.3:
+		return
+	var fits := long <= LONGEST if aimed_id == 0 or aimed_id == link_from else world.link_problem(link_from, aimed_id) == ""
+	var side := (to - from).cross(Vector3.UP)
+	side = (Vector3.RIGHT if side.length() < 0.01 else side.normalized()) * 0.06
+	var strap := ImmediateMesh.new()
+	# Two runs, as a belt has, the lower one slacker.
+	for run: Array in [[0.12, 0.02], [-0.12, 0.05]]:
+		strap.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in 17:
+			var f := i / 16.0
+			var at := from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
+			strap.surface_add_vertex(at - side)
+			strap.surface_add_vertex(at + side)
+		strap.surface_end()
+	var node := MeshInstance3D.new()
+	node.mesh = strap
+	node.material_override = _strap if fits else _strap_bad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghosts.add_child(node)
 
 
 func _draw_grading_preview() -> void:
@@ -1133,11 +1196,15 @@ func aim_text() -> String:
 	var spec := world.part(aimed_id)
 	if link_from != 0:
 		if aimed_id == 0 or aimed_id == link_from:
-			lines.append("Connecting the %s. Aim at a green part and press L." % _name(link_from))
-			lines.append("None in range yet." if _find_partners().is_empty() else "Press L on the %s again to cancel." % _name(link_from))
+			lines.append("Connecting the %s" % _name(link_from))
+			lines.append("Nothing in reach can take it." if _find_partners().is_empty() else "Aim at a green part, then click or press L.")
+			if aimed_id == 0 and aimed_node != null:
+				lines.append("%.0f m. A drive belt reaches 15 m, a conveyor 25 m." % world.pose(link_from).origin.distance_to(hit_point))
+			lines.append("Right click   cancel")
 		else:
 			var why := world.link_problem(link_from, aimed_id)
-			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
+			lines.append("%s to %s, %.1f m" % [_name(link_from), _name(aimed_id), world.pose(link_from).origin.distance_to(world.pose(aimed_id).origin)])
+			lines.append("Click or L   connect them" if why == "" else why)
 		return "\n".join(lines)
 	if spec.is_empty():
 		if aimed_tag == "":
@@ -1256,7 +1323,7 @@ func aim_text() -> String:
 	elif spec.k == "flap_gate":
 		lines.append_array(Cargo.gate_lines(world, aimed_id, _name))
 	elif spec.k in World.FEEDS and spec.to == 0 and not Cargo.MAKERS.has(spec.k):
-		lines.append("Place a %s in reach, or press L to choose one." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
+		lines.append("Press L on it, then on a %s, to send things on." % " or ".join(Array(World.FEEDS[spec.k]).filter(func(k: String) -> bool: return k != spec.k)))
 	elif spec.k == "sheave":
 		lines.append("Holds the %s%s" % [_name(spec.to), "" if world.winch_over(aimed_id) != 0 else ". Now press L to lead a winch's rope here."])
 	elif spec.to != 0:
@@ -1284,7 +1351,7 @@ func aim_text() -> String:
 	elif status.begins_with("too fast"):
 		lines.append("Slow it down: a smaller gear turning a bigger one.")
 	if status == "no belt" or spec.k == "ram" and spec.from == 0 and world.speed(aimed_id) == 0.0:
-		lines.append("Place a waterwheel or pulley within 15 m, or press L to run a belt from one. A driveshaft works too.")
+		lines.append("Press L on it, then on a waterwheel or pulley within 15 m, to run a belt. A driveshaft works too.")
 	elif status == "no power" or status == "conveyor is not turning":
 		lines.append("Press P to start the waterwheels." if not power else "Follow its belt: a clutch is let out, or no waterwheel is connected.")
 	elif spec.k == "winch" and spec.from == 0 and world.speed(aimed_id) == 0.0:
@@ -1973,6 +2040,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT:
 			_stop_taking()
 	if button != null and button.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if link_from != 0 and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if button.button_index == MOUSE_BUTTON_LEFT:
+				press(KEY_L)
+			else:
+				link_from = 0
+				message = "Cancelled."
+			return
 		var turn_step := FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN
 		match button.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -2014,6 +2088,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					_ping_aimed()
 	var key := event as InputEventKey
 	if key != null and not key.echo:
+		if key.physical_keycode == KEY_L and not key.pressed:
+			_let_go_of_link()
+			return
 		if key.physical_keycode == KEY_Q and not key.pressed:
 			if _radial_open:
 				_radial_open = false
@@ -2100,6 +2177,9 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 			elif link_from == 0:
 				link_from = aimed_id
+				_link_since = Time.get_ticks_msec()
+				if aimed_id == 0:
+					message = "Aim at a machine first, then press L."
 			elif aimed_id == 0:
 				message = "No part there. Aim at a green part."
 			elif aimed_id == link_from:
@@ -2109,6 +2189,7 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "link", "from": link_from, "to": aimed_id}, "Connected the %s and the %s." % [_name(link_from), _name(aimed_id)])
 				if world.link_problem(link_from, aimed_id) == "":
 					link_from = 0
+					_swing = 1.0
 		KEY_O: _do({"c": "unlink", "id": aimed_id}, "Disconnected.")
 		KEY_T:
 			if aimed_tag.begins_with("worker:"):
@@ -2530,6 +2611,15 @@ func _update_row() -> void:
 	var fit: Array = world.row_fits(wanted)
 	_zoop_stop = fit[1]
 	_zoop_places.assign(wanted.slice(0, int(fit[0])))
+
+
+## L can be held on one part and let go on the other.
+func _let_go_of_link() -> void:
+	if link_from == 0 or Time.get_ticks_msec() - _link_since < DRAG_AFTER:
+		return
+	aim()
+	if aimed_id != 0 and aimed_id != link_from:
+		press(KEY_L)
 
 
 func _turn(degrees: int) -> void:

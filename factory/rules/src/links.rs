@@ -612,9 +612,14 @@ impl World {
     }
 
     fn touching(&self, a: usize, b: Id) -> bool {
+        self.within(a, b, 0.05)
+    }
+
+    /// Is there less than about `gap` metres between them?
+    fn within(&self, a: usize, b: Id, gap: f32) -> bool {
         let Some(b) = self.find(b) else { return false };
         let (a, b) = (&self.wiring.nodes[a], &self.wiring.nodes[b]);
-        overlap(&a.pose, a.half + Vec3::ONE * 0.05, &b.pose, b.half)
+        overlap(&a.pose, a.half + Vec3::ONE * gap, &b.pose, b.half)
     }
 
     /// Is this right below a winch or rope pulley, and near enough to hang from it?
@@ -658,7 +663,7 @@ impl World {
             matches!(kind, Kind::Chute | Kind::SlatBelt | Kind::Hopper | Kind::Tipper | Kind::FlapGate | Kind::WaterPipe)
         };
         let bin = from_kind == Kind::Bin || to_kind == Kind::Bin;
-        bin || (carries(from_kind) || carries(to_kind)) && self.touching(a, to)
+        bin || (carries(from_kind) || carries(to_kind)) && self.within(a, to, 0.15)
     }
 
     /// Joins the new part to what it passes things to, unless both are of the same `kin`: only `by_touch`,
@@ -684,7 +689,9 @@ impl World {
                 let kind = world.part_at(to).kind;
                 let auto_ok =
                     !(part.kind == Kind::Bin && matches!(kind, Kind::Smelter | Kind::BlastFurnace | Kind::Chest));
-                let takes = part.kind.feeds().contains(&kind) && part.kind != kind && auto_ok && !by_choice(kind);
+                // Belts laid end to end run on the way that they were laid.
+                let other = part.kind != kind || by_touch && Some(to) == fresh;
+                let takes = part.kind.feeds().contains(&kind) && other && auto_ok && !by_choice(kind);
                 let used = part.kind != Kind::Miner || world.miner_feeds(from, kind);
                 let again = part.to == world.save.machines[to].id;
                 // A gate must not send things back to what fills it.
@@ -692,7 +699,7 @@ impl World {
                 let apart = kin.contains(&source) && kin.contains(&world.save.machines[to].id);
                 takes && used && !again && !apart && concerns(to)
                     && (!by_touch || world.hands_over(source, world.save.machines[to].id))
-                    && world.will_reach(from, to) && !(gate && world.leads_to(to, from))
+                    && world.will_reach(from, to) && !((gate || by_touch) && world.leads_to(to, from))
             });
             if let Some(target) = target {
                 self.join(source, target);
