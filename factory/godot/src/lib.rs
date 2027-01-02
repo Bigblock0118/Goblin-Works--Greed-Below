@@ -40,6 +40,7 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>) -> VarDictionary {
         "rope" => cost.rope,
         "fittings" => cost.fittings,
         "mechanisms" => cost.mechanisms,
+        "frames" => cost.frames,
         "kits" => &kits.into_iter().collect::<Array<i64>>(),
         "kit_timber" => paid.0,
         "kit_iron" => paid.1,
@@ -211,6 +212,10 @@ impl GoblinFactory {
             for &(key, amt) in cr.extra_in {
                 extra_in.set(key, amt);
             }
+            let mut extra_out = VarDictionary::new();
+            for &(key, amt) in cr.extra_out {
+                extra_out.set(key, amt);
+            }
             let item = vdict! {
                 "id" => cr.id,
                 "title" => cr.title,
@@ -232,6 +237,7 @@ impl GoblinFactory {
                 "tool_key" => cr.tool_key,
                 "tool_tier" => cr.tool_tier,
                 "extra_in" => &extra_in,
+                "extra_out" => &extra_out,
             };
             craft_recipes.push(&item.to_variant());
         }
@@ -584,6 +590,7 @@ impl GoblinFactory {
             "rope" => c.rope,
             "fittings" => c.fittings,
             "mechanisms" => c.mechanisms,
+            "frames" => c.frames,
         }
     }
 
@@ -625,6 +632,7 @@ impl GoblinFactory {
             "rope" => c.rope,
             "fittings" => c.fittings,
             "mechanisms" => c.mechanisms,
+            "frames" => c.frames,
         }
     }
 

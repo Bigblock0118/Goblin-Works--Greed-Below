@@ -37,7 +37,7 @@ macro_rules! goods {
 // A new material belongs in this list, or undo will not know about it.
 goods! {
     ore drawn raw_ore charcoal iron silk stone wood timber_spent spent sticks flint fiber rope fittings
-    mechanisms pitch torches canvas slime coal limestone steel slag clay brick cut_stone copper_ore
+    mechanisms frames pitch torches canvas slime coal limestone steel slag clay brick cut_stone copper_ore
     copper rock_oil brass braided_cable raw_crystal crystal silver_ore silver slime_jars kegs
 }
 
@@ -188,6 +188,7 @@ impl World {
                 "rope" => self.rope_left() < 0,
                 "fittings" => self.fittings_left() < 0,
                 "mechanisms" => self.mechanisms_left() < 0,
+                "frames" => self.frames_left() < 0,
                 _ => self.stock_mat(name) < 0,
             }
         });

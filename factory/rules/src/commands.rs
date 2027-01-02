@@ -540,6 +540,9 @@ impl World {
                     self.state_mut(at).input += 1;
                     return Ok(());
                 }
+                if kind == Kind::JoiningBench {
+                    return self.feed_bench(at);
+                }
                 if kind == Kind::SoupCauldron {
                     if self.save.stock.fiber >= 1 {
                         self.save.stock.fiber -= 1;
@@ -836,7 +839,7 @@ impl World {
                         let State { progress, goal, speed, .. } = &mut machine.state;
                         (*progress, *speed) = (0.0, 0.0);
                         // What a furnace or forge is set to make has nothing to do with its belt.
-                        if !matches!(part.kind, Kind::BlastFurnace | Kind::TripHammer) {
+                        if !matches!(part.kind, Kind::BlastFurnace | Kind::TripHammer | Kind::JoiningBench) {
                             *goal = 0;
                         }
                         self.give_back(goods);
@@ -1098,8 +1101,10 @@ impl World {
             missing.push(format!("{} canvas", rec.canvas - self.save.stock.canvas));
         }
         for &(key, amt) in rec.extra_in {
-            if self.stock_mat(key) < amt {
-                missing.push(format!("{} {}", amt - self.stock_mat(key), key));
+            // Fittings in what has been built can't be used again.
+            let have = if key == "fittings" { self.fittings_left() } else { self.stock_mat(key) };
+            if have < amt {
+                missing.push(format!("{} {}", amt - have, key));
             }
         }
         if !missing.is_empty() {
@@ -1158,6 +1163,7 @@ impl World {
             | Kind::CrushingRollers
             | Kind::Sawmill
             | Kind::TripHammer
+            | Kind::JoiningBench
             | Kind::Miner => (1, "rock_oil"),
             _ => return refuse("Nothing to retrofit on that part."),
         };

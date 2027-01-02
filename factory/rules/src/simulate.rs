@@ -524,6 +524,7 @@ impl World {
                     Status::Says(if make_mech { "forging mechanism" } else { "forging fittings" })
                 }
             }
+            Kind::JoiningBench => self.work_bench(at, delta),
             Kind::Cart => match self.wiring.nodes[at].driver {
                 Some(driver) => self.state_at(driver).status.clone(),
                 None => Status::Says("not on a track"),
@@ -709,7 +710,7 @@ impl World {
     }
 
     /// Spends time on a machine's current job. True when it finishes, which counts as made.
-    fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
+    pub(crate) fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
         let batch = crate::meters::batch(self.part_at(at).kind, self.state_at(at));
         let state = self.state_mut(at);
         state.job += delta;

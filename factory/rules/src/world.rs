@@ -80,6 +80,7 @@ pub struct Stock {
     pub rope: i64,
     pub fittings: i64,
     pub mechanisms: i64,
+    pub frames: i64,
     pub pitch: i64,
     pub torches: i64,
     pub canvas: i64,
@@ -146,6 +147,14 @@ pub struct Save {
     pub blueprints: Vec<(String, Vec<Part>)>,
 }
 
+impl Save {
+    /// The braced frames in everything that stands. A save from before there were any is given these, or
+    /// its carts would owe them.
+    pub fn built_frames(&self) -> i64 {
+        self.machines.iter().map(|m| m.part.campaign_cost().frames).sum()
+    }
+}
+
 impl Default for Save {
     fn default() -> Save {
         Save {
@@ -177,6 +186,7 @@ impl Default for Save {
                 rope: 0,
                 fittings: 0,
                 mechanisms: 0,
+                frames: 0,
                 pitch: 0,
                 torches: 0,
                 canvas: 0,
@@ -507,6 +517,11 @@ impl World {
         self.save.stock.mechanisms - built
     }
 
+    pub fn frames_left(&self) -> i64 {
+        let built = if self.save.stock.gated { self.save.built_frames() } else { 0 };
+        self.save.stock.frames - built
+    }
+
     pub fn components_left(&self) -> PartCost {
         PartCost {
             timber: self.timber_left(),
@@ -514,6 +529,7 @@ impl World {
             rope: self.rope_left(),
             fittings: self.fittings_left(),
             mechanisms: self.mechanisms_left(),
+            frames: self.frames_left(),
         }
     }
 
@@ -537,6 +553,9 @@ impl World {
         }
         if extra.mechanisms > self.mechanisms_left() {
             missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left()));
+        }
+        if extra.frames > self.frames_left() {
+            missing.push(format!("{} braced frame", extra.frames - self.frames_left()));
         }
         if missing.is_empty() { Ok(()) } else { Err(format!("Need {}.", missing.join(", "))) }
     }

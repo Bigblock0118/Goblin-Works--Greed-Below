@@ -45,6 +45,7 @@ pub const RESOURCES: &[ResourceSpec] = &[
     ResourceSpec { id: "hemp_rope", title: "Hemp Rope", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "iron_fittings", title: "Iron Fittings", tier: 1, cargo_code: Some(12), iron_ore_equiv: 0 },
     ResourceSpec { id: "iron_mechanism", title: "Iron Mechanism", tier: 1, cargo_code: Some(13), iron_ore_equiv: 0 },
+    ResourceSpec { id: "braced_frame", title: "Braced Frame", tier: 1, cargo_code: Some(15), iron_ore_equiv: 0 },
     ResourceSpec { id: "scouting_torch", title: "Scouting Torch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "canvas", title: "Woven Canvas", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "pine_pitch", title: "Pine Pitch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
@@ -280,6 +281,17 @@ pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
         station: "workbench",
         iron: 1,
         out_fittings: 3,
+        ..BLANK_CRAFT
+    },
+    // A joining bench makes these by itself, from half the timber because a sawmill cuts it into planks.
+    CraftRecipeSpec {
+        id: "braced_frame",
+        title: "Braced Frame",
+        category: "components",
+        station: "workbench",
+        timber: 2,
+        extra_in: &[("fittings", 2)],
+        extra_out: &[("frames", 1)],
         ..BLANK_CRAFT
     },
     // Stage 3 — Blacksmith Anvil

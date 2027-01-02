@@ -142,6 +142,7 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("rope", stock.rope);
     dict.set("fittings", stock.fittings);
     dict.set("mechanisms", stock.mechanisms);
+    dict.set("frames", stock.frames);
     dict.set("pitch", stock.pitch);
     dict.set("torches", stock.torches);
     dict.set("canvas", stock.canvas);
@@ -421,6 +422,7 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         rope: get_whole(dict, "rope").unwrap_or(0),
         fittings: get_whole(dict, "fittings").unwrap_or(0),
         mechanisms: get_whole(dict, "mechanisms").unwrap_or(0),
+        frames: get_whole(dict, "frames").unwrap_or(0),
         pitch: get_whole(dict, "pitch").unwrap_or(0),
         torches: get_whole(dict, "torches").unwrap_or(0),
         canvas: get_whole(dict, "canvas").unwrap_or(0),
@@ -483,7 +485,7 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
         Some((text(&name)?, parts.iter_shared().map(read).collect::<Option<_>>()?))
     };
     let web = |key: Variant| text(&key)?.parse().ok();
-    Some(Save {
+    let mut save = Save {
         machines: parts.iter_shared().map(machine).collect::<Option<_>>()?,
         stock: read_stock(dict)?,
         loose: get::<AnyArray>(dict, "loose")
@@ -527,7 +529,11 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
             .iter_shared()
             .map(blueprint)
             .collect::<Option<_>>()?,
-    })
+    };
+    if !dict.contains_key("frames") && save.stock.gated {
+        save.stock.frames = save.built_frames();
+    }
+    Some(save)
 }
 
 /// Reads a box as geo.gd describes it. Anything after ":" in its tag only matters for drawing.
