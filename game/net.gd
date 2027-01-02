@@ -13,6 +13,7 @@ const Geo := preload("res://geo.gd")
 const PORT := 24567
 const LOCK_SECONDS := 3.0
 const GUEST_REACH := 14.0
+const SURE_EVERY := 30  # Ticks. A multiple of 3, as motion is sent every third one.
 const HOST_ONLY := ["save", "load", "reset_test", "unlock_all_kits", "start_campaign", "example", "chop"]
 
 var main: Node  # Provides `world` and run(command, actor).
@@ -31,6 +32,7 @@ var _sent_stock_hash := 0
 var _sent_parts: Dictionary = {}  # id (int) -> part dict snapshot
 var _sent_states: Dictionary = {}  # id (int) -> state dict snapshot
 var _sent_extras_hash := 0
+var _unsure: Dictionary = {}  # Machines whose state has changed since _sure was last sent.
 var _peer_pos: Dictionary = {}  # peer_id -> Vector3
 var _assembly_locks: Dictionary = {}  # part_id -> {"peer": int, "until": float}
 
@@ -50,6 +52,7 @@ func host(port := PORT) -> Error:
 	_sent_stock_hash = 0
 	_sent_parts.clear()
 	_sent_states.clear()
+	_unsure.clear()
 	_sent_extras_hash = 0
 	multiplayer.peer_connected.connect(_send_look)
 	_epoch = main.world.land_epoch
@@ -276,6 +279,8 @@ func _host_campaign_meta() -> Dictionary:
 	var meta: Dictionary = {}
 	if main != null and "builder" in main and main.builder != null and main.builder.has_method("export_session"):
 		meta = main.builder.export_session()
+	if main != null and "game_id" in main:
+		meta["game_id"] = main.game_id
 	return meta
 
 
@@ -377,8 +382,18 @@ func _physics_process(delta: float) -> void:
 		if not diff.is_empty():
 			_sent_states[id] = st.duplicate(true)
 			motion[id] = diff
+			_unsure[id] = true
 	if not motion.is_empty():
 		_motion.rpc(motion)
+	# Motion can get lost on the way. Without this, a guest that misses the last of it would be wrong
+	# about a machine for as long as that stands still.
+	if _ticks % SURE_EVERY == 0 and not _unsure.is_empty():
+		var whole: Dictionary = {}
+		for id: int in _unsure:
+			if not main.world.part(id).is_empty():
+				whole[id] = main.world.state(id)
+		_unsure.clear()
+		_sure.rpc(whole)
 
 
 ## Guests get the whole land and state once on join. Existing peers keep receiving deltas.
@@ -515,6 +530,12 @@ func _motion(deltas: Dictionary) -> void:
 			var src: Dictionary = deltas[id]
 			for k: Variant in src:
 				dst[str(k)] = src[k]
+
+
+## The same as _motion, sent so that it always arrives.
+@rpc("authority", "call_remote", "reliable")
+func _sure(states: Dictionary) -> void:
+	_motion(states)
 
 
 @rpc("authority", "call_remote", "reliable")

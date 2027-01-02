@@ -4,6 +4,7 @@ extends RefCounted
 
 const Examples := preload("res://examples.gd")
 const Geo := preload("res://geo.gd")
+const GoblinSaves := preload("res://goblin_saves.gd")
 const Rails := preload("res://tests/rails.gd")
 const World := preload("res://world.gd")
 const SAVE := "user://test_haulers.json"
@@ -148,6 +149,7 @@ static func _coop(suite: SceneTree) -> void:
 	host.world.save_path = SAVE
 	var hauler: int = Examples._put(host.world, "hauler", Vector3(-6, 0.35, 3))
 	var bin: int = Examples._put(host.world, "bin", Vector3(-6.6, 1.1, 3), {"on": hauler})
+	GoblinSaves.keep_coop_look(host.game_id, GoblinLook.plain(), Rails.LOOK)  # So the guest is not asked to make one.
 	suite.check(hauler != 0 and bin != 0 and host.net.host(PORT) == OK and guest.net.join("127.0.0.1", PORT) == OK, "host and guest start")
 	await suite.frames(60)
 	guest.player.position = guest.world.pose(hauler) * Vector3(0, 0, 1.6)
@@ -183,6 +185,16 @@ static func _coop(suite: SceneTree) -> void:
 	await suite.frames(60)
 	_key(KEY_S, false)
 	suite.check(host.world.pose(hauler).origin.x < at.x - 0.3, "and can back it up")
+	# As if the guest had missed the last updates before it stops.
+	for i in 300:
+		if guest.driving.riding != 0:
+			guest.driving.get_off()
+		if host.world.state(hauler).status == "parked":
+			break
+		await suite.frames(1)
+	guest.world.state(hauler).belt = [-20.0, 0.35, 3.0, 0.0, 0.0, 0.0]
+	await suite.frames(60)
+	suite.check(host.world.state(hauler).status == "parked" and suite.snapshot(host.world) == suite.snapshot(guest.world), "a guest that misses an update is put right")
 	guest.net.leave()
 	host.net.leave()
 	for game: Node3D in [host, guest]:

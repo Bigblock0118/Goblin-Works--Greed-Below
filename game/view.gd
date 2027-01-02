@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
+const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
@@ -28,6 +29,8 @@ var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _yard_grizzle: GoblinNpc = null
+var social := GoblinSocial.new()
+var _was_powered: Dictionary = {}  # part id -> whether it was running last frame
 var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
 var _seen_step := -1  # The tutorial step last frame.
 var _seen_delivered := -1
@@ -1338,6 +1341,16 @@ static func _worker_job(wd: Dictionary) -> String:
 	return ""
 
 
+## Every goblin on show.
+func _goblins() -> Array[Goblin]:
+	var out: Array[Goblin] = []
+	for npc: GoblinNpc in _npcs.values():
+		out.append(npc.goblin)
+	for body: Node in _worker_nodes.values():
+		out.append(body.get_node("Goblin") as Goblin)
+	return out
+
+
 func _sync_workers() -> void:
 	if world == null:
 		return
@@ -1582,8 +1595,9 @@ func _add_support_legs(body: Node3D, xf: Transform3D, sz: Vector3) -> void:
 				body.add_child(leg)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	refresh()
+	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(player.position)
 	_ground.remake(remade, player.position)
@@ -1603,6 +1617,11 @@ func _physics_process(_delta: float) -> void:
 		if is_jammed and not bool(_was_blocked.get(id, false)):
 			_spawn_jam_sparks(target.origin + Vector3.UP * 0.25)
 			_clank_sees_jam(id, st_txt)
+			social.happened(target.origin, true, _goblins())
+		var powered := canon == "Powered"
+		if powered and _was_powered.get(id, true) == false:
+			social.happened(target.origin, false, _goblins())
+		_was_powered[id] = powered
 		_was_blocked[id] = is_jammed
 		var label := body.get_node_or_null("Status") as Label3D
 		if label != null:
