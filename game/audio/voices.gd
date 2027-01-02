@@ -98,6 +98,18 @@ func trigger_bark(event_name: String) -> void:
 	_show_sub("You", str(_lines[line_id].get("text", "")), stream.get_length() if stream else 2.5)
 
 
+func play_2d(line_id: String) -> void:
+	if not _lines.has(line_id):
+		return
+	var entry: Dictionary = _lines[line_id]
+	var stream := _stream(line_id)
+	if stream != null:
+		_bark_player.pitch_scale = 1.0
+		_bark_player.stream = stream
+		_bark_player.play()
+	_show_sub(str(entry.get("speaker", "")).capitalize(), str(_lines[line_id].get("text", "")), stream.get_length() if stream else 4.5)
+
+
 func _show_sub(speaker: String, text: String, duration: float) -> void:
 	_sub_until = Time.get_ticks_msec() + int(maxf(duration, 2.5) * 1000.0)
 	subtitle_changed.emit(speaker, text)

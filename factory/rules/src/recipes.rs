@@ -289,6 +289,36 @@ pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
         tool_tier: 2,
         ..BLANK_CRAFT
     },
+    // Functional Goblin Workwear (Workbench)
+    CraftRecipeSpec {
+        id: "candle_cap",
+        title: "Miner's Candle-Cap (Headlamp)",
+        station: "workbench",
+        sticks: 1,
+        rope: 1,
+        tool_key: "candle_cap",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "tinker_goggles",
+        title: "Brass Tinker's Goggles (RPM Overlay)",
+        station: "workbench",
+        iron: 1,
+        rope: 1,
+        tool_key: "goggles",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "pot_helmet",
+        title: "Copper Cooking-Pot Helmet",
+        station: "workbench",
+        iron: 1,
+        tool_key: "pot_hat",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
 ];
 
 pub fn craft_recipe(id: &str) -> Option<&'static CraftRecipeSpec> {

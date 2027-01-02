@@ -37,6 +37,7 @@ const SKETCHBOOK := [
 ]
 
 var world
+var builder
 var on_unlock: Callable
 var on_craft: Callable
 var on_pick_station: Callable
@@ -48,6 +49,8 @@ var _tab := 0
 var _panel := Control.new()
 var _title_lbl := Label.new()
 var _stock_lbl := Label.new()
+var _quota_lbl := Label.new()
+var _logs_lbl := Label.new()
 var _msg_lbl := Label.new()
 var _tab_buttons: Array[Button] = []
 var _pages: Array[Control] = []
@@ -190,6 +193,18 @@ func refresh() -> void:
 			status_lbl.add_theme_color_override("font_color", GOLD if can_afford else BAD)
 			btn.disabled = not can_afford
 			btn.text = "Unlock"
+	var q_deliv: int = int(world.quarry_report().get("delivered", 0))
+	var rank: int = 1 if q_deliv >= 20 else 0
+	_quota_lbl.text = "Foreman's Quota Ledger: %d / 20 Quarry Rim Ingots   •   Charter Rank %d (%s)" % [q_deliv, rank, "QUARRY MASTER — Act 2 Marsh Charter Ready!" if rank >= 1 else "In Progress"]
+	_quota_lbl.add_theme_color_override("font_color", GOOD if rank >= 1 else GOLD)
+	if builder != null and "found_logs" in builder and not (builder.found_logs as Array).is_empty():
+		var log_lines: Array[String] = []
+		for idx_v: Variant in builder.found_logs:
+			var li: int = clampi(int(idx_v), 0, builder.MISHAP_LOGS.size() - 1)
+			log_lines.append("• " + str(builder.MISHAP_LOGS[li]))
+		_logs_lbl.text = "\n".join(log_lines)
+	else:
+		_logs_lbl.text = "• None recovered yet — search the Collapsed Shaft and Quarry Rim for Crew #3 clipboards!"
 
 
 func _recipe_cost_text(rec: Dictionary) -> String:
@@ -323,9 +338,17 @@ func _build_ui() -> void:
 		row.add_child(btn)
 		p2.add_child(row_box)
 		_kit_rows.append({"kit": kit, "btn": btn, "status": status_lbl})
+	p2.add_child(_label("Foreman's Quota & Charter", 15, GOLD))
+	_quota_lbl = _label("", 13, GOLD)
+	_quota_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	p2.add_child(_quota_lbl)
 	p2.add_child(_label("Tinker's Field Sketchbook", 15, GOLD))
 	for note: String in SKETCHBOOK:
 		p2.add_child(_label("• " + note, 13, SOFT))
+	p2.add_child(_label("Crew #3 Mishap Logs", 15, GOLD))
+	_logs_lbl = _label("", 12, SOFT)
+	_logs_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	p2.add_child(_logs_lbl)
 	col.add_child(p2_scroll)
 	_pages.append(p2_scroll)
 

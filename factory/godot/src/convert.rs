@@ -128,6 +128,9 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("shovel_tier", stock.shovel_tier);
     dict.set("mallet_tier", stock.mallet_tier);
     dict.set("wrench_tier", stock.wrench_tier);
+    dict.set("candle_cap_tier", stock.candle_cap_tier);
+    dict.set("goggles_tier", stock.goggles_tier);
+    dict.set("pot_hat_tier", stock.pot_hat_tier);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
     dict.set("power", stock.power);
@@ -308,6 +311,9 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),
         mallet_tier: get_whole(dict, "mallet_tier").unwrap_or(0),
         wrench_tier: get_whole(dict, "wrench_tier").unwrap_or(0),
+        candle_cap_tier: get_whole(dict, "candle_cap_tier").unwrap_or(0),
+        goggles_tier: get_whole(dict, "goggles_tier").unwrap_or(0),
+        pot_hat_tier: get_whole(dict, "pot_hat_tier").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
         power: get(dict, "power")?,

@@ -48,12 +48,16 @@ var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
+var _headlamp: SpotLight3D = null
+var _headlamp_fill: OmniLight3D = null
+var _reverb_idx := -1
 
 
 func _ready() -> void:
 	Art.light(self)
 	player.position = Geo.SPAWNS[0]
 	add_child(player)
+	_setup_headlamp_and_reverb()
 	sounds.name = "Sounds"
 	sounds.world = world
 	sounds.player = player
@@ -112,6 +116,7 @@ func _ready() -> void:
 	pause_menu.main_menu_requested.connect(_open_main_menu)
 	add_child(pause_menu)
 	workbench_menu.world = world
+	workbench_menu.builder = builder
 	workbench_menu.on_unlock = func(kit_id: int) -> String:
 		var err: String = send.call({"c": "unlock_kit", "kit": kit_id})
 		if err == "":
@@ -123,6 +128,7 @@ func _ready() -> void:
 		if err == "":
 			sounds.play_named("placing_part")
 			music_cues.play_cue("craft")
+			_equip_crafted_gear(recipe_id)
 		return err
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
@@ -199,6 +205,7 @@ func open_crafting(mode := "pocket") -> void:
 				has_anvil = true
 				has_bench = true
 	workbench_menu.world = world
+	workbench_menu.builder = builder
 	_pause_player(true)
 	workbench_menu.open_mode(mode, has_bench, has_anvil)
 
@@ -281,6 +288,7 @@ func _rebind_world(new_world: World) -> void:
 	builder.world = world
 	sounds.world = world
 	workbench_menu.world = world
+	workbench_menu.builder = builder
 	if "_grounds" in view:
 		for g: Node in view._grounds.values():
 			if is_instance_valid(g):
@@ -463,9 +471,15 @@ func _physics_process(delta: float) -> void:
 	var q_deliv: int = int(world.quarry_report().get("delivered", 0))
 	var milestone: int = int(q_deliv / 5) * 5
 	if milestone > _last_milestone and milestone > 0:
+		var first_20: bool = _last_milestone < 20 and milestone >= 20
 		_last_milestone = milestone
 		music_cues.play_cue("milestone")
-		builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
+		if first_20:
+			voices.play_2d("qm_complete")
+			builder.message = "CHARTER RANK 1! Quarry Quota Complete (20/20 Ingots) — Foreman's Top Hat earned!"
+			_equip_crafted_gear("top_hat_trophy")
+		else:
+			builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
 	var jammed := false
 	if world.revision != _jam_checked_rev or _jam_check_wait <= 0.0:
 		_jam_checked_rev = world.revision
@@ -515,6 +529,16 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
+	var in_tunnel: bool = in_cave or world.land_distance(player.position + Vector3.UP * 3.0) < 0.0
+	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):
+		AudioServer.set_bus_effect_enabled(0, _reverb_idx, in_tunnel)
+	var candle_on: bool = int(st.get("candle_cap_tier", 0)) >= 1 or (not bool(st.get("gated", false)) and str(net.look.get("hat", "")) == "miner_cap")
+	if _headlamp != null:
+		var flick: float = 1.0 + sin(Time.get_ticks_msec() * 0.011) * 0.07
+		_headlamp.visible = candle_on and not _menu_active
+		_headlamp.light_energy = 1.45 * flick
+		_headlamp_fill.visible = candle_on and not _menu_active
+		_headlamp_fill.light_energy = 0.42 * flick
 	var day_f: float = 1.0
 	if time_of_day >= 0.82 or time_of_day <= 0.16:
 		if time_of_day >= 0.82 and time_of_day <= 0.90:
@@ -566,3 +590,49 @@ func _on_peer_left(id: int) -> void:
 	if _avatars.has(id):
 		_avatars[id].queue_free()
 		_avatars.erase(id)
+
+
+func _setup_headlamp_and_reverb() -> void:
+	if player.camera != null:
+		_headlamp = SpotLight3D.new()
+		_headlamp.name = "CandleHeadlamp"
+		_headlamp.light_color = Color(1.0, 0.76, 0.40)
+		_headlamp.spot_range = 13.0
+		_headlamp.spot_angle = 48.0
+		_headlamp.position = Vector3(0.0, 0.12, -0.08)
+		_headlamp.visible = false
+		player.camera.add_child(_headlamp)
+		_headlamp_fill = OmniLight3D.new()
+		_headlamp_fill.name = "CandleHeadlampFill"
+		_headlamp_fill.light_color = Color(1.0, 0.74, 0.38)
+		_headlamp_fill.omni_range = 3.4
+		_headlamp_fill.visible = false
+		player.camera.add_child(_headlamp_fill)
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectReverb:
+			_reverb_idx = i
+			break
+	if _reverb_idx < 0:
+		var rev := AudioEffectReverb.new()
+		rev.room_size = 0.68
+		rev.damping = 0.48
+		rev.wet = 0.22
+		rev.dry = 0.92
+		AudioServer.add_bus_effect(0, rev)
+		_reverb_idx = AudioServer.get_bus_effect_count(0) - 1
+		AudioServer.set_bus_effect_enabled(0, _reverb_idx, false)
+
+
+func _equip_crafted_gear(recipe_id: String) -> void:
+	var updated := net.look.duplicate()
+	match recipe_id:
+		"candle_cap": updated["hat"] = "miner_cap"
+		"tinker_goggles": updated["eyewear"] = "goggles"
+		"pot_helmet": updated["hat"] = "pot"
+		"top_hat_trophy": updated["hat"] = "top_hat"
+		_: return
+	updated = GoblinLook.checked(updated)
+	if bool(world.stock().get("gated", false)):
+		GoblinLook.save(updated, look_path)
+	builder.set_look(updated)
+	net.wear(updated)

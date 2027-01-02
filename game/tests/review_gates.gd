@@ -419,6 +419,17 @@ static func _zero_to_factory_crafting_zoop_and_hotbar(suite: SceneTree) -> void:
 	suite.check(w.execute({"c": "zoop", "places": decks}) == "" and w.ids().size() == count_before + 4, "Zoop: places 4 decks in 1 command")
 	suite.check(w.execute({"c": "undo"}) == "" and w.ids().size() == count_before, "Zoop: 1 undo removes all 4 decks")
 
+	# Functional workwear crafting (Candle-Cap headlamp & Tinker's Goggles) conserves iron_total.
+	w.execute({"c": "gather", "scrap": sid, "kind": 0, "p": p}); sid += 1
+	w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	w.execute({"c": "craft", "recipe": "hemp_rope"})
+	w.execute({"c": "craft", "recipe": "hemp_rope"})
+	suite.check(w.execute({"c": "craft", "recipe": "candle_cap", "workbench": true}) == "" and int(w.stock().get("candle_cap_tier", 0)) == 1, "Workwear: craft Miner's Candle-Cap headlamp")
+	suite.check(w.execute({"c": "craft", "recipe": "tinker_goggles", "workbench": true}) == "" and int(w.stock().get("goggles_tier", 0)) == 1 and w.iron_total() == World.ORE, "Workwear: craft Brass Tinker's Goggles conserving iron_total == 60")
+
 	if game._creator != null:
 		game._creator.queue_free()
 		game._creator = null

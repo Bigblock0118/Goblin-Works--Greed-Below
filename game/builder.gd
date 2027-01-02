@@ -39,7 +39,14 @@ var open_workbench: Callable
 var open_crafting: Callable
 var dev_shortcuts := true
 
+const MISHAP_LOGS := [
+	"Crew #3 Log #1 (Collapsed Shaft): Clank's cousin dropped a boulder down the airshaft. Left hot soup on the brazier. Lash flint to pit-props (C) and bake timber in a Kiln before you freeze!",
+	"Crew #3 Log #2 (Quarry Rim): Two ways up this 12 m cliff—winch lift or graded belt ramp. Tried flinging ore with a catapult; dented Grizzle's cooking pot. Marsh south of the creek has copper & leak-sealing slime!",
+	"Crew #3 Log #3 (Deep Warning): DO NOT PRY OPEN THE SINKHOLE PLANKS. Loud drop-hammers wake what sleeps below 30 m. Spin spider silk into braided cable and use quiet rollers if you like keeping your boots!",
+]
+
 var build_mode := false
+var found_logs: Array[int] = []
 var hologram_locked := false
 var _locked_candidate: Dictionary = {}
 var _sweep_warning := ""
@@ -462,6 +469,7 @@ func export_session() -> Dictionary:
 		"kind": kind,
 		"quarry_time": _quarry_time,
 		"quarry_running": _quarry_running,
+		"found_logs": found_logs.duplicate(),
 	}
 
 
@@ -499,6 +507,12 @@ func restore_session(meta: Dictionary, is_gated: bool) -> void:
 		_quarry_time = maxf(0.0, float(meta["quarry_time"]))
 	if meta.has("quarry_running"):
 		_quarry_running = bool(meta["quarry_running"])
+	if meta.has("found_logs") and meta["found_logs"] is Array:
+		found_logs.clear()
+		for lv: Variant in meta["found_logs"]:
+			var li: int = int(lv)
+			if not (li in found_logs):
+				found_logs.append(li)
 
 
 func _oak_barrier_cleared() -> int:
@@ -1033,6 +1047,10 @@ func aim_text() -> String:
 		elif aimed_tag.begins_with("scrap:"):
 			var skind: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("E   Gather %s" % str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
+		elif aimed_tag.begins_with("mishap_log:"):
+			var lidx: int = int(aimed_tag.get_slice(":", 1))
+			lines.append("Crew #3 Mishap Log #%d" % (lidx + 1))
+			lines.append("E   Read & copy into Tinker's Sketchbook")
 		elif aimed_tag == "brazier":
 			lines.append("Camp Brazier")
 			lines.append("E   Wait until morning")
@@ -1589,7 +1607,10 @@ func press(code: Key, ctrl := false) -> void:
 			if build_mode and hologram_locked and not _locked_candidate.is_empty():
 				_nudge_locked_hologram(code)
 		KEY_L:
-			if link_from == 0:
+			if Input.is_physical_key_pressed(KEY_SHIFT) and aimed_id != 0:
+				link_from = 0
+				_do({"c": "unlink", "id": aimed_id}, "Disconnected.")
+			elif link_from == 0:
 				link_from = aimed_id
 			elif aimed_id == 0:
 				message = "No part there. Aim at a green part."
@@ -1665,6 +1686,13 @@ func press(code: Key, ctrl := false) -> void:
 				var sname: String = str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)])
 				_swing = 0.65
 				_do({"c": "gather", "scrap": sid, "kind": skind, "p": player.global_position}, "+1 %s! (Press C to craft)" % sname)
+			elif aimed_tag.begins_with("mishap_log:"):
+				var lidx: int = clampi(int(aimed_tag.get_slice(":", 1)), 0, MISHAP_LOGS.size() - 1)
+				if not (lidx in found_logs):
+					found_logs.append(lidx)
+				message = str(MISHAP_LOGS[lidx])
+				if voices != null:
+					hud.show_subtitle("Crew #3 Log #%d" % (lidx + 1), str(MISHAP_LOGS[lidx]))
 			elif aimed_tag.begins_with("pickup:"):
 				var item_key := aimed_tag.get_slice(":", 1)
 				_swing = 0.8

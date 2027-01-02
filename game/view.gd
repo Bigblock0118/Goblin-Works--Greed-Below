@@ -382,9 +382,11 @@ func _place_props(site_name: String) -> void:
 		_place_oak_barrier(o)
 		_place_trees(o, 0)
 		_place_yard_conifers(o)
+		_add_mishap_log(o + Vector3(14.55, 0.0, 15.8), 65.0, 0, "CREW #3 MISHAP LOG #1")
 	if site_name == "quarry":
 		_add_interactive_bench(o + Vector3(-13.2, 0.8, 15.5), 90.0)
 		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
+		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
 		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
@@ -481,6 +483,40 @@ func _add_interactive_bench(at: Vector3, yaw_deg: float) -> void:
 	lbl.pixel_size = 0.0038
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.modulate = Color(0.95, 0.80, 0.40)
+	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+	lbl.outline_size = 8
+	lbl.visibility_range_end = 10.0
+	body.add_child(lbl)
+	_scenery.add_child(body)
+
+
+func _add_mishap_log(at: Vector3, yaw_deg: float, idx: int, title_text: String) -> void:
+	var body := StaticBody3D.new()
+	body.set_meta("tag", "mishap_log:%d" % idx)
+	body.position = at
+	body.rotation_degrees.y = yaw_deg
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.65, 1.05, 0.45)
+	shape.shape = box
+	shape.position.y = 0.52
+	body.add_child(shape)
+	var post := MeshInstance3D.new()
+	post.mesh = Models.part("beam", Vector3(0.16, 0.95, 0.16))
+	post.position = Vector3(0, 0.47, 0)
+	body.add_child(post)
+	var board := MeshInstance3D.new()
+	board.mesh = Models.part("deck", Vector3(0.55, 0.08, 0.42))
+	board.position = Vector3(0, 0.95, 0.04)
+	board.rotation_degrees.x = 32.0
+	body.add_child(board)
+	var lbl := Label3D.new()
+	lbl.text = title_text + "\n[E] Read Note"
+	lbl.font = Art.ui_font()
+	lbl.position = Vector3(0, 1.32, 0)
+	lbl.pixel_size = 0.0034
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.modulate = Color(0.95, 0.85, 0.52)
 	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
 	lbl.outline_size = 8
 	lbl.visibility_range_end = 10.0
@@ -1122,8 +1158,9 @@ func _physics_process(_delta: float) -> void:
 			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
 			label.modulate = state_info[1]
 			var wrench_out: bool = builder == null or bool(builder.build_mode)
+			var has_goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or (builder != null and str(builder._current_look.get("eyewear", "")) == "goggles")
 			var urgent: bool = state_info[2]
-			label.visible = wrench_out or urgent or kind == "chest"
+			label.visible = wrench_out or has_goggles or urgent or kind == "chest"
 			label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:

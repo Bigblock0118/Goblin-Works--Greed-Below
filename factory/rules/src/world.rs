@@ -50,6 +50,9 @@ pub struct Stock {
     pub shovel_tier: i64,
     pub mallet_tier: i64,
     pub wrench_tier: i64,
+    pub candle_cap_tier: i64,
+    pub goggles_tier: i64,
+    pub pot_hat_tier: i64,
     pub unlocked: bool,
     pub gated: bool,
     pub power: bool,
@@ -106,6 +109,9 @@ impl Default for Save {
                 shovel_tier: 0,
                 mallet_tier: 0,
                 wrench_tier: 0,
+                candle_cap_tier: 0,
+                goggles_tier: 0,
+                pot_hat_tier: 0,
                 unlocked: false,
                 gated: false,
                 power: true,
@@ -414,6 +420,9 @@ impl World {
             "shovel" => s.shovel_tier,
             "mallet" => s.mallet_tier,
             "wrench" => s.wrench_tier,
+            "candle_cap" => s.candle_cap_tier,
+            "goggles" => s.goggles_tier,
+            "pot_hat" => s.pot_hat_tier,
             _ => 0,
         }
     }
@@ -426,6 +435,9 @@ impl World {
             "shovel" => s.shovel_tier = tier,
             "mallet" => s.mallet_tier = tier,
             "wrench" => s.wrench_tier = tier,
+            "candle_cap" => s.candle_cap_tier = tier,
+            "goggles" => s.goggles_tier = tier,
+            "pot_hat" => s.pot_hat_tier = tier,
             _ => {}
         }
     }
