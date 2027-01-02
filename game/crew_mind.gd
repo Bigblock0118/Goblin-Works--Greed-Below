@@ -146,7 +146,7 @@ var _busy: Dictionary = {}  # Npc id -> what it is up to: {kind, id, stage, t}
 var _rested: Dictionary = {}  # Npc id -> seconds until it will run another errand.
 var _visited: Dictionary = {}  # Part id -> seconds until it is worth another look.
 var _said_at := -10.0
-var _next: Dictionary = {}  # The caption that waits its turn: {npc, line, from, until}.
+var _next: Dictionary = {}  # The caption that waits its turn: {npc, line, from, until, urgent}.
 var _now := 0.0
 var _count := 0
 var _alarm := false
@@ -563,7 +563,7 @@ func _say(npc: Npc, line: String, heard_from: float, urgent := false) -> void:
 	npc.remark(line, 5.0)
 	if urgent:
 		_said_at = -QUIET
-	_next = {"npc": npc, "line": line, "from": heard_from, "until": _now + WAITS}
+	_next = {"npc": npc, "line": line, "from": heard_from, "until": _now + WAITS, "urgent": urgent}
 
 
 ## Captions come one at a time, and never over somebody's recorded line.
@@ -574,7 +574,7 @@ func _speak_up(player: Vector3) -> void:
 		_next = {}
 		return
 	var npc: Npc = _next.npc
-	if _now - _said_at < QUIET or voices.is_speaking() or npc.feet().distance_to(player) > _next.from:
+	if _now - _said_at < QUIET or voices.is_speaking() or not _next.urgent and not voices.has_gone_quiet() or npc.feet().distance_to(player) > _next.from:
 		return
 	_said_at = _now
 	npc.goblin.say("", 2.0 + _next.line.length() * 0.03)
