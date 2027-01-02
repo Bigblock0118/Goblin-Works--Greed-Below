@@ -5,6 +5,7 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const Cargo := preload("res://cargo.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -1305,8 +1306,8 @@ func _sync_workers() -> void:
 			gob_n.go(wp, yaw_w)
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
-				load_kind = Items.CARGO[clampi(int(wd.get("cargo", 0)), 0, Items.CARGO.size() - 1)]
-			gob_n.carry(Items.mesh(load_kind) if load_kind != "" else null)
+				load_kind = Cargo.model(int(wd.get("cargo", 0)))
+			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
 		var wkey: int = int(wid_v)
@@ -1781,13 +1782,9 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_code := int(st.get("cargo", 0))
-	if spec.k == "smelter" and cargo_code != 5:
-		cargo_code = 2
-	elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"] and cargo_code == 0:
-		cargo_code = 1
+	var cargo_kind := Cargo.model(world.out_cargo(id))
 	for travelled: float in st.belt:
-		_lay(Items.cargo(cargo_code), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
+		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
 
 
 ## A winch's rope over its pulleys to what it holds, or the rod of a ram.

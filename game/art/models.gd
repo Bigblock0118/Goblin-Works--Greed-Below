@@ -1160,7 +1160,8 @@ static func _web(kit: Shapes, size: Vector3) -> void:
 
 ## Goods on a belt.
 static func cargo(kind: String) -> Mesh:
-	return Items.mesh({"iron_ore": "ore", "quarry_rock": "stone", "spider_silk": "silk"}.get(kind, kind))
+	return Items.mesh({"iron_ore": "ore", "quarry_rock": "crushed_ore", "copper_plate": "copper_ingot", "coal_seam": "coal",
+			"spider_silk": "silk"}.get(kind, kind))
 
 
 ## One metre of belt, rope or rod along z, from the origin. Lay lengths of it end to end.

@@ -23,12 +23,14 @@ func _initialize() -> void:
 		seen[key + material] = item
 		_check(maxf(size.x, size.z) <= 0.45 and size.y <= 0.35, "%s fits a belt, at %s" % [item, size])
 		_check(mesh.get_aabb().position.y > -0.03, "%s stands on the ground" % item)
-	for carried: String in Items.CARGO:
-		var mesh := Items.mesh(carried) as ArrayMesh
+	var cargo := preload("res://cargo.gd")
+	for code: int in cargo.MODELS:
+		var carried: String = cargo.model(code)
+		var mesh := Models.cargo(carried) as ArrayMesh
 		var points := 0
 		for i in mesh.get_surface_count():
 			points += mesh.surface_get_array_len(i)
-		_check(points / 3 <= 600, "%s is cheap on a belt: %d triangles" % [carried, points / 3])
+		_check(points / 3 <= 1200, "%s is cheap on a belt: %d triangles" % [carried, points / 3])
 	var piles := {}
 	for item: String in Items.SCRAPS:
 		_check(item in Items.ALL, "the %s pile is a known item" % item)

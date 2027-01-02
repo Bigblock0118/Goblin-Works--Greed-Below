@@ -12,19 +12,12 @@ const Z := Vector3.BACK
 const ALL := ["sticks", "flint", "fiber", "pitch", "timber", "rope", "ore", "crushed_ore", "iron_ingot",
 		"charcoal", "fittings", "mechanisms", "copper_ore", "copper_ingot", "coal", "clay", "limestone",
 		"stone", "slime", "rock_oil", "raw_crystal", "crystal", "silver_ore", "silver_ingot", "steel_ingot",
-		"brass", "slag", "brick", "cut_stone", "canvas", "cable", "silk"]
-## What a belt or a goblin carries, by the cargo number the rules use.
-const CARGO := ["ore", "crushed_ore", "iron_ingot", "copper_ore", "copper_ingot", "steel_ingot",
-		"silver_ore", "silver_ingot"]
+		"brass", "slag", "brick", "cut_stone", "canvas", "cable", "silk", "planks"]
 ## The pile for each kind of scrap lying about, in the order the rules number them.
 const SCRAPS := ["sticks", "flint", "fiber", "pitch", "slime", "clay", "copper_ore", "rock_oil", "coal",
 		"limestone", "raw_crystal", "silver_ore"]
 
 static var _made: Dictionary = {}
-
-
-static func cargo(code: int) -> Mesh:
-	return mesh(CARGO[code] if code >= 0 and code < CARGO.size() else CARGO[0])
 
 
 static func mesh(item: String) -> Mesh:
@@ -63,32 +56,41 @@ static func mesh(item: String) -> Mesh:
 			"slag": _slag(kit)
 			"canvas": _canvas(kit)
 			"silk": _silk(kit)
+			"planks": _planks(kit)
 			_: push_error("No item called '%s'." % item)
 		_made[item] = kit.build()
 	return _made[item]
 
 
+## The rock of each kind of seam, and what shows bright in it.
+const VEINS := {"iron": ["iron_ore", "iron_plate"], "copper": ["copper_ore", "copper_plate"], "silver": ["charcoal", "silver"],
+		"coal": ["coal_seam", "coal_lump"], "limestone": ["limestone", "limestone"]}
+
+
 ## An endless seam where it reaches the surface: a ledge of banded rock shot through with ore,
 ## so that nobody takes it for a loose rock that will run out.
-static func outcrop() -> Mesh:
-	if not _made.has("outcrop"):
+static func outcrop(kind := "iron") -> Mesh:
+	var key := "outcrop:" + kind
+	if not _made.has(key):
 		var kit := Shapes.new(97)
+		var ore: String = VEINS.get(kind, VEINS.iron)[0]
+		var bright: String = VEINS.get(kind, VEINS.iron)[1]
 		for i in 4:
 			var y := 0.05 + i * 0.085
 			var thick := 0.026 if i % 2 == 1 else 0.06
-			var band := "iron_ore" if i % 2 == 1 else "loose_rock"
+			var band := ore if i % 2 == 1 else "loose_rock"
 			var wide := 0.62 - i * 0.11
 			kit.stone(Vector3(i * 0.05 - 0.06, y, -i * 0.035), Vector3(wide, thick, wide * 0.68), band, 0.45, 0.28,
 					Basis(Z, 0.11) * Basis(Y, i * 0.35), 3)
 		for p: Vector3 in [Vector3(0.44, 0.08, 0.28), Vector3(-0.5, 0.06, 0.18), Vector3(0.2, 0.05, 0.46),
 				Vector3(-0.3, 0.07, -0.42), Vector3(0.52, 0.05, -0.18)]:
-			_shard(kit, p, Vector3(0.11, 0.08, 0.09), "iron_ore", Basis(Y, p.x * 9.0))
-		# The bare metal catching the light.
+			_shard(kit, p, Vector3(0.11, 0.08, 0.09), ore, Basis(Y, p.x * 9.0))
+		# What is worth having, catching the light.
 		for p: Vector3 in [Vector3(0.05, 0.38, -0.1), Vector3(-0.22, 0.26, 0.1), Vector3(0.3, 0.2, 0.05),
 				Vector3(0.1, 0.17, 0.3)]:
-			_shard(kit, p, Vector3(0.07, 0.035, 0.045), "iron_plate", Basis(Vector3(1, 1, 0).normalized(), p.x * 5.0))
-		_made["outcrop"] = kit.build()
-	return _made["outcrop"]
+			_shard(kit, p, Vector3(0.07, 0.035, 0.045), bright, Basis(Vector3(1, 1, 0).normalized(), p.x * 5.0))
+		_made[key] = kit.build()
+	return _made[key]
 
 
 static func _sticks(kit: Shapes) -> void:
@@ -342,6 +344,12 @@ static func _canvas(kit: Shapes) -> void:
 	kit.bar(Vector3(-0.17, 0.012, 0.1), Vector3(0.17, 0.012, 0.1), 0.07, 0.008, Y, "canvas", 0.004)
 	for x: float in [-0.08, 0.08]:
 		kit.hoop(Vector3(x, 0.08, 0), X, 0.085, 0.018, 0.009, "rope", 14)
+
+
+static func _planks(kit: Shapes) -> void:
+	kit.bar(Vector3(-0.2, 0.02, -0.045), Vector3(0.2, 0.02, -0.045), 0.085, 0.03, Y, "oak_board", 0.004, "oak_end")
+	kit.bar(Vector3(-0.19, 0.02, 0.05), Vector3(0.21, 0.02, 0.05), 0.085, 0.03, Y, "oak_board", 0.004, "oak_end")
+	kit.bar(Vector3(-0.2, 0.052, 0.0), Vector3(0.19, 0.052, 0.02), 0.09, 0.03, Y, "oak_board", 0.004, "oak_end")
 
 
 static func _silk(kit: Shapes) -> void:
