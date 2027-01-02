@@ -512,7 +512,7 @@ func _apply_settings() -> void:
 	player.lift_comfort = bool(s.input.get("lift_comfort", true))
 	builder.dev_shortcuts = bool(s.input.get("dev_shortcuts", true))
 	if player.camera != null:
-		player.camera.fov = float(s.input.fov)
+		player.camera.fov = float(s.input.view)
 	_daylight.set_quality(str(s.video.quality))
 	var vp := get_viewport()
 	if vp != null:
