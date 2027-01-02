@@ -104,6 +104,17 @@ Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/
 
 Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds grass and loose stones. Add new land inside an area as blocks. The ground between areas comes from the lines in `trails()`, so a new road or hill there needs only its points. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
 
+## Keeping it fast
+
+The graphics card sets the frame rate, and about three in four of its draw calls are for the sun's shadows.
+
+- **Cut wide things into pieces.** A `MultiMesh` or a mesh is drawn whole or not at all, and again for each step of the shadows. [`Slices`](../game/art/slices.gd) cuts up scattered things and big surfaces without changing how they look.
+- **Share corners.** Call `index()` on a `SurfaceTool` after `generate_tangents()` and before `commit()`. Otherwise each triangle has three corners of its own.
+- **Give solid meshes a bare copy for shadows.** `Shapes.build()` does this by itself. For others, set `shadow_mesh = Shapes.shadow_of(mesh)` once every surface is in.
+- **Use few materials on one model.** Each is a draw call of its own, and up to four more in the shadows.
+- **No shadow for what is too small or too far to throw one you can see.**
+- **Measure it.** Start the game with `-- --benchmark` for frame rates, or `-- --costs` for what each effect costs, on a computer with a real graphics card.
+
 ## Adding a new material
 
 1. Check the table first. A new use of an old material is better than a new material.

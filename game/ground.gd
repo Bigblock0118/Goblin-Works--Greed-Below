@@ -13,8 +13,10 @@ const REACH := 5  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
 const FAR_STEP := 4.0  # Metres between the points of the coarse surface.
 const FAR_DROP := 0.4  # How far the coarse surface lies under the real one.
+const FAR_PIECE := 48  # Of those steps across each piece of it. Pieces out of view are not drawn.
 
 static var _far_mesh: ArrayMesh  # The untouched valley never changes, so every game shares it.
+static var _far_pieces: Array[ArrayMesh] = []
 
 var world: World
 var _chunks: Dictionary = {}  # Vector3i -> StaticBody3D, or null where there is no surface
@@ -33,16 +35,22 @@ func _init(of_world: World) -> void:
 	world = of_world
 	if _far_mesh == null:
 		_far_mesh = ArrayMesh.new()
-		var coarse := world.valley_far(FAR_STEP)
-		River.open_beds(coarse, FAR_STEP)
-		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, coarse)
+		var valley := world.valley_far(FAR_STEP)
+		River.open_beds(valley, FAR_STEP)
+		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, valley)
+		var points: PackedVector3Array = valley[Mesh.ARRAY_VERTEX]
+		var across := 1
+		while points[across].z == points[0].z:
+			across += 1
+		_far_pieces = Slices.grid(valley, across, Vector2i(FAR_PIECE, FAR_PIECE))
 	_far = Land.far_material()
-	var distance := MeshInstance3D.new()
-	distance.mesh = _far_mesh
-	distance.material_override = _far
-	distance.position.y = -FAR_DROP
-	distance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(distance)
+	for piece in _far_pieces:
+		var distance := MeshInstance3D.new()
+		distance.mesh = piece
+		distance.material_override = _far
+		distance.position.y = -FAR_DROP
+		distance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(distance)
 	add_child(Horizon.make(_far_mesh))
 
 
