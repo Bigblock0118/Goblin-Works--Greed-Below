@@ -1380,8 +1380,8 @@ static func _foliage_material(kind: String) -> ShaderMaterial:
 			mat.set_shader_parameter("shade_color", Color(0.055, 0.085, 0.052))
 			mat.set_shader_parameter("lit_color", Color(0.17, 0.22, 0.12))
 		else:
-			mat.set_shader_parameter("shade_color", Color(0.095, 0.125, 0.052))
-			mat.set_shader_parameter("lit_color", Color(0.29, 0.32, 0.13))
+			mat.set_shader_parameter("shade_color", Color(0.050, 0.072, 0.030))
+			mat.set_shader_parameter("lit_color", Color(0.215, 0.245, 0.095))
 		_made[key] = mat
 	return _made[key]
 
@@ -1441,10 +1441,10 @@ static func _sprig(kind: String) -> ImageTexture:
 					dab.call(root, end, 1.6, 0.25)
 			dab.call(Vector2(4, 128), Vector2(248, 128), 3.0, 0.2)
 		else:
-			for i in 150:
-				var at := Vector2(128, 128) + Vector2.from_angle(luck.randf() * TAU) * sqrt(luck.randf()) * 108.0
-				var along := Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(9.0, 15.0)
-				dab.call(at - along, at + along, 7.0, luck.randf_range(0.3, 1.0))
+			for i in 130:  # Small leaves with gaps of sky between them.
+				var at := Vector2(128, 128) + Vector2.from_angle(luck.randf() * TAU) * sqrt(luck.randf()) * 112.0
+				var along := Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(6.0, 11.0)
+				dab.call(at - along, at + along, 5.0, luck.randf_range(0.15, 1.0))
 		image.generate_mipmaps()
 		_made[key] = ImageTexture.create_from_image(image)
 	return _made[key]

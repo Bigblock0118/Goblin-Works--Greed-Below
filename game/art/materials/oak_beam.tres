@@ -6,7 +6,7 @@
 
 [resource]
 resource_name = "oak_beam"
-albedo_color = Color(0.95, 0.76, 0.58, 1)
+albedo_color = Color(0.66, 0.57, 0.47, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true

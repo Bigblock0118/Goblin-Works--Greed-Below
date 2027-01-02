@@ -481,7 +481,8 @@ func _place_props(site_name: String) -> void:
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
-		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
+		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
+		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
 			var ore := MeshInstance3D.new()
 			ore.mesh = Models.cargo("iron_ore")
 			ore.position = o + spot
@@ -1399,6 +1400,7 @@ func _show_ground() -> void:
 		_ground = Ground.new(world)
 		add_child(_ground)
 		_place_waysigns(_ground)
+		Works.raise(_ground, "", world.land_top)
 		_plant_valley(_ground)
 	_ground.enter(site, player.position)
 

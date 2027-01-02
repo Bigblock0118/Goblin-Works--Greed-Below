@@ -4,7 +4,15 @@ class_name Land
 
 const Geo := preload("res://geo.gd")
 
+## Where carts run inside the quarry. They only mark the ground.
+const CART_TRACKS: Array[Dictionary] = [
+	{"from": Vector3(205, 0, 33), "to": Vector3(199, 0, 18), "width": 5.0},
+	{"from": Vector3(199, 0, 18), "to": Vector3(194, 0, -6), "width": 4.5},
+	{"from": Vector3(199, 0, 18), "to": Vector3(213, 0, 11), "width": 3.5},
+]
+
 static var _made: Dictionary = {}
+static var _roads: Array[Dictionary] = []
 static var _material: ShaderMaterial
 
 
@@ -27,14 +35,40 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("metres", metres)
 		var ore := Geo.ORE_ZONE.get_center() + Vector2(Geo.origin("quarry").x, Geo.origin("quarry").z)
 		_material.set_shader_parameter("ore_zone", Vector4(ore.x, ore.y, Geo.ORE_ZONE.size.x / 2, Geo.ORE_ZONE.size.y / 2))
+		var roads := PackedVector4Array()
+		var wide := PackedFloat32Array()
+		for road in cart_roads():
+			if roads.size() < 48:
+				roads.append(Vector4(road.from.x, road.from.z, road.to.x, road.to.z))
+				wide.append(road.width)
+		_material.set_shader_parameter("road_count", roads.size())
+		roads.resize(48)
+		wide.resize(48)
+		_material.set_shader_parameter("roads", roads)
+		_material.set_shader_parameter("road_wide", wide)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 	return _material
+
+
+## Every stretch that wheels have marked: the roads and the tracks inside the quarry.
+static func cart_roads() -> Array[Dictionary]:
+	if _roads.is_empty():
+		_roads.assign(Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH) + CART_TRACKS)
+	return _roads
+
+
+## Ground kept clear of growth, in world x and z: the ore floor, and the yard's test field.
+static func trodden() -> Array[Rect2]:
+	var quarry := Geo.origin("quarry")
+	return [Rect2(Geo.ORE_ZONE.position + Vector2(quarry.x, quarry.z), Geo.ORE_ZONE.size)]
 
 
 ## The same ground for the valley seen from far off. It leaves room for the near ground.
 static func far_material() -> ShaderMaterial:
 	var far: ShaderMaterial = material().duplicate()
 	far.set_shader_parameter("ore_zone", Vector4.ZERO)
+	far.set_shader_parameter("close_up", 0.0)
+	far.set_shader_parameter("crag_size", 15.0)
 	return far
 
 

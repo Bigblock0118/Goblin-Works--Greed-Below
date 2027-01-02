@@ -16,3 +16,26 @@ window/stretch/aspect="expand"
 [physics]
 
 3d/physics_engine="Jolt Physics"
+
+[shader_globals]
+
+haze_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+haze_mist={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+haze_sun={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+haze_sun_from={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+
+[rendering]
+
+textures/default_filters/anisotropic_filtering_level=4

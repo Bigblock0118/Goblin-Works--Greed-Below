@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode diffuse_lambert;  // Burley's rim of light turns a low-lit meadow to sand.
 // Natural ground. The vertex color says how much grass, rock, gravel and earth there is,
 // and steep places lose their grass. Textures are laid on from three sides so nothing stretches.
 
@@ -37,6 +38,18 @@ uniform vec4 ore_zone = vec4(0.0);
 // Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
 uniform vec4 near_player = vec4(0.0);
 uniform vec4 near_site = vec4(0.0);
+
+// Cart roads: each runs from xy to zw, with its width in road_wide. Wheels have cut ruts in them.
+const int ROADS = 48;
+uniform vec4 roads[ROADS];
+uniform float road_wide[ROADS];
+uniform int road_count = 0;
+// 1 up close. The coarse far land has no use for ruts and pools.
+uniform float close_up = 1.0;
+// How wet the ground is, from 0 to 1.
+uniform float wet = 0.6;
+// How much larger than the scan the cliffs' big cracks are.
+uniform float crag_size = 4.7;
 
 varying vec3 spot;
 varying vec3 facing;
@@ -78,6 +91,43 @@ void layer(sampler2D albedo_map, vec3 tint, sampler2D normal_map, sampler2D orm_
 	}
 }
 
+// Rock seen from farther off: the big cracks and ledges that the fine scan is too small to show.
+void crags(vec3 sides, float amount, inout vec3 albedo, inout vec3 bump, inout float dark) {
+	vec3 p = spot / (metres.g * crag_size);
+	for (int axis = 0; axis < 3; axis++) {
+		float share = sides[axis] * amount;
+		if (share < 0.05) {
+			continue;
+		}
+		vec2 uv = axis == 0 ? vec2(p.z, -p.y * 0.8) : (axis == 1 ? p.xz : vec2(p.x, -p.y * 0.8));
+		vec2 n = texture(rock_normal, uv).rg * 2.0 - 1.0;
+		bump += (axis == 0 ? vec3(0.0, n.y, n.x) : (axis == 1 ? vec3(n.x, 0.0, -n.y) : vec3(n.x, n.y, 0.0))) * share * 1.5;
+		float deep = texture(rock_orm, uv).r;
+		float pale = dot(texture(rock_albedo, uv).rgb, vec3(0.333));
+		dark += smoothstep(0.92, 0.55, deep) * share;
+		albedo *= mix(1.0, mix(0.42, 1.42, smoothstep(0.05, 0.30, pale)), share);
+	}
+}
+
+// How far a place is to the side of the nearest road, and how far along it. Far off, x is large.
+vec3 on_road(vec2 at) {
+	vec3 best = vec3(99.0, 0.0, 4.0);
+	for (int i = 0; i < road_count; i++) {
+		vec2 run = roads[i].zw - roads[i].xy;
+		float long = length(run);
+		run /= long;
+		vec2 off = at - roads[i].xy;
+		float along = dot(off, run);
+		float side = dot(off, vec2(run.y, -run.x));
+		float past = max(max(-along, along - long), 0.0);
+		float away = length(vec2(side, past));
+		if (away < abs(best.x)) {
+			best = vec3(away * (side < 0.0 ? -1.0 : 1.0), along + float(i) * 37.0, road_wide[i]);
+		}
+	}
+	return best;
+}
+
 void fragment() {
 	vec2 off_player = abs(spot.xz - near_player.xy);
 	vec2 off_site = abs(spot.xz - near_site.xy);
@@ -95,7 +145,12 @@ void fragment() {
 	float settled = k.g * level * smoothstep(0.8, 0.92, blotch);
 	k.g -= settled;
 	k.r += settled;
-	k.a += k.r * (1.0 - level);
+	// A cliff cut through turf shows rock, not soil.
+	float sheer = smoothstep(0.62, 0.42, up.y);
+	k.g += k.r * (1.0 - level) * sheer + (k.b + k.a * smoothstep(0.1, 0.35, k.g)) * sheer;
+	k.b *= 1.0 - sheer;
+	k.a *= 1.0 - sheer * smoothstep(0.1, 0.35, kinds.g);
+	k.a += k.r * (1.0 - level) * (1.0 - sheer);
 	k.r *= level;
 	float worn = k.r * smoothstep(0.84, 0.74, blotch);
 	k.r -= worn;
@@ -111,6 +166,44 @@ void fragment() {
 		ore -= grit;
 		k.b += grit;
 	}
+	// Carts keep to the same lines and churn the road to mud.
+	float mud = 0.0;
+	float pool = 0.0;
+	vec2 rut_lean = vec2(0.0);
+	float rut = 0.0;
+	if (road_count > 0 && up.y > 0.75) {
+		vec3 road = on_road(spot.xz);
+		float half_wide = road.z * 0.5;
+		if (abs(road.x) < half_wide + 2.5) {
+			float wander = (texture(patches, vec2(road.y / 37.0, 0.3)).g - 0.85) * 3.0;
+			float edge = (blotch - 0.85) * 5.0 + (wide - 0.85) * 4.0;
+			mud = smoothstep(half_wide + 0.9, half_wide - 0.7, abs(road.x) + edge);
+			float x = road.x + wander;
+			// Two carts' worth of wheel lines, a goblin cart's width apart.
+			for (int i = 0; i < 4; i++) {
+				float line = (i < 2 ? -0.35 : 0.5) + (i % 2 == 0 ? -0.72 : 0.72) + (texture(patches, vec2(road.y / 19.0, float(i) * 0.23)).g - 0.85) * 1.1;
+				float off = (x - line) / 0.17;
+				float cut = exp(-off * off) * (i < 2 ? 1.0 : 0.65);
+				rut = max(rut, cut);
+				rut_lean.x += off * cut * 1.5;
+			}
+			rut *= mud;
+			rut_lean *= mud;
+			// Rain stands in the lowest stretches.
+			float low = smoothstep(0.875, 0.80, texture(patches, vec2(road.y / 29.0, road.x / 41.0 + 0.6)).g);
+			pool = smoothstep(0.50, 0.72, rut * 0.62 + low * 0.34 + (0.85 - blotch) * 1.3 - texture(patches, spot.xz / 1.9).b * 0.5 + 0.42) * low * mud * wet * 1.6 * close_up;
+			pool = clamp(pool, 0.0, 1.0);
+			k.a += (k.b + k.r * 0.8) * mud * 0.85;
+			k.b *= 1.0 - mud * 0.85;
+			k.r *= 1.0 - mud * 0.8;
+			// The lean runs across the road.
+			vec2 a = vec2(dFdx(road.x), dFdy(road.x));
+			vec3 sx = dFdx(spot);
+			vec3 sy = dFdy(spot);
+			vec2 across = normalize(a.x * sx.xz / max(dot(sx.xz, sx.xz), 1e-8) + a.y * sy.xz / max(dot(sy.xz, sy.xz), 1e-8) + 1e-6);
+			rut_lean = across * rut_lean.x;
+		}
+	}
 	float total = k.r + k.g + k.b + k.a + ore;
 	k /= total;
 	ore /= total;
@@ -122,16 +215,26 @@ void fragment() {
 	layer(gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
 	layer(earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
 	layer(ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	// Grey, weathered limestone: the scan's own brown is for its cracks.
 	float cliff = k.g * (1.0 - level);
+	float stone_grey = dot(albedo, vec3(0.30, 0.45, 0.25));
+	albedo = mix(albedo, vec3(stone_grey) * vec3(1.03, 1.0, 0.96), k.g * 0.82);
+	float crack = 0.0;
+	if (k.g > 0.05) {
+		crags(sides, k.g, albedo, bump, crack);
+	}
+	albedo *= 1.0 - crack * 0.55;
 	// Beds of rock: uneven, tipped and broken off, never ruled lines.
 	float along = spot.x + spot.z;
 	float warp = texture(patches, vec2(along / 23.0, spot.y / 31.0)).g * 9.0 + blotch * 2.0;
 	float bed = texture(patches, vec2(along / 67.0, (spot.y + along * 0.07 + warp * 0.9) / 7.5)).g;
 	float seam = smoothstep(0.80, 0.96, bed);
-	albedo *= mix(1.0, mix(0.80, 1.14, seam), cliff);
+	albedo *= mix(1.0, mix(0.66, 1.16, seam), cliff);
 	// Moss and turf cling in patches, thickest where the rock leans back.
+	// Seen from far off, woods darken every slope that is not sheer.
+	float woods = (1.0 - close_up) * smoothstep(0.78, 0.90, texture(patches, spot.xz / 61.0).g + up.y * 0.12) * smoothstep(0.10, 0.35, up.y) * smoothstep(8.0, 22.0, spot.y);
 	float moss = smoothstep(0.86, 0.95, texture(patches, vec2(along / 9.0, spot.y / 6.0)).g * 0.6 + texture(patches, vec2(along / 2.3, spot.y / 1.9)).g * 0.4 + up.y * 0.12);
-	albedo = mix(albedo, albedo * vec3(0.52, 0.66, 0.30), moss * k.g * 0.85);
+	albedo = mix(albedo, albedo * vec3(0.50, 0.60, 0.34), moss * k.g * 0.62);
 	// Rusty stain in places, and dark runs where water has trickled down.
 	float ochre = smoothstep(0.82, 0.96, texture(patches, vec2(along / 14.0, spot.y / 11.0)).g);
 	albedo = mix(albedo, albedo * vec3(1.12, 0.96, 0.82), ochre * cliff * 0.5);
@@ -139,12 +242,24 @@ void fragment() {
 	albedo *= 1.0 - run * cliff * 0.28;
 	// Splashed earth and scree colour at the foot.
 	float foot = cliff * (1.0 - smoothstep(0.2, 2.4, spot.y + (blotch - 0.85) * 4.0)) * step(-0.05, spot.y);
-	albedo = mix(albedo, albedo * vec3(0.92, 0.80, 0.66), foot * 0.7);
+	albedo = mix(albedo, albedo * vec3(0.80, 0.72, 0.62), foot * 0.6);
 	bump.y += (seam - 0.5) * 0.18 * cliff;
+	// Hill turf: duller and greener than the scan, browner where it is thin.
+	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
+	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
+	// Mud is dark and damp, darkest in the ruts.
+	float damp = mud * wet;
+	albedo = mix(albedo, albedo * vec3(0.66, 0.60, 0.55), damp);
+	albedo *= 1.0 - rut * 0.35;
+	bump.xz += rut_lean * (1.0 - pool) * close_up;
+	bump *= mix(1.35, 0.06, pool);
+	albedo = mix(albedo, vec3(0.035, 0.030, 0.024), pool * 0.88);
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(up + bump), 0.0)).xyz);
-	AO = orm.r;
-	// Open ground is dusty, never wet.
-	ROUGHNESS = max(orm.g, 0.8);
-	SPECULAR = 0.3;
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(mix(up, vec3(0.0, 1.0, 0.0), pool) + bump), 0.0)).xyz);
+	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.3), 1.0, pool);
+	AO_LIGHT_AFFECT = 0.25;
+	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
+	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
+	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.42, shine), 0.05, pool);
+	SPECULAR = mix(mix(mix(0.3, 0.08, k.r), 0.5, shine), 0.6, pool);
 }
