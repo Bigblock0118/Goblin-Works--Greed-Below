@@ -20,8 +20,6 @@ const MOVING := {
 }
 ## The way the miner's drill points.
 const DRILL := Vector3.DOWN
-## What the miner's spout turns about. miner_view.gd points it at whatever takes the ore.
-const SPOUT := Vector3(0, 0.34, 0)
 
 
 static func draws(kind: String) -> bool:
@@ -36,9 +34,6 @@ static func whole(kit: Worn, kind: String, size: Vector3) -> void:
 	for each: Array in MOVING.get(kind, []):
 		kit.here.origin = each[1]
 		moving(kit, kind, each[0])
-	if kind == "miner":
-		kit.here.origin = SPOUT
-		moving(kit, kind, "spout")
 	kit.here = Transform3D.IDENTITY
 
 
@@ -73,7 +68,6 @@ static func moving(kit: Worn, kind: String, piece: String) -> void:
 		"leaf": _leaf(kit)
 		"folds": _folds(kit)
 		"drill": _drill(kit)
-		"spout": _spout(kit)
 
 
 # ------------------------------------------------------------ Shared pieces
@@ -220,6 +214,13 @@ static func _trip_hammer(kit: Worn, size: Vector3) -> void:
 		_bearing(kit, Vector3(0.47, -0.2, z), Z, 0.11)
 	for x: float in [-0.14, 0.6]:
 		kit.bar(Vector3(x, low + 0.15, -0.42), Vector3(x, low + 0.15, 0.42), 0.1, 0.08, Y, "oak_beam", 0.006, "oak_end")
+	# The funnel over the helve, and the slide from it to the anvil.
+	_funnel(kit, Vector3(0.1, 0.34, 0.1), 0.1, 0.22, 0.27, 3)
+	for z: float in [-0.33, 0.33]:
+		kit.bar(Vector3(0.1, 0.22, z * 0.97), Vector3(0.1, 0.4, 0.1 + signf(z) * 0.13), 0.07, 0.06, X, "oak_beam", 0.005, "oak_end")
+	kit.bar(Vector3(0.14, 0.35, 0.18), Vector3(-0.34, -0.03, 0.2), 0.14, 0.014, Y, "iron_plate", 0.001)
+	for side: float in [-1.0, 1.0]:
+		kit.bar(Vector3(0.14, 0.375, 0.18 + side * 0.075), Vector3(-0.34, -0.005, 0.2 + side * 0.075), 0.018, 0.07, Y, "oak_board", 0.002, "oak_end")
 	# The anvil: an iron block let into a bound stump.
 	kit.turned(Vector3(-0.42, low, 0), Y, [Vector2(0, 0), Vector2(0, 0.24), Vector2(0.06, 0.225), Vector2(0.34, 0.21), Vector2(0.36, 0.19), Vector2(0.36, 0)], "oak_bark", 16, 0.012)
 	for high: float in [0.1, 0.29]:
@@ -337,18 +338,21 @@ static func _cam_hammer(kit: Worn, size: Vector3) -> void:
 		for x: float in [-0.5, 0.5]:
 			for y: float in [0.0, 0.44]:
 				kit.nut(Vector3(x, y, z + signf(z) * 0.026), Z * signf(z), 0.014)
-	# The mortar box: iron-lined boards with ore in it, and a lip at the front.
+	# The mortar box: iron-lined boards with ore in it.
 	kit.bar(Vector3(-0.42, low + 0.33, 0.02), Vector3(0.42, low + 0.33, 0.02), 0.36, 0.07, Y, "iron_plate", 0.002)
 	for z: float in [-0.17, 0.21]:
 		kit.bar(Vector3(-0.43, low + (0.44 if z < 0 else 0.4), z), Vector3(0.43, low + (0.44 if z < 0 else 0.4), z), 0.035, 0.24 if z < 0 else 0.15, Y, "oak_board", 0.004, "oak_end")
 	kit.strap(Vector3(-0.42, low + 0.42, 0.232), Vector3(0.42, low + 0.42, 0.232), 0.045, Z, 5)
-	kit.bar(Vector3(-0.3, low + 0.33, 0.24), Vector3(0.3, low + 0.33, 0.24), 0.02, 0.06, Y, "iron_plate", 0.0)
-	kit.bar(Vector3(0, low + 0.34, 0.22), Vector3(0, low + 0.2, 0.55), 0.5, 0.025, Vector3(0, 1, 0.4), "iron_plate", 0.002)
-	for i in 34:
+	# The funnel at the back, held up by the cap's posts, and the slide from it into the box.
+	_funnel(kit, Vector3(0, 0.48, -0.45), 0.09, 0.17, 0.3, 2)
+	for x: float in [-1.0, 1.0]:
+		kit.bar(Vector3(x * 0.46, 0.26, -0.33), Vector3(x * 0.12, 0.56, -0.45), 0.06, 0.05, Z, "oak_beam", 0.005, "oak_end")
+		kit.bar(Vector3(x * 0.1, 0.5, -0.49), Vector3(x * 0.1, -0.2, -0.24), 0.02, 0.1, Z, "oak_board", 0.002)
+	kit.bar(Vector3(0, 0.5, -0.52), Vector3(0, -0.22, -0.26), 0.19, 0.016, Z, "iron_plate", 0.001)
+	for i in 22:
 		var f := kit._luck.randf()
 		var big := kit._luck.randf_range(0.016, 0.036)
-		var inside := i < 22
-		var at := Vector3(kit._luck.randf_range(-0.38, 0.38), low + 0.38, kit._luck.randf_range(-0.12, 0.17)) if inside else Vector3(kit._luck.randf_range(-0.21, 0.21), low + lerpf(0.35, 0.225, f), lerpf(0.25, 0.53, f))
+		var at := Vector3(kit._luck.randf_range(-0.38, 0.38), low + 0.38, kit._luck.randf_range(-0.12, 0.17))
 		kit.stone(at, Vector3(big, big * 0.7, big * 0.85), "iron_ore" if i % 3 == 0 else "loose_rock", 0.35, 0.22, Basis.from_euler(Vector3(f * 9, f * 31, f * 17)), 2)
 
 
@@ -393,16 +397,8 @@ static func _crushing_rollers(kit: Worn, size: Vector3) -> void:
 			kit.nut(Vector3(x * 0.9 + signf(x) * 0.016, 0.08, z * 1.5), X * signf(x), 0.014)
 	for z: float in [-0.37, 0.37]:
 		kit.bar(Vector3(-0.6, 0.23, z), Vector3(0.6, 0.23, z), 0.09, 0.09, Y, "oak_beam", 0.007, "oak_end")
-		kit.bar(Vector3(-0.58, low + 0.16, z * 1.2), Vector3(0.58, low + 0.16, z * 1.2), 0.1, 0.09, Y, "oak_beam", 0.007, "oak_end")
+		kit.bar(Vector3(-0.58, low + 0.1, z * 1.2), Vector3(0.58, low + 0.1, z * 1.2), 0.1, 0.09, Y, "oak_beam", 0.007, "oak_end")
 	_funnel(kit, Vector3(0, 0.2, 0), 0.31, 0.5, 0.33, 5)
-	# The apron in front, with crushed ore on it.
-	kit.bar(Vector3(0, -0.27, -0.25), Vector3(0, low + 0.14, 0.57), 0.76, 0.03, Vector3(0, 1, 0.3), "iron_plate", 0.002)
-	for x: float in [-0.39, 0.39]:
-		kit.bar(Vector3(x, -0.22, -0.25), Vector3(x, low + 0.19, 0.58), 0.13, 0.03, X, "oak_board", 0.004, "oak_end")
-	for i in 36:
-		var f := kit._luck.randf()
-		var big := kit._luck.randf_range(0.014, 0.034)
-		kit.stone(Vector3(kit._luck.randf_range(-0.33, 0.33), lerpf(-0.245, low + 0.165, f) + big * 0.4, lerpf(-0.22, 0.55, f)), Vector3(big, big * 0.7, big * 0.85), "iron_ore" if i % 3 == 0 else "loose_rock", 0.35, 0.22, Basis.from_euler(Vector3(f * 9, f * 31, f * 17)), 2)
 
 
 static func _roller(kit: Worn, back: bool) -> void:
@@ -424,18 +420,16 @@ static func _hopper(kit: Worn, size: Vector3) -> void:
 	for x: float in [-0.35, 0.35]:
 		for z: float in [-0.35, 0.35]:
 			_post(kit, Vector3(x * 1.08, low, z * 1.08), Vector3(x * 0.96, 0.16, z * 0.96), 0.08)
-		kit.bar(Vector3(x * 1.05, low + 0.14, -0.4), Vector3(x * 1.05, low + 0.14, 0.4), 0.06, 0.06, Y, "oak_beam", 0.005, "oak_end")
+		kit.bar(Vector3(x * 1.05, low + 0.05, -0.4), Vector3(x * 1.05, low + 0.05, 0.4), 0.06, 0.06, Y, "oak_beam", 0.005, "oak_end")
 	for z: float in [-0.35, 0.35]:
 		kit.bar(Vector3(-0.41, 0.1, z), Vector3(0.41, 0.1, z), 0.065, 0.075, Y, "oak_beam", 0.005, "oak_end")
 		for x: float in [-0.35, 0.35]:
 			kit.nut(Vector3(x, 0.1, z + signf(z) * 0.034), Z * signf(z), 0.014)
 	_funnel(kit, Vector3(0, -0.16, 0), 0.13, 0.39, 0.54, 4)
-	# The iron throat, with a slide to shut it.
+	# The iron throat.
 	for side in 4:
 		var turn := Basis(Y, side * PI / 2)
-		kit.bar(turn * Vector3(-0.14, -0.22, 0.135), turn * Vector3(0.14, -0.22, 0.135), 0.014, 0.15, Y, "iron_plate", 0.0)
-	kit.bar(Vector3(0, -0.24, -0.1), Vector3(0, -0.24, 0.3), 0.22, 0.012, Y, "iron_bar", 0.0)
-	kit.pipe(Vector3(-0.07, -0.24, 0.3), Vector3(0.07, -0.24, 0.3), 0.014, "iron_bar", 8)
+		kit.bar(turn * Vector3(-0.14, -0.18, 0.135), turn * Vector3(0.14, -0.18, 0.135), 0.014, 0.08, Y, "iron_plate", 0.0)
 
 
 ## Read from the ground up: the auger goes into the ore, a belt turns it by any of the four axle ends,
@@ -500,10 +494,8 @@ static func _drill(kit: Worn) -> void:
 		kit.bar(from, to, far_a * 0.62, 0.014, DRILL, "iron_bar", 0.0)
 
 
-## The hood on top of the pipe and the chute that ore slides down, along -z. Goblins paint the mouth of
-## whatever lets things out red, so that the way out of a machine shows from far off.
-static func _spout(kit: Worn) -> void:
-	# An open-fronted hood throws what comes up the pipe into the chute.
+## The hood on top of the pipe, which throws what comes up into the chute.
+static func hood(kit: Worn) -> void:
 	for x: float in [-1.0, 1.0]:
 		kit.bar(Vector3(x * 0.135, 0.04, 0.13), Vector3(x * 0.135, 0.04, -0.1), 0.014, 0.2, Y, "iron_plate", 0.001)
 		for z: float in [-0.06, 0.1]:
@@ -511,17 +503,6 @@ static func _spout(kit: Worn) -> void:
 	kit.bar(Vector3(-0.14, 0.04, 0.135), Vector3(0.14, 0.04, 0.135), 0.014, 0.2, Y, "iron_plate", 0.001)
 	kit.bar(Vector3(0, 0.145, 0.15), Vector3(0, 0.118, -0.14), 0.31, 0.016, Y, "copper_plate", 0.001)
 	kit.turned(Vector3(0, -0.085, 0), Y, [Vector2(0, 0.1), Vector2(0, 0.15), Vector2(0.03, 0.155), Vector2(0.04, 0.1)], "iron_plate", 22, 0.002)
-	# The chute.
-	var back := Vector3(0, -0.02, 0.0)
-	var lip := Vector3(0, -0.19, -0.475)
-	kit.bar(back, lip, 0.28, 0.018, Y, "iron_plate", 0.001)
-	for x: float in [-1.0, 1.0]:
-		var aside := X * x * 0.15
-		kit.bar(back + aside + Y * 0.045 - Z * 0.08, lip + aside + Y * 0.045, 0.026, 0.12, Y, "oak_board", 0.003, "oak_end")
-		kit.bar(back.lerp(lip, 0.66) + aside * 1.01 + Y * 0.047, lip + aside * 1.01 + Y * 0.047 - Z * 0.004, 0.032, 0.126, Y, "goblin_red_wood", 0.002)
-		for f: float in [0.3, 0.6]:
-			kit.nut(back.lerp(lip, f) + aside + X * x * 0.014 + Y * 0.045, X * x, 0.012)
-	kit.bar(Vector3(-0.155, -0.2, -0.47), Vector3(0.155, -0.2, -0.47), 0.022, 0.03, Y, "goblin_red_wood", 0.002)
 
 
 # ------------------------------------------------------------ Power and heat
@@ -545,6 +526,8 @@ static func _steam_engine(kit: Worn, size: Vector3) -> void:
 		for z: float in [-0.44, 0.44]:
 			kit.bar(Vector3(x, low + 0.08, z), Vector3(x, low + 0.49, z), 0.05, 0.05, X, "iron_bar", 0.001)
 	kit.bar(Vector3(-0.7, low + 0.49, 0), Vector3(0.15, low + 0.49, 0), 0.94, 0.035, Y, "iron_plate", 0.002)
+	# The coal box at the back, which feeds the fire.
+	_funnel(kit, Vector3(-0.28, low + 0.5, -0.47), 0.09, 0.14, 0.62, 2)
 	# Its mouth, with a fire behind the grate and the door swung open.
 	kit.soot = 0.9
 	kit.bar(Vector3(-0.42, low + 0.24, 0.402), Vector3(-0.14, low + 0.24, 0.402), 0.01, 0.26, Y, "iron_plate", 0.0)
@@ -643,6 +626,9 @@ static func _blast_furnace(kit: Worn, size: Vector3) -> void:
 		kit.soot = 0.75
 		var out := Vector3(sin(angle), 0, cos(angle))
 		kit.bar(out * 0.235 + Y * (low + 1.748), out * 0.4 + Y * (low + 1.748), 0.125, 0.09, Y, "furnace_brick", 0.006)
+	# The funnel it is filled by.
+	kit.soot = 0.5
+	_funnel(kit, Vector3(0, low + 1.76, 0), 0.27, 0.36, 0.17, 4)
 	# The tapping arch: a ring of brick, a clay breast with the fire showing, and a sand channel.
 	for side: float in [-1.0, 1.0]:
 		for i in 4:
