@@ -101,6 +101,7 @@ var _current_look: Dictionary = GoblinLook.plain()
 var _hand_tool := MeshInstance3D.new()
 var _hand_kind := ""
 var _swing := 0.0
+var _overshoot := 0.0  # 1 as a dig or fill lands, then down to 0: the hands slip a little too far.
 var _pending_tool := ""
 var _pending_fired := false
 var _bob := 0.0
@@ -422,13 +423,15 @@ func _targets() -> Array:
 	return Array(world.assembly(aimed_id))
 
 
-func _do(command: Dictionary, done := "") -> void:
+## True unless it was refused. A guest hears about the host's refusal later.
+func _do(command: Dictionary, done := "") -> bool:
 	var result: String = send.call(command)
 	if result != "" and (result.contains("Bedrock") or result.contains("Valley wall")):
 		_spawn_debris(hit_point, hit_normal, 10, true)
 		if player != null and player.has_method("add_kick"):
 			player.add_kick(3.2, 0.035)
 	message = result if result != "" else done
+	return result == ""
 
 
 func _on_land() -> bool:
@@ -632,7 +635,8 @@ func _execute_tool_impact(action: String) -> void:
 				if player.has_method("add_kick"):
 					player.add_kick(feel_ore.kick, feel_ore.shake)
 				_spawn_debris(hit_point, hit_normal, 8, true)
-				_do({"c": "mine_vein", "p": hit_point}, "+1 Iron Ore! Feed it into the Crusher (E)!")
+				if _do({"c": "mine_vein", "p": hit_point}, "+1 Iron Ore! Feed it into the Crusher (E)!"):
+					_overshoot = 1.0
 				return
 			if not _on_land():
 				return
@@ -646,7 +650,8 @@ func _execute_tool_impact(action: String) -> void:
 			if player.has_method("add_kick"):
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 8, true)
-			_do({"c": "dig", "p": hit_point, "size": dig_size})
+			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
+				_overshoot = 1.0
 			if tutorial_step == 1 and player.position.z < 9.5:
 				tutorial_step = 2
 		"fill":
@@ -662,7 +667,8 @@ func _execute_tool_impact(action: String) -> void:
 			if player.has_method("add_kick"):
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 6, false)
-			_do({"c": "dig", "p": hit_point, "size": dig_size})
+			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
+				_overshoot = 1.0
 			if tutorial_step == 3:
 				tutorial_step = 4
 		"fill_place":
@@ -672,7 +678,8 @@ func _execute_tool_impact(action: String) -> void:
 			if player.has_method("add_kick"):
 				player.add_kick(feel.kick, feel.shake)
 			_spawn_debris(hit_point, hit_normal, 6, false)
-			_do({"c": "fill", "p": hit_point, "size": dig_size})
+			if _do({"c": "fill", "p": hit_point, "size": dig_size}):
+				_overshoot = 1.0
 			if tutorial_step == 3:
 				tutorial_step = 4
 		"axe":
@@ -1370,6 +1377,10 @@ func _update_hand_tool(delta: float) -> void:
 			sw_z = lerpf(-0.15, 0.0, rec)
 			sw_pitch = lerpf(-68.0, 0.0, rec)
 
+	# The hands carry on past the strike and come back. Only the arms move, never the view.
+	_overshoot = maxf(0.0, _overshoot - delta * 3.4)
+	var slip := sin(_overshoot * PI)
+
 	var look: Vector2 = player.look_delta if "look_delta" in player else Vector2.ZERO
 	var lag := float(feel.lag)
 	var target_lag := Vector2(clampf(-look.x * 0.0012 * lag, -0.045, 0.045), clampf(look.y * 0.0010 * lag, -0.045, 0.045))
@@ -1384,9 +1395,9 @@ func _update_hand_tool(delta: float) -> void:
 		var bob_s: float = sin(_bob) * 0.04
 		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + bob_s, -0.35 + _arm_lag.x * 1.5, -0.68))
 		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5, 0.22, 0.16))
-		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20, 0.05, 0.0))
+		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22, 0.05, slip * 0.38))
 		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - bob_s, 0.35 + _arm_lag.x * 1.4, 0.68))
-		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10, -0.22, -0.16))
+		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35, -0.22 - slip * 0.2, -0.16))
 		_pose_arm_bone(sk, "left_hand", Vector3(0.10, -0.08, 0.0))
 
 
