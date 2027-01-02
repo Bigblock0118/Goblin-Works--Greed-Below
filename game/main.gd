@@ -19,6 +19,7 @@ const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
+const Insects := preload("res://wildlife/insects.gd")
 const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
@@ -39,6 +40,7 @@ var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
 var driving := Driving.new()
 var birds := Birds.new()
+var insects := Insects.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -54,6 +56,7 @@ var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
 var look_path := GoblinLook.SAVE
+var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and Continue loads.
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
@@ -122,6 +125,9 @@ func _ready() -> void:
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
+	insects.name = "Insects"
+	insects.game = self
+	add_child(insects)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
@@ -257,8 +263,10 @@ func _ensure_menu_cam() -> Camera3D:
 
 func _open_main_menu() -> void:
 	_menu_active = true
-	player.position = Geo.origin("quarry") + Vector3(0.0, 0.1, 12.0)
-	player.velocity = Vector3.ZERO
+	# The menu looks at the quarry. The player stays put, so that a save made now keeps their place,
+	# and holds still, since the ground under them may not be shown.
+	view.look_from = Geo.origin("quarry") + Vector3(0.0, 0.1, 12.0)
+	player.set_physics_process(false)
 	if view.has_method("refresh"):
 		view.refresh()
 	_ensure_menu_cam().current = true
@@ -270,6 +278,9 @@ func _open_main_menu() -> void:
 func _leave_menu_to_player() -> void:
 	_menu_active = false
 	_started_game = true
+	view.look_from = Vector3.INF
+	view.refresh()  # The ground has to be there before the player can fall.
+	player.set_physics_process(true)
 	main_menu.close()
 	if _menu_cam != null:
 		_menu_cam.current = false
@@ -344,26 +355,55 @@ func _rebind_world(new_world: World) -> void:
 
 
 func _continue_game() -> void:
-	_skip_next_ingot_bark = true
-	world.save_path = "user://goblinworks.json"
-	if world.load_game():
-		_leave_menu_to_player()
+	if _load_game(campaign_path, world.load_game):
 		builder.message = "Welcome back!"
 	else:
-		_begin(start_new_game)
+		_offer_recovery("Your saved campaign could not be loaded. Nothing has been changed.")
+
+
+## Loads into the world, from the menu. If it fails, the game saves where it did before.
+func _load_game(path: String, load_it: Callable) -> bool:
+	_skip_next_ingot_bark = true
+	var before := world.save_path
+	world.save_path = path
+	if not load_it.call():
+		world.save_path = before
+		return false
+	_leave_menu_to_player()
+	return true
+
+
+func _offer_recovery(why: String) -> void:
+	main_menu.ask("Continue", why, [
+		["Try Again", _continue_game],
+		["Restore Backup", _restore_backup, FileAccess.file_exists(campaign_path + ".bak")],
+		["Cancel"]])
+
+
+func _restore_backup() -> void:
+	if not _load_game(campaign_path, world.load_backup):
+		_offer_recovery("The backup could not be loaded either. Nothing has been changed.")
+		return
+	builder.message = "Restored the backup. Save to keep it."
+	# The next save replaces the damaged file, so keep a copy in case it can be repaired.
+	if FileAccess.file_exists(campaign_path) and DirAccess.copy_absolute(campaign_path, campaign_path + ".damaged") != OK:
+		builder.message = "Restored the backup, but could not keep a copy of the damaged file."
 
 
 func _load_slot(path: String) -> void:
-	_skip_next_ingot_bark = true
-	world.save_path = path
-	if world.load_game():
-		_leave_menu_to_player()
+	if _load_game(path, world.load_game):
 		builder.message = "Loaded save slot."
+	else:
+		main_menu.report("Could not load that slot. Nothing has been changed.")
 
 
+## A slot is a copy. The game goes on saving where it did.
 func _save_slot(path: String) -> void:
+	var before := world.save_path
 	world.save_path = path
-	world.save_game()
+	var saved := world.save_game()
+	world.save_path = before
+	main_menu.report("Saved to the slot." if saved else "Could not save to that slot.")
 
 
 ## Starting a game from the menu: set it up, then make its goblin before playing.
@@ -375,7 +415,7 @@ func _begin(setup: Callable) -> void:
 func start_new_game() -> void:
 	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
-	world.save_path = "user://goblinworks.json"
+	world.save_path = campaign_path
 	world.execute({"c": "start_campaign"})
 	_last_iron = 0
 	_last_raw_ore = 0
@@ -621,9 +661,10 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.position = qo + Vector3(11.0 + sin(t) * 3.5, 15.5 + cos(t * 0.7) * 0.9, 19.0 + cos(t) * 2.5)
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
-	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
-	in_cave = in_cave or player.position.y < world.land_top(player.position.x, player.position.z) - 4.0
-	var in_tunnel: bool = in_cave or world.land_distance(player.position + Vector3.UP * 3.0) < 0.0
+	var eye := view.eye()
+	var in_cave := Geo.site_at(eye) == "yard" and eye.x >= 12.5 and eye.x <= 20.5 and eye.z >= 10.6 and eye.z <= 20.5 and eye.y < 3.0
+	in_cave = in_cave or eye.y < world.land_top(eye.x, eye.z) - 4.0
+	var in_tunnel: bool = in_cave or world.land_distance(eye + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):
 		AudioServer.set_bus_effect_enabled(0, _reverb_idx, in_tunnel)
 	var candle_on: bool = int(st.get("candle_cap_tier", 0)) >= 1 or (not bool(st.get("gated", false)) and str(net.look.get("hat", "")) == "miner_cap")

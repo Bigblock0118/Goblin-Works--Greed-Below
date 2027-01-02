@@ -1,34 +1,39 @@
 shader_type spatial;
-render_mode cull_disabled;
-// Wind-swayed cards of leaves and needles, cut out by a drawn spray.
-// COLOR.r is branch flexibility (0 at trunk, 1 at outer tips).
-// COLOR.g varies shading per card.
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+// Sprays of needles and leaves, cut out by their outline and moved by the wind.
+// COLOR.r is how far a point bends, COLOR.g varies the tone from spray to spray, and COLOR.b is
+// how deep inside the crown it lies.
 
-uniform sampler2D sprig : filter_linear_mipmap, repeat_disable;
-uniform vec3 shade_color : source_color = vec3(0.11, 0.21, 0.09);
-uniform vec3 lit_color : source_color = vec3(0.28, 0.39, 0.16);
-uniform float scissor_cut = 0.5;
+uniform sampler2D spray : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float sway = 1.0;
 
 void vertex() {
 	vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float gust = sin(TIME * 1.45 + world_pos.x * 0.45 + world_pos.z * 0.38)
 		+ sin(TIME * 2.8 + world_pos.y * 0.7 + world_pos.x * 1.1) * 0.35;
-	float flex = COLOR.r * COLOR.r;
-	VERTEX.x += gust * 0.055 * flex;
+	float flex = COLOR.r * COLOR.r * sway;
+	VERTEX.x += gust * 0.045 * flex;
 	VERTEX.z += gust * 0.025 * flex;
 }
 
 void fragment() {
-	vec4 spray = texture(sprig, UV);
-	// Far off, the small mips fade the needles away, so give them their weight back.
-	vec2 spread = fwidth(UV * 256.0);
-	ALPHA = spray.a * (1.0 + max(0.0, log2(max(spread.x, spread.y))) * 0.3);
-	ALPHA_SCISSOR_THRESHOLD = scissor_cut;
-
-	float sun_mix = clamp(COLOR.r * 0.4 + spray.r * 0.65, 0.0, 1.0);
-	ALBEDO = mix(shade_color, lit_color, sun_mix) * mix(0.82, 1.16, COLOR.g);
-	ROUGHNESS = 0.86;
-	SPECULAR = 0.18;
-	BACKLIGHT = vec3(0.10, 0.12, 0.04);
+	vec4 leaf = texture(spray, UV);
+	// Far off, the small mips fade thin needles away, so give them their weight back.
+	vec2 spread = fwidth(UV * vec2(textureSize(spray, 0)));
+	ALPHA = leaf.a * (1.0 + max(0.0, log2(max(spread.x, spread.y))) * 0.25);
+	ALPHA_SCISSOR_THRESHOLD = 0.45;
+	float deep = COLOR.b;
+	ALBEDO = leaf.rgb * tint * mix(0.80, 1.15, COLOR.g) * mix(1.0, 0.5, deep);
+	NORMAL_MAP = texture(bumps, UV).rgb;
+	NORMAL_MAP_DEPTH = 0.8;
+	ROUGHNESS = 0.6;  // How far the light wraps around a spray.
+	// A little sun comes through the young tips.
+	SPECULAR = 0.0;
+	BACKLIGHT = leaf.rgb * tint * 0.35 * (1.0 - deep);
+	AO = 1.0 - deep * 0.4;
+	AO_LIGHT_AFFECT = 0.2;
+	// Both sides of a spray are lit as the outside of the crown.
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 }

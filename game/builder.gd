@@ -65,6 +65,7 @@ var fire: Callable  # Uses the weapon in hand. True if it did something.
 var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
 var interact: Callable  # E on something to do with creatures. True if it did it.
 var dev_shortcuts := true
+var debug_run := OS.is_debug_build()  # False in the released game.
 
 const MISHAP_LOGS := [
 	"Crew #3 Log #1 (Collapsed Shaft): Clank's cousin dropped a boulder down the airshaft. Left hot soup on the brazier. Lash flint to pit-props (C) and bake timber in a Kiln before you freeze!",
@@ -2072,14 +2073,14 @@ func press(code: Key, ctrl := false) -> void:
 			dig_size = clampf(dig_size + (-0.25 if code == KEY_COMMA else 0.25), 0.5, 2.5)
 			message = "Digging %.1f m wide." % (dig_size * 2.0)
 		KEY_F1, KEY_F2, KEY_F3:
-			if not dev_shortcuts and bool(world.stock().get("gated", false)):
-				message = "Dev shortcuts disabled in Settings."
+			if _dev_off():
+				message = "Developer shortcuts are off in this campaign."
 				return
 			player.position = Geo.SPAWNS[code - KEY_F1]
 			player.velocity = Vector3.ZERO
 		KEY_F4:
-			if not dev_shortcuts and bool(world.stock().get("gated", false)):
-				message = "Dev shortcuts disabled in Settings."
+			if _dev_off():
+				message = "Developer shortcuts are off in this campaign."
 				return
 			_do({"c": "reset_test"}, "Quarry test stock reset.")
 			if message == "Quarry test stock reset.":
@@ -2091,13 +2092,18 @@ func press(code: Key, ctrl := false) -> void:
 			message = "Load & Bottleneck Inspector: %s" % ("ON" if inspector_mode else "OFF")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6:
-			if not dev_shortcuts and bool(world.stock().get("gated", false)):
-				message = "Dev shortcuts disabled in Settings."
+			if _dev_off():
+				message = "Developer shortcuts are off in this campaign."
 				return
 			if bool(world.stock().get("gated", false)):
 				message = "Examples (F6) are only available in Free-Build Sandbox mode."
 				return
 			_do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
+
+
+## A campaign only has them in a debug run, and then only if Settings leaves them on.
+func _dev_off() -> bool:
+	return bool(world.stock().get("gated", false)) and not (dev_shortcuts and debug_run)
 
 
 func _sync_tools_from_stock(stock: Dictionary) -> void:
