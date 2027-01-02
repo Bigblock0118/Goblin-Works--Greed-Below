@@ -18,6 +18,8 @@ On Linux, run `factory/build.sh`. The first build takes a few minutes and later 
 
 After pulling new scripts or art, open `game/` in the Godot editor once, or run `godot --headless --path game --import` from the repo folder, before you run the game or its tests. Otherwise Godot can stop with errors such as "Models not declared".
 
+On a fresh Linux container, `sh tools/cloud-setup.sh` installs Godot and a software Vulkan driver, then builds the library. Claude Code cloud sessions run it by themselves (`.claude/settings.json`).
+
 ## What is where
 
 - `rules/` holds the rules, with no Godot code in them. Start at `world.rs` (the list of machines), then `commands.rs` (what players can do) and `simulate.rs` (what happens as time passes). Sizes, costs and settings are in `parts.rs`.
