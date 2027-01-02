@@ -6,7 +6,8 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
+use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, market, meters::Doing, orders, parts::*, porters,
+    unlocks::{self, Deed, unlock}};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -43,7 +44,11 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Op
         kits.insert(part.kind.kit());
     }
     kits.remove(&0);
-    let paid = kits.iter().filter_map(|&kit| kit_cost(kit)).fold((0, 0), |sum, kit| (sum.0 + kit.0, sum.1 + kit.1));
+    let mut paid = VarDictionary::new();
+    for &(good, count) in kits.iter().filter_map(|&kit| unlock(kit)).flat_map(|unlock| unlock.goods) {
+        let so_far = paid.get(good).and_then(|n| n.try_to::<i64>().ok()).unwrap_or(0);
+        paid.set(good, so_far + count);
+    }
     vdict! {
         "parts" => count,
         "timber" => cost.timber,
@@ -53,8 +58,7 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Op
         "mechanisms" => cost.mechanisms,
         "frames" => cost.frames,
         "kits" => &kits.into_iter().collect::<Array<i64>>(),
-        "kit_timber" => paid.0,
-        "kit_iron" => paid.1,
+        "kit_goods" => &paid,
         "stronger" => stronger,
     }
 }
@@ -346,6 +350,54 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// What can be sold and bought, or {} until buyers come: {coin, offers: [{offer, buyer, good, price, full,
+    /// have, always (or null if belts don't carry it)}], supplies: [{what, count, price}], hire (the
+    /// price of room for one more goblin, or 0 if nobody is left)}. See rules/src/market.rs.
+    #[func]
+    fn market(&self) -> VarDictionary {
+        let world = &self.world;
+        if !world.orders_open() {
+            return VarDictionary::new();
+        }
+        let offers = market::OFFERS.iter().enumerate().map(|(i, offer)| {
+            let always = if offer.cargo < 0 { Variant::nil() } else { world.sells_always(i).to_variant() };
+            vdict! { "offer" => i as i64, "buyer" => offer.buyer, "good" => offer.good, "price" => world.price(i),
+            "full" => offer.coin, "have" => world.good_left(offer.good), "always" => &always }
+        });
+        let supplies = market::SUPPLIES.iter().map(|&(what, count, price)| {
+            vdict! { "what" => what, "count" => count, "price" => price }
+        });
+        let hire = if world.save().stock.hired < market::HIRES { world.hire_price() } else { 0 };
+        vdict! { "coin" => world.save().stock.coin, "offers" => &offers.collect::<Array<VarDictionary>>(),
+        "supplies" => &supplies.collect::<Array<VarDictionary>>(), "hire" => hire }
+    }
+
+    /// What each group of machines asks for: {kit, open, goods: [[good, needed, had]], deed, done, needed}.
+    /// `deed` is "" if it only wants goods. See rules/src/unlocks.rs, and game/unlocks.gd for the words.
+    #[func]
+    fn unlocks(&self) -> Array<VarDictionary> {
+        let world = &self.world;
+        let tell = |unlock: &unlocks::Unlock| {
+            let goods: VarArray = unlock
+                .goods
+                .iter()
+                .map(|&(good, count)| varray![good, count, world.unlock_has(good)].to_variant())
+                .collect();
+            let (done, needed) = unlock.deed.map_or((0, 0), |deed| world.deed_done(deed));
+            let deed = match unlock.deed {
+                None => "",
+                Some(Deed::PickUp(_)) => "pick_up",
+                Some(Deed::CrushAlone(_)) => "crush_alone",
+                Some(Deed::Deliver(_)) => "deliver",
+                Some(Deed::Orders(_)) => "orders",
+                Some(Deed::Order(_)) => "order",
+            };
+            vdict! { "kit" => unlock.kit, "open" => world.kit_unlocked(unlock.kit), "goods" => &goods,
+            "deed" => deed, "done" => done, "needed" => needed }
+        };
+        unlocks::UNLOCKS.iter().map(tell).collect()
     }
 
     /// Every order: {id, done, active, wants: [[cargo, count, had so far]], crew, cables, steel}.

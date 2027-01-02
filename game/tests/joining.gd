@@ -73,8 +73,8 @@ static func _old_save(t: SceneTree) -> void:
 	old.merge({"wood": 50, "fittings": 20, "frames": 2}, true)
 	w.restore(old)
 	var at := Geo.origin("quarry") + Vector3(0, 0, 4)
-	for kit in 5:
-		old.kits[str(kit + 1)] = true
+	for kit: int in preload("res://unlocks.gd").GROUPS:
+		old.kits[str(kit)] = true
 	w.restore(old)
 	var rails_say := ""
 	for x: float in [0.0, 2.0]:

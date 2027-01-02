@@ -29,18 +29,6 @@ pub const FLIP: f64 = 4.0;
 pub const SILK_COST: i64 = 6;
 pub const IRON_COST: i64 = 5;
 
-/// Cost of an Act 1 Camp Workbench machine kit as (timber, iron ingots).
-pub fn kit_cost(kit: i64) -> Option<(i64, i64)> {
-    match kit {
-        1 => Some((6, 1)),
-        2 => Some((8, 2)),
-        3 => Some((8, 2)),
-        4 => Some((10, 3)),
-        5 => Some((6, 2)),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PartCost {
     pub timber: i64,
@@ -453,12 +441,15 @@ impl Kind {
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron | FlapGate => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
-            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock
-            | Hauler => 2,
-            Gear | Bevel | Shaft | Joint | TripHammer | JoiningBench | CamHammer | CrushingRollers | Bellows
-            | BlastFurnace => 3,
+            Winch | Sheave | Ram | Tipper | Pump | WaterPipe => 2,
+            Gear | Bevel | Shaft | Joint | TripHammer | JoiningBench | CamHammer | CrushingRollers
+            | Bellows => 3,
             Miner => 4,
-            Lever | Trip | Governor | Linkage | Timer | RunicRelay => 5,
+            Lever | Trip | Governor | Linkage | Timer => 5,
+            SteamEngine => 6,
+            Rail | Cart | Dock | Hauler => 7,
+            BlastFurnace => 8,
+            RunicRelay => 9,
         }
     }
 

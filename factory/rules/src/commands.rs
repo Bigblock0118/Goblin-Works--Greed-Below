@@ -7,6 +7,7 @@ use crate::{
     parts::*,
     rails::solid_of,
     recipes,
+    unlocks::UNLOCKS,
     world::{Machine, World, iron_in},
 };
 use factory_land::Tool;
@@ -119,6 +120,12 @@ pub enum Command {
     DeliverMotherlode,
     /// Starts an order by its number, or puts it back with 0.
     TakeOrder(i64),
+    /// Sells this many from the shared stock, by the offer's number. See market.rs.
+    Sell { offer: i64, count: i64 },
+    /// Starts or stops selling all that comes up to the rim's chests.
+    SellAlways { offer: i64, on: bool },
+    /// Supplies by their name, or "crew" for room for one more goblin.
+    Buy(String),
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -448,29 +455,20 @@ impl World {
                 self.assign_worker(worker_id, role, src, dst)
             }
             Command::UnlockKit { kit } => {
-                let Some((timber_cost, iron_cost)) = kit_cost(kit) else {
-                    return refuse("Unknown machine kit.");
-                };
-                ensure(!self.save.kits.contains(&kit), "Already unlocked.")?;
-                if self.timber_left() < timber_cost || self.save.stock.iron < iron_cost {
-                    return refuse(format!("Need {timber_cost} timber and {iron_cost} iron ingots."));
-                }
-                self.save.stock.timber_spent += timber_cost;
-                self.save.stock.iron -= iron_cost;
-                self.save.stock.spent += iron_cost;
-                self.save.kits.insert(kit);
+                self.pay_unlock(kit)?;
                 self.push_delta(WorldDelta { kit_added: Some(kit), ..WorldDelta::default() });
                 Ok(())
             }
             Command::UnlockAllKits => {
                 ensure(!self.save.stock.gated, "Unlocking all kits is only available in Free-Build mode.")?;
                 self.save.stock.gated = false;
-                for kit in 1..=5 {
-                    self.save.kits.insert(kit);
-                }
+                self.save.kits.extend(UNLOCKS.iter().map(|unlock| unlock.kit));
                 Ok(())
             }
             Command::TakeOrder(id) => self.take_order(id),
+            Command::Sell { offer, count } => self.sell(offer, count),
+            Command::SellAlways { offer, on } => self.sell_always(offer, on),
+            Command::Buy(what) => self.buy(&what),
             Command::DeliverMotherlode => {
                 ensure(
                     self.save.stock.motherlode_tier == 0,
@@ -499,6 +497,7 @@ impl World {
                     let cargo = self.out_cargo(at);
                     let taken = std::mem::take(&mut self.state_mut(at).output);
                     ensure(taken > 0, "No finished ingots in the furnace yet.")?;
+                    self.note_picked_up(cargo, taken);
                     self.save.stock.store(cargo, taken);
                     return Ok(());
                 }
@@ -506,6 +505,7 @@ impl World {
                 let rim = self.on_rim(at);
                 let cargo = in_chest(self.state_at(at));
                 let taken = std::mem::take(&mut self.state_mut(at).input);
+                self.note_picked_up(cargo, taken);
                 let given = if rim { self.hand_over(cargo, taken) } else { 0 };
                 self.save.stock.store(cargo, taken - given);
                 if cargo == IRON && rim {
@@ -1208,7 +1208,8 @@ impl World {
             }
         }
         let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12)
-            + self.crew_earned();
+            + self.crew_earned()
+            + self.save.stock.hired;
         if (self.save.workers.len() as i64) < max_recruits {
             let names = [
                 "Lugnut", "Sprocket", "Turnip", "Knuckle", "Gristle", "Bucket",

@@ -520,7 +520,7 @@ func tell_part(kind: String) -> void:
 		lines.append(hud.needs(about))
 	var under := "On hotbar key %s" % key if key != "" else ""
 	if hud.is_unlocked.is_valid() and not bool(hud.is_unlocked.call(about)):
-		under = "Locked. Unlock the %s at the Camp Workbench" % Guide.KITS[GoblinFactory.part_kit(about)]
+		under = "Locked. Unlock the %s at the Camp Workbench" % Unlocks.title(GoblinFactory.part_kit(about))
 	var rows: Array = []
 	var needs: Array = hud.costs(about)
 	if hud.free_build and not needs.is_empty():

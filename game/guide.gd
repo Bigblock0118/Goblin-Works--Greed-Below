@@ -18,15 +18,19 @@ const SOURCES := {
 	"canvas": ["Canvas", "craft it from reeds in the crafting menu"],
 	"charcoal": ["Charcoal", "bake timber in a Charcoal Kiln"],
 	"coal": ["Coal", "pick it up in the mountain"],
-	"clay": ["Clay", "pick it up in the marsh"],
+	"clay": ["Clay", "pick it up in the marsh, or from the crates by the old piers and kilns"],
 	"slime": ["Marsh slime", "pick it up in the marsh"],
-	"copper_ore": ["Copper ore", "pick it up in the marsh"],
-	"copper": ["Copper", "smelt copper ore with charcoal"],
-	"brass": ["Brass", "make it from copper"],
+	"copper_ore": ["Copper ore", "dig it from the copper seam in the marsh"],
+	"copper": ["Copper", "smelt 2 copper ore with 1 charcoal at a Field Workbench"],
+	"brass": ["Brass", "make 2 from 1 copper and 1 ingot at a Field Workbench"],
 	"silk": ["Silk", "gather it from webs in the grove with E"],
 	"steel": ["Steel", "smelt it in a Blast Furnace with Bellows"],
 	"raw_crystal": ["Raw crystal", "pick it up in the old workshop"],
-	"silver_ore": ["Silver ore", "pick it up in the old workshop"],
+	"crystal": ["Cut crystal", "cut it from raw crystal at a Blacksmith Anvil"],
+	"brick": ["Brick", "bake 2 from 2 clay and 1 charcoal at a Field Workbench"],
+	"limestone": ["Limestone", "dig it from the pale seam in the mountain"],
+	"silver_ore": ["Silver ore", "dig it from the vein in the cavern, or pick it up in the old workshop"],
+	"silver": ["Silver", "smelt 2 silver ore with 1 charcoal at a Blacksmith Anvil"],
 }
 ## What a material goes into, for those that do not say so by their name.
 const FOR := {
@@ -38,7 +42,6 @@ const FOR := {
 }
 ## What a part can cost, in the order it is listed.
 const COSTS := ["timber", "flint", "rope", "fittings", "mechanisms", "frames"]
-const KITS := ["", "Water & Wind Power Kit", "Winch, Lift & Steam Kit", "Gears & Heavy Forge Kit", "Auto-Miner", "Mechanical Controls Kit"]
 
 
 ## A material's name, what it is used for and where it comes from, for a tooltip. `recipes` are the
@@ -109,7 +112,7 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 		return "Hold right click on a part you don't need to get its timber back."
 	if problem.begins_with("Reverse-engineer"):
 		var kit := GoblinFactory.part_kit(kind)
-		return "Press E on the Camp Workbench and unlock the %s." % KITS[kit] if kit > 0 and kit < KITS.size() else ""
+		return "Press E on the Camp Workbench and unlock the %s." % Unlocks.title(kit) if kit > 0 else ""
 	if problem.begins_with("Place waterwheels"):
 		return "Aim down into running water: the brook, the gorge river or a waterfall."
 	if problem.begins_with("Blocked by ground"):
