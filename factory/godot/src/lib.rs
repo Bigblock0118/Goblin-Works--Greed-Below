@@ -6,7 +6,7 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, parts::*};
+use factory_rules::{Command, Power, World, meters::Doing, parts::*};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -671,6 +671,31 @@ impl GoblinFactory {
     #[func]
     fn machine_state(&self, id: i64) -> GString {
         GString::from(self.world.machine_state(id))
+    }
+
+    /// Keeps the last minute of every machine for `report`. Call it each frame, for guests too.
+    #[func]
+    fn watch(&mut self, delta: f64) {
+        self.world.watch(delta);
+    }
+
+    /// What a machine did in the last minute: {seconds, made, best, makes, doing, working, starved,
+    /// blocked, unpowered, broken}, the last five in seconds. `best` is the most it could make in a
+    /// minute at its speed now, or -1. Empty for parts that neither make nor carry anything.
+    #[func]
+    fn report(&self, id: i64) -> VarDictionary {
+        let Some(report) = self.world.report(id) else { return VarDictionary::new() };
+        let mut out = vdict! {
+            "seconds" => report.seconds,
+            "made" => report.made,
+            "best" => report.best.unwrap_or(-1.0),
+            "makes" => report.makes,
+            "doing" => report.doing.map_or("", Doing::name),
+        };
+        for doing in Doing::ALL {
+            out.set(doing.name(), report.spent[doing as usize]);
+        }
+        out
     }
 
     #[func]

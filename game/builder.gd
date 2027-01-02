@@ -4,6 +4,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Hud := preload("res://hud.gd")
+const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
 const FAR_LOOK := 40.0  # How far off a machine can be read through goggles.
@@ -737,6 +738,8 @@ func _execute_tool_impact(action: String) -> void:
 			_spawn_debris(hit_point, hit_normal, 8, true)
 			if _do({"c": "dig", "p": hit_point, "size": dig_size}):
 				_overshoot = 1.0
+				if bool(world.stock().get("gated", false)) and world.my_ore() >= World.ARMFUL and not world.seam_at(hit_point).is_empty():
+					message = "Your arms are full (%d ore), so this ore stays in the rock. Feed a machine or a bin." % World.ARMFUL
 			if tutorial_step == 1 and player.position.z < 9.5:
 				tutorial_step = 2
 		"fill":
@@ -1246,6 +1249,7 @@ func aim_text() -> String:
 			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
+	lines.append_array(Meters.lines(world.report(aimed_id)))
 	if spec.k == "miner":
 		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:
@@ -1341,13 +1345,13 @@ func aim_text() -> String:
 		keys.append("E   ring Bell (wake crew / summon recruit)")
 	elif spec.k == "soup_cauldron":
 		keys.append("E   add rations (fiber/timber) for 125% hustle")
-	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
+	elif spec.k in ["bin", "crusher", "hopper"] and world.my_ore() > 0:
 		var cap: int = 8 if spec.k == "crusher" else int(spec.set)
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
 		if held_in >= cap:
 			keys.append("Input full (%d/%d)" % [held_in, cap])
 		else:
-			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, int(world.stock().raw_ore)])
+			keys.append("E   feed 1 ore (%d/%d, %d carried)" % [held_in, cap, world.my_ore()])
 	if spec.k == "crusher" and not world.turning(aimed_id):
 		keys.append("Hold T   crank by hand")
 	if mover != 0 or status.begins_with("jammed") or status.begins_with("blocked") or status.begins_with("stalled") or status.begins_with("stuck") or float(world.state(aimed_id).get("prog", 0.0)) > 0.0:
@@ -1455,7 +1459,7 @@ func _physics_process(delta: float) -> void:
 			if mdir.length() > 16.0:
 				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
 	hud.show_radial(_radial_open, _radial_idx)
-	hud.show_stock(stock, world.timber_left())
+	hud.show_stock(stock, world.timber_left(), world.my_ore())
 	var in_quarry := Geo.site_at(player.position) == "quarry"
 	var qrep: Dictionary = world.quarry_report()
 	var delivered: int = int(qrep.get("delivered", 0))

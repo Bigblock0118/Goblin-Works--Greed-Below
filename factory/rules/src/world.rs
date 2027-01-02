@@ -232,6 +232,9 @@ pub struct World {
     pub(crate) creatures: Vec<Vec3>,
     /// Trip plates that creatures trod on, and the seconds until each springs back.
     pub(crate) trodden: HashMap<Id, f64>,
+    /// What each machine did in the last minute, and the seconds since anyone looked.
+    pub(crate) meters: HashMap<Id, crate::meters::Meter>,
+    pub(crate) since_look: f64,
 }
 
 impl World {

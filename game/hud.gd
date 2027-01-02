@@ -79,7 +79,7 @@ const CATEGORIES := [
 const CARRIED := [
 	["timber", "Timber", "Builds beams and decks. You get it back when you remove them."],
 	["stone", "Stone", "Break rock with X. C moves and places it."],
-	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher."],
+	["raw_ore", "Carried ore", "Mine the quarry floor with the Pickaxe, then press E on a Bin or Crusher. Each goblin carries their own, 8 at most in a campaign."],
 	["silk", "Silk", "Gather it from webs in the grove with E."],
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
@@ -383,11 +383,13 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
 
 
-func show_stock(stock: Dictionary, timber: int) -> void:
+## `ore` is what this player carries. The rest is everybody's.
+func show_stock(stock: Dictionary, timber: int, ore: int) -> void:
 	for id: String in _amounts:
 		for label: Label in _amounts[id]:
 			match id:
 				"timber": label.text = str(timber)
+				"raw_ore": label.text = "%d/%d" % [ore, World.ARMFUL] if stock.get("gated", false) else str(ore)
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(stock[id])
 	_power.text = "Wheels turning" if stock.power else "WHEELS STOPPED (P)"

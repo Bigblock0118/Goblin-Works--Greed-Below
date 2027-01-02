@@ -18,6 +18,7 @@ static var LENGTHS: Dictionary = GoblinFactory.rules().lengths  # Shortest and l
 static var NEEDS: Dictionary = GoblinFactory.rules().needs  # Least rpm, most rpm, power for each rpm.
 
 static var TITLES: Dictionary = GoblinFactory.rules().titles
+static var ARMFUL: int = GoblinFactory.rules().armful  # The most mined ore that fits in a goblin's arms, in a campaign.
 
 ## The whole state, copied out of the rules each time. For a few totals, use stock().
 var data: Dictionary:
@@ -28,6 +29,8 @@ var data: Dictionary:
 			push_error("The factory was given a state it cannot read.")
 ## Goes up when all digging is replaced at once, so that guests get the new land.
 var land_epoch := 0
+## Whose arms my_ore() looks in: this player, by peer id. The host is 1.
+var who := 1
 var save_path := "user://goblinworks.json"
 var session: Dictionary = {}
 var write_session: Callable
@@ -54,6 +57,11 @@ static func _kinds() -> Dictionary:
 ## What players call a kind of part.
 static func title(kind: String) -> String:
 	return TITLES.get(kind, kind)
+
+
+## The mined ore that this player carries. Everybody else's is in stock().raw_ore too.
+func my_ore() -> int:
+	return carried(who)
 
 
 ## Applies one player command. Returns "" on success, otherwise the reason it was refused.
