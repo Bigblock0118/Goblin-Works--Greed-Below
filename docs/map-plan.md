@@ -5,7 +5,11 @@
 > [!NOTE]
 > **Built so far:** one continuous, diggable valley with seven areas (camp yard, quarry, grove, marsh, mountain, cavern, workshop) that can all be reached on foot. Game coordinates put the camp at the origin, so add `200` to this plan's `X` to find a place in the game. Roads, tunnels and the ground between areas are drawn through the lines in `trails()` in `game/geo.gd`, and `footprints()` says where each area makes its own land.
 >
-> **Different from this plan for now:** an earth causeway crosses the Split Gorge, so the workshop needs no bridge yet. The Under-Gorge Tunnel is already open, so nobody who falls into the vault is stuck. All four edges are steep rock walls. The marsh has no visible water, and the creek bed south of the quarry is dry.
+> **The Split Gorge:** two gaps, 13 m and 29 m, with a ruined pier between them. Over the gorge, everything built has to be held by solid rock through the parts it touches: oak reaches 6 m out, iron-strapped oak 14 m and steel 30 m. So the first gap takes strapped oak and the second takes steel. Posts from the bottom help, and loose fill does not. The rule is in `factory/rules/src/span.rs`. Whoever falls in walks out by an old mine slope to the mountain road.
+>
+> **Water:** `streams()` in `game/geo.gd` gives the creek and the gorge river, and `MARSH_WATER` the level of the marsh. `game/valley_water.gd` draws them. Water does not flow into holes that players dig.
+>
+> **Different from this plan for now:** the Under-Gorge Tunnel is already open, so nobody who falls into the vault is stuck. All four edges are steep rock walls.
 
 **Related:** [Game Outline](game-outline.md) · [Art Style](art-style.md) · [The Goblin Quarry](quarry-test.md) · [ROADMAP](../ROADMAP.md) · [Decision 004: Dig Anywhere](decisions/004-dig-anywhere.md) · [M5 Progression](roadmap/m5-progression-and-blueprints.md) · [M5b Something Lurks Below](roadmap/m5b-something-lurks-below.md)
 
