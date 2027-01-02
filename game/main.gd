@@ -70,6 +70,7 @@ func _ready() -> void:
 	sounds.name = "Sounds"
 	sounds.world = world
 	sounds.player = player
+	sounds.clock = self
 	add_child(sounds)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
