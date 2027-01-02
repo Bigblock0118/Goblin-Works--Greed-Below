@@ -130,7 +130,7 @@ static func _mine_vein_tree_felling_and_dig_rules(suite: SceneTree) -> void:
 	suite.check(w.execute({"c": "strike_log", "tree": 0, "seg": 1, "p": Vector3(-16.0, 0.3, -1.2)}) == "" and int(w.stock().get("wood", 0)) == wood_before, "H4: first strike_log leaves log intact")
 	suite.check(w.execute({"c": "strike_log", "tree": 0, "seg": 1, "p": Vector3(-16.0, 0.3, -1.2)}) == "" and int(w.stock().get("wood", 0)) == wood_before + 4, "H4: second strike_log splits log for +4 wood")
 
-	# M6: KEY_X enforces Soil.ROCK outside quarry just like Left-click.
+	# M6: digging enforces Soil.ROCK outside quarry.
 	var game: Node3D = load("res://main.tscn").instantiate()
 	game.look_path = GATE_LOOK
 	suite.root.add_child(game)
@@ -139,8 +139,10 @@ static func _mine_vein_tree_felling_and_dig_rules(suite: SceneTree) -> void:
 	var earth_spot := Geo.origin("yard") + Vector3(-12.0, 0.5, 4.0)
 	var before_sum: String = game.world.land_checksum()
 	await suite.aim_from(game.player, Geo.origin("yard") + Vector3(-7.0, 0.1, 4.0), earth_spot)
-	game.builder.press(KEY_X)
-	suite.check(game.world.land_checksum() == before_sum and str(game.builder.message).contains("Shovel"), "M6: KEY_X refuses soft dirt outside quarry and suggests Shovel")
+	game.builder.tool = "dig"
+	game.builder.aim()
+	game.builder._dig()
+	suite.check(game.world.land_checksum() == before_sum and str(game.builder.message).contains("Shovel"), "M6: the pickaxe refuses soft dirt outside quarry and suggests Shovel")
 	suite.root.remove_child(game)
 	game.queue_free()
 

@@ -93,11 +93,11 @@ const CARRIED := [
 const GATHERED := [["sticks", "Sticks", ""], ["flint", "Flint", ""], ["fiber", "Reeds", ""], ["rope", "Rope", ""], ["fittings", "Fittings", ""]]
 const CONTROLS := [
 	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
-		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Hold to take away. Cancels a row or link"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
+		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Cancel a row or belt"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
 		["Hold Q", "Builder's radial wheel"],
 		["V", "Stand up or lay flat"], ["Alt+Wheel", "Longer or shorter. Alt+Shift+Wheel: wider"], ["[  ]", "Size or setting (Shift for fine, Ctrl for a built one)"],
 		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
-	["Connect and move", [["F", "Connect: press on one part, then click the other. Or hold F and let go there"], ["X", "Take a belt or rod off"],
+	["Connect and move", [["F", "Connect: press on one part, then click the other. Or hold F and let go there"], ["X", "Take apart: click a part, belt or rod to take it down and get its materials back"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
 		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["L", "Select"], ["N, U", "Group, ungroup"], ["Ctrl+C, K", "Copy, for every game you play"], ["Ctrl+K", "Save the copy as a file to send. Drop a friend's file on the game window to get theirs"], ["Ctrl+V, J", "Take the copy in hand, then put it down. Connect it with F"], ["V", "Mirror it"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
@@ -137,7 +137,6 @@ var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear z
 var _quarry_stats := _label("", 14, TEXT)
 var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
-var _dial := Dial.new()
 var _aim_title := UiKit.heading("", 21)
 var _aim_rest := _label("", 17)
 var _hint := _label("", 17)
@@ -180,15 +179,6 @@ var _part_picture := TextureRect.new()
 var _part_text := _label("", 16)
 var _part_facts := _label("", 16, SOFT)
 var _copies := HFlowContainer.new()
-
-
-## Fills round the crosshair while right click is held.
-class Dial extends Control:
-	var full := 0.0
-
-	func _draw() -> void:
-		draw_arc(size / 2.0, 15.0, 0.0, TAU, 40, Color(UiKit.FAINT, 0.5), 2.0, true)
-		draw_arc(size / 2.0, 15.0, -PI / 2.0, -PI / 2.0 + TAU * full, 40, UiKit.BAD, 3.5, true)
 
 
 ## A brass needle that points the way to the next job.
@@ -548,14 +538,6 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 
 
 ## What is under the crosshair, what a click would do, and the result of the last action.
-## How far something held down has got, from 0 to 1.
-func show_hold(full: float) -> void:
-	_dial.visible = full > 0.0
-	if _dial.visible and _dial.full != full:
-		_dial.full = full
-		_dial.queue_redraw()
-
-
 func show_prompts(aim: String, hint: String, message: String) -> void:
 	var cut := aim.find("\n")
 	_say(_aim_title, aim if cut < 0 else aim.left(cut))
@@ -697,10 +679,6 @@ func _make_centre() -> void:
 		dot.offset_right = size / 2
 		dot.offset_bottom = size / 2
 		_centre.add_child(dot)
-	_dial.set_anchors_preset(Control.PRESET_CENTER)
-	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dial.hide()
-	_centre.add_child(_dial)
 	var stack := VBoxContainer.new()
 	stack.set_anchors_preset(Control.PRESET_CENTER)
 	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH

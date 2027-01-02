@@ -91,8 +91,7 @@ static func run_all(suite: SceneTree) -> void:
 	await at.call(Vector3(0, 0.05, 7.5), Vector3(-3, 0, 5))
 	b._start_row()
 	await at.call(Vector3(0, 0.05, 7.5), Vector3(3, 0, 5))
-	b._start_taking()
-	b._stop_taking()
+	b._give_up()
 	b._let_go_of_row()
 	suite.check(w.ids().is_empty() and not b._zoop_active, "right click gives up on a row")
 
@@ -107,16 +106,19 @@ static func run_all(suite: SceneTree) -> void:
 	b.try_place()
 	suite.check(w.ids().size() == 3 and w.pose(w.last_id).origin.distance_to(Vector3(0, 4, -1)) < 0.01, "and another past that one (%s)" % b.message)
 
-	# Taking away asks for a hold.
+	# Taking apart is a mode of its own.
 	await at.call(Vector3(0, 4.1, 3.2), Vector3(0, 4.07, 1))
-	b._start_taking()
-	await suite.frames(5)
-	b._stop_taking()
-	suite.check(w.ids().size() == 3 and b.message.begins_with("Hold right click"), "a tap of right click takes nothing away")
-	b._start_taking()
-	await suite.frames(40)
-	b._stop_taking()
-	suite.check(w.ids().size() == 2, "holding it does")
+	b._give_up()
+	suite.check(w.ids().size() == 3 and b.message.begins_with("Press X"), "right click takes nothing down in build mode, and says what does")
+	b.press(KEY_X)
+	await suite.frames(3)
+	suite.check(b.apart and not b.build_mode and b._ghosts.get_child_count() == 1 and b.aim_text().contains("Left click"), "X marks what would come down (%s)" % b.aim_text())
+	b._take_away()
+	suite.check(w.ids().size() == 2, "and a click takes it down (%s)" % b.message)
+	b.press(KEY_Z, true)
+	suite.check(w.ids().size() == 3, "undo puts it back")
+	b.press(KEY_B)
+	suite.check(b.build_mode and not b.apart, "B goes back to building")
 	await clear.call()
 
 	# The part in hand says what it will join, and can be copied from one that is there.
@@ -158,8 +160,25 @@ static func run_all(suite: SceneTree) -> void:
 	b._let_go_of_link()
 	suite.check(w.part(crusher).to == smelter and b.link_from == 0, "holding F and letting go on the smelter connects them (%s)" % b.message)
 	await at.call(Vector3(-1.5, 0.05, 6), w.pose(crusher).origin)
+	w.execute({"c": "place", "k": "wheel", "p": Vector3(-5, 1.2, -4), "yaw": 0})
+	var wheel: int = w.last_id
+	w.execute({"c": "link", "from": wheel, "to": crusher})
+	var gated: Dictionary = w.data.duplicate(true)
+	gated.gated = true
+	gated.belts_paid = true
+	gated.fittings = 20
+	var paid := World.new()
+	paid.restore(gated)
+	suite.check(int(paid.back_from_cut(wheel, crusher).fittings) == 1 and int(paid.back_from([crusher]).fittings) == int(GoblinFactory.part_cost_of({"k": "crusher"}, true).fittings) + 1, "the belt's fitting comes back, and with the machine too (%s, %s)" % [paid.back_from_cut(wheel, crusher), paid.back_from([crusher])])
 	b.press(KEY_X)
-	suite.check(w.part(crusher).to == 0, "X takes the belt off (%s)" % b.message)
+	var gap := w.pose(crusher).origin.lerp(w.pose(smelter).origin, 0.5) + Vector3.UP * 0.5
+	await at.call(gap + Vector3(0, 0, 3.5) + Vector3.DOWN * 0.6, gap)
+	suite.check(b.apart_run.get("what", "") == "conveyor" and b.aim_text().contains("conveyor from the crusher to the smelter"), "a conveyor can be aimed at (%s)" % b.aim_text())
+	b._take_away()
+	suite.check(w.part(crusher).to == 0 and w.part(crusher).from == wheel and w.ids().size() == 3, "a click takes off that one only (%s)" % b.message)
+	b.press(KEY_X)
+	suite.check(not b.apart, "X again ends it")
+	w.execute({"c": "remove", "ids": [wheel]})
 	b.build_mode = true
 	b.press(KEY_C, true)
 	b.press(KEY_V, true)

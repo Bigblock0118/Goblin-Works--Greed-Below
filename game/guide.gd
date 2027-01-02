@@ -104,7 +104,7 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 			return "Steel: smelt it in a Blast Furnace with Bellows."
 		return "Iron fittings: %s." % SOURCES.fittings[1] if problem.contains("fitting") else ""
 	if problem == "Not enough timber.":
-		return "Hold right click on a part you don't need to get its timber back."
+		return "Press X and click a part you don't need to get its timber back."
 	if problem.begins_with("Reverse-engineer"):
 		var kit := GoblinFactory.part_kit(kind)
 		return "Press E on the Camp Workbench and unlock the %s." % KITS[kit] if kit > 0 and kit < KITS.size() else ""
@@ -113,7 +113,7 @@ static func fix(problem: String, kind: String, cost: Dictionary, have: Dictionar
 	if problem.begins_with("Blocked by ground"):
 		return "Turn it with the wheel, aim somewhere clearer, or dig the ground away."
 	if problem.begins_with("Blocked by "):
-		return "Move it over, turn it with the wheel, or hold right click on what is in the way."
+		return "Move it over, turn it with the wheel, or press X and take down what is in the way."
 	if problem.begins_with("Too far from solid rock"):
 		return "Build out from the edge, or strengthen the parts that hold it."
 	if problem == "You are standing there.":

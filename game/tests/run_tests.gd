@@ -652,9 +652,10 @@ func scene_checks() -> void:
 	await aim_from(player, quarry + Vector3(3, 0.1, 15), quarry + Vector3(3, 0, 13.5))
 	check(builder.aimed_tag == "land" and player.is_on_floor(), "stand on the land and aim at it")
 	builder.dig_size = 1.5
-	builder.press(KEY_X)
+	builder.tool = "dig"
+	builder._dig()
 	await frames(5)
-	builder.press(KEY_X)
+	builder._dig()
 	await frames(5)
 	player.position = quarry + Vector3(3, 0.1, 13.5)
 	await frames(60)

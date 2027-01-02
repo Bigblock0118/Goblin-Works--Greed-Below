@@ -96,6 +96,38 @@ impl World {
         self.plan_link(from, to).map_or(PartCost::default(), |changes| self.extra_cost(&changes, Way::Forward))
     }
 
+    /// What comes back when these parts are taken away, with the belts that go with them.
+    pub fn back_from(&self, ids: &[Id]) -> PartCost {
+        let gone = |&id: &Id| Some(Change { id, before: Some(self.part(id)?.clone()), after: None });
+        self.back(&ids.iter().filter_map(gone).collect::<Vec<_>>())
+    }
+
+    /// What comes back when what runs between two parts is taken off.
+    pub fn back_from_cut(&self, from: Id, to: Id) -> PartCost {
+        self.back(&self.cuts(from, to))
+    }
+
+    fn back(&self, changes: &[Change]) -> PartCost {
+        let none = PartCost::default();
+        if self.save.stock.gated { none.sub(self.extra_cost(changes, Way::Forward)) } else { none }
+    }
+
+    /// The edits that take off whatever runs between two parts.
+    pub(crate) fn cuts(&self, from: Id, to: Id) -> Vec<Change> {
+        let without = |id: Id, other: Id| {
+            let before = self.part(id).filter(|part| part.kind != Kind::Rail && other != 0)?;
+            let mut after = before.clone();
+            for link in [&mut after.to, &mut after.alt, &mut after.from] {
+                if *link == other {
+                    *link = 0;
+                }
+            }
+            after.rods.retain(|&rod| rod != other);
+            (after != *before).then(|| Change { id, before: Some(before.clone()), after: Some(after) })
+        };
+        [without(from, to), without(to, from)].into_iter().flatten().collect()
+    }
+
     /// Saves from before belts had a price: what stands counts as paid for.
     pub(crate) fn settle_old_belts(&mut self) {
         if !std::mem::replace(&mut self.save.stock.belts_paid, true) && self.save.stock.gated {
