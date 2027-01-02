@@ -58,7 +58,7 @@ static func gate_lines(world: Object, id: int, name_of: Callable) -> Array[Strin
 	var spec: Dictionary = world.part(id)
 	var out: Array[String] = []
 	if spec.to == 0:
-		out.append("Put a chest, belt or machine within 3 m, or press L to choose where things go.")
+		out.append("Press L on it, then on a chest, conveyor or machine. Do it twice to give it two outlets.")
 		return out
 	var second := "Nothing yet. Press L to choose one" if spec.alt == 0 else str(name_of.call(spec.alt))
 	out.append("First outlet: %s. Second: %s" % [name_of.call(spec.to), second])
