@@ -363,6 +363,7 @@ static func trails() -> Array[Dictionary]:
 	for river: Dictionary in Wilds.RIVERS:
 		out += Wilds.river_lines(river)
 	out += HotPools.ledges()
+	out += Ruins.pads()
 	for field in fields():
 		out += _trail(Way.GUIDE, 20.0, [field - Vector3(7, 0, 0), field + Vector3(7, 0, 0)])
 	return out

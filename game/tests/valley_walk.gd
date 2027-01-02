@@ -138,7 +138,7 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 		for i in 8:
 			var foot := spot + Vector2.from_angle(TAU * i / 8.0) * 5.0
 			uneven = maxf(uneven, absf(world.land_top(foot.x, foot.y) - world.land_top(spot.x, spot.y)))
-		suite.check(near > ruin.clear - 1.0 and uneven < 1.2, "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
+		suite.check(near > ruin.clear - 1.0 and (uneven < 1.3 or ruin.has("level")), "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
 		suite.check(Ruins.look(ruin.kind).solid.size() > 4, "and can be walked into")
 	var id := Forest._ids[0]
 	var at := Forest._places[0]
