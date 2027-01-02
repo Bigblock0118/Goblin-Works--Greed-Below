@@ -16,6 +16,17 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 8. **Goblins are funny, their world is real.** Give them huge ears, long noses, big hands and slapstick movement, with lifelike skin and clothes. Their usual color is a bright green with pink noses and ears. The machines and land around them stay believable.
 9. **Warm low sun.** `Art.light()` sets the light, sky and haze. Judge new art in that light, not in an editor's grey.
 
+## Light and air
+
+[`daylight.gd`](../game/art/daylight.gd) holds the sun, the sky, the haze and every color they take through the day, and what each graphics quality setting pays for. `Art.light()` adds it to a scene.
+
+- **Sun:** low all day, 20 to 34 degrees up, warm, with energy 2.5. Shade leans blue and light leans gold.
+- **Brightness:** keep it subdued. Sky, snow, foam and pale stone stay grey, not white, and `FILL` keeps shadows from going black.
+- **Haze:** [`mist.gdshader`](../game/art/mist.gdshader) lays thin blue air over far things and pale mist over low ground, from one setting for the whole valley. Clear materials such as water add it themselves with `haze.gdshaderinc`, so Godot's own fog stays off.
+- **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
+- **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
+- **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds light that bounces off the land and reflections.
+
 ## What each material is for
 
 | Material | Use it for |
@@ -26,11 +37,12 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 | `iron_plate`, `iron_bar` | Strength: hinges, cutting heads, straps, axles |
 | `copper_plate` | Power and pressure: rams, boilers, pipes |
 | `brass` | Valuables and instruments: chests, gauges, dials |
-| `cut_stone` | Large flat masonry. For stones you see one by one, use `Shapes.stone` with `quarry_rock` |
+| `cut_stone` | Large flat masonry. For stones you see one by one, use `Shapes.stone` with `loose_rock` |
 | `furnace_brick`, `embers` | Anything hot, and the fire inside it |
 | `quarry_rock`, `grass`, `gravel`, `earth`, `ore_ground` | The land |
+| `loose_rock` | Boulders, pebbles and single stones, as grey as the cliffs |
 | `iron_ore`, `charcoal`, `iron_ingot` | Goods on belts and in bins |
-| `leather`, `rope`, `canvas` | Seals, belts, lashings, sails, covers, clothes |
+| `leather`, `rope`, `canvas`, `red_cloth` | Seals, belts, lashings, sails, covers, clothes, faded awnings |
 | `spider_silk` | Silk parts and webs |
 | `goblin_skin` | Goblins |
 | `rune_stone` | Magic industry |
@@ -42,6 +54,29 @@ Add a function to [`game/art/models.gd`](../game/art/models.gd) and build the pa
 To use a model from Meshy or Blender instead, save it as `game/art/models/<part>.glb`. The game then uses it in place of the built one.
 
 The game's test fails if a part has no model or if the model doesn't fit its collision box, which is listed in `factory/rules/src/parts.rs`. A misspelled material shows bright pink. That is what stops a backlog of missing art.
+
+## Menus and the HUD
+
+Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/art/ui.gd). They are made from the same oak, iron, brass and canvas as the world. A new screen or entry uses them too, and never a `StyleBoxFlat`, a font or a color of its own.
+
+| Piece | Use it for |
+|---|---|
+| `UiKit.boxed(x, "board")` | A whole menu: planks in a frame of beams |
+| `UiKit.boxed(x)` or `"tag"` | Short text over the world: stock, what is under the crosshair, key hints |
+| `UiKit.boxed(x, "tag_brass")` | A short notice that needs an eye now |
+| `UiKit.boxed(x, "paper")` | Words from someone: orders, speech, the tutorial |
+| `UiKit.boxed(x, "row")` | One line of a list on a board |
+| `"slot"` and `"slot_on"` | A tray with a picture. The one in use has a brass rim and a pointer |
+| `UiKit.button(text)`, `"button_on"` | A plank to press. Brass ends mean chosen |
+| `UiKit.slider_row(...)` | A setting with a range |
+| `UiKit.heading(text)` | Titles. Use `UiKit.label` for anything with numbers, because the heading typeface has no clear zero |
+
+- **Set the theme once.** Give the top control `theme = UiKit.theme()`, and its buttons, sliders, fields and scroll bars follow.
+- **Keep it dark.** The pieces are darker than the world behind them, and the text stands out by being pale. `LAMP` in the script below sets how bright they all are.
+- **Leave the view clear.** HUD pieces stay at the edges and are only as big as their text. The middle belongs to the world.
+- **Say it in words too.** `GOOD` and `BAD` only support what the text, a picture or a shape already says.
+- **Fit a 1280 x 720 screen.** The game scales up from that size. The tests fail if a screen hangs over its edge.
+- **Draw with the script.** [`art/ui/make_ui.py`](../art/ui/make_ui.py) makes every picture from the game's textures, lit by one warm lamp. Add a piece there, list it in `PIECES`, and don't edit the pictures by hand.
 
 ## Changing the land
 

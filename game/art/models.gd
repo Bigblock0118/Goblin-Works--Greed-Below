@@ -26,7 +26,7 @@ static func goblin(kind := GoblinBody.PLAIN) -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "rail", "cart", "dock", "hauler"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -96,6 +96,12 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"blast_furnace": _blast_furnace(kit, size)
 		"runic_relay": _runic_relay(kit, size)
 		"rail": _rail(kit)
+		"hauler":
+			_hauler_bed(kit)
+			for x: float in [-1.0, 1.0]:
+				_hauler_axle(kit, Vector3(x, -0.07, 0))
+				for z: float in [-0.6, 0.6]:
+					_hauler_wheel(kit, Vector3(x, -0.07, z))
 		"dock":
 			_dock_post(kit)
 			_dock_jaws(kit)
@@ -160,6 +166,12 @@ static func _ram(kit: Shapes) -> void:
 static func halves(kind: String, silk := false, size := Vector3.ONE) -> Array:
 	if kind in ["gear", "bevel", "shaft", "joint", "governor", "wheel"]:
 		return [null, part(kind, size)]
+	if kind == "hauler":
+		if not _made.has("hauler_bed"):
+			var frame := Shapes.new(hash(kind))
+			_hauler_bed(frame)
+			_made.hauler_bed = frame.build()
+		return [_made.hauler_bed, null]  # Its wheels are in hauler_view.gd.
 	if kind == "cart":
 		if not _made.has("cart_bed"):
 			var bed := Shapes.new(hash(kind))
@@ -437,7 +449,7 @@ static func _crusher(kit: Shapes) -> void:
 			for i in 2:
 				var along := -0.24 + i * 0.5 + (0.0 if course == 0 else -0.06 + i * 0.05)
 				var turn := Basis(Y, side * PI / 2)
-				kit.stone(turn * Vector3(along, -0.41 + course * 0.17, 0.39), Vector3(0.235, 0.085, 0.1), "quarry_rock", 0.75, 0.09, turn)
+				kit.stone(turn * Vector3(along, -0.41 + course * 0.17, 0.39), Vector3(0.235, 0.085, 0.1), "loose_rock", 0.75, 0.09, turn)
 	for x: float in [-0.42, 0.42]:
 		for z: float in [-0.2, 0.2]:
 			kit.bar(Vector3(x, -0.18, z), Vector3(x, 0.22, z), 0.1, 0.09, X, "oak_beam", 0.007, "oak_end")
@@ -466,7 +478,7 @@ static func _smelter(kit: Shapes) -> void:
 	for i in 9:
 		var angle := i * TAU / 9
 		var out := Vector3(cos(angle), 0, sin(angle))
-		kit.stone(out * 0.37 - Y * 0.42, Vector3(0.11, 0.08, 0.145), "quarry_rock", 0.6, 0.1, Basis(Y, -angle))
+		kit.stone(out * 0.37 - Y * 0.42, Vector3(0.11, 0.08, 0.145), "loose_rock", 0.6, 0.1, Basis(Y, -angle))
 	# A bottle-shaped brick furnace.
 	kit.turned(Vector3(0, -0.42, 0), Y, [Vector2(0, 0.41), Vector2(0.3, 0.42), Vector2(0.45, 0.37), Vector2(0.58, 0.27), Vector2(0.68, 0.19), Vector2(0.9, 0.16), Vector2(0.9, 0.11), Vector2(0.7, 0.1)], "furnace_brick", 32, 0.006)
 	kit.hoop(Vector3(0, -0.08, 0), Y, 0.432, 0.055, 0.03, "iron_bar", 32)
@@ -479,7 +491,7 @@ static func _smelter(kit: Shapes) -> void:
 	for i in 9:
 		var angle := PI * (i / 8.0 * 1.25 - 0.125)
 		var out := Vector3(cos(angle), sin(angle), 0)
-		kit.stone(Vector3(0, -0.24, 0.425) + out * 0.155, Vector3(0.032, 0.035, 0.05), "quarry_rock", 0.6, 0.1, Basis(Z, angle - PI / 2), 3)
+		kit.stone(Vector3(0, -0.24, 0.425) + out * 0.155, Vector3(0.032, 0.035, 0.05), "loose_rock", 0.6, 0.1, Basis(Z, angle - PI / 2), 3)
 	kit.bar(Vector3(-0.17, -0.4, 0.44), Vector3(0.17, -0.4, 0.44), 0.11, 0.05, Y, "iron_plate", 0.002)
 	kit.turned(Vector3(0, 0.42, 0), Y, [Vector2(0, 0.17), Vector2(0, 0.2), Vector2(0.06, 0.19), Vector2(0.06, 0.12)], "copper_plate", 24)
 
@@ -552,7 +564,7 @@ static func _torch(kit: Shapes) -> void:
 
 ## Sturdy timber lantern post (fits 0.5 x 1.4 x 0.5).
 static func _post_lantern(kit: Shapes) -> void:
-	kit.stone(Vector3(-0.11, -0.62, 0), Vector3(0.11, 0.06, 0.11), "quarry_rock", 0.78, 0.06)
+	kit.stone(Vector3(-0.11, -0.62, 0), Vector3(0.11, 0.06, 0.11), "loose_rock", 0.78, 0.06)
 	kit.bar(Vector3(-0.11, -0.58, 0), Vector3(-0.11, 0.65, 0), 0.10, 0.10, Z, "oak_beam", 0.008, "oak_end")
 	kit.bar(Vector3(-0.15, 0.60, 0), Vector3(0.16, 0.60, 0), 0.07, 0.07, Y, "oak_beam", 0.005, "oak_end")
 	kit.bar(Vector3(-0.08, 0.34, 0), Vector3(0.06, 0.58, 0), 0.045, 0.045, Z, "oak_beam", 0.004)
@@ -664,7 +676,7 @@ static func _ledge(kit: Shapes, size: Vector3) -> void:
 				var wide := minf(kit._luck.randf_range(0.4, 0.85), reach - x)
 				if reach - x - wide < 0.3:
 					wide = reach - x
-				kit.stone(turn * Vector3(x + wide / 2, -half.y + tall * (course + 0.5), out - 0.16), Vector3(wide / 2, tall / 2 + 0.008, 0.16), "quarry_rock", 0.85, 0.07, turn)
+				kit.stone(turn * Vector3(x + wide / 2, -half.y + tall * (course + 0.5), out - 0.16), Vector3(wide / 2, tall / 2 + 0.008, 0.16), "loose_rock", 0.85, 0.07, turn)
 				x += wide
 	var across := roundi(size.z / 0.7)
 	for j in across:
@@ -673,7 +685,7 @@ static func _ledge(kit: Shapes, size: Vector3) -> void:
 			var wide := minf(kit._luck.randf_range(0.6, 1.2), half.x - x)
 			if half.x - x - wide < 0.4:
 				wide = half.x - x
-			kit.stone(Vector3(x + wide / 2, half.y - 0.08, -half.z + (j + 0.5) * size.z / across), Vector3(wide / 2, 0.08, size.z / across / 2), "quarry_rock", 0.92, 0.04)
+			kit.stone(Vector3(x + wide / 2, half.y - 0.08, -half.z + (j + 0.5) * size.z / across), Vector3(wide / 2, 0.08, size.z / across / 2), "loose_rock", 0.92, 0.04)
 			x += wide
 
 
@@ -682,7 +694,7 @@ static func _steps(kit: Shapes, size: Vector3) -> void:
 	var level := Basis(X, -atan(0.5))
 	var count := roundi(size.z / 0.36)
 	for i in count:
-		kit.stone(Vector3(0, 0.0, lerpf(-size.z / 2 + 0.2, size.z / 2 - 0.1, i / (count - 1.0))), Vector3(size.x / 2, 0.12, 0.24), "quarry_rock", 0.92, 0.04, level, 5)
+		kit.stone(Vector3(0, 0.0, lerpf(-size.z / 2 + 0.2, size.z / 2 - 0.1, i / (count - 1.0))), Vector3(size.x / 2, 0.12, 0.24), "loose_rock", 0.92, 0.04, level, 5)
 
 
 ## A timber causeway on trestles.
@@ -720,7 +732,7 @@ static func _workbench(kit: Shapes, size: Vector3) -> void:
 	kit.bar(Vector3(-hx + 0.12, -hy + 0.22, 0.0), Vector3(hx - 0.12, -hy + 0.22, 0.0), 0.36, 0.04, Y, "oak_board", 0.004, "oak_end")
 	kit.hoop(Vector3(-0.34, hy - 0.05, 0.0), Y, 0.14, 0.06, 0.03, "rope", 12)
 	kit.bar(Vector3(0.28, hy - 0.05, -0.05), Vector3(0.56, hy - 0.05, 0.06), 0.03, 0.03, Y, "oak_beam", 0.004, "oak_end")
-	kit.stone(Vector3(0.54, hy - 0.03, 0.08), Vector3(0.06, 0.05, 0.09), "quarry_rock", 0.3, 0.18, Basis.IDENTITY, 3)
+	kit.stone(Vector3(0.54, hy - 0.03, 0.08), Vector3(0.06, 0.05, 0.09), "loose_rock", 0.3, 0.18, Basis.IDENTITY, 3)
 
 
 static func _kiln(kit: Shapes, size: Vector3) -> void:
@@ -728,7 +740,7 @@ static func _kiln(kit: Shapes, size: Vector3) -> void:
 	kit.turned(Vector3(0, -hy, 0), Y, [
 		Vector2(0.0, 0.56), Vector2(0.18, 0.57), Vector2(0.56, 0.52),
 		Vector2(0.88, 0.38), Vector2(1.12, 0.20), Vector2(1.26, 0.16), Vector2(1.26, 0.09), Vector2(1.10, 0.09),
-	], "quarry_rock", 14, 0.025)
+	], "loose_rock", 14, 0.025)
 	kit.hoop(Vector3(0, -hy + 0.34, 0), Y, 0.55, 0.06, 0.022, "iron_bar", 14)
 	kit.bar(Vector3(-0.22, -hy + 0.14, 0.44), Vector3(0.22, -hy + 0.14, 0.44), 0.18, 0.26, Y, "cut_stone", 0.01)
 	kit.turned(Vector3(0, -hy + 0.04, 0.48), Y, [Vector2(0.0, 0.11), Vector2(0.18, 0.09), Vector2(0.22, 0.0)], "embers", 10)
@@ -771,7 +783,7 @@ static func _sawmill(kit: Shapes, size: Vector3) -> void:
 static func _trip_hammer(kit: Shapes, size: Vector3) -> void:
 	var hy: float = size.y * 0.5
 	# Stone anvil block at left (-X) with glowing billet.
-	kit.stone(Vector3(-0.36, -hy + 0.22, 0.0), Vector3(0.28, 0.22, 0.28), "quarry_rock", 0.7, 0.08)
+	kit.stone(Vector3(-0.36, -hy + 0.22, 0.0), Vector3(0.28, 0.22, 0.28), "loose_rock", 0.7, 0.08)
 	kit.bar(Vector3(-0.50, -hy + 0.48, 0.0), Vector3(-0.22, -hy + 0.48, 0.0), 0.24, 0.08, Y, "iron_plate", 0.004)
 	kit.bar(Vector3(-0.42, -hy + 0.55, 0.0), Vector3(-0.30, -hy + 0.55, 0.0), 0.12, 0.05, Y, "embers", 0.003)
 	# Heavy A-frame pivot posts.
@@ -854,7 +866,7 @@ static func _soup_cauldron(kit: Shapes, size: Vector3) -> void:
 	var hy: float = size.y * 0.5
 	for i in 7:
 		var ang: float = i * TAU / 7.0
-		kit.stone(Vector3(cos(ang) * 0.38, -hy + 0.10, sin(ang) * 0.38), Vector3(0.11, 0.09, 0.10), "quarry_rock", 0.4, 0.18, Basis(Y, ang), 3)
+		kit.stone(Vector3(cos(ang) * 0.38, -hy + 0.10, sin(ang) * 0.38), Vector3(0.11, 0.09, 0.10), "loose_rock", 0.4, 0.18, Basis(Y, ang), 3)
 	kit.turned(Vector3(0.0, -hy + 0.04, 0.0), Y, [Vector2(0.0, 0.24), Vector2(0.08, 0.20), Vector2(0.12, 0.0)], "embers", 12)
 	for i in 3:
 		var ang: float = i * TAU / 3.0
@@ -1051,6 +1063,63 @@ static func _dock_jaws(kit: Shapes) -> void:
 	kit.turned(Vector3(0, 0.1, 0.17), Z, [Vector2(0, 0), Vector2(0, 0.05), Vector2(0.04, 0.05), Vector2(0.04, 0)], "brass", 14)
 
 
+## A plank bed on two long beams, with a driver's bench let into the front (+x).
+static func _hauler_bed(kit: Shapes) -> void:
+	for z: float in [-0.36, 0.36]:
+		kit.bar(Vector3(-1.38, 0.2, z), Vector3(1.38, 0.2, z), 0.12, 0.14, Y, "oak_beam", 0.008, "oak_end")
+		for x: float in [-1.0, 1.0]:
+			# Leaf springs under the beams.
+			for i in 3:
+				kit.bar(Vector3(x - 0.26 + i * 0.07, 0.115 - i * 0.022, z), Vector3(x + 0.26 - i * 0.07, 0.115 - i * 0.022, z), 0.07, 0.018, Y, "iron_plate", 0.0)
+	# The cargo bed, up to where the driver sits.
+	for i in 9:
+		var x := -1.28 + i * 0.2
+		kit.bar(Vector3(x, 0.31, -0.74), Vector3(x, 0.31, 0.74), 0.19, 0.07, Y, "oak_board", 0.006, "oak_end")
+		if i % 2 == 0:
+			for z: float in [-0.36, 0.36]:
+				kit.rivet(Vector3(x, 0.347, z), Y, "iron_bar", 0.016)
+	for z: float in [-0.72, 0.72]:
+		kit.bar(Vector3(-1.38, 0.25, z), Vector3(0.42, 0.25, z), 0.05, 0.05, Y, "iron_plate", 0.002)
+	# The bench, and the footboard in front of it.
+	kit.bar(Vector3(0.58, 0.315, -0.44), Vector3(0.58, 0.315, 0.44), 0.26, 0.06, Y, "oak_beam", 0.012, "oak_end")
+	kit.bar(Vector3(0.58, 0.345, -0.28), Vector3(0.58, 0.345, 0.28), 0.22, 0.02, Y, "leather", 0.004)
+	for x: float in [0.95, 1.12, 1.29]:
+		kit.bar(Vector3(x, 0.285, -0.44), Vector3(x, 0.285, 0.44), 0.15, 0.04, Y, "oak_board", 0.006, "oak_end")
+	kit.bar(Vector3(1.39, 0.27, -0.46), Vector3(1.39, 0.27, 0.46), 0.03, 0.12, Y, "iron_plate", 0.002)
+	# The crank that the driver pedals, and the strap that takes it to the back axle.
+	kit.pipe(Vector3(0.82, 0.24, -0.34), Vector3(0.82, 0.24, 0.34), 0.022, "iron_bar")
+	kit.turned(Vector3(0.82, 0.24, -0.05), Z, [Vector2(0, 0), Vector2(0, 0.1), Vector2(0.03, 0.1), Vector2(0.03, 0)], "brass", 18)
+
+
+static func _hauler_axle(kit: Shapes, at: Vector3) -> void:
+	kit.bar(at - Z * 0.5, at + Z * 0.5, 0.11, 0.1, Y, "oak_beam", 0.006, "oak_end")
+	kit.pipe(at - Z * 0.68, at + Z * 0.68, 0.026, "iron_bar")
+	for z: float in [-0.36, 0.36]:
+		kit.bar(at + Vector3(0, 0.03, z), at + Vector3(0, 0.15, z), 0.09, 0.09, X, "iron_plate", 0.002)
+
+
+## A spoked wooden wheel about z, with an iron tyre.
+static func _hauler_wheel(kit: Shapes, at: Vector3) -> void:
+	kit.hoop(at, Z, 0.28, 0.1, 0.02, "iron_plate", 28)
+	kit.hoop(at, Z, 0.262, 0.085, 0.055, "oak_board", 28)
+	kit.turned(at - Z * 0.07, Z, [Vector2(0, 0), Vector2(0, 0.06), Vector2(0.02, 0.075), Vector2(0.12, 0.075), Vector2(0.14, 0.06), Vector2(0.14, 0)], "oak_beam", 16, 0.003)
+	for side: float in [-1.0, 1.0]:
+		kit.hoop(at + Z * side * 0.055, Z, 0.08, 0.018, 0.012, "brass", 16)
+	for i in 8:
+		var out := Basis(Z, i * TAU / 8) * X
+		kit.bar(at + out * 0.06, at + out * 0.22, 0.04, 0.035, Z, "oak_beam", 0.003, "oak_end")
+
+
+## The column and bar that the driver steers with. It turns with the front axle.
+static func _hauler_handlebar(kit: Shapes) -> void:
+	kit.pipe(Vector3(0, 0, 0), Vector3(0, 0.62, 0), 0.026, "iron_bar")
+	kit.pipe(Vector3(0, 0.6, 0), Vector3(-0.14, 0.8, 0), 0.024, "iron_bar")
+	kit.pipe(Vector3(-0.14, 0.8, -0.26), Vector3(-0.14, 0.8, 0.26), 0.02, "iron_bar")
+	for side: float in [-1.0, 1.0]:
+		kit.pipe(Vector3(-0.14, 0.8, side * 0.2), Vector3(-0.14, 0.8, side * 0.33), 0.03, "leather", 12)
+	kit.turned(Vector3(0, 0.58, 0), Y, [Vector2(0, 0.026), Vector2(0.01, 0.045), Vector2(0.05, 0.045), Vector2(0.06, 0.026)], "brass", 14)
+
+
 static func _bench(kit: Shapes, size: Vector3) -> void:
 	var half := size / 2
 	for i in 4:
@@ -1158,6 +1227,11 @@ static func fitting(kind: String) -> Mesh:
 			"rail_leg":
 				# One metre tall, hanging from the origin. Stretched to reach the ground.
 				kit.bar(Vector3(0, 0, 0), Vector3(0, -1, 0), 0.13, 0.13, X, "oak_beam", 0.006, "oak_end")
+			"hauler_wheel": _hauler_wheel(kit, Vector3.ZERO)
+			"hauler_axle": _hauler_axle(kit, Vector3.ZERO)
+			"hauler_steering":
+				_hauler_axle(kit, Vector3.ZERO)
+				_hauler_handlebar(kit)
 			"cart_truck": _cart_truck(kit, 0.0)
 			"cart_axle": _cart_axle(kit, Vector3.ZERO)
 			"hook":
@@ -1238,7 +1312,7 @@ static func prop(kind: String) -> Mesh:
 					var row_i: int = 0
 					while x < 1.78:
 						var w: float = minf(kit._luck.randf_range(0.52, 0.92), 1.8 - x)
-						var mat_name: String = "cut_stone" if (course + row_i) % 3 != 0 else "quarry_rock"
+						var mat_name: String = "cut_stone" if (course + row_i) % 3 != 0 else "loose_rock"
 						kit.stone(Vector3(x + w * 0.5, y, 0.0), Vector3(w * 0.49, 0.195, 0.36), mat_name, 0.82, 0.06)
 						x += w
 						row_i += 1
@@ -1270,7 +1344,7 @@ static func prop(kind: String) -> Mesh:
 				kit.turned(Vector3(0, 0.08, 0), Y, [Vector2(0, 0.28), Vector2(0.08, 0.34), Vector2(0.14, 0.32), Vector2(0.14, 0.0)], "embers", 14, 0.01)
 				for i in 7:
 					var ang: float = i * TAU / 7.0
-					kit.stone(Vector3(cos(ang) * 0.36, 0.09, sin(ang) * 0.36), Vector3(0.11, 0.09, 0.1), "quarry_rock", 0.4, 0.18, Basis(Y, ang), 3)
+					kit.stone(Vector3(cos(ang) * 0.36, 0.09, sin(ang) * 0.36), Vector3(0.11, 0.09, 0.1), "loose_rock", 0.4, 0.18, Basis(Y, ang), 3)
 				kit.pipe(Vector3(0, 0.96, 0), Vector3(0, 1.45, 0), 0.016, "iron_bar", 6)
 				kit.turned(Vector3(0, 0.48, 0), Y, [Vector2(0, 0.14), Vector2(0.06, 0.26), Vector2(0.2, 0.32), Vector2(0.38, 0.29), Vector2(0.46, 0.31), Vector2(0.46, 0.26), Vector2(0.38, 0.24)], "iron_plate", 18, 0.004)
 				kit.hoop(Vector3(0, 0.68, 0), Y, 0.33, 0.04, 0.015, "iron_bar", 18)
@@ -1282,14 +1356,14 @@ static func prop(kind: String) -> Mesh:
 					var ang: float = i * 2.3
 					var dist: float = 0.12 + (i % 3) * 0.26
 					var sz := Vector3(kit._luck.randf_range(0.18, 0.34), kit._luck.randf_range(0.12, 0.26), kit._luck.randf_range(0.16, 0.30))
-					kit.stone(Vector3(cos(ang) * dist, sz.y * 0.55, sin(ang) * dist), sz, "quarry_rock", 0.45, 0.2, Basis(Vector3(1, i, 0.5).normalized(), ang), 3)
+					kit.stone(Vector3(cos(ang) * dist, sz.y * 0.55, sin(ang) * dist), sz, "loose_rock", 0.45, 0.2, Basis(Vector3(1, i, 0.5).normalized(), ang), 3)
 				kit.bar(Vector3(-0.55, 0.18, 0.25), Vector3(0.48, 0.42, -0.18), 0.13, 0.12, Y, "oak_beam", 0.015, "oak_end")
 			"river_boulders":
 				for i in 6:
 					var ang: float = i * 1.15
 					var dist: float = 0.3 + i * 0.24
 					var r: float = kit._luck.randf_range(0.32, 0.68)
-					kit.stone(Vector3(cos(ang) * dist, r * 0.35, sin(ang) * dist * 0.7), Vector3(r, r * 0.62, r * 0.85), "quarry_rock", 0.3, 0.22, Basis(Y, ang), 4)
+					kit.stone(Vector3(cos(ang) * dist, r * 0.35, sin(ang) * dist * 0.7), Vector3(r, r * 0.62, r * 0.85), "loose_rock", 0.3, 0.22, Basis(Y, ang), 4)
 			"incident_board":
 				for x: float in [-0.66, 0.66]:
 					kit.bar(Vector3(x, -0.05, 0), Vector3(x, 1.90, 0), 0.11, 0.11, Z, "oak_beam", 0.012, "oak_end")
@@ -1301,16 +1375,53 @@ static func prop(kind: String) -> Mesh:
 						kit.bar(Vector3(rx, ry, 0.088), Vector3(rx + (-0.09 if rx > 0 else 0.09), ry, 0.088), 0.04, 0.014, Z, "iron_bar", 0.0)
 						kit.rivet(Vector3(rx, ry, 0.094), Z, "iron_bar", 0.013)
 			"distant_castle":
-				# Monumental distant ridge keep & twin towers echoing the concept art skyline.
-				kit.stone(Vector3(0, 7.0, 0), Vector3(6.5, 7.0, 5.0), "cut_stone", 0.92, 0.03)
-				kit.stone(Vector3(0, 14.5, 0), Vector3(6.8, 0.6, 5.3), "quarry_rock", 0.95, 0.02)
-				for side: float in [-1.0, 1.0]:
-					var tx: float = side * 7.8
-					kit.turned(Vector3(tx, 0, side * 1.5), Y, [Vector2(0, 2.8), Vector2(16.0, 2.4), Vector2(17.2, 2.7), Vector2(17.2, 2.0), Vector2(18.0, 2.0), Vector2(22.5, 0.0)], "cut_stone", 10, 0.03)
-				kit.stone(Vector3(-12.5, 4.0, 2.0), Vector3(3.2, 4.0, 2.5), "cut_stone", 0.92, 0.03)
-				kit.stone(Vector3(12.5, 3.5, -1.5), Vector3(3.0, 3.5, 2.2), "cut_stone", 0.92, 0.03)
-				for i in 7:
-					kit.stone(Vector3(-5.5 + i * 1.85, 15.6, 4.7), Vector3(0.48, 0.65, 0.45), "cut_stone", 0.95, 0.02)
+				# A ruined keep on its ridge: broken towers, a fallen wall and old repairs in oak.
+				var luck := kit._luck
+				# Courses of blocks laid along a line, as high as `tops` says at each point.
+				var wall := func(from: Vector3, to: Vector3, tops: Array, deep: float) -> void:
+					var length := from.distance_to(to)
+					var along := (to - from) / length
+					var turn := Basis(along, Vector3.UP, along.cross(Vector3.UP))
+					var count := int(ceil(length / 1.7))
+					for i in count:
+						var f := (i + 0.5) / count * (tops.size() - 1)
+						var top: float = lerpf(tops[int(f)], tops[mini(int(f) + 1, tops.size() - 1)], f - int(f)) + luck.randf_range(-0.9, 0.9)
+						var y := 0.0
+						while y < top:
+							var out := luck.randf_range(-0.12, 0.12)
+							kit.stone(from + along * (i + 0.5) * length / count + Vector3.UP * (y + 0.55) + turn.z * out, Vector3(length / count * 0.54, 0.6, deep / 2.0), "cut_stone", 0.9, 0.06, turn, 2)
+							y += 1.08
+				wall.call(Vector3(-6.5, 0, 4.0), Vector3(6.5, 0, 4.0), [12.0, 13.5, 8.0, 4.5, 10.5, 11.0], 2.0)
+				wall.call(Vector3(-6.5, 0, -4.0), Vector3(6.5, 0, -4.0), [13.0, 14.0, 12.5, 13.0], 2.0)
+				wall.call(Vector3(-6.5, 0, -4.0), Vector3(-6.5, 0, 4.0), [13.5, 12.0], 2.0)
+				wall.call(Vector3(6.5, 0, -4.0), Vector3(6.5, 0, 4.0), [13.0, 9.0, 11.0], 2.0)
+				wall.call(Vector3(9.0, 0, 0.5), Vector3(17.0, 0, -2.0), [7.0, 6.0, 2.5, 4.0, 1.0], 1.6)
+				wall.call(Vector3(-9.0, 0, -0.5), Vector3(-15.0, 0, 3.0), [6.0, 5.0, 3.0], 1.6)
+				# One tower stands, roofless and jagged. The other has fallen to half its height.
+				for tower: Array in [[Vector3(-8.0, 0, -1.0), 2.7, 20.0], [Vector3(8.0, 0, 1.0), 2.9, 12.0]]:
+					var at: Vector3 = tower[0]
+					var radius: float = tower[1]
+					var high: float = tower[2]
+					kit.turned(at, Y, [Vector2(0, radius * 1.12), Vector2(1.5, radius), Vector2(high * 0.75, radius * 0.9), Vector2(high * 0.75, 0.0)], "cut_stone", 12, 0.12)
+					for i in 11:
+						var turn := TAU * i / 11.0
+						var rise := high * 0.25 * clampf(0.5 + 0.6 * sin(turn + at.x) + luck.randf_range(-0.25, 0.25), 0.1, 1.0)
+						kit.stone(at + Vector3(cos(turn) * radius * 0.72, high * 0.75 + rise / 2.0, sin(turn) * radius * 0.72), Vector3(0.85, rise / 2.0 + 0.3, 0.5), "cut_stone", 0.85, 0.1, Basis(Y, PI / 2.0 - turn), 2)
+					# Dark window slits.
+					for i in 3:
+						kit.bar(at + Vector3(0, 4.0 + i * high * 0.2, radius * 0.9), at + Vector3(0, 5.4 + i * high * 0.2, radius * 0.9), 0.5, 0.35, Z, "iron_bar", 0.0)
+				# Fallen blocks about the foot.
+				for i in 40:
+					var at := Vector3(luck.randf_range(-16, 17), 0.3, luck.randf_range(4.5, 8.0))
+					var size := luck.randf_range(0.4, 1.4)
+					kit.stone(at, Vector3(size, size * 0.6, size * 0.8), "loose_rock", 0.6, 0.18, Basis(Vector3(1, i % 3, 0.5).normalized(), i), 2)
+				# Somebody has been shoring the breach up with timber.
+				for x: float in [-2.5, 0.0, 2.5]:
+					kit.bar(Vector3(x, 0, 5.6), Vector3(x, 8.5, 5.6), 0.45, 0.45, Z, "oak_beam", 0.06, "oak_end")
+					kit.bar(Vector3(x, 0, 8.5), Vector3(x, 6.0, 5.6), 0.35, 0.35, Y, "oak_beam", 0.04, "oak_end")
+				for y: float in [4.2, 8.2]:
+					kit.bar(Vector3(-3.4, y, 5.8), Vector3(3.4, y, 5.8), 0.3, 0.3, Y, "oak_beam", 0.04, "oak_end")
+					kit.bar(Vector3(-3.0, y + 0.25, 5.3), Vector3(3.0, y + 0.25, 5.3), 1.3, 0.14, Y, "oak_planks", 0.03, "oak_end")
 			"travel_arch":
 				for side: float in [-1.0, 1.0]:
 					kit.bar(Vector3(side * 1.15, -0.05, 0.0), Vector3(side * 1.15, 2.75, 0.0), 0.24, 0.24, Z, "oak_beam", 0.015, "oak_end")
@@ -1326,9 +1437,9 @@ static func prop(kind: String) -> Mesh:
 				kit.bar(Vector3(-0.24, 0.06, 0.14), Vector3(0.28, 0.11, -0.12), 0.048, 0.044, Y, "oak_beam", 0.008, "oak_end")
 				kit.bar(Vector3(-0.18, 0.04, -0.18), Vector3(0.20, 0.06, 0.18), 0.040, 0.038, Y, "oak_beam", 0.006, "oak_end")
 			"scrap_flint":
-				kit.stone(Vector3(-0.12, 0.09, -0.05), Vector3(0.14, 0.10, 0.12), "quarry_rock", 0.45, 0.22, Basis.IDENTITY, 3)
+				kit.stone(Vector3(-0.12, 0.09, -0.05), Vector3(0.14, 0.10, 0.12), "loose_rock", 0.45, 0.22, Basis.IDENTITY, 3)
 				kit.stone(Vector3(0.13, 0.07, 0.08), Vector3(0.11, 0.08, 0.10), "cut_stone", 0.50, 0.20, Basis(Y, 0.8), 3)
-				kit.stone(Vector3(0.0, 0.06, -0.16), Vector3(0.09, 0.07, 0.08), "quarry_rock", 0.40, 0.24, Basis(Y, 1.7), 3)
+				kit.stone(Vector3(0.0, 0.06, -0.16), Vector3(0.09, 0.07, 0.08), "loose_rock", 0.40, 0.24, Basis(Y, 1.7), 3)
 			"scrap_fiber":
 				for i in 5:
 					var ang: float = i * TAU / 5.0
@@ -1405,14 +1516,14 @@ static func tool(kind: String) -> Mesh:
 				kit.bar(Vector3(0, 0.22, -0.18), Vector3(0, 0.20, -0.26), 0.018, 0.22, Y, "iron_plate", 0.002)
 				kit.bar(Vector3(0, 0.20, -0.25), Vector3(0, 0.19, -0.275), 0.010, 0.235, Y, "brass", 0.001)
 			"dig_crude":
-				kit.stone(Vector3(0, 0.26, -0.11), Vector3(0.05, 0.045, 0.16), "quarry_rock", 0.35, 0.22, Basis.IDENTITY, 3)
-				kit.stone(Vector3(0, 0.25, 0.08), Vector3(0.048, 0.042, 0.09), "quarry_rock", 0.35, 0.20, Basis.IDENTITY, 3)
+				kit.stone(Vector3(0, 0.26, -0.11), Vector3(0.05, 0.045, 0.16), "loose_rock", 0.35, 0.22, Basis.IDENTITY, 3)
+				kit.stone(Vector3(0, 0.25, 0.08), Vector3(0.048, 0.042, 0.09), "loose_rock", 0.35, 0.20, Basis.IDENTITY, 3)
 				kit.hoop(Vector3(0, 0.25, 0.0), X, 0.065, 0.04, 0.014, "rope", 10)
 			"fill_crude":
 				kit.bar(Vector3(0, 0.22, 0), Vector3(0, 0.49, -0.03), 0.19, 0.028, Z, "oak_board", 0.008, "oak_end")
 				kit.hoop(Vector3(0, 0.24, 0), Y, 0.038, 0.04, 0.012, "rope", 10)
 			"axe_crude":
-				kit.stone(Vector3(0, 0.25, -0.12), Vector3(0.035, 0.095, 0.12), "quarry_rock", 0.3, 0.22, Basis.IDENTITY, 3)
+				kit.stone(Vector3(0, 0.25, -0.12), Vector3(0.035, 0.095, 0.12), "loose_rock", 0.3, 0.22, Basis.IDENTITY, 3)
 				kit.hoop(Vector3(0, 0.25, -0.01), X, 0.068, 0.042, 0.014, "rope", 10)
 			"mallet":
 				kit.bar(Vector3(0, 0.26, -0.14), Vector3(0, 0.26, 0.14), 0.13, 0.13, Y, "oak_beam", 0.01, "oak_end")
@@ -1446,14 +1557,13 @@ static func _foliage_material(kind: String) -> ShaderMaterial:
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://art/foliage.gdshader")
 		mat.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+		mat.set_shader_parameter("sprig", _sprig(kind))
 		if kind == "pine":
-			mat.set_shader_parameter("shade_color", Color(0.07, 0.15, 0.09))
-			mat.set_shader_parameter("lit_color", Color(0.16, 0.28, 0.16))
-			mat.set_shader_parameter("scissor_cut", 0.34)
+			mat.set_shader_parameter("shade_color", Color(0.055, 0.085, 0.052))
+			mat.set_shader_parameter("lit_color", Color(0.17, 0.22, 0.12))
 		else:
-			mat.set_shader_parameter("shade_color", Color(0.13, 0.22, 0.08))
-			mat.set_shader_parameter("lit_color", Color(0.32, 0.42, 0.16))
-			mat.set_shader_parameter("scissor_cut", 0.36)
+			mat.set_shader_parameter("shade_color", Color(0.050, 0.072, 0.030))
+			mat.set_shader_parameter("lit_color", Color(0.215, 0.245, 0.095))
 		_made[key] = mat
 	return _made[key]
 
@@ -1477,6 +1587,75 @@ static func _add_leaf_card(st: SurfaceTool, center: Vector3, normal_dir: Vector3
 		st.set_color(col)
 		st.set_uv(uvs[i])
 		st.add_vertex(verts[i])
+
+
+## A spray of needles or leaves, drawn once: brightness in the color, its outline in the alpha.
+## The stem runs from the left edge to the right.
+static func _sprig(kind: String) -> ImageTexture:
+	var key := "tex:sprig:" + kind
+	if not _made.has(key):
+		var size := 256
+		var image := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0.6, 0.6, 0.6, 0.0))
+		var luck := RandomNumberGenerator.new()
+		luck.seed = 97
+		var dab := func(from: Vector2, to: Vector2, wide: float, light: float) -> void:
+			var steps := maxi(1, int(from.distance_to(to)))
+			for i in steps + 1:
+				var f := float(i) / steps
+				var at := from.lerp(to, f)
+				var r := _sprig_width(kind, f, wide)
+				for y in range(int(at.y - r), int(at.y + r) + 1):
+					for x in range(int(at.x - r), int(at.x + r) + 1):
+						if x >= 0 and y >= 0 and x < size and y < size and Vector2(x, y).distance_squared_to(at) <= r * r + 0.3:
+							image.set_pixel(x, y, Color(light, light, light, 1.0))
+		if kind == "pine":
+			# Side twigs off one stem, shorter toward the tip, each thick with needles.
+			for t in 13:
+				var root := Vector2(14 + t * 17.5, 128)
+				var reach := lerpf(104.0, 26.0, t / 12.0)
+				for side: float in [-1.0, 1.0]:
+					var end := root + Vector2(reach * 0.45, side * reach)
+					for n in 26:
+						var on := root.lerp(end, luck.randf())
+						var needle := Vector2(luck.randf_range(0.2, 1.0), side * luck.randf_range(-0.5, 1.0)).normalized() * luck.randf_range(9.0, 17.0)
+						dab.call(on, on + needle, 1.4, luck.randf_range(0.35, 1.0))
+					dab.call(root, end, 1.6, 0.25)
+			dab.call(Vector2(4, 128), Vector2(248, 128), 3.0, 0.2)
+		else:
+			for i in 130:  # Small leaves with gaps of sky between them.
+				var at := Vector2(128, 128) + Vector2.from_angle(luck.randf() * TAU) * sqrt(luck.randf()) * 112.0
+				var along := Vector2.from_angle(luck.randf() * TAU) * luck.randf_range(6.0, 11.0)
+				dab.call(at - along, at + along, 5.0, luck.randf_range(0.15, 1.0))
+		image.generate_mipmaps()
+		_made[key] = ImageTexture.create_from_image(image)
+	return _made[key]
+
+
+static func _sprig_width(kind: String, f: float, wide: float) -> float:
+	return wide * maxf(0.2, sin(f * PI)) if kind == "oak" else wide
+
+
+## A drooping conifer bough: two lengths of card from the trunk out to a hanging tip.
+static func _add_bough(st: SurfaceTool, root: Vector3, out: Vector3, length: float, width: float, droop: float, roll: float, flex: float, shade: float) -> void:
+	var side := out.cross(Vector3.UP).normalized().rotated(out, roll)
+	var spine: Array[Vector3] = [root, root + out * length * 0.55 + Vector3.UP * (droop * 0.25), root + out * length + Vector3.DOWN * droop]
+	var wides: Array[float] = [width * 0.7, width, width * 0.35]
+	var up := side.cross(out).normalized()
+	if up.y < 0.0:
+		up = -up
+	var normal := (up + out * 0.5).normalized()
+	for i in 2:
+		var u0 := i * 0.5
+		var u1 := u0 + 0.5
+		var corners: Array = [
+			[spine[i] - side * wides[i] * 0.5, Vector2(u0, 0), i * 0.5], [spine[i + 1] - side * wides[i + 1] * 0.5, Vector2(u1, 0), (i + 1) * 0.5],
+			[spine[i + 1] + side * wides[i + 1] * 0.5, Vector2(u1, 1), (i + 1) * 0.5], [spine[i] + side * wides[i] * 0.5, Vector2(u0, 1), i * 0.5]]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(normal)
+			st.set_color(Color(corners[k][2] * flex, shade, 0.0, 1.0))
+			st.set_uv(corners[k][1])
+			st.add_vertex(corners[k][0])
 
 
 ## Gnarled oak trunk, reaching limbs, and organic wind-swayed leaf card canopy.
@@ -1503,11 +1682,11 @@ static func oak_canopy(variant := 0) -> ArrayMesh:
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var crown_origin := crown_base + Vector3(0, 1.0, 0)
 		for c: Vector3 in centers:
-			for j in 14:
+			for j in 24:
 				var off := Vector3(rng.randf_range(-0.95, 0.95), rng.randf_range(-0.48, 0.68), rng.randf_range(-0.95, 0.95))
 				var at := c + off
 				var nrm := (at - crown_origin).normalized()
-				var sz := rng.randf_range(1.15, 1.85)
+				var sz := rng.randf_range(0.75, 1.25)
 				_add_leaf_card(st, at, nrm, sz, sz * rng.randf_range(0.85, 1.15), clampf((at.y - 2.4) / 3.2, 0.2, 1.0), rng.randf(), rng)
 		st.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _foliage_material("oak"))
@@ -1536,27 +1715,26 @@ static func pine_tree(variant := 0) -> ArrayMesh:
 		var mesh := kit.build()
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var tiers: int = 7
-		for ti in tiers:
-			var frac: float = float(ti) / float(tiers - 1)
-			var base_y: float = lerpf(2.0, tall - 0.5, frac)
-			var base_rad: float = lerpf(2.35, 0.58, frac)
-			var boughs: int = 7 if ti < 4 else 5
+		# Many uneven whorls of drooping boughs, thinning to a ragged spire.
+		var whorls := 15
+		var turn := 0.0
+		for ti in whorls:
+			var frac: float = float(ti) / float(whorls - 1)
+			var base_y: float = lerpf(1.7, tall - 0.35, frac)
+			var reach: float = lerpf(2.25, 0.46, pow(frac, 0.85))
+			var boughs: int = 8 if ti < 10 else 6
+			turn += 2.4
 			for bi in boughs:
-				var ang: float = bi * TAU / boughs + ti * 1.15 + rng.randf_range(-0.42, 0.42)
-				var reach_mul: float = rng.randf_range(0.65, 1.35)
-				var r: float = base_rad * reach_mul
-				var y_j: float = base_y + rng.randf_range(-0.38, 0.38)
-				var droop: float = rng.randf_range(-0.55, -0.18)
-				var center: Vector3 = trunk_axis * y_j + Vector3(cos(ang) * r * 0.52, droop, sin(ang) * r * 0.52)
-				var side := Vector3(-sin(ang), 0, cos(ang))
-				var nrm := (Vector3.UP * rng.randf_range(0.45, 0.85) + Vector3(cos(ang), 0, sin(ang)) * 0.65).normalized()
-				_add_leaf_card(st, center, nrm, r * 0.92, r * 0.85, lerpf(0.32, 0.95, frac), rng.randf(), rng)
-				_add_leaf_card(st, center + side * (r * 0.16) + Vector3(0, -0.14, 0), (nrm + side * 0.42).normalized(), r * 0.72, r * 0.74, lerpf(0.38, 1.0, frac), rng.randf(), rng)
-		# Irregular narrow mountain spruce crown tip.
-		var tip_at: Vector3 = trunk_axis * (tall + 0.18)
-		_add_leaf_card(st, tip_at, Vector3(0.45, 0.68, 0.32), 0.72, 1.25, 1.0, 0.82, rng)
-		_add_leaf_card(st, tip_at + Vector3(0.05, -0.22, -0.04), Vector3(-0.35, 0.70, -0.45), 0.68, 1.10, 1.0, 0.66, rng)
+				if frac < 0.6 and rng.randf() < 0.12:  # Gaps where a bough has died.
+					continue
+				var ang: float = bi * TAU / boughs + turn + rng.randf_range(-0.35, 0.35)
+				var out := Vector3(cos(ang), rng.randf_range(-0.05, 0.22), sin(ang)).normalized()
+				var length: float = reach * rng.randf_range(0.7, 1.2)
+				var root: Vector3 = trunk_axis * (base_y + rng.randf_range(-0.18, 0.18))
+				_add_bough(st, root, out, length, length * rng.randf_range(0.75, 0.95), length * rng.randf_range(0.18, 0.42), rng.randf_range(-0.5, 0.5), lerpf(0.5, 1.0, frac), rng.randf())
+		for i in 5:
+			var ang: float = i * TAU / 5.0
+			_add_bough(st, trunk_axis * (tall - 0.4), Vector3(cos(ang) * 0.35, 1.0, sin(ang) * 0.35).normalized(), 0.95, 0.42, 0.0, ang, 1.0, rng.randf())
 		st.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _foliage_material("pine"))
 		_made[key] = mesh

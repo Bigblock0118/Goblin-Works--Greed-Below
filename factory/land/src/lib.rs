@@ -7,11 +7,13 @@
 mod dig;
 mod map;
 mod mesh;
+mod patch;
 mod valley;
 
 pub use dig::{Done, Tool};
 pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK};
 pub use mesh::Mesh;
+pub use patch::Patch;
 pub use valley::{Footprint, SHEER, Trail, Valley, ValleyBounds, Way};
 
 use std::{

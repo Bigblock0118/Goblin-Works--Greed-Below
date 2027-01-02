@@ -9,9 +9,14 @@ const ReviewGates := preload("res://tests/review_gates.gd")
 const ValleyWalk := preload("res://tests/valley_walk.gd")
 const CreatureGates := preload("res://tests/creature_gates.gd")
 const Rails := preload("res://tests/rails.gd")
+const Haulers := preload("res://tests/haulers.gd")
 const Slapstick := preload("res://tests/slapstick.gd")
 const Walking := preload("res://tests/walking.gd")
+const Lighting := preload("res://tests/lighting.gd")
 const Wildlife := preload("res://tests/wildlife.gd")
+const CreatorSaves := preload("res://tests/creator_saves.gd")
+const GoblinSaves := preload("res://goblin_saves.gd")
+const UiLook := preload("res://tests/ui_look.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
@@ -97,12 +102,18 @@ func _run() -> void:
 	await ValleyWalk.run_all(self)
 	await CreatureGates.run_all(self)
 	await Rails.run_all(self)
+	await Haulers.run_all(self)
 	await Slapstick.run_all(self)
 	await Walking.run_all(self)
+	Lighting.run_all(self)
 	await Wildlife.run_all(self)
+	await CreatorSaves.run_all(self)
+	await UiLook.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")
 	DirAccess.remove_absolute(LOOK_PATH)
+	for extra: String in ["_before_saves.json", "_coop.json"]:
+		DirAccess.remove_absolute(LOOK_PATH.get_basename() + extra)
 	check(script_errors.count == 0, "no script errors")
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	quit(0 if failures == 0 else 1)
@@ -630,6 +641,8 @@ func coop() -> void:
 	var host = games[0]
 	var guest = games[1]
 	var lift := Examples.lift(host.world)
+	# A friend who has played this game before. creator_saves.gd covers a new one.
+	GoblinSaves.keep_coop_look(host.game_id, GoblinLook.plain(), LOOK_PATH)
 	check(host.net.host(24599) == OK and guest.net.join("127.0.0.1", 24599) == OK, "host and guest start")
 	await frames(60)
 	check(guest.net.connected() and guest.world.data.parts.size() == host.world.data.parts.size(), "guest receives the world")

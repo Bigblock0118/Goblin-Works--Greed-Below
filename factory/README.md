@@ -22,6 +22,7 @@ After pulling new scripts or art, open `game/` in the Godot editor once, or run 
 
 - `rules/` holds the rules, with no Godot code in them. Start at `world.rs` (the list of machines), then `commands.rs` (what players can do) and `simulate.rs` (what happens as time passes). Sizes, costs and settings are in `parts.rs`.
 - `land/` stores the ground, digs it and works out its surface, which is both what you see and what you stand on. `valley.rs` draws the ground between the areas through the map's roads and tunnels. It knows nothing about Godot. Every computer must get the same land from the same digs, so it only adds, subtracts, multiplies, divides and takes square roots. Functions like `sin` can differ between Windows and Linux.
+- `rules/src/history.rs` is undo and redo. Each entry notes by itself what a command used and made, so a new material only has to be added to the `goods!` list there.
 - `rules/src/links.rs` decides what may connect to what by belt, rope or contact, and makes the plain connections for you as you build.
 - `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
 - `rules/src/spin.rs` works out how fast and which way everything turns: gears, driveshafts, belts and clutches, and what each waterwheel can drive. `rules/src/rods.rs` is the mechanical logic.

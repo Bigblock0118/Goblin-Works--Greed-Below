@@ -1,29 +1,10 @@
-All sounds in this folder were synthesized for Goblinworks on 2027-01-01.
-Maker: original procedural audio, written as make_sounds.gd in this folder.
-How: additive tones, filtered noise, envelopes and simple resonances, written as 16-bit mono WAV at 22050 Hz.
-Outside source: none.
-Licence: original work for this project; a game that uses it may be sold.
-Watermark or generator metadata: none.
+Sounds in Goblinworks, and where they come from. A game that uses them may be sold.
 
-footsteps_grass.wav     three grass steps, dull thud and blade rustle
-footsteps_stone.wav     three stone steps, hard click and grit
-footsteps_wood.wav      three wood steps, hollow board knock
-digging.wav             shovel bite, scrape, and dirt toss
-placing_part.wav        oak thunk with a small iron tap
-wood_creaking.wav       strained timber, stick-slip and slow bend
-waterwheel.wav          looping paddles, water splash, axle
-crusher.wav             looping jaw crush and stone grind
-furnace.wav             looping fire roar and crackle
-blocked_machine.wav     clunk, latch rattle, and hiss
-goblin_grunts.wav       four short goblin vocal grunts
+goblin_grunts.wav was synthesized for Goblinworks on 2027-01-01: original work, no outside source.
+Voices: see voices/.
 
-Regenerate with:
-godot --headless --path game --script res://audio/make_sounds.gd
-
-Hear them in game/audio/demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
-
-The sounds of the deep were synthesized on 2027-01-02 by make_creature_sounds.py in this folder (python, needs numpy),
-from noise, pulses and ringing tones, as 16-bit mono WAV at 32000 Hz. Outside source, licence and metadata: as above.
+The sounds of the deep were generated on 2027-01-02 with ElevenLabs text-to-sound-effects on a paid plan, whose
+terms allow commercial use, by tools/audio/creature_sounds.py (the prompts are in that file). 16-bit mono WAV at 44100 Hz.
 
 deep_rumble.wav         the rock groans before something comes
 rock_burst.wav          a creature breaks out of the rock
@@ -47,3 +28,38 @@ jar_splat.wav           a slime jar breaks
 keg_blast.wav           a blasting keg goes off
 throw_whoosh.wav        a throw or a miss
 oak_crack.wav           oak is knocked loose
+
+Recordings
+----------
+footsteps_*, digging, placing_part, wood_creaking, waterwheel, crusher, blocked_machine, cart_rolling,
+wagon_rolling and cue_* are cut by
+tools/audio/actions.py; furnace.wav and everything in places/ by tools/audio/places.py. All come from field recordings by
+Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit asked, not required):
+  https://bigsoundbank.com/s1384.html  drops of water
+  https://bigsoundbank.com/s2136.html  cave 2
+  https://bigsoundbank.com/s2135.html  cave 1
+  https://bigsoundbank.com/s1020.html  field cricket
+  https://bigsoundbank.com/s0997.html  frogs
+  https://bigsoundbank.com/s1764.html  tawny owl
+  https://bigsoundbank.com/s1670.html  robin
+  https://bigsoundbank.com/s3461.html  carrion crow
+  https://bigsoundbank.com/s2713.html  forest and stream
+  https://bigsoundbank.com/s0904.html  forest wind in the trees
+  https://bigsoundbank.com/s0691.html  pond in a field
+  https://bigsoundbank.com/s0908.html  wind in tall grass
+  https://bigsoundbank.com/s0100.html  forest
+  https://bigsoundbank.com/s1022.html  fall of stone
+  https://bigsoundbank.com/s0595.html  wind
+  https://bigsoundbank.com/s0864.html  brooklet
+  https://bigsoundbank.com/s0987.html  branch fire
+  https://bigsoundbank.com/s0510.html  steps on gravel
+  https://bigsoundbank.com/s0854.html  steps in short grass
+  https://bigsoundbank.com/s1515.html  steps on a wooden floor
+  https://bigsoundbank.com/s1305.html  digging with a shovel
+  https://bigsoundbank.com/s0005.html  nail and hammer
+  https://bigsoundbank.com/s0539.html  creaking barn door
+  https://bigsoundbank.com/s2768.html  mill wheel
+  https://bigsoundbank.com/s1635.html  wheelbarrow of limestone
+  https://bigsoundbank.com/s3589.html  anvil
+
+Hear the named sounds in demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.

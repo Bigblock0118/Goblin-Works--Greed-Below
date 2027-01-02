@@ -45,7 +45,7 @@ These times come from a 4-core cloud server without a graphics card, so compare 
 - **Rule:** Never assemble multi-part player contraptions out of long chains of free dynamic `RigidBody3D` bodies connected by physics joints.
 - **Compound `Assembly`:** Rigidly connected beams, decks, brackets, walls, and hoppers merge into **one physics body** owning multiple `CollisionShape3D` children (static when anchored, `AnimatableBody3D` with `sync_to_physics = true` when driven by an actuator).
 - **Controlled `Actuator`:** Hinges, winches, screw drives, and hydraulic rams advance along deterministic, parametric motion profiles (extending [`trials/gw-001/elevator.gd`](../../trials/gw-001/elevator.gd)), coupled to power/torque limits and swept obstruction detection.
-- **Reserved dynamic bodies:** Full `RigidBody3D` simulation is reserved for intentionally loose cargo/crates and `M6` wheeled vehicle chassis.
+- **Reserved dynamic bodies:** Full `RigidBody3D` simulation is reserved for intentionally loose cargo/crates. This rule first included `M6` wheeled vehicle chassis. Haulers are driven actuators instead ([`haul.rs`](../../factory/rules/src/haul.rs)), because exact cargo counts, saves and co-op need the same motion everywhere.
 
 ## 3. Terrain Representation: Option A — Smooth SDF Deformable Terrain
 

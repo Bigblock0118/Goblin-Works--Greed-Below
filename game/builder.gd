@@ -401,6 +401,8 @@ func _joined(id: int) -> String:
 				return "Starts a new track."
 		return "Lay another within 10 m, and they join."
 	var driver := world.driver_of(id)
+	if spec.k == "hauler":
+		return "Build a bin on its bed, then aim at the hauler and press E to drive it."
 	if spec.k == "dock":
 		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
 	if spec.k == "cart" and driver != 0:
@@ -557,7 +559,7 @@ func restore_session(meta: Dictionary, is_gated: bool) -> void:
 		else:
 			var any_kit: bool = _any_kit_unlocked()
 			tutorial_step = -1 if any_kit else 1
-			unlocked_tools = ["dig"] if any_kit else []
+			unlocked_tools.assign(["dig"] if any_kit else [])
 			build_unlocked = any_kit
 			build_mode = false
 			tool = "dig" if any_kit else ""
@@ -1271,6 +1273,8 @@ func aim_text() -> String:
 	if spec.to != 0 or spec.from != 0 or not spec.rods.is_empty() or spec.k == "joint" and _has_driveshaft(aimed_id):
 		var off := "take off the driveshaft" if spec.k == "joint" else "take off the belt"
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
+	if spec.k == "hauler":
+		keys.append("E   drive")
 	if spec.k == "chest":
 		keys.append("E   collect")
 	elif spec.k == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
@@ -1408,9 +1412,9 @@ func _physics_process(delta: float) -> void:
 	if build_mode:
 		hud.show_part(kind, shape_text())
 	elif unlocked_tools.is_empty():
-		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
+		hud.show_tool("", unlocked_tools, "Empty hands", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
 	else:
-		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
+		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)

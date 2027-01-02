@@ -38,6 +38,7 @@ func _init(of_world: World) -> void:
 	distance.position.y = -FAR_DROP
 	distance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(distance)
+	add_child(Horizon.make(_far_mesh))
 
 
 ## Makes the land of a site that the player has come to, and keeps it while they are there.
@@ -135,6 +136,7 @@ func _make(chunk: Vector3i) -> void:
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
+	Undergrowth.strew(body, surface[0], chunk)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:

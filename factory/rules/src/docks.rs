@@ -61,9 +61,13 @@ impl World {
         self.part_at(rail).kind == Kind::Rail && self.state_at(rail).job > 0.0
     }
 
-    /// May a bin take material on where it is? At the start of the way, or at a clamp going out.
+    /// May a bin take material on where it is? At the start of the way, at a clamp going out, or on a
+    /// hauler that stands still.
     pub(crate) fn can_load(&self, bin: usize) -> bool {
         self.wiring.nodes[bin].driver.is_none_or(|driver| {
+            if self.is_hauler(driver) {
+                return self.parked(driver);
+            }
             let state = self.state_at(driver);
             state.progress == 0.0 || state.goal == 1 && self.docked(driver)
         })
@@ -72,7 +76,10 @@ impl World {
     /// May a bin tip out where it is? At the end of the way, or at any clamp.
     pub(crate) fn can_tip(&self, bin: usize) -> bool {
         let driver = self.wiring.nodes[bin].driver;
-        driver.is_none_or(|driver| self.state_at(driver).progress >= 1.0 || self.docked(driver))
+        driver.is_none_or(|driver| match self.is_hauler(driver) {
+            true => self.parked(driver),
+            false => self.state_at(driver).progress >= 1.0 || self.docked(driver),
+        })
     }
 
     /// An item passed to or from a cart at a clamp, so it stays a little longer.
@@ -110,6 +117,12 @@ impl World {
 
     fn reaches_outlet(&self, bin: usize) -> bool {
         self.wiring.nodes[bin].to.is_some_and(|to| self.route(bin, to).is_ok())
+    }
+
+    /// Is this bin on a parked hauler, too far from the machine it tips into?
+    pub(crate) fn parked_out_of_reach(&self, bin: usize) -> bool {
+        let node = &self.wiring.nodes[bin];
+        node.to.is_some() && node.driver.is_some_and(|driver| self.is_hauler(driver)) && !self.reaches_outlet(bin)
     }
 
     /// Is there anything for a cart to load or tip at this clamp?
@@ -174,6 +187,9 @@ impl World {
     pub(crate) fn meeting_points(&self, bin: usize, tips: bool) -> Vec<Vec3> {
         let node = &self.wiring.nodes[bin];
         let Some(driver) = node.driver else { return vec![node.pose.origin] };
+        if self.is_hauler(driver) {
+            return vec![node.pose.origin];
+        }
         let end = if tips { 1.0 } else { 0.0 };
         let stops = node_stops(self.wiring.nodes[driver].drive.as_deref());
         let ways = std::iter::once(end).chain(stops);

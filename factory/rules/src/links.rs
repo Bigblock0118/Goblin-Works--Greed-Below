@@ -432,7 +432,7 @@ impl World {
             return;
         }
         let support = self.part(part.on).cloned();
-        let idle = |part: &Part| part.kind.drives() && part.kind != Kind::Rail && part.to == 0;
+        let idle = |part: &Part| part.kind.drives() && !matches!(part.kind, Kind::Rail | Kind::Hauler) && part.to == 0;
         let on_idle = support.as_ref().filter(|support| idle(support) && support.kind != Kind::Winch);
         if let Some(support) = on_idle {
             let powers = part.kind.is_motor() && support.kind == Kind::Hinge;
