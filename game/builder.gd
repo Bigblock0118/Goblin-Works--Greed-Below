@@ -201,7 +201,7 @@ var _rung := 0.0  # How far up a ladder the hands have gone.
 
 
 func _ready() -> void:
-	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_fits, Color(0.42, 0.62, 0.34, 0.3)], [_clash, Color(0.85, 0.16, 0.1, 0.55)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
+	for pair: Array in [[_good, Color(0.3, 1.0, 0.4, 0.35)], [_bad, Color(1.0, 0.25, 0.2, 0.35)], [_fits, Color(0.34, 0.46, 0.2, 0.26)], [_clash, Color(0.85, 0.16, 0.1, 0.55)], [_mark, Color(1.0, 0.9, 0.2, 0.3)], [_sweep, Color(1.0, 0.88, 0.25, 0.16)]]:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
