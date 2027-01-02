@@ -187,7 +187,7 @@ static func _scrub() -> Mesh:
 
 static func _rock() -> Mesh:
 	var kit := Shapes.new(7)
-	kit.stone(Vector3(0, 0.08, 0), Vector3(0.42, 0.30, 0.36), "quarry_rock", 0.3, 0.28, Basis.IDENTITY, 5)
+	kit.stone(Vector3(0, 0.08, 0), Vector3(0.42, 0.30, 0.36), "loose_rock", 0.3, 0.28, Basis.IDENTITY, 5)
 	return kit.build()
 
 
@@ -197,5 +197,5 @@ static func _pebbles() -> Mesh:
 	var kit := Shapes.new(9)
 	for i in 5:
 		var size := luck.randf_range(0.03, 0.08)
-		kit.stone(Vector3(luck.randf_range(-0.3, 0.3), 0.05, luck.randf_range(-0.3, 0.3)), Vector3(size, size * 0.7, size * 0.9), "quarry_rock", 0.3, 0.15, Basis.IDENTITY, 2)
+		kit.stone(Vector3(luck.randf_range(-0.3, 0.3), 0.05, luck.randf_range(-0.3, 0.3)), Vector3(size, size * 0.7, size * 0.9), "loose_rock", 0.3, 0.15, Basis.IDENTITY, 2)
 	return kit.build()

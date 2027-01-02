@@ -22,7 +22,7 @@ static func _day(suite: SceneTree) -> void:
 		low = low and light.sun.light_color.r > light.sun.light_color.b
 	suite.check(low, "the sun stays low and warm through the working day")
 	light.show_time(0.98, false, 1000.0)
-	suite.check(light.sun.light_energy > 1.0 and light.env.ambient_light_energy > 2.0, "night keeps moonlight to see by")
+	suite.check(light.sun.light_energy > 1.0 and light.env.ambient_light_energy * light.env.ambient_light_color.get_luminance() > 0.5, "night keeps moonlight to see by")
 	light.show_time(0.5, true, 1000.0)
 	suite.check(light.sun.light_energy < 0.6 and light.env.ambient_light_energy < 0.2, "caves are dark at noon")
 	for quality: String in ["low", "medium", "high"]:

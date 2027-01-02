@@ -105,7 +105,7 @@ func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticl
 		_mist_mat = StandardMaterial3D.new()
 		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		_mist_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.28)
+		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
 		_smoke_mat = StandardMaterial3D.new()
 		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
@@ -270,7 +270,7 @@ func _add_brook_rocks(o: Vector3) -> void:
 		bnode.scale = Vector3.ONE * float(spot[2])
 		_scenery.add_child(bnode)
 	var kit := Shapes.new(43)
-	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 5)
+	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "loose_rock", 0.35, 0.2, Basis.IDENTITY, 5)
 	var stone := kit.build()
 	var spots: Array[Transform3D] = []
 	var turned := func(at: Vector3, size: Vector3) -> void:
@@ -636,7 +636,7 @@ func _add_camp_ore(at: Vector3) -> void:
 	shape.position.y = 0.67
 	body.add_child(shape)
 	var kit := Shapes.new(88)
-	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "quarry_rock", 0.35, 0.22, Basis.IDENTITY, 4)
+	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "loose_rock", 0.35, 0.22, Basis.IDENTITY, 4)
 	var rock := MeshInstance3D.new()
 	rock.mesh = kit.build()
 	body.add_child(rock)

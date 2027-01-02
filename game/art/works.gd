@@ -203,13 +203,13 @@ static func _mine(kit: Shapes) -> void:
 		# Rock heaped against the sides, so that it looks dug into the cliff.
 		for i in 7:
 			var size := kit._luck.randf_range(0.35, 0.8)
-			kit.stone(Vector3(kit._luck.randf_range(-0.2, 0.7), kit._luck.randf_range(0.0, 3.0), z * kit._luck.randf_range(2.0, 2.7)), Vector3(size * 0.8, size, size), "quarry_rock", 0.4, 0.25, Basis.from_euler(Vector3(i, i * 2.0, i * 0.7)), 4)
+			kit.stone(Vector3(kit._luck.randf_range(-0.2, 0.7), kit._luck.randf_range(0.0, 3.0), z * kit._luck.randf_range(2.0, 2.7)), Vector3(size * 0.8, size, size), "loose_rock", 0.4, 0.25, Basis.from_euler(Vector3(i, i * 2.0, i * 0.7)), 4)
 	for depth: float in [0.15, 1.15]:
 		_beam(kit, Vector3(depth, 2.85, -2.1), Vector3(depth, 2.95, 2.1), 0.36)
 	_planks(kit, Vector3(back, 3.12, 0), Vector3(1.8, -0.1, 0), Vector3(0, 0, 4.3), 7)
 	for i in 6:
 		var size := kit._luck.randf_range(0.35, 0.7)
-		kit.stone(Vector3(kit._luck.randf_range(-0.2, 0.5), 3.4, (i - 2.5) * 0.75), Vector3(size, size * 0.7, size), "quarry_rock", 0.4, 0.25, Basis.from_euler(Vector3(i, i * 2.0, i)), 4)
+		kit.stone(Vector3(kit._luck.randf_range(-0.2, 0.5), 3.4, (i - 2.5) * 0.75), Vector3(size, size * 0.7, size), "loose_rock", 0.4, 0.25, Basis.from_euler(Vector3(i, i * 2.0, i)), 4)
 	_lantern(kit, Vector3(0.95, 2.05, 0.9))
 	# Rails run out of the dark, and ore has spilled beside them.
 	for z: float in [-0.4, 0.4]:
@@ -300,7 +300,7 @@ static func _crane(kit: Shapes) -> void:
 	_beam(kit, Vector3(0, 4.9, 0), Vector3(2.9, 8.0, 0), 0.22)
 	kit.pipe(Vector3(0, 8.3, 0), Vector3(6.0, 9.4, 0), 0.03, "rope", 6)
 	kit.pipe(Vector3(0, 8.3, 0), Vector3(-2.3, 6.4, 0), 0.03, "rope", 6)
-	kit.stone(Vector3(-2.2, 5.7, 0), Vector3(0.55, 0.5, 0.5), "quarry_rock", 0.7, 0.12)
+	kit.stone(Vector3(-2.2, 5.7, 0), Vector3(0.55, 0.5, 0.5), "loose_rock", 0.7, 0.12)
 	kit.pipe(Vector3(6.0, 4.6, 0), Vector3(6.0, 9.2, 0), 0.03, "rope", 6)
 	kit.stone(Vector3(6.0, 4.2, 0), Vector3(0.5, 0.4, 0.45), "cut_stone", 0.9, 0.04)
 	kit.hoop(Vector3(6.0, 4.2, 0), Vector3.RIGHT, 0.62, 0.06, 0.03, "rope", 12)

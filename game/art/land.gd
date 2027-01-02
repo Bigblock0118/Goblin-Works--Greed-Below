@@ -121,7 +121,7 @@ static func litter(name: String) -> Array[Array]:
 			var turn := Basis.from_euler(Vector3(luck.randf_range(-0.5, 0.5), luck.randf() * TAU, luck.randf_range(-0.5, 0.5)))
 			stones.append(Transform3D(turn.scaled(Vector3(size, size * 0.7, size)), at - Vector3.UP * 0.06))
 	var kit := Shapes.new(5)
-	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.42), "quarry_rock", 0.35, 0.18, Basis.IDENTITY, 5)
+	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.42), "loose_rock", 0.35, 0.18, Basis.IDENTITY, 5)
 	out.append([kit.build(), stones, Vector3.ZERO, 70.0])
 	return out
 

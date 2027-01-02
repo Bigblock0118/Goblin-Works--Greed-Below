@@ -8,7 +8,7 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, fog_disabled;
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 uniform vec3 deep_color : source_color = vec3(0.065, 0.125, 0.115);
 uniform vec3 shallow_color : source_color = vec3(0.19, 0.29, 0.26);
-uniform vec3 foam_color : source_color = vec3(0.80, 0.84, 0.83);
+uniform vec3 foam_color : source_color = vec3(0.58, 0.62, 0.62);
 uniform float flow_speed = 0.65;
 
 void vertex() {

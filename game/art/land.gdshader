@@ -258,7 +258,7 @@ void fragment() {
 	float damp = mud * wet;
 	albedo = mix(albedo, albedo * vec3(0.66, 0.60, 0.55), damp);
 	albedo *= 1.0 - rut * 0.35;
-	bump.xz += rut_lean * (1.0 - pool) * close_up;
+	bump.xz += rut_lean * 0.7 * (1.0 - pool) * close_up;
 	bump *= mix(1.35, 0.06, pool);
 	albedo = mix(albedo, vec3(0.035, 0.030, 0.024), pool * 0.88);
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
@@ -268,5 +268,5 @@ void fragment() {
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
 	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.55, shine), 0.11, pool);
-	SPECULAR = mix(mix(mix(0.3, 0.08, k.r), 0.38, shine), 0.45, pool);
+	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 }

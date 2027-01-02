@@ -8,7 +8,7 @@ uniform sampler2D rock_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 rock : source_color = vec3(0.34, 0.345, 0.35);
 uniform vec3 wood : source_color = vec3(0.115, 0.145, 0.095);
-uniform vec3 snow : source_color = vec3(0.80, 0.82, 0.85);
+uniform vec3 snow : source_color = vec3(0.60, 0.62, 0.65);
 
 varying vec3 spot;
 varying vec3 facing;

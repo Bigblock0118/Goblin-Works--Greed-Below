@@ -3,15 +3,18 @@ extends Node3D
 ## The sun, the sky and the air, and how they change through the day. Everything about the mood
 ## of the light is set here. `Art.light()` adds one to a scene.
 
-const SUN_COLOR := Color(1.0, 0.88, 0.72)
-const SUN_ENERGY := 3.1
+const SUN_COLOR := Color(1.0, 0.90, 0.78)
+const SUN_ENERGY := 2.5
 ## Each part of the day, as [night, dusk, day].
-const SKY_TOP := [Color(0.100, 0.150, 0.250), Color(0.25, 0.30, 0.41), Color(0.270, 0.340, 0.420)]
-const HORIZON := [Color(0.190, 0.245, 0.340), Color(0.74, 0.57, 0.45), Color(0.620, 0.655, 0.680)]
-const CLOUD_LIT := [Color(0.260, 0.315, 0.410), Color(0.86, 0.64, 0.50), Color(0.80, 0.785, 0.755)]
-const CLOUD_DARK := [Color(0.090, 0.115, 0.170), Color(0.29, 0.28, 0.33), Color(0.300, 0.325, 0.360)]
-const AIR := [Color(0.130, 0.170, 0.245), Color(0.47, 0.41, 0.40), Color(0.365, 0.415, 0.465)]
-const MIST := [Color(0.190, 0.235, 0.315), Color(0.58, 0.49, 0.45), Color(0.500, 0.530, 0.550)]
+const SKY_TOP := [Color(0.100, 0.150, 0.250), Color(0.22, 0.26, 0.35), Color(0.215, 0.270, 0.335)]
+const HORIZON := [Color(0.190, 0.245, 0.340), Color(0.60, 0.46, 0.37), Color(0.470, 0.500, 0.520)]
+const CLOUD_LIT := [Color(0.260, 0.315, 0.410), Color(0.68, 0.51, 0.41), Color(0.575, 0.565, 0.545)]
+const CLOUD_DARK := [Color(0.090, 0.115, 0.170), Color(0.25, 0.24, 0.28), Color(0.255, 0.272, 0.298)]
+const AIR := [Color(0.130, 0.170, 0.245), Color(0.38, 0.335, 0.33), Color(0.285, 0.322, 0.358)]
+const MIST := [Color(0.190, 0.235, 0.315), Color(0.46, 0.39, 0.365), Color(0.375, 0.400, 0.415)]
+## Light from all around, so that no shadow goes black.
+const FILL := [Color(0.56, 0.66, 0.84), Color(0.56, 0.51, 0.51), Color(0.53, 0.565, 0.60)]
+const FILL_ENERGY := 1.6
 const AIR_THICK := 0.0011
 const MIST_THICK := 0.0052
 
@@ -39,7 +42,7 @@ func _init(outdoors := false) -> void:
 	sun.shadow_normal_bias = 1.4
 	sun.light_angular_distance = 0.5  # Shadows soften with distance from what casts them.
 	sun.light_indirect_energy = 1.3
-	sun.light_volumetric_fog_energy = 0.28
+	sun.light_volumetric_fog_energy = 0.18
 	add_child(sun)
 	if _noise == null:
 		var heaps := FastNoiseLite.new()
@@ -61,8 +64,8 @@ func _init(outdoors := false) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.12
-	env.tonemap_agx_contrast = 1.38
+	env.tonemap_exposure = 0.98
+	env.tonemap_agx_contrast = 1.24
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 3.0
 	env.ssao_power = 1.7
@@ -75,7 +78,7 @@ func _init(outdoors := false) -> void:
 	env.glow_hdr_threshold = 1.15
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.05
-	env.adjustment_saturation = 1.02
+	env.adjustment_saturation = 0.9
 	env.adjustment_color_correction = _grade()
 	var world := WorldEnvironment.new()
 	world.name = "WorldEnv"
@@ -158,7 +161,9 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	sun.rotation_degrees = Art.sun_angles((time - 0.16) / 0.66)
 	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.63, 0.40), part.y * 0.75)
 	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
-	env.ambient_light_energy = lerpf(4.0, 1.0, part.z) * lerpf(1.0, 1.35, part.y) * lerpf(0.10, 1.0, _shade)
+	env.ambient_light_color = _mix(FILL, part, 0.7)
+	env.ambient_light_energy = FILL_ENERGY * lerpf(0.06, 1.0, _shade)
+	env.ambient_light_sky_contribution = 0.5 * _shade
 	env.sdfgi_energy = lerpf(0.35, 1.0, _shade)
 	if _mist != null:
 		_mist.visible = _shade > 0.02
@@ -180,6 +185,6 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	_sky.set_shader_parameter("cloud_lit", _mix(CLOUD_LIT, part, 0.8))
 	_sky.set_shader_parameter("cloud_dark", _mix(CLOUD_DARK, part, 0.7))
 	_sky.set_shader_parameter("sun_color", sun.light_color)
-	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 1.0, part.z))
+	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 0.6, part.z))
 	_sky.set_shader_parameter("sun_from", sun.basis.z)
 	_sky.set_shader_parameter("drift", Vector2(time * 0.9, time * 0.35))
