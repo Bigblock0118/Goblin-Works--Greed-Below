@@ -63,6 +63,7 @@ var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
 var _forest: Forest  # The woods between the sites.
+var _far_growth: FarGrowth
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
 var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
 var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
@@ -1320,6 +1321,8 @@ func _show_ground() -> void:
 		_ground.add_child(Finds.new(world))
 		_forest = Forest.new(world)
 		_ground.add_child(_forest)
+		_far_growth = FarGrowth.new(world, Ground._far_mesh)
+		_ground.add_child(_far_growth)
 	_ground.enter(site, eye())
 
 
@@ -1509,6 +1512,8 @@ func _physics_process(delta: float) -> void:
 	_ground.follow(eye())
 	_forest.follow(eye())
 	_ground.remake(remade, eye())
+	_far_growth.follow(eye(), delta)
+	_far_growth.remake(remade)
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)

@@ -139,6 +139,7 @@ func set_quality(quality: String) -> void:
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	sun.directional_shadow_max_distance = 90.0 if low else 110.0
 	Undergrowth.thick = 0.45 if low else (2.0 if high else 1.0)
+	FarGrowth.thick = 0.0 if low else (1.0 if high else 0.5)
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 	Land.material().set_shader_parameter("litter_on", not low)
 	Land.material().set_shader_parameter("mud_on", not low)
