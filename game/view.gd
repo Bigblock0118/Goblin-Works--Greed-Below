@@ -392,7 +392,7 @@ func _place_props(site_name: String) -> void:
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
-			light.position = Vector3(0.32, 0.9, 0)
+			light.position = Lanterns.CAMP_HOOK + Lanterns.FLAME
 			light.light_color = Color(1.0, 0.72, 0.35)
 			light.light_energy = 1.65 if bright else 0.55
 			light.omni_range = 8.5 if bright else 4.5
@@ -521,9 +521,9 @@ func _make_prop_body(kind: String) -> Node3D:
 		"lantern":
 			var c := CylinderShape3D.new()
 			c.radius = 0.12
-			c.height = 1.35
+			c.height = 1.62
 			col.shape = c
-			col.position.y = 0.67
+			col.position.y = 0.81
 		_:
 			col.queue_free()
 			return body
@@ -1415,17 +1415,17 @@ func _sync_parts() -> void:
 			if spec.k in ["torch", "post_lantern", "work_lamp"]:
 				var l := OmniLight3D.new()
 				if spec.k == "torch":
-					l.position = Vector3(0.0, 0.24, 0.0)
+					l.position = Lanterns.TORCH_FLAME
 					l.light_color = Color(1.0, 0.64, 0.28)
 					l.light_energy = 1.45
 					l.omni_range = 7.5
 				elif spec.k == "post_lantern":
-					l.position = Vector3(0.11, 0.36, 0.0)
+					l.position = Lanterns.POST_HOOK + Lanterns.FLAME * Lanterns.POST_SIZE
 					l.light_color = Color(1.0, 0.76, 0.40)
 					l.light_energy = 1.85
 					l.omni_range = 11.5
 				else:
-					l.position = Vector3(0.0, -0.08, 0.0)
+					l.position = Lanterns.WORK_FLAME
 					l.light_color = Color(1.0, 0.86, 0.60)
 					l.light_energy = 2.35
 					l.omni_range = 15.5

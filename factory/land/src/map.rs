@@ -239,6 +239,8 @@ pub struct Map {
     columns: RwLock<HashMap<[i32; 2], Arc<Columns>>>,
     sum: OnceLock<u64>,
     caves: OnceLock<Vec<Cell>>,
+    /// The lowest and highest chunk that hold the surface, for each column of chunks asked about.
+    heights: RwLock<HashMap<[i32; 2], [i32; 2]>>,
 }
 
 impl Map {
@@ -480,13 +482,7 @@ impl Map {
                 if !within(0, x) || !within(2, z) {
                     continue;
                 }
-                let (mut low, mut high) = (f32::MAX, f32::MIN);
-                for i in 0..9 {
-                    let spot = [(i % 3) as f32 * 0.5, (i / 3) as f32 * 0.5];
-                    let top = self.top((x as f32 + spot[0]) * size, (z as f32 + spot[1]) * size);
-                    (low, high) = (low.min(top), high.max(top));
-                }
-                let (low, high) = (((low - 1.5) / size).floor() as i32, ((high + 1.0) / size).floor() as i32);
+                let [low, high] = self.surface_chunks(x, z);
                 let mut tall: Vec<i32> = (low..=high).chain(here[1] - 2..=here[1] + 2).collect();
                 tall.sort_unstable();
                 tall.dedup();
@@ -504,6 +500,24 @@ impl Map {
         });
         out.dedup();
         out
+    }
+
+    /// The lowest and highest chunk of a column that hold the surface of the ground. Kept, because
+    /// finding it is slow and somebody who walks asks for nearly the same columns again and again.
+    fn surface_chunks(&self, x: i32, z: i32) -> [i32; 2] {
+        if let Some(known) = self.heights.read().unwrap().get(&[x, z]) {
+            return *known;
+        }
+        let size = SIDE as f32 * STEP;
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        for i in 0..9 {
+            let spot = [(i % 3) as f32 * 0.5, (i / 3) as f32 * 0.5];
+            let top = self.top((x as f32 + spot[0]) * size, (z as f32 + spot[1]) * size);
+            (low, high) = (low.min(top), high.max(top));
+        }
+        let found = [((low - 1.5) / size).floor() as i32, ((high + 1.0) / size).floor() as i32];
+        self.heights.write().unwrap().insert([x, z], found);
+        found
     }
 
     /// The whole valley seen from far away: a point every `step` metres, and what grows there.
