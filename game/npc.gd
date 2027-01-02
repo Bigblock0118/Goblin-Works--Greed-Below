@@ -168,7 +168,12 @@ func _step_to(to: Vector3, speed: float, delta: float) -> void:
 	if way.length() < 0.001:
 		return
 	_yaw = atan2(-way.x, -way.z)
-	_speed = move_toward(_speed, speed, delta * 5.0)
+	# It turns to face the way before it gets up to speed, and slows as it gets there.
+	var facing := clampf(1.0 - absf(angle_difference(goblin.rotation.y, _yaw)) / 2.0, 0.15, 1.0)
+	var near := 1.0
+	if _path_at >= _path.size() - 1:
+		near = clampf(Vector2(_path_to.x - _pos.x, _path_to.z - _pos.z).length() / 0.6, 0.35, 1.0) if _path_to.is_finite() else 1.0
+	_speed = move_toward(_speed, speed * facing * near, delta * 4.0)
 	_pos = _pos.move_toward(Vector3(to.x, _pos.y, to.z), _speed * delta)
 
 
