@@ -5,7 +5,8 @@ const TURN: [Point; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// A floor at 0 m and a 12 m cliff at the back.
 fn quarry() -> Land {
-    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.0, wander: 0.0 };
+    let block =
+        |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.0, wander: 0.0, brow: 0.0, lean: 0.0 };
     let blocks = vec![
         block([0.0, -10.0, 0.0], [36.0, 10.0, 36.0], GRASS),
         block([0.0, 2.0, -24.0], [36.0, 10.0, 14.0], ROCK),
@@ -159,12 +160,18 @@ fn valley() -> Land {
         rough: 0.5,
         round: 0.2,
         wander: 0.0,
+        brow: 0.0,
+        lean: 0.0,
     };
     let land = |x: f32, y: f32| Footprint {
         from: [x - 20.0, -20.0],
         to: [x + 20.0, 20.0],
         edges: [y; 4],
         under: y - 15.0,
+        rise: [0.0; 4],
+        lap: 2.0,
+        sink: 0.0,
+        apron: 0.0,
     };
     let line = |from, to, width, tall, way| Trail { from, to, width, tall, way };
     let valley = Valley {
@@ -246,7 +253,8 @@ fn a_gauge_measures_what_the_land_does() {
     carve(&mut land, 3, 0, 3, 3);
     let gauge = land.gauge();
     for i in 0..4000 {
-        let at = [(i % 20) as f32 * 1.3 - 9.0, (i / 20 % 10) as f32 * 0.7 - 4.0, (i / 200) as f32 * 1.1 - 9.0];
+        let at =
+            [(i % 20) as f32 * 1.3 - 9.0, (i / 20 % 10) as f32 * 0.7 - 4.0, (i / 200) as f32 * 1.1 - 9.0];
         assert_eq!(gauge.distance(at), land.distance(at));
     }
 }

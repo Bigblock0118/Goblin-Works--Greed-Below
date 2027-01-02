@@ -17,7 +17,7 @@ fn ground() -> World {
             kind: 1,
             rough: 0.2,
             round: 0.2,
-            wander: 0.0,
+            wander: 0.0, brow: 0.0, lean: 0.0,
         }],
         ore_site: 0,
         ore_from: [-8.0, -9.6],

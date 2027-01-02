@@ -10,7 +10,7 @@ const TICK: f64 = 1.0 / 60.0;
 
 /// Flat ground with its top at 0.
 fn yard() -> World {
-    let block = |at: [f32; 3], half: [f32; 3]| Block { at, half, kind: 1, rough: 0.0, round: 0.1, wander: 0.0 };
+    let block = |at: [f32; 3], half: [f32; 3]| Block { at, half, kind: 1, rough: 0.0, round: 0.1, wander: 0.0, brow: 0.0, lean: 0.0 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],

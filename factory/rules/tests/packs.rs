@@ -22,7 +22,7 @@ fn quarry(campaign: bool) -> World {
             kind: 0,
             rough: 1.0,
             round: 0.2,
-            wander: 0.0,
+            wander: 0.0, brow: 0.0, lean: 0.0,
         }],
         ore_site: 0,
         ore_from: [-1.0, -1.0],

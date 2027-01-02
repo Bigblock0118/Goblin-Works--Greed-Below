@@ -131,8 +131,10 @@ static func static_boxes(site: String) -> Array[Dictionary]:
 	return out
 
 
-static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_by: float, wander := 0.0) -> Dictionary:
-	return {"at": (from + to) / 2.0, "half": (to - from) / 2.0, "kind": kind, "rough": rough, "round": round_by, "wander": wander}
+## `wander` is how far its sides sway in and out, `brow` how far its rim is worn down in places, and
+## `lean` how far its sides spread with each metre down: 0.3 is a cliff, 1 a slope of rubble.
+static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_by: float, wander := 0.0, brow := 0.0, lean := 0.0) -> Dictionary:
+	return {"at": (from + to) / 2.0, "half": (to - from) / 2.0, "kind": kind, "rough": rough, "round": round_by, "wander": wander, "brow": brow, "lean": lean}
 
 
 ## The land before anyone digs, as solid blocks that Rust melts into one worn surface.
@@ -141,12 +143,15 @@ static func land(site: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if site == "quarry":
 		# Main floor slab with a carved western river gorge channel (X = -24.0 .. -16.8).
-		out.append(_block(Vector3(-17.4, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.25))
+		out.append(_block(Vector3(-17.4, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.25, 0.8))
 		out.append(_block(Vector3(-24.5, -20, -36), Vector3(-16.8, -1.35, 36), Soil.GRAVEL, 0.7, 0.3))
 		# Western gorge bank & stepped sheer limestone cliffs.
-		out.append(_block(Vector3(-36, -20, -36), Vector3(-23.2, 0.6, 36), Soil.ROCK, 0.9, 0.45))
-		out.append(_block(Vector3(-36, -20, -36), Vector3(-25.5, 5.5, 36), Soil.ROCK, 1.0, 0.6))
-		out.append(_block(Vector3(-36, -20, -36), Vector3(-28.5, 13.0, 36), Soil.ROCK, 1.0, 0.8))
+		out.append(_block(Vector3(-36, -20, -36), Vector3(-23.6, 0.6, 36), Soil.ROCK, 0.9, 0.7, 0.9, 0.5))
+		# The ledge that the old walkway and the mine mouths stand on, and the broken wall behind it.
+		out.append(_block(Vector3(-36, -20, -9), Vector3(-25.9, 5.5, 17.5), Soil.ROCK, 1.0, 1.0, 1.4, 0.4, 0.14))
+		out += Wilds.bluffs(Vector3(-25.0, 0, 15), Vector3(-25.0, 0, 27), Vector3(1, 0, 0), 11.0, 4.6, 41)
+		out += Wilds.bluffs(Vector3(-28.8, 0, -18), Vector3(-28.8, 0, 11), Vector3(1, 0, 0), 9.0, 14.0, 43, Soil.ROCK, 1.2)
+		out += Wilds.bluffs(Vector3(-28.8, 0, 10), Vector3(-28.8, 0, 21), Vector3(1, 0, 0), 8.0, 10.5, 47, Soil.ROCK, 1.2)
 	elif site == "yard":
 		# Open flat yard for tests & free building (X in [-36.0, 13.6] completely flat at Y = 0).
 		out.append(_block(Vector3(-36.0, -20.0, -36.0), Vector3(13.6, 0.0, 36.0), Soil.GRASS, 0.9, 0.2))
@@ -168,9 +173,12 @@ static func land(site: String) -> Array[Dictionary]:
 	elif site == "marsh":
 		# Flooded Marsh basin & eastern copper cliff.
 		out.append(_block(Vector3(-60, -24, -48), Vector3(60, -0.5, 48), Soil.EARTH, 0.8, 0.4, 0.0))
-		out.append(_block(Vector3(-22, -4, -12), Vector3(22, 0.6, 12), Soil.GRASS, 0.7, 0.6))
-		out.append(_block(Vector3(34, -20, -48), Vector3(68, 22, 48), Soil.ROCK, 0.95, 0.6, 3.5))
-		out += Wilds.crags(Vector3(34, -4, -42), Vector3(34, -4, 42), Vector3(-1, 0, 0), 26.0, 7.0, 5)
+		out.append(_block(Vector3(-22, -4, -12), Vector3(22, 0.6, 12), Soil.GRASS, 0.7, 0.9, 3.0, 0.5, 0.5))
+		out += Wilds.hummocks(Vector3(-21, 0.2, 12.5), Vector3(17, 0.2, 12.5), 7.0, 137)
+		out += Wilds.hummocks(Vector3(-19, 0.2, -12.5), Vector3(19, 0.2, -12.5), 7.0, 139)
+		out.append(_block(Vector3(34, -20, -48), Vector3(68, 22, 48), Soil.ROCK, 0.95, 1.2, 3.5, 5.0, 0.2))
+		out += Wilds.crags(Vector3(34, -4, -42), Vector3(34, -4, 42), Vector3(-1, 0, 0), 26.0, 5.0, 5)
+		out += Wilds.bluffs(Vector3(31, -4, -44), Vector3(31, -4, 46), Vector3(-1, 0, 0), 12.0, 14.0, 149)
 		# Spits and hummocks, so that the shore wanders.
 		out += Wilds.hummocks(Vector3(-56, 0.2, -44), Vector3(20, 0.2, -44), 11.0, 12)
 		out += Wilds.hummocks(Vector3(-56, 0.2, -30), Vector3(-56, 0.2, 6), 11.0, 17)
@@ -178,16 +186,17 @@ static func land(site: String) -> Array[Dictionary]:
 	elif site == "mountain":
 		# Mountain Seam stepped coal & limestone mining benches (Y = -12, 0, +16 local -> +36, +48, +64 world).
 		out.append(_block(Vector3(-56, -56, -44), Vector3(56, -12, 44), Soil.ROCK, 0.9, 0.5))
-		out.append(_block(Vector3(-46, -12, -44), Vector3(46, 0, 26), Soil.ROCK, 0.85, 0.4, 2.0))
-		out.append(_block(Vector3(-38, 0, -44), Vector3(38, 16, 4), Soil.ROCK, 0.9, 0.4, 2.0))
+		out.append(_block(Vector3(-46, -12, -44), Vector3(46, 0, 26), Soil.ROCK, 0.85, 0.8, 2.0, 1.6))
+		out.append(_block(Vector3(-38, 0, -44), Vector3(38, 16, 4), Soil.ROCK, 0.9, 0.8, 2.0, 2.4))
+		out += Wilds.bluffs(Vector3(-46, -12, -40), Vector3(-46, -12, 30), Vector3(1, 0, 0), 14.0, 11.0, 109)
 		out += Wilds.crags(Vector3(-28, 0, 26), Vector3(30, 0, 26), Vector3(0, 0, 1), 0.0, 6.0, 31, -12.0)
-		out += Wilds.crags(Vector3(-24, 16, 4), Vector3(26, 16, 4), Vector3(0, 0, 1), 0.0, 6.0, 37, -16.0)
+		out += Wilds.crags(Vector3(-24, 16, 4), Vector3(26, 16, 4), Vector3(0, 0, 1), 0.0, 4.4, 37, -16.0)
 	elif site == "cavern":
-		# Eastern plateau roof (+8 world = +50 local) over the deep Fungal Cavern.
-		out.append(_block(Vector3(-48, -54, -48), Vector3(48, 50, 48), Soil.ROCK, 0.9, 0.6))
+		# The rock that holds the deep Fungal Cavern. The valley's own ground lies over it: see footprints().
+		out.append(_block(Vector3(-48, -54, -48), Vector3(48, 46, 48), Soil.ROCK, 0.9, 0.6))
 	elif site == "workshop":
 		# Ruined Workshop crag (+24 world = 0 local) above the deep Crystal & Silver Rift.
-		out.append(_block(Vector3(-36, -112, -36), Vector3(36, 0, 36), Soil.ROCK, 0.85, 0.5))
+		out.append(_block(Vector3(-36, -112, -36), Vector3(36, 0, 36), Soil.ROCK, 0.85, 1.0, 2.0, 2.5, 0.05))
 		# What is left of the old bridge over the Split Gorge: a stone landing on each rim and one
 		# pier between them, a plank lower than the road. The gaps are 13 m, which takes iron-strapped oak, and 29 m, which takes steel.
 		var bridge := Vector3(-512, -24, 152)
@@ -217,32 +226,43 @@ static func land(site: String) -> Array[Dictionary]:
 		# Outer decorative hills framing the Yard hollow (clear of X in [-10.5, 11.5], Z in [-11.5, 14.5]).
 		out.append(_block(Vector3(24.0, -2.0, -28.0), Vector3(36.0, 8.5, 36.0), Soil.ROCK, 0.95, 1.4, 2.5))
 		out.append(_block(Vector3(27.5, -2.0, -28.0), Vector3(36.0, 12.5, 36.0), Soil.ROCK, 1.0, 1.6, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, 20.5), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-25.0, 9.5, 36.0), Soil.ROCK, 1.0, 1.8, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -18.5), Soil.EARTH, 0.85, 1.8, 2.5))
-		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0, 2.5))
+		out += Wilds.bluffs(Vector3(-28, 0, 20.5), Vector3(13, 0, 20.5), Vector3(0, 0, -1), 13.0, 6.5, 53)
+		out += Wilds.bluffs(Vector3(-34, 0, 25.5), Vector3(36, 0, 25.5), Vector3(0, 0, -1), 10.0, 11.5, 59)
+		out += Wilds.bluffs(Vector3(-18.5, 0, -24), Vector3(-18.5, 0, 24), Vector3(1, 0, 0), 14.0, 4.8, 61, Soil.EARTH)
+		out += Wilds.bluffs(Vector3(-25.5, 0, -34), Vector3(-25.5, 0, 34), Vector3(1, 0, 0), 10.0, 9.5, 67)
+		out += Wilds.bluffs(Vector3(-26, 0, -18.5), Vector3(36, 0, -18.5), Vector3(0, 0, 1), 15.0, 5.2, 71, Soil.EARTH)
+		out += Wilds.bluffs(Vector3(-34, 0, -25), Vector3(36, 0, -25), Vector3(0, 0, 1), 10.0, 10.5, 73)
 	elif site == "quarry":
-		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10.7), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-11.6, -10, -31.5), Vector3(8.8, 12, -11.5), Soil.ROCK, 1.0, 0.4, 0.7))
+		out.append(_block(Vector3(11.9, -10, -31.5), Vector3(16, 12, -11.5), Soil.ROCK, 1.0, 0.4, 0.3))
+		out.append(_block(Vector3(-16, -10, -31.5), Vector3(-10, 12, -14.2), Soil.ROCK, 1.0, 1.0, 1.2, 1.0, 0.05))
+		out.append(_block(Vector3(7, -10, -31.5), Vector3(14, 12, -14.5), Soil.ROCK, 1.0, 1.0, 1.2, 1.0, 0.05))
 		# Shoulders on either side of the face, split around the upper river notch (X = -22.2 .. -18.2).
-		out.append(_block(Vector3(13, -10, -31.5), Vector3(31.5, 9, -14), Soil.ROCK, 1.0, 0.25))
-		out.append(_block(Vector3(20, -10, -17), Vector3(30, 4, -7), Soil.ROCK, 1.0, 0.25))
-		out.append(_block(Vector3(-18.2, -10, -31.5), Vector3(-13, 12, -12), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(12, -10, -34), Vector3(26, 10.6, -14.5), Soil.ROCK, 1.0, 1.2, 1.5, 2.2, 0.16))
+		out.append(_block(Vector3(21, -10, -34), Vector3(36, 8.2, -12), Soil.ROCK, 1.0, 1.6, 2.4, 2.4, 0.3))
+		out.append(_block(Vector3(19, -10, -18), Vector3(29, 4.4, -9.5), Soil.ROCK, 1.0, 1.4, 1.8, 1.8, 0.45))
+		out.append(_block(Vector3(-18.2, -10, -31.5), Vector3(-14.5, 12, -12.3), Soil.ROCK, 1.0, 0.8, 0.0, 1.2))
 		out.append(_block(Vector3(-22.2, -10, -36.0), Vector3(-18.2, 10.9, -11.5), Soil.ROCK, 0.85, 0.25))
-		out.append(_block(Vector3(-36.0, -10, -36.0), Vector3(-22.2, 13.5, -11.8), Soil.ROCK, 1.0, 0.45))
-		out.append(_block(Vector3(-30, -10, -15), Vector3(-23.0, 5.5, -5), Soil.ROCK, 1.0, 0.35))
+		out.append(_block(Vector3(-36.0, -10, -36.0), Vector3(-22.6, 13.5, -12.6), Soil.ROCK, 1.0, 1.0, 0.9, 2.6, 0.04))
+		out.append(_block(Vector3(-31, -10, -17), Vector3(-24.2, 7.5, -8), Soil.ROCK, 1.0, 1.2, 1.4, 2.0, 0.12))
+		# A second step of the old workings behind the rim, so that the skyline is broken rock.
+		out += Wilds.bluffs(Vector3(-14, 12, -23.4), Vector3(10, 12, -23.4), Vector3(0, 0, 1), 14.0, 13.5, 113, Soil.ROCK, 2.5)
+		out += Wilds.bluffs(Vector3(8, 12, -21.5), Vector3(24, 12, -21.5), Vector3(0, 0, 1), 15.0, 7.5, 127)
+		out += Wilds.bluffs(Vector3(-36, 12, -20), Vector3(-25.5, 12, -20), Vector3(0, 0, 1), 16.0, 8.0, 131)
 		# The face is uneven columns of rock that run into one another. Players build lifts
-		# against it and on its rim, so nothing stands out past z = -10 or above y = 12.
+		# against it and on its rim, so nothing stands out past z = -10 or above y = 12. Only where
+		# they seldom build, by the brook and by the ramp, has it come down in steps and rubble.
 		for column: Array in [
-				[-16.0, -13.6, 9.5, -10.1], [-14.4, -12.5, 12.0, -10.4], [-11.6, -9.4, 12.0, -10.0], [-10.2, -6.6, 8.6, -10.05],
+				[-16.0, -13.9, 7.5, -10.3], [-14.6, -12.5, 9.4, -11.0], [-11.6, -9.4, 11.5, -10.0], [-10.2, -6.6, 8.6, -10.05],
 				[-7.4, -5.9, 12.0, -10.35], [-5.0, -2.8, 6.4, -10.0], [-3.6, -1.9, 12.0, -10.25], [-0.7, 0.9, 9.8, -10.0],
-				[0.2, 3.4, 5.2, -10.2], [2.6, 4.1, 12.0, -10.35], [4.8, 7.7, 10.2, -10.05], [7.0, 8.4, 5.6, -10.0],
-				[9.3, 11.0, 12.0, -10.15], [10.4, 13.9, 7.4, -10.0], [13.2, 16.0, 11.2, -10.3]]:
+				[0.2, 3.4, 6.8, -10.2], [2.6, 4.1, 12.0, -10.35], [4.8, 7.7, 10.2, -10.05], [7.0, 8.4, 5.6, -10.0],
+				[8.9, 10.3, 7.6, -10.6], [10.0, 12.0, 4.4, -10.0], [11.6, 13.9, 9.4, -10.3], [13.2, 16.0, 11.2, -10.3]]:
 			out.append(_block(Vector3(column[0], -2, -13), Vector3(column[1], column[2], column[3]), Soil.ROCK, 1.0, 1.1))
 		# The top bed, which overhangs by a different amount along its length.
-		for cap: Array in [[-16.0, -11.0, 10.2, -10.2], [-12.0, -6.0, 11.0, -10.0], [-7.0, -1.0, 10.5, -10.15], [-2.0, 4.0, 11.2, -10.0], [3.0, 9.0, 10.4, -10.25], [8.0, 16.0, 11.0, -10.05]]:
+		for cap: Array in [[-11.6, -9.6, 11.0, -10.0], [-7.6, -1.0, 10.5, -10.15], [-2.0, 4.0, 11.2, -10.0], [3.0, 9.0, 10.4, -10.25], [7.5, 9.0, 11.0, -10.05], [12.0, 16.0, 11.0, -10.05]]:
 			out.append(_block(Vector3(cap[0], cap[2], -13), Vector3(cap[1], 12, cap[3]), Soil.ROCK, 1.0, 0.6))
+		out.append(_block(Vector3(-16.5, -3, -12), Vector3(-13.2, 1.9, -9.6), Soil.ROCK, 1.0, 1.0, 0.8, 1.2, 0.8))
+		out.append(_block(Vector3(9.4, -3, -12), Vector3(11.4, 2.6, -10.2), Soil.ROCK, 1.0, 0.8, 0.6, 1.2, 0.7))
 		# Rock steps under the falls, in the river notch.
 		out.append(_block(Vector3(-21.6, -10, -14), Vector3(-19.0, 5.6, -11.1), Soil.ROCK, 1.0, 0.5))
 		out.append(_block(Vector3(-21.2, -10, -14), Vector3(-19.4, 2.6, -10.6), Soil.ROCK, 1.0, 0.6))
@@ -250,13 +270,15 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
 		# Ruined camp terrace (Foreman's Apron) and stepped eastern valley rim (clear of X=18, Z=14 test).
 		out.append(_block(Vector3(-16.8, -10, 6), Vector3(-11, 0.3, 22), Soil.GRAVEL, 0.5, 0.6))
-		out.append(_block(Vector3(20.5, -10, -10), Vector3(36, 4.5, 16), Soil.ROCK, 0.9, 0.8))
-		out.append(_block(Vector3(26.0, -10, -14), Vector3(36, 10.5, 22), Soil.ROCK, 1.0, 1.2))
+		out.append(_block(Vector3(24.8, -10, -3), Vector3(36, 10.3, 7), Soil.ROCK, 1.0, 1.2, 1.2, 0.4, 0.2))
+		out += Wilds.bluffs(Vector3(22.0, 0, -11), Vector3(22.0, 0, 8), Vector3(-1, 0, 0), 14.0, 5.0, 83)
+		out += Wilds.bluffs(Vector3(25.5, 0, 5), Vector3(25.5, 0, 20), Vector3(-1, 0, 0), 11.0, 3.6, 89)
+		out += Wilds.bluffs(Vector3(27.0, 0, -14), Vector3(27.0, 0, 16), Vector3(-1, 0, 0), 9.0, 10.5, 97)
 	elif site == "grove":
 		# Rocky karst walls framing the silk hollow.
-		out.append(_block(Vector3(-24, -10, -28), Vector3(24, 9, -15), Soil.ROCK, 1.0, 0.4))
-		out.append(_block(Vector3(-28, -10, -22), Vector3(-16, 7, 12), Soil.ROCK, 1.0, 0.5))
-		out.append(_block(Vector3(16, -10, -22), Vector3(28, 6, 10), Soil.ROCK, 1.0, 0.5))
+		out += Wilds.bluffs(Vector3(-28, 0, -17), Vector3(28, 0, -17), Vector3(0, 0, 1), 18.0, 9.0, 101)
+		out += Wilds.bluffs(Vector3(-18, 0, -22), Vector3(-18, 0, 12), Vector3(1, 0, 0), 15.0, 7.0, 103)
+		out += Wilds.bluffs(Vector3(18, 0, -22), Vector3(18, 0, 10), Vector3(-1, 0, 0), 15.0, 6.0, 107)
 	for block in out:
 		block.at += origin(site)
 	return out
@@ -309,6 +331,9 @@ static func trails() -> Array[Dictionary]:
 	out += _road(5.0, [Vector3(205, 0, 50), Vector3(198, -7, 120), Vector3(178, -13.7, 194)])
 	# A dirt causeway keeps the way to the island dry.
 	out += _road(4.0, [Vector3(178, -13.7, 194), Vector3(172, -13.7, 218), Vector3(168, -13.4, 230)])
+	# The brook's bed above the quarry, where the hill comes down over the rim.
+	out += _trail(Way.CUT, 3.6, [Vector3(180, 12.2, -48), Vector3(179.8, 10.9, -36), Vector3(179.8, 10.9, -12)], 0.9)
+	out += _trail(Way.CUT, 7.0, [Vector3(179.6, -1.4, -9), Vector3(179.8, -1.4, 34)], 1.0)
 	# The creek's bed. It is shallow where the road from the camp fords it.
 	out += _trail(Way.CUT, 5.0, creek(0.5), 0.7)
 	# Banks that keep its water in where the hills around it dip.
@@ -339,6 +364,8 @@ static func trails() -> Array[Dictionary]:
 	# Whoever falls in can walk out again, through an old mine slope up to the mountain road.
 	out += _trail(Way.TUNNEL, 5.0, [Vector3(405.5, -32, -230), Vector3(312, 12, -230)], 4.5)
 	out += _trail(Way.PATH, 5.0, [Vector3(310, 12, -230), Vector3(304, 12, -230), Vector3(290, 20.6, -213.5), Vector3(286.5, 20.9, -209.4), Vector3(272.2, 29.9, -192.6), Vector3(270, 30, -190)])
+	# Level ground round the last oak, just outside the grove.
+	out += _trail(Way.GUIDE, 13.0, [Vector3(438, 0, 42), Vector3(446, 0, 43)])
 	# A level meadow at the west end of the valley, with room to build.
 	out += _trail(Way.GUIDE, 20.0, [Vector3(-206, -0.4, 14), Vector3(-180, -0.4, 14)])
 	# A hill behind the quarry for the castle to stand on.
@@ -417,16 +444,18 @@ const MARSH_WATER := Vector3(124, -14.05, 250)
 
 
 ## Where each site makes its own land, how high the valley meets its north, east, south and west
-## edges, and the height below which it is solid rock.
+## edges, and the height below which it is solid rock. So that no site stands in the valley as a
+## square, the land outside also swells by `rise` along each edge, runs `lap` metres in over the
+## site's own land going down by `sink` a metre, and keeps its height for up to `apron` metres out.
 static func footprints() -> Array[Dictionary]:
 	return [
-		{"area": Rect2(-36, -36, 72, 72), "edges": Vector4(9, 7, 10, 8), "under": -17.0},
-		{"area": Rect2(164, -36, 72, 72), "edges": Vector4(12, 9, 0, 12), "under": -17.0},
-		{"area": Rect2(364, -36, 72, 72), "edges": Vector4(0, 0, 0, 0), "under": -17.0},
-		{"area": Rect2(100, 192, 128, 96), "edges": Vector4(-12.6, 7, -12.6, -12.6), "under": -34.0},
-		{"area": Rect2(64, -308, 112, 88), "edges": Vector4(64, 36, 36, 36), "under": -4.0},
-		{"area": Rect2(312, 40, 96, 96), "edges": Vector4(8, 8, 8, 8), "under": -90.0},
-		{"area": Rect2(476, -188, 72, 72), "edges": Vector4(24, 24, 24, 24), "under": -82.0},
+		{"area": Rect2(-36, -36, 72, 72), "edges": Vector4(11, 8, 12, 10), "under": -17.0, "rise": Vector4(3, 1.5, 3, 3), "lap": 11.0, "sink": 1.0, "apron": 32.0},
+		{"area": Rect2(164, -36, 72, 72), "edges": Vector4(22, 11, 0, 15), "under": -17.0, "rise": Vector4(4, 3, 0, 3), "lap": 17.0, "sink": 1.0, "apron": 36.0},
+		{"area": Rect2(364, -36, 72, 72), "edges": Vector4(10, 4, 0, 6), "under": -17.0, "rise": Vector4(3, 1.5, 0, 2.5), "lap": 15.0, "sink": 0.9, "apron": 28.0},
+		{"area": Rect2(100, 192, 128, 96), "edges": Vector4(-12.6, 7, -12.6, -12.6), "under": -34.0, "rise": Vector4(0.7, 2, 0.7, 0.7), "lap": 14.0, "sink": 0.4, "apron": 14.0},
+		{"area": Rect2(64, -308, 112, 88), "edges": Vector4(64, 36, 36, 36), "under": -4.0, "rise": Vector4(4, 1.5, 0.9, 2), "lap": 14.0, "sink": 1.6, "apron": 30.0},
+		{"area": Rect2(312, 40, 96, 96), "edges": Vector4(8, 8, 8, 8), "under": -90.0, "rise": Vector4(2.2, 2.2, 2.2, 2.2), "lap": 60.0, "apron": 16.0},
+		{"area": Rect2(476, -188, 72, 72), "edges": Vector4(24, 24, 24, 24), "under": -82.0, "rise": Vector4(2.5, 1.5, 2.5, 1.5), "lap": 14.0, "sink": 0.4, "apron": 20.0},
 	]
 
 
