@@ -5,6 +5,7 @@ extends Node3D
 
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
+const Cargo := preload("res://cargo.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
@@ -1332,7 +1333,7 @@ func _sync_workers() -> void:
 			gob_n.go(wp, yaw_w)
 			var load_kind := ""
 			if int(wd.get("carried", 0)) > 0:
-				load_kind = {5: "steel_ingot", 2: "iron_ingot", 1: "quarry_rock"}.get(int(wd.get("cargo", 0)), "iron_ore")
+				load_kind = Cargo.model(int(wd.get("cargo", 0)))
 			gob_n.carry(Models.cargo(load_kind) if load_kind != "" else null)
 			gob_n.job = _worker_job(wd)
 	for wid_v: Variant in _worker_nodes.keys():
@@ -1786,7 +1787,7 @@ func _conveyor(id: int, spec: Dictionary) -> void:
 	if spec.k != "chute":
 		_run("belt", a, b)
 	var length := maxf(a.distance_to(b), 0.01)
-	var cargo_kind := "steel_ingot" if int(st.get("cargo", 0)) == 5 else ("iron_ingot" if (spec.k == "smelter" or int(st.get("cargo", 0)) == 2) else ("quarry_rock" if (spec.k in ["crusher", "cam_hammer", "crushing_rollers"] or int(st.get("cargo", 0)) == 1) else "iron_ore"))
+	var cargo_kind := Cargo.model(world.out_cargo(id))
 	for travelled: float in st.belt:
 		_lay(Models.cargo(cargo_kind), Transform3D(_facing(b - a), a.lerp(b, travelled / length)))
 
