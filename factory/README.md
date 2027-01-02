@@ -44,8 +44,10 @@ In this folder:
 cargo test -p factory-rules -p factory-land
 godot --headless --fixed-fps 60 --path ../game --script res://tests/run_audio_tests.gd
 godot --headless --fixed-fps 60 --path ../game --script res://tests/run_tests.gd
+godot --headless --fixed-fps 60 --path ../game --script res://tests/run_valley_tests.gd
+godot --headless --fixed-fps 60 --path ../game --script res://tests/run_hauling_tests.gd
 ```
 
-The first needs no Godot and takes seconds. The second checks the audio and voice banks (`AUDIO RESULT: PASS`). The third is the game's own full test. It passed only if it ends with `RESULT: PASS`. Run one copy of it at a time on a computer, because every copy uses the same save file and network port.
+The first needs no Godot and takes seconds. The second checks the audio and voice banks (`AUDIO RESULT: PASS`). The last three are the game's own full test. Each passed only if it ends with `RESULT: PASS`. Run them one at a time on a computer, because they use the same save file.
 
-On Linux, `GODOT=/path/to/godot tools/test-game.sh` from the repo folder runs the second and third together. GitHub runs it, and the Rust tests, for every pull request. It picks up any file named `game/tests/run_*.gd`, but `tools/goblinworks.ps1 finish` runs only `run_tests.gd`, so put a check there, or in a file it calls, if it must run in both.
+On Linux, `GODOT=/path/to/godot tools/test-game.sh` from the repo folder runs all of the Godot ones at the same time, each with its own save folder, and stops one that takes 10 minutes. GitHub runs it, and the Rust tests, for every pull request. It picks up any file named `game/tests/run_*.gd`, but `tools/goblinworks.ps1 finish` runs only the last three, so put a check in one of those, or in a file it calls, if it must run in both.
