@@ -6,11 +6,10 @@
 
 [resource]
 resource_name = "marsh_slime"
-albedo_color = Color(0.42, 0.64, 0.34, 1)
+albedo_color = Color(0.46, 0.48, 0.32, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
 normal_texture = ExtResource("2")
-roughness = 0.25
-uv1_scale = Vector3(0.85, 0.85, 1)
+uv1_scale = Vector3(0.84745765, 0.84745765, 1)
 texture_filter = 5

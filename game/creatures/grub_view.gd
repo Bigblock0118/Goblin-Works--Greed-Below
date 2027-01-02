@@ -1,5 +1,5 @@
 extends Node3D
-## Draws a Rock-Borer Grub, and the dust that warns of it. The model lies straight, and is bent
+## Draws a Rock-Borer Grub. The model lies straight, and is bent
 ## along the way the grub came by bones that are added here.
 
 const World := preload("res://world.gd")
@@ -73,7 +73,7 @@ static func _bendable() -> ArrayMesh:
 	return _bent
 
 
-func grub_at() -> Vector3:
+func beast_at() -> Vector3:
 	return _at
 
 
@@ -81,7 +81,7 @@ func flinch() -> void:
 	_flinch = 1.0
 
 
-func show_grub(grub: Dictionary, delta: float) -> void:
+func show_beast(grub: Dictionary, delta: float) -> void:
 	_time += delta
 	_flinch = move_toward(_flinch, 0.0, delta * 4.0)
 	_body.visible = not grub.is_empty()
@@ -134,29 +134,3 @@ func _away_from_rock(at: Vector3) -> Vector3:
 		step[axis] = 0.25
 		out[axis] = world.land_distance(at + step) - world.land_distance(at - step)
 	return out.normalized() if out.length() > 0.02 else Vector3.UP
-
-
-## Dust and grit from the roof over a place.
-func dust(over: Vector3) -> void:
-	var roof := over + Vector3.UP * 1.0
-	while roof.y < over.y + 6.0 and world.land_distance(roof) > 0.15:
-		roof.y += 0.25
-	var puff := CPUParticles3D.new()
-	puff.mesh = Models.smoke_puff()
-	puff.one_shot = true
-	puff.material_override = Art.material("gravel")
-	puff.amount = 40
-	puff.lifetime = 1.6
-	puff.explosiveness = 0.35
-	puff.position = roof
-	puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	puff.emission_box_extents = Vector3(1.6, 0.1, 1.6)
-	puff.direction = Vector3.DOWN
-	puff.spread = 15.0
-	puff.gravity = Vector3(0, -5.0, 0)
-	puff.scale_amount_min = 0.03
-	puff.scale_amount_max = 0.13
-	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(puff)
-	puff.emitting = true
-	puff.finished.connect(puff.queue_free)

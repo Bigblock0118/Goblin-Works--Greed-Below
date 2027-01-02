@@ -10,9 +10,79 @@ const LOOK := "user://test_walking_look.json"
 
 static func run_all(suite: SceneTree) -> void:
 	print("-- Walking")
+	_planted_feet(suite)
 	await _worker_and_foreman(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
 		DirAccess.remove_absolute(path)
+
+
+## While a boot is down it should stay where it is, not skate along under the goblin.
+static func _planted_feet(suite: SceneTree) -> void:
+	for kind: String in GoblinBody.KINDS:
+		for speed: float in [1.6, 3.0, 6.0]:
+			var goblin := Goblin.new()
+			goblin.become(kind)
+			suite.root.add_child(goblin)
+			goblin.set_process(false)
+			var slid := 0.0
+			var seen := 0
+			var was := Vector3.INF
+			for i in 180:
+				goblin.go(Vector3(0, 0, -speed * i / 60.0), 0.0)
+				goblin._process(1.0 / 60.0)
+				var down: float = lerpf(0.58, 0.3, goblin._running())
+				var phase := fposmod(goblin._step / TAU, 1.0)
+				var foot: int = goblin.skeleton.find_bone("left_foot")
+				var at: Vector3 = goblin.transform * goblin.skeleton.get_bone_global_pose(foot).origin
+				# The middle of the time it is down, once it is up to speed.
+				if i > 60 and phase > down * 0.25 and phase < down * 0.75:
+					if was.is_finite():
+						slid += Vector2(at.x - was.x, at.z - was.z).length() * 60.0
+						seen += 1
+					was = at
+				else:
+					was = Vector3.INF
+			var share := slid / maxi(seen, 1) / speed
+			suite.check(seen > 5 and share < 0.25, "%s plants its feet at %.1f m/s (slides %d%% of its speed)" % [kind, speed, roundi(share * 100.0)])
+			goblin.free()
+
+
+static func _noticing(suite: SceneTree, game: Node3D, o: Vector3) -> void:
+	var social: Node = game.view.social
+	var a := Goblin.new()
+	var b := Goblin.new()
+	for g: Goblin in [a, b]:
+		suite.root.add_child(g)
+	a.go(o + Vector3(-8, 0, 8), 0.0)
+	b.go(o + Vector3(-6.5, 0, 8), 0.0)
+	var pair: Array[Goblin] = [a, b]
+	var chatted := false
+	for i in 60 * 12:
+		social.update(1.0 / 60.0, pair, o + Vector3(0, 0, -50))
+		chatted = chatted or (a.job == "chat" and b.job == "listen")
+	suite.check(chatted, "two goblins with nothing to do stop for a natter")
+	a.job = "crank"
+	social.update(1.0 / 60.0, pair, a.global_position + Vector3(2, 0, 0))
+	suite.check(a.job == "crank" and a.glance.is_finite(), "a working goblin keeps working, and looks at you as you pass")
+	social.happened(a.global_position + Vector3(0, 0, 3), true, pair)
+	suite.check(a.acting() == "flinch", "a jam makes it jump")
+	for g: Goblin in pair:
+		g.free()
+	await suite.frames(1)
+
+
+static func _jobs(suite: SceneTree) -> void:
+	var goblin := Goblin.new()
+	goblin.animate = false
+	suite.root.add_child(goblin)
+	for job: String in GoblinJobs.JOBS:
+		var grounded := true
+		for i in 20:
+			goblin.pose(0.0, 0.0, 0.0, 1.0)
+			GoblinJobs.apply(goblin, job, i * 0.37)
+			grounded = grounded and absf(goblin.sole()) < 0.01
+		suite.check(grounded, "%s keeps a boot on the ground" % job)
+	goblin.free()
 
 
 static func _worker_and_foreman(suite: SceneTree) -> void:
@@ -32,6 +102,7 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 	var worker: int = int(w.workers_list()[0].id)
 	w.execute({"c": "assign_worker", "worker": worker, "role": 1, "src": 0, "dst": crusher})
 	var stride := 0.0
+	var jobs := {}
 	var apart := 0.0
 	for i in 60 * 7:
 		await suite.physics_frame
@@ -40,15 +111,21 @@ static func _worker_and_foreman(suite: SceneTree) -> void:
 			continue
 		var goblin := body.get_node("Goblin") as Goblin
 		stride = maxf(stride, goblin._walk)
+		jobs[goblin.job] = true
 		apart = maxf(apart, Vector2(goblin.global_position.x - body.position.x, goblin.global_position.z - body.position.z).length())
 	var arrived: Array = w.workers_list()[0].pos
 	suite.check(Vector2(arrived[0] - o.x - 4, arrived[2] - o.z - 4).length() < 1.6, "a worker walks to its post")
 	suite.check(stride > 0.3, "its legs move as it goes")
 	suite.check(apart < 0.6, "the goblin you see stays with the one the rules move")
+	suite.check(jobs.has("crank"), "at its post it turns the crank")
+	_jobs(suite)
+	await _noticing(suite, game, o)
 	# Dig under the foreman, and it comes down with the ground.
 	game.player.position = o + Vector3(0, 12.1, -14)
 	await suite.frames(10)
 	var grizzle: Node = game.view._npcs["grizzle"]
+	# Stood still, or it can stroll out of the crater again before it is measured.
+	grizzle._wait = 10.0
 	var before: float = grizzle.to_global(grizzle._pos).y
 	var dug := w.execute({"c": "dig", "p": grizzle.to_global(grizzle._pos), "size": 2.0})
 	await suite.frames(90)

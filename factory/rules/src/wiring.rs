@@ -48,6 +48,8 @@ pub(crate) struct Drive {
     slide: Option<Vec3>,
     /// The way a rail's cart runs.
     pub track: Option<Track>,
+    /// Where clamps hold that cart on the way.
+    pub stops: Vec<(f64, usize)>,
     pub axis: Vec3,
     pub turn: f64,
     /// The ram or winch that moves a hinge. Without one it is only a pivot.
@@ -263,7 +265,7 @@ impl World {
             let sense = if axis.cross(load_at).y >= -0.0001 { 1.0 } else { -1.0 };
             let away = if along.dot(load_at) >= 0.0 { 1.0 } else { -1.0 };
             let motor = motors.get(&at);
-            let drive = Drive {
+            let mut drive = Drive {
                 pivot,
                 slide: match part.kind {
                     Kind::Winch => Some(Vec3::UP * part.set as f32),
@@ -271,6 +273,7 @@ impl World {
                     _ => None,
                 },
                 track: (part.kind == Kind::Rail).then(|| wiring.track_from(at)),
+                stops: Vec::new(),
                 axis,
                 turn: sense * motor.map_or(BY_HAND, |&(_, turn)| turn),
                 motor: motor.map(|&(motor, _)| motor),
@@ -280,6 +283,7 @@ impl World {
                 near_solids: Vec::new(),
                 near_parts: Vec::new(),
             };
+            drive.stops = wiring.stops_on(machines, &drive);
             wiring.nodes[at].drive = Some(Box::new(drive));
         }
         for at in 0..wiring.nodes.len() {

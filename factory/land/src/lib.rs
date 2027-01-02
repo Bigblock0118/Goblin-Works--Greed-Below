@@ -12,7 +12,7 @@ mod valley;
 pub use dig::{Done, Tool};
 pub use map::{Block, EARTH, GRASS, GRAVEL, Map, ROCK};
 pub use mesh::Mesh;
-pub use valley::{Footprint, Trail, Valley, ValleyBounds, Way};
+pub use valley::{Footprint, SHEER, Trail, Valley, ValleyBounds, Way};
 
 use std::{
     collections::{BTreeMap, BTreeSet},

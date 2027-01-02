@@ -1,9 +1,8 @@
 extends Node3D
 ## Insects for atmosphere: butterflies and dragonflies by day, midges and fireflies towards night,
-## moths round the lanterns and crickets in the dark. Decoration only, like the birds.
+## moths round the lanterns. Decoration only, like the birds. Crickets are heard from audio/places.gd.
 
 const Geo := preload("res://geo.gd")
-const Calls := preload("res://wildlife/calls.gd")
 
 const MAX_BUTTERFLIES := 10
 const MAX_DRAGONFLIES := 5
@@ -12,15 +11,15 @@ const MAX_MIDGES := 60
 const MAX_MOTHS := 12  # Three at each of the four nearest lanterns.
 const AROUND := 14.0  # How far from the viewer they are made.
 
-## For each site: butterflies, dragonflies, fireflies, midge swarms, and whether crickets sing.
+## For each site: butterflies, dragonflies, fireflies and midge swarms.
 const AREAS := {
-	"yard": [7, 0, 20, 1, true],
-	"quarry": [4, 3, 10, 1, true],
-	"grove": [10, 2, 36, 1, true],
-	"marsh": [4, 5, 36, 3, true],
-	"mountain": [5, 0, 0, 0, false],
-	"cavern": [0, 0, 0, 0, false],
-	"workshop": [4, 0, 16, 0, true],
+	"yard": [7, 0, 20, 1],
+	"quarry": [4, 3, 10, 1],
+	"grove": [10, 2, 36, 1],
+	"marsh": [4, 5, 36, 3],
+	"mountain": [5, 0, 0, 0],
+	"cavern": [0, 0, 0, 0],
+	"workshop": [4, 0, 16, 0],
 }
 const WINGS := [Color(0.86, 0.8, 0.52), Color(0.78, 0.36, 0.08), Color(0.9, 0.88, 0.8), Color(0.36, 0.45, 0.62)]
 
@@ -34,10 +33,8 @@ var site := ""
 
 var _luck := RandomNumberGenerator.new()
 var _fill_wait := 0.0
-var _cricket_wait := 3.0
 var _firefly_mesh: MultiMeshInstance3D
 var _midge_mesh: MultiMeshInstance3D
-var _voices: Array[AudioStreamPlayer3D] = []
 var _meshes: Dictionary = {}
 
 
@@ -51,17 +48,6 @@ func _ready() -> void:
 	_firefly_mesh = _swarm(0.055, glow, MAX_FIREFLIES)
 	var dark := glow.duplicate() as StandardMaterial3D
 	_midge_mesh = _swarm(0.012, dark, MAX_MIDGES)
-	for i in 3:
-		var voice := AudioStreamPlayer3D.new()
-		voice.unit_size = 4.0
-		voice.max_distance = 45.0
-		add_child(voice)
-		_voices.append(voice)
-
-
-func _exit_tree() -> void:
-	for voice in _voices:
-		voice.stop()
 
 
 static func day(time_of_day: float) -> bool:
@@ -95,11 +81,6 @@ func _process(delta: float) -> void:
 	_move_moths(delta)
 	_move_fireflies(delta)
 	_move_midges(delta)
-	_cricket_wait -= delta
-	if _cricket_wait <= 0.0:
-		_cricket_wait = _luck.randf_range(0.5, 2.0)
-		if spec[4] and dusk_or_night(game.time_of_day):
-			_chirp(eye)
 
 
 ## Brings the numbers up or down to what the place and hour ask for.
@@ -245,20 +226,6 @@ func _move_midges(delta: float) -> void:
 		var at: Vector3 = bug.home + Vector3(sin(t * 3.7) * 0.4 + sin(t * 9.1) * 0.08, sin(t * 2.9) * 0.3, cos(t * 4.3) * 0.4)
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, at))
 		many.set_instance_color(i, Color(0.09, 0.08, 0.06))
-
-
-func _chirp(eye: Vector3) -> void:
-	var loud: float = game.sounds.volume("master") * game.sounds.volume("effects")
-	var spot: Variant = _spot(eye)
-	if loud <= 0.001 or spot == null:
-		return
-	for voice in _voices:
-		if not voice.playing:
-			voice.stream = Calls.stream("cricket", _luck.randi() % 3)
-			voice.position = spot
-			voice.volume_db = linear_to_db(loud) - 12.0
-			voice.play()
-			return
 
 
 func _swarm(size: float, material: Material, count: int) -> MultiMeshInstance3D:

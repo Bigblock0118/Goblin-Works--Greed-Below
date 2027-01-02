@@ -25,9 +25,13 @@ const BARKS := {
 }
 
 const FALL := 6.0  # Metres a second, when the ground goes from under it.
+const DROP := 0.6  # A fall further than this makes it look for a new way.
 const CLOSE := 0.4  # Near enough to a place, on the rules' half-metre grid.
 
 var world  # The rules, for what is underfoot and the way round things. Null walks straight.
+## What each of the crew gets up to when it stops, one job to a stop in turn.
+const JOBS := {"grizzle": ["boss", "watch", "boss", "doze"], "splinter": ["dig", "watch", "dig", "ponder"], "clank": ["hammer", "ponder", "hammer", "wait"]}
+
 var npc_id := ""
 var voice_role := ""
 var voices: Node = null
@@ -165,8 +169,23 @@ func _step_to(to: Vector3, speed: float, delta: float) -> void:
 	if way.length() < 0.001:
 		return
 	_yaw = atan2(-way.x, -way.z)
-	_speed = move_toward(_speed, speed, delta * 5.0)
+	# It turns to face the way before it gets up to speed, and slows as it gets there.
+	var facing := clampf(1.0 - absf(angle_difference(goblin.rotation.y, _yaw)) / 2.0, 0.15, 1.0)
+	var near := 1.0
+	if _path_at >= _path.size() - 1:
+		near = clampf(Vector2(_path_to.x - _pos.x, _path_to.z - _pos.z).length() / 0.6, 0.35, 1.0) if _path_to.is_finite() else 1.0
+	_speed = move_toward(_speed, speed * facing * near, delta * 4.0)
 	_pos = _pos.move_toward(Vector3(to.x, _pos.y, to.z), _speed * delta)
+
+
+## Backs off from someone walking into it, if there is room behind.
+func _make_way(toward: Vector3, delta: float) -> void:
+	var from := to_global(_pos)
+	for turn: float in [0.0, 1.2, -1.2]:
+		var to := from - toward.rotated(Vector3.UP, turn) * 0.5
+		if world == null or absf(world.floor_under(to) - from.y) < 0.4 and not world.walk_route(from, to, 0.4).is_empty():
+			_pos = _pos.move_toward(to_local(to), delta * 1.8)
+			return
 
 
 ## Keeps its feet on whatever is under it.
@@ -175,6 +194,10 @@ func _stand(delta: float) -> void:
 		return
 	var at := to_global(_pos)
 	var floor_y: float = world.floor_under(at)
+	if floor_y < at.y - DROP:
+		# The ground is gone, and the way it had planned with it.
+		_path.clear()
+		_path_to = Vector3.INF
 	_pos.y += maxf(floor_y - at.y, -FALL * delta)
 
 
@@ -202,6 +225,7 @@ func _process(delta: float) -> void:
 
 	if _talk_pause > 0.0:
 		_talk_pause -= delta
+	var job := ""
 
 	if _talk_pause > 0.0 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
@@ -227,10 +251,15 @@ func _process(delta: float) -> void:
 			goblin.go(_pos, _yaw)
 	elif dist < 1.8 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
+		if dist < 0.9:
+			_make_way(to_player / dist, delta)
 		goblin.go(_pos, _yaw)
 	else:
 		if _wait > 0.0:
 			_wait -= delta
+			var jobs: Array = JOBS.get(npc_id, [])
+			if not jobs.is_empty() and goblin.acting() == "":
+				job = jobs[_wp_idx % jobs.size()]
 			goblin.go(_pos, _yaw)
 		else:
 			var target: Vector3 = _waypoints[_wp_idx]
@@ -238,10 +267,11 @@ func _process(delta: float) -> void:
 			# A place it can't get to, over a wall or a drop, is skipped.
 			if flat < CLOSE or not _walk(target, 1.65, delta):
 				_wp_idx = (_wp_idx + 1) % _waypoints.size()
-				_wait = randf_range(0.8, 2.0)
+				_wait = randf_range(3.5, 7.0)
 				_speed = 0.0
 			goblin.go(_pos, _yaw)
 
+	goblin.job = job
 	_stand(delta)
 	_shape.position = goblin.position + Vector3(0, 0.72, 0)
 	_bubble.position = goblin.position + Vector3(0, 1.68, 0)

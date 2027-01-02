@@ -144,3 +144,53 @@ fn an_empty_drop_hammer_still_pounds_and_is_loud() {
 fn goal(world: &World, id: Id) -> i64 {
     world.save().machines.iter().find(|machine| machine.id == id).unwrap().state.goal
 }
+
+#[test]
+fn jars_and_kegs_are_made_and_used_up_and_the_rest_are_kept() {
+    let mut world = ground();
+    world.execute(Command::StartCampaign).unwrap();
+    let use_one = |world: &mut World, what: &str| world.execute(Command::UseWeapon(what.into()));
+    assert!(use_one(&mut world, "jar").is_err(), "none yet");
+    let mut save = world.save().clone();
+    (save.stock.clay, save.stock.slime) = (1, 1);
+    save.stock.skillet_tier = 1;
+    world.restore(save);
+    let recipe = "slime_jar".to_string();
+    world.execute(Command::Craft { recipe, near_workbench: false, near_anvil: false, at: None }).unwrap();
+    assert_eq!((world.save().stock.slime_jars, world.save().stock.slime), (2, 0));
+    use_one(&mut world, "jar").unwrap();
+    use_one(&mut world, "jar").unwrap();
+    assert!(use_one(&mut world, "jar").is_err(), "both are gone");
+    for _ in 0..3 {
+        use_one(&mut world, "skillet").unwrap();
+    }
+    assert!(use_one(&mut world, "trebuchet").is_err());
+}
+
+#[test]
+fn a_heavy_creature_goes_through_plain_oak_but_not_iron_straps() {
+    let mut world = ground();
+    tunnel(&mut world);
+    let short =
+        |world: &World| world.walk_path(WEST, EAST).last().map_or(f32::MAX, |end| end.distance_to(EAST));
+    let way = world.walk_path(WEST, EAST);
+    assert!(short(&world) < 1.2, "ends {} m short", short(&world));
+    assert!(way.iter().all(|p| world.land().distance([p.x, p.y - 0.6, p.z]) <= 0.0), "it keeps to the floor");
+    let posts: Vec<Id> = [-0.7f32, 0.0, 0.7]
+        .map(|z| {
+            let at = vec3(0.0, -8.0, z);
+            let place = Place { kind: Kind::Beam, at, yaw: 0, up: true, len: Some(1.5), wid: None, on: 0 };
+            world.execute(Command::Place(place)).unwrap();
+            world.last_id
+        })
+        .to_vec();
+    assert!(short(&world) < 1.2, "oak is no wall to it");
+    assert!(world.batter(posts[0]) && !world.batter(posts[0]), "once is enough");
+    assert!(world.is_jammed(posts[0]) && world.part(posts[0]).is_some(), "loose, and still there");
+    assert!(world.free_jam(posts[0]));
+    for &post in &posts {
+        world.execute(Command::Retrofit(post)).unwrap();
+        assert!(!world.batter(post), "straps hold");
+    }
+    assert!(short(&world) > 4.0, "strapped posts keep it out, {} m short", short(&world));
+}

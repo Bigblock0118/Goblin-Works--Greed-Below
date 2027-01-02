@@ -1,13 +1,24 @@
 extends RefCounted
-## Bird calls, synthesized for Goblinworks when first wanted. No recordings and no outside source.
+## Animal calls. Recordings where there are some (built by tools/audio/places.py), and otherwise
+## synthesized when first wanted.
 
 const RATE := 22050
+## The recording for each call; variants take them in turn.
+const RECORDED := {
+	"chirp": ["robin_0", "robin_1"],
+	"caw": ["crow_0", "crow_1"],
+	"hoot": ["owl_0", "owl_1"],
+	"cricket": ["cricket_0", "cricket_1", "cricket_2"],
+}
 
 static var _made: Dictionary = {}
 
 
-## "chirp" (three songs), "caw", "cry" (a hawk), "hoot" (an owl) or "flutter" (wings taking off) or "cricket".
-static func stream(sound: String, variant := 0) -> AudioStreamWAV:
+## "chirp" (three songs), "caw", "cry" (a hawk), "hoot" (an owl) or "flutter" (wings taking off).
+static func stream(sound: String, variant := 0) -> AudioStream:
+	if RECORDED.has(sound):
+		var takes: Array = RECORDED[sound]
+		return load("res://audio/places/%s.ogg" % takes[variant % takes.size()])
 	var key := "%s%d" % [sound, variant]
 	if not _made.has(key):
 		var luck := RandomNumberGenerator.new()
@@ -18,7 +29,6 @@ static func stream(sound: String, variant := 0) -> AudioStreamWAV:
 			"caw": samples = _caw(luck)
 			"cry": samples = _cry(luck)
 			"hoot": samples = _hoot(luck)
-			"cricket": samples = _cricket(luck)
 			_: samples = _flutter(luck)
 		var bytes := PackedByteArray()
 		bytes.resize(samples.size() * 2)
@@ -96,19 +106,6 @@ static func _hoot(_luck: RandomNumberGenerator) -> PackedFloat32Array:
 	_note(out, 0.05, 0.5, 390.0, 370.0, 0.5, 4.0)
 	_note(out, 0.95, 0.16, 360.0, 360.0, 0.3)
 	_note(out, 1.2, 0.8, 385.0, 340.0, 0.5, 7.0)
-	return out
-
-
-## A few trains of very short, high pulses.
-static func _cricket(luck: RandomNumberGenerator) -> PackedFloat32Array:
-	var out := _silence(1.4)
-	var pitch := luck.randf_range(4200.0, 5000.0)
-	var at := 0.02
-	for train in luck.randi_range(3, 5):
-		for pulse in 3:
-			_note(out, at, 0.018, pitch, pitch, 0.35)
-			at += 0.028
-		at += luck.randf_range(0.14, 0.2)
 	return out
 
 

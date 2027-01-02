@@ -15,6 +15,7 @@ const MOUSE_SENSITIVITY := 0.0025
 const GROUND_ACCEL := 18.0
 const GROUND_DECEL := 22.0
 const AIR_ACCEL := 5.5
+const STEP_UP := 0.25  # How high an edge the player walks onto without a jump.
 
 var camera: Camera3D
 var frozen := false  # Ignores the keyboard, for example while a screen is open.
@@ -109,6 +110,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Lifts the player onto a low edge in the way, such as a deck that lies on the ground.
+func _step_up(delta: float) -> void:
+	var ahead := Vector3(velocity.x, 0, velocity.z)
+	if not is_on_floor() or velocity.y > 0.0 or ahead.length() < 0.2:
+		return
+	var level := cos(floor_max_angle)
+	var hit := move_and_collide(ahead * delta, true)
+	if hit == null or hit.get_normal().y > level:
+		return
+	# Up, far enough over the edge to stand on it, and down again.
+	var over := global_transform.translated(Vector3.UP * STEP_UP)
+	var onto := ahead.normalized() * 0.35
+	if test_move(global_transform, Vector3.UP * STEP_UP) or test_move(over, onto):
+		return
+	var landing := KinematicCollision3D.new()
+	if test_move(over.translated(onto), Vector3.DOWN * STEP_UP, landing) and landing.get_normal().y > level:
+		global_position.y += STEP_UP - landing.get_travel().length() + 0.01
+
+
 func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		knockdown_timer = maxf(0.0, knockdown_timer - delta)
@@ -190,6 +210,7 @@ func _physics_process(delta: float) -> void:
 		_chute_mesh.visible = gliding
 
 	var pre_land_vy: float = _last_vy
+	_step_up(delta)
 	move_and_slide()
 	var on_moving_lift: bool = lift_comfort and is_on_floor() and get_platform_velocity().length() > 0.05
 

@@ -19,6 +19,7 @@ const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
+const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
 
 var world := World.new()
@@ -51,6 +52,8 @@ var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
 var look_path := GoblinLook.SAVE
+var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
+var _greet_waiting := false
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
@@ -72,6 +75,7 @@ func _ready() -> void:
 	sounds.name = "Sounds"
 	sounds.world = world
 	sounds.player = player
+	sounds.clock = self
 	add_child(sounds)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
@@ -103,6 +107,7 @@ func _ready() -> void:
 	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
 		view.show_ping(at, label_text)
 		sounds.play_named("placing_part"))
+	GoblinSaves.keep_old(look_path)
 	net.look = GoblinLook.load_saved(look_path)
 	builder.set_look(net.look)
 	add_child(net)
@@ -156,16 +161,16 @@ func _ready() -> void:
 	add_child(workbench_menu)
 	main_menu.settings_manager = settings_manager
 	main_menu.continue_pressed.connect(_continue_game)
-	main_menu.new_game_pressed.connect(start_new_game)
-	main_menu.sandbox_pressed.connect(start_sandbox_game)
-	main_menu.creatures_pressed.connect(start_creature_practice)
+	main_menu.new_game_pressed.connect(_begin.bind(start_new_game))
+	main_menu.sandbox_pressed.connect(_begin.bind(start_sandbox_game))
+	main_menu.creatures_pressed.connect(_begin.bind(start_creature_practice))
 	main_menu.load_slot_pressed.connect(_load_slot)
 	main_menu.save_slot_pressed.connect(_save_slot)
 	main_menu.host_pressed.connect(func() -> void:
 		var err := net.host()
 		main_menu.set_coop_status("Hosting on port %d!" % Net.PORT if err == OK else "Host failed (%d)" % err)
 		if err == OK:
-			start_new_game())
+			_begin(start_new_game))
 	main_menu.join_pressed.connect(func(addr: String) -> void:
 		var err := net.join(addr)
 		main_menu.set_coop_status("Connecting to %s..." % addr if err == OK else "Join failed (%d)" % err))
@@ -190,6 +195,8 @@ func _ready() -> void:
 			_started_game = true
 			player.position = Vector3(16.3, 0.1, 17.5)
 			builder.start_tutorial()
+			if not net.is_guest:  # A guest is asked once the host's game has arrived.
+				open_creator()
 		else:
 			_open_main_menu()
 
@@ -275,8 +282,12 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["goblin"] = net.look.duplicate()
+		meta["game_id"] = game_id
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
+		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
+		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
@@ -302,6 +313,14 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 		_leave_menu_to_player()
 	else:
 		player.frozen = false
+	# Only the first welcome names the game. A later resync of the land doesn't.
+	if host_meta.has("game_id"):
+		game_id = str(host_meta.game_id)
+		var mine := GoblinSaves.coop_look(game_id, look_path)
+		if mine.is_empty():
+			open_creator()
+		else:
+			_wear(mine)
 
 
 func _rebind_world(new_world: World) -> void:
@@ -325,7 +344,7 @@ func _continue_game() -> void:
 		_leave_menu_to_player()
 		builder.message = "Welcome back!"
 	else:
-		start_new_game()
+		_begin(start_new_game)
 
 
 func _load_slot(path: String) -> void:
@@ -341,7 +360,14 @@ func _save_slot(path: String) -> void:
 	world.save_game()
 
 
+## Starting a game from the menu: set it up, then make its goblin before playing.
+func _begin(setup: Callable) -> void:
+	setup.call()
+	open_creator()
+
+
 func start_new_game() -> void:
+	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
 	world.save_path = "user://goblinworks.json"
 	world.execute({"c": "start_campaign"})
@@ -356,14 +382,18 @@ func start_new_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.start_tutorial()
-	if not FileAccess.file_exists(look_path):
-		open_creator()
-	get_tree().create_timer(0.7).timeout.connect(func() -> void:
-		if is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
-			view._yard_grizzle.speak("tut_grizzle_start"))
+	get_tree().create_timer(0.7).timeout.connect(_greet)
+
+
+## Grizzle's first words wait until the creator is closed.
+func _greet() -> void:
+	_greet_waiting = _creator != null
+	if not _greet_waiting and is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
+		view._yard_grizzle.speak("tut_grizzle_start")
 
 
 func start_sandbox_game() -> void:
+	game_id = GoblinSaves.new_game_id()
 	_rebind_world(World.new())
 	world.save_path = "user://goblinworks_sandbox.json"
 	_last_iron = 0
@@ -383,7 +413,7 @@ func start_creature_practice() -> void:
 	creatures.build_practice()
 	player.position = Geo.origin("grove") + Creatures.PRACTICE_START
 	player.rotation.y = PI * 0.5
-	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes it. Left click hits it. The lever starts a hammer that lures it, and Backspace sets the fallen gate again."
+	builder.message = "Creature Test Burrow: go down the ramp, load ore into the crusher (E) or dig. Noise wakes what lives here: a grub first, then a Silk-Stalker, then a Delver. Left click hits. The lever starts a hammer that lures it, and Backspace sets the fallen gate again."
 
 
 func _apply_settings() -> void:
@@ -432,8 +462,19 @@ func _on_creator_closed(look: Dictionary) -> void:
 	_creator.queue_free()
 	_creator = null
 	_pause_player(false)
-	if not GoblinLook.save(look, look_path):
+	_wear(look)
+	var kept := GoblinLook.save(look, look_path)  # The next new game starts from this one.
+	if net.is_guest:
+		kept = GoblinSaves.keep_coop_look(game_id, look, look_path) and kept
+	else:
+		kept = GoblinSaves.update_save(world.save_path, game_id, look) and kept
+	if not kept:
 		builder.message = "Could not save your goblin."
+	if _greet_waiting:
+		_greet()
+
+
+func _wear(look: Dictionary) -> void:
 	builder.set_look(look)
 	net.wear(look)
 
@@ -592,24 +633,24 @@ func _physics_process(delta: float) -> void:
 			day_f = 0.0
 	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
 	dusk_f = clampf(dusk_f, 0.0, 1.0)
-	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Color(1.0, 0.92, 0.80), day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
-	var sun_e: float = lerpf(0.55, 1.7, day_f) * (0.14 if in_cave else 1.0)
+	Horizon.set_daylight(day_f)
+	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Art.SUN_COLOR, day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
+	var sun_e: float = lerpf(0.55, Art.SUN_ENERGY, day_f) * (0.14 if in_cave else 1.0)
 	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)
 	var sun := get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		var elev: float = lerpf(-38.0, -64.0, sin(clampf((time_of_day - 0.16) / 0.66, 0.0, 1.0) * PI))
-		var azim: float = lerpf(-72.0, 78.0, time_of_day)
-		sun.rotation_degrees = Vector3(elev, azim, 0.0)
+		sun.rotation_degrees = Art.sun_angles((time_of_day - 0.16) / 0.66)
 		sun.light_color = sun_col
 		sun.light_energy = lerpf(sun.light_energy, sun_e, 1.0 - exp(-6.0 * delta))
 	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
 	if world_env != null and world_env.environment != null:
 		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
-		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Color(0.72, 0.70, 0.64), day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
+		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Art.HAZE_COLOR, day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
 		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
 		if sky_mat != null:
-			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Color(0.25, 0.43, 0.63), day_f)
-			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Color(0.78, 0.76, 0.68), day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
+			sky_mat.sky_cover_modulate = Color(0.12, 0.15, 0.24).lerp(Color.WHITE, day_f).lerp(Color(1.0, 0.72, 0.55), dusk_f * 0.6)
+			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Art.SKY_TOP, day_f)
+			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Art.SKY_HORIZON, day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
 	player.sprint_blocked = builder.build_mode
 
 
