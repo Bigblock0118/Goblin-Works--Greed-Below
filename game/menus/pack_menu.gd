@@ -6,6 +6,7 @@ extends Satchel
 const World := preload("res://world.gd")
 const Guide := preload("res://guide.gd")
 const Handbook := preload("res://handbook.gd")
+const NotionsPage := preload("res://menus/notions_page.gd")
 const Arms := preload("res://creatures/arms.gd")
 
 ## Groups of goods: stock id, and the HUD's picture of it.
@@ -60,6 +61,7 @@ var _picked := "timber"  # A good or "tool:<name>".
 var _craft_button := UiKit.button("", 16, 42)
 var _wearing := UiKit.label("", 14, UiKit.SOFT)
 var _portrait: SubViewportContainer
+var _notions: NotionsPage
 var _goblin: Goblin
 var _turn := PI + 0.4
 
@@ -119,6 +121,7 @@ func open_at(new_page: String) -> void:
 func opened(copies: Dictionary) -> void:
 	_search.text = ""
 	_fill_copies(copies)
+	_notions.show_notions(hud.notions.call() if hud.notions.is_valid() else [])
 	_choose_group(_group)
 	_shown = 0
 	show()
@@ -568,7 +571,11 @@ func _make_book() -> Control:
 		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_theme_constant_override("line_spacing", -2)
 		texts.append(words)
-	return _leaves(pages.map(func(one: Dictionary) -> String: return one.title), texts)
+	var titles := pages.map(func(one: Dictionary) -> String: return one.title)
+	_notions = NotionsPage.new(hud.pictures())
+	titles.append("Scribbles")
+	texts.append(_notions)
+	return _leaves(titles, texts)
 
 
 func _make_keys() -> Control:

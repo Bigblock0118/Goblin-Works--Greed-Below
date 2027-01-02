@@ -120,6 +120,7 @@ const BAD := UiKit.BAD
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
 var is_unlocked: Callable
+var notions: Callable  # The goblin's sketches, for the handbook: see thoughts.gd.
 var bill_nearby: Callable  # What everything standing around the player would cost in a campaign.
 var cost_of_part: Callable  # Kind -> what it would use up in a campaign: [material, how many you have, how many it takes] for each.
 var look_of_player: Callable  # What the player's goblin looks like.

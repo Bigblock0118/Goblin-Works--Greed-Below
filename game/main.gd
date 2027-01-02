@@ -36,6 +36,7 @@ var net := Net.new()
 var sounds := GameSounds.new()
 var music_cues := MusicCues.new()
 var voices := Voices.new()
+var thoughts := preload("res://thoughts.gd").new()
 var _daylight: Daylight
 var _cave := Cave.new()
 var settings_manager := SettingsManager.new()
@@ -111,6 +112,8 @@ func _ready() -> void:
 	builder.player = player
 	builder.view = view
 	builder.voices = voices
+	thoughts.main = self
+	add_child(thoughts)
 	builder.sounds = sounds
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
@@ -123,6 +126,7 @@ func _ready() -> void:
 	builder.open_crafting = open_crafting
 	builder.turn_to_recipes = workbench_menu.show_uses
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
+	builder.hud.notions = thoughts.notions
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
 	net.name = "Net"
@@ -372,6 +376,7 @@ func _bind_world_session(w: World) -> void:
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
 		meta["crew"] = view.crew.feelings.save()
+		meta["thoughts"] = thoughts.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
 		return meta
@@ -381,6 +386,7 @@ func _bind_world_session(w: World) -> void:
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
 		view.crew.feelings.restore(meta.get("crew"))
+		thoughts.restore(meta.get("thoughts"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -412,6 +418,7 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 		if builder.tutorial.active() and builder.tutorial_step < Tutorial.CAMP:
 			player.position = TutorialLand.START  # In the canyon with the host, not on the far side of its gates.
 			player.velocity = Vector3.ZERO
+		thoughts.reset()
 		game_id = str(host_meta.game_id)
 		var mine := GoblinSaves.coop_look(game_id, look_path)
 		if mine.is_empty():
@@ -442,6 +449,7 @@ func _rebind_world(new_world: World) -> void:
 	order_board.world = world
 	_orders_done = -1
 	view.crew.feelings.reset()
+	thoughts.reset()
 	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
