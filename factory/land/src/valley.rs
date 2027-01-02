@@ -5,8 +5,9 @@
 use crate::{Cell, Point, SIDE, STEP, map::{hash, noise}};
 use std::collections::BTreeSet;
 
-/// How far the ground between sites reaches in under a site's own edge, so that no crack opens.
-const LAP: f32 = 2.0;
+/// Nearer to a site than this, the ground heeds the site no more than it does here. So a road that
+/// runs into the site's hills gets sloping banks.
+const BANKS: f32 = 1.5;
 /// Ground far from everything lies about this high.
 const PLAIN: f32 = 6.0;
 /// How near the edge of the diggable land the valley walls start to rise, and how high they get.
@@ -58,6 +59,14 @@ pub struct Footprint {
     pub edges: [f32; 4],
     /// Below this it is solid rock down to the bottom of the world.
     pub under: f32,
+    /// How far the land outside rises and dips along each of those edges.
+    pub rise: [f32; 4],
+    /// How far the land outside reaches in under the site's own. At least 2, or a crack opens.
+    pub lap: f32,
+    /// How steeply it goes down there, with each metre inwards.
+    pub sink: f32,
+    /// How far out, here more and there less, the hills keep the height of the edge.
+    pub apron: f32,
 }
 
 /// The whole world, and the part of it that can be dug.
@@ -205,24 +214,40 @@ impl Trail {
 impl Footprint {
     /// Distance to the ground that the site leaves to the valley, negative well inside the site.
     fn outside(&self, x: f32, z: f32) -> f32 {
-        let dx = (self.from[0] - x).max(x - self.to[0]) + LAP;
-        let dz = (self.from[1] - z).max(z - self.to[1]) + LAP;
+        let dx = (self.from[0] - x).max(x - self.to[0]) + self.lap;
+        let dz = (self.from[1] - z).max(z - self.to[1]) + self.lap;
         dx.max(dz)
     }
 
     /// Distance from the site's edge, and how high the land outside should be there.
     fn beside(&self, x: f32, z: f32) -> (f32, f32) {
-        let [north, east, south, west] = self.edges;
         let (w, e) = (self.from[0] - x, x - self.to[0]);
         let (n, s) = (self.from[1] - z, z - self.to[1]);
-        let (dx, hx) = if w > e { (w, west) } else { (e, east) };
-        let (dz, hz) = if n > s { (n, north) } else { (s, south) };
+        let (dx, ew) = if w > e { (w, 3) } else { (e, 1) };
+        let (dz, ns) = if n > s { (n, 0) } else { (s, 2) };
         let (ox, oz) = (dx.max(0.0), dz.max(0.0));
         let sum = ox * ox + oz * oz;
-        if sum < 1e-6 {
-            return (0.0, if dx > dz { hx } else { hz });
-        }
-        (sum.sqrt(), (hx * ox * ox + hz * oz * oz) / sum)
+        // How much the east or west edge has to say here, and the north or south one for the rest.
+        let side = smooth(0.5 + (dx - dz) / 32.0);
+        let blend = |of: &[f32; 4]| of[ew] * side + of[ns] * (1.0 - side);
+        let swell = noise([x * 0.045, 23.0, z * 0.045]) + noise([x * 0.14, 27.0, z * 0.14]) * 0.4;
+        // It starts down sooner in one place than in the next, and gently, so that no crease shows.
+        let bays = noise([x * 0.08, 29.0, z * 0.08]) * 4.0;
+        let under = (-dx.max(dz)).clamp(0.0, self.lap);
+        // Here at the edge, and not at the far end of it or well outside.
+        let near = (1.0 - under / self.lap) * (1.0 - sum.sqrt() / 6.0).max(0.0);
+        let inwards = (under + bays * near).max(0.0);
+        let down = self.sink * inwards * inwards / (inwards + 4.0);
+        (
+            sum.sqrt(),
+            blend(&self.edges) + blend(&self.rise) * swell - down,
+        )
+    }
+
+    /// How much nearer the site's hills are than the site itself.
+    fn skirt(&self, x: f32, z: f32) -> f32 {
+        let lobes = noise([x * 0.021, 73.0, z * 0.021]) * 0.8 + noise([x * 0.06, 77.0, z * 0.06]) * 0.3;
+        self.apron * (0.55 + lobes * 0.6).clamp(0.1, 1.0)
     }
 
     fn near(&self, low: Point, high: Point) -> bool {
@@ -296,7 +321,8 @@ impl Valley {
         }
         for site in &self.footprints {
             let (away, height) = site.beside(x, z);
-            let share = weigh(away);
+            let skirt = if site.apron > 0.0 { site.skirt(x, z) } else { 0.0 };
+            let share = weigh((away - skirt).max(BANKS));
             total += share;
             sum += height * share;
             nearest = nearest.min(away);

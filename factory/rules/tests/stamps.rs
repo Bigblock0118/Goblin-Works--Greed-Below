@@ -9,7 +9,7 @@ use factory_rules::{
 fn yard() -> World {
     World::new(Layout {
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
-        land: vec![Block { at: [0.0, -10.0, 0.0], half: [60.0, 10.0, 60.0], kind: 1, rough: 0.0, round: 0.1, wander: 0.0 }],
+        land: vec![Block { at: [0.0, -10.0, 0.0], half: [60.0, 10.0, 60.0], kind: 1, rough: 0.0, round: 0.1, wander: 0.0, brow: 0.0, lean: 0.0 }],
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
         ..Layout::default()

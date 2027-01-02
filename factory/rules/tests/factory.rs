@@ -12,7 +12,7 @@ const TICK: f64 = 1.0 / 60.0;
 
 /// A flat quarry with a 12 m cliff, like the game's but without its slopes.
 fn quarry() -> World {
-    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2, wander: 0.0 };
+    let block = |at, half, kind| Block { at, half, kind, rough: 1.0, round: 0.2, wander: 0.0, brow: 0.0, lean: 0.0 };
     World::new(Layout {
         spacing: 200.0,
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
@@ -789,8 +789,8 @@ fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
         dig_min: [-248.0, -88.0, -448.0],
         dig_max: [648.0, 120.0, 448.0],
     };
-    let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0 }];
-    let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0, wander: 0.0 }];
+    let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0, brow: 0.0, lean: 0.0 }];
+    let carves = vec![Block { at: [360.0, -39.0, 88.0], half: [24.0, 9.0, 24.0], kind: ROCK, rough: 0.5, round: 1.0, wander: 0.0, brow: 0.0, lean: 0.0 }];
     let map = Map::new_valley(
         solid,
         &[[200.0, 0.0, 0.0]],
@@ -858,7 +858,7 @@ fn land_around_a_walker_is_the_same_as_when_asked_for_the_first_time() {
             dig_min: [-248.0, -88.0, -448.0],
             dig_max: [648.0, 120.0, 448.0],
         };
-        let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0 }];
+        let solid = vec![Block { at: [360.0, -40.0, 88.0], half: [60.0, 56.0, 60.0], kind: ROCK, rough: 0.4, round: 0.5, wander: 0.0, brow: 0.0, lean: 0.0 }];
         Map::new_valley(
             solid,
             &[[200.0, 0.0, 0.0]],

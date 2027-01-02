@@ -803,7 +803,7 @@ func _physics_process(delta: float) -> void:
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var eye := view.eye()
 	var in_cave := Geo.site_at(eye) == "yard" and TutorialLand.CAVE.has_point(eye)
-	in_cave = in_cave or eye.y < world.land_top(eye.x, eye.z) - 4.0 or Cave.in_cavern(eye)
+	in_cave = in_cave or _under_rock(eye) or Cave.in_cavern(eye)
 	var in_tunnel: bool = in_cave or world.land_distance(eye + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):
 		AudioServer.set_bus_effect_enabled(0, _reverb_idx, in_tunnel)
@@ -817,6 +817,15 @@ func _physics_process(delta: float) -> void:
 	_daylight.show_time(time_of_day, in_cave, delta, player.position)
 	_cave.show_light(eye, in_cave, time_of_day, _daylight, delta)
 	player.sprint_blocked = builder.build_mode
+
+
+## Whether rock lies over a place, and not only over the nook of a cliff that it stands in: a nook
+## has open sky beside it, and the sky lights it.
+func _under_rock(at: Vector3) -> bool:
+	for off: Vector2 in [Vector2.ZERO, Vector2(2.5, 0), Vector2(-2.5, 0), Vector2(0, 2.5), Vector2(0, -2.5)]:
+		if at.y >= world.land_top(at.x + off.x, at.z + off.y) - 4.0:
+			return false
+	return true
 
 
 func _on_peer_moved(id: int, at: Vector3, yaw: float, stance := 0) -> void:

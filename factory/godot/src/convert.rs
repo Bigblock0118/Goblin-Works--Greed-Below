@@ -576,13 +576,16 @@ fn read_site(value: Variant) -> Option<Site> {
 fn read_block(value: Variant) -> Option<Block> {
     let dict: VarDictionary = value.try_to().ok()?;
     let point = |key| get::<Vector3>(&dict, key).map(|v| [v.x, v.y, v.z]);
+    let or_none = |key: &str| dict.get(key).and_then(|v| number(&v)).unwrap_or(0.0) as f32;
     Some(Block {
         at: point("at")?,
         half: point("half")?,
         kind: get_whole(&dict, "kind")?.clamp(0, 3) as usize,
         rough: number(&dict.get("rough")?)? as f32,
         round: number(&dict.get("round")?)? as f32,
-        wander: dict.get("wander").and_then(|v| number(&v)).unwrap_or(0.0) as f32,
+        wander: or_none("wander"),
+        brow: or_none("brow"),
+        lean: or_none("lean"),
     })
 }
 
@@ -657,11 +660,17 @@ fn read_footprint(value: Variant) -> Option<Footprint> {
     let dict: VarDictionary = value.try_to().ok()?;
     let area: Rect2 = get(&dict, "area")?;
     let edges: Vector4 = get(&dict, "edges")?;
+    let rise: Vector4 = get(&dict, "rise").unwrap_or_default();
+    let or = |key: &str, other: f64| dict.get(key).and_then(|v| number(&v)).unwrap_or(other) as f32;
     Some(Footprint {
         from: [area.position.x, area.position.y],
         to: [area.position.x + area.size.x, area.position.y + area.size.y],
         edges: [edges.x, edges.y, edges.z, edges.w],
         under: number(&dict.get("under")?)? as f32,
+        rise: [rise.x, rise.y, rise.z, rise.w],
+        lap: or("lap", 2.0),
+        sink: or("sink", 0.0),
+        apron: or("apron", 0.0),
     })
 }
 

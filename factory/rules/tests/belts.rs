@@ -10,7 +10,7 @@ fn campaign() -> World {
     let mut world = World::new(Layout {
         spacing: 200.0,
         sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
-        land: vec![Block { at: [0.0, -10.0, 0.0], half: [36.0, 10.0, 36.0], kind: 0, rough: 1.0, round: 0.2, wander: 0.0 }],
+        land: vec![Block { at: [0.0, -10.0, 0.0], half: [36.0, 10.0, 36.0], kind: 0, rough: 1.0, round: 0.2, wander: 0.0, brow: 0.0, lean: 0.0 }],
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],

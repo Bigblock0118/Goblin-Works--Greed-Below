@@ -23,7 +23,7 @@ fn rim() -> World {
             kind: 0,
             rough: 0.0,
             round: 0.2,
-            wander: 0.0,
+            wander: 0.0, brow: 0.0, lean: 0.0,
         }],
         ..Layout::default()
     });

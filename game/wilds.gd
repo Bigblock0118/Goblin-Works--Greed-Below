@@ -120,9 +120,29 @@ static func crags(from: Vector3, to: Vector3, way: Vector3, tall: float, deep: f
 		var high := tall * (0.45 + 0.55 * chance(salt, 3)) if tall > 0.0 else -absf(foot) * 0.55 * chance(salt, 3) * chance(salt, 5)
 		var low := from + run * at - way * 4.0
 		var top := from + run * (at + wide) + way * reach
-		out.append(Geo._block(Vector3(minf(low.x, top.x), foot, minf(low.z, top.z)), Vector3(maxf(low.x, top.x), from.y + high, maxf(low.z, top.z)), Geo.Soil.ROCK, 1.0, 1.4))
+		out.append(Geo._block(Vector3(minf(low.x, top.x), foot, minf(low.z, top.z)), Vector3(maxf(low.x, top.x), from.y + high, maxf(low.z, top.z)), Geo.Soil.ROCK, 1.0, 1.4, 2.0, 2.0, 0.18))
 		at += wide * (0.55 + 0.5 * chance(salt, 4))
 		salt += 7
+	return out
+
+
+## A broken cliff from one end of a line to the other, in place of a straight wall: overlapping masses
+## of rock, each as high and as far back as it likes, with leaning sides and a worn rim. None comes
+## farther out than the line, apart from its foot, and they reach `deep` metres back from it.
+static func bluffs(from: Vector3, to: Vector3, way: Vector3, deep: float, tall: float, salt: int, kind := Geo.Soil.ROCK, back := 3.5) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var long := from.distance_to(to)
+	var run := (to - from) / long
+	var at := 0.0
+	while at < long:
+		var wide := minf(8.0 + chance(salt, 1) * 9.0, long - at + 2.0)
+		var near := from + run * at - way * (back * chance(salt, 2))
+		var far := from + run * (at + wide) - way * deep
+		var high := tall * (0.62 + 0.38 * chance(salt, 3))
+		out.append(Geo._block(Vector3(minf(near.x, far.x), from.y - 6.0, minf(near.z, far.z)), Vector3(maxf(near.x, far.x), from.y + high, maxf(near.z, far.z)),
+				kind, 1.0, 1.0 + chance(salt, 5), 2.6, 1.2 + 2.2 * chance(salt, 6), 0.12 + 0.3 * chance(salt, 7)))
+		at += wide * (0.5 + 0.3 * chance(salt, 4))
+		salt += 11
 	return out
 
 

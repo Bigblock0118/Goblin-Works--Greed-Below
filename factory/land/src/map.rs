@@ -43,33 +43,118 @@ pub struct Block {
     pub round: f32,
     /// How far its upright sides wander in and out, in metres, so that they are not ruled lines.
     pub wander: f32,
+    /// How far its rim is worn down in places, in metres. The dips run in from the edge for three
+    /// times as far, and the top beyond them is level.
+    pub brow: f32,
+    /// How far its sides spread outwards with each metre down.
+    pub lean: f32,
 }
 
 impl Block {
     /// Distance from the block's surface, negative inside.
     pub(crate) fn distance(&self, p: Point) -> f32 {
-        let p = if self.wander > 0.0 { self.wandered(p) } else { p };
-        let q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i] + self.round);
+        self.distance_at(&Here::new(p))
+    }
+
+    fn distance_at(&self, here: &Here) -> f32 {
+        let mut p = here.at;
+        if self.wander > 0.0 && (0..3).all(|i| (p[i] - self.at[i]).abs() <= self.half[i] + self.wander + 9.0) {
+            // Measured from elsewhere. Its height stays, so a level top is still level.
+            let [x, z] = here.sway();
+            p = [p[0] + x * self.wander, p[1], p[2] + z * self.wander];
+        }
+        if self.brow > 0.0 {
+            let inside = (0..3).step_by(2).map(|i| self.half[i] - (p[i] - self.at[i]).abs());
+            let inside = inside.fold(f32::MAX, f32::min).max(0.0) / (self.brow * 3.0);
+            if inside < 1.0 {
+                p[1] += self.brow * here.dip() * (1.0 - inside * inside);
+            }
+        }
+        let mut q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i] + self.round);
+        if self.lean > 0.0 {
+            let spread = self.lean * self.below_top(p).clamp(0.0, self.half[1] * 2.0);
+            // A leaning side is nearer than it is far along the level.
+            let near = 1.0 / (1.0 + self.lean * self.lean).sqrt();
+            for i in [0, 2] {
+                q[i] = (q[i] - self.round - spread) * near + self.round;
+            }
+        }
         let outside = q.map(|x| x.max(0.0));
         let corner = outside.iter().map(|v| v * v).sum::<f32>().sqrt();
         corner + q[0].max(q[1]).max(q[2]).min(0.0) - self.round
     }
 
-    /// The place to measure from instead. Its height stays, so a level top is still level.
-    fn wandered(&self, p: Point) -> Point {
-        let far = (0..3).any(|i| (p[i] - self.at[i]).abs() > self.half[i] + self.wander + 9.0);
-        if far {
-            return p;
+    /// Quick bounds, without any noise: how far along one axis it is at least, and at most.
+    fn about(&self, p: Point) -> (f32, f32) {
+        let q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i]);
+        let side = q[0].max(q[2]);
+        let spread = self.lean * self.below_top(p).clamp(0.0, self.half[1] * 2.0);
+        let least = (side - self.wander - spread).max(q[1]);
+        (least, (side + self.wander).max(q[1] + self.brow) + self.round)
+    }
+
+    /// The height of its top at a place, or `least` if that is higher.
+    fn crown(&self, x: f32, z: f32, least: f32) -> f32 {
+        let mut y = self.at[1] + self.half[1];
+        let least = least.max(self.at[1] - self.half[1]);
+        while y > least {
+            let away = self.distance([x, y, z]);
+            if away < 0.03 {
+                return y;
+            }
+            y -= away.max(0.03);
         }
-        let sway = |by: f32| {
-            noise([p[0] * 0.055 + by, p[1] * 0.03, p[2] * 0.055]) * 0.7
-                + noise([p[0] * 0.17, p[1] * 0.09 + by, p[2] * 0.17]) * 0.3
-        };
-        [p[0] + sway(13.0) * self.wander, p[1], p[2] + sway(57.0) * self.wander]
+        least
+    }
+
+    /// How far its shape can reach past its box on the level.
+    pub(crate) fn overhang(&self) -> f32 {
+        self.wander + self.lean * self.half[1] * 2.0
+    }
+
+    /// Whether its top is not simply the top of its box.
+    fn uneven(&self) -> bool {
+        self.wander > 0.0 || self.brow > 0.0 || self.lean > 0.0
     }
 
     fn below_top(&self, p: Point) -> f32 {
         self.at[1] + self.half[1] - p[1]
+    }
+}
+
+/// A place, and the noise there that many blocks share, worked out once and only if one asks.
+struct Here {
+    at: Point,
+    sway: std::cell::Cell<Option<[f32; 2]>>,
+    dip: std::cell::Cell<Option<f32>>,
+}
+
+impl Here {
+    fn new(at: Point) -> Here {
+        Here { at, sway: Default::default(), dip: Default::default() }
+    }
+
+    /// How far upright sides wander here, along x and z, from -1 to 1.
+    fn sway(&self) -> [f32; 2] {
+        let p = self.at;
+        let sway = |by: f32| {
+            noise([p[0] * 0.055 + by, p[1] * 0.03, p[2] * 0.055]) * 0.7
+                + noise([p[0] * 0.17, p[1] * 0.09 + by, p[2] * 0.17]) * 0.3
+        };
+        let made = self.sway.get().unwrap_or_else(|| [sway(13.0), sway(57.0)]);
+        self.sway.set(Some(made));
+        made
+    }
+
+    /// How far down a worn rim lies here, 0 to 1: long dips, with notches in them.
+    fn dip(&self) -> f32 {
+        let [x, _, z] = self.at;
+        let made = self.dip.get().unwrap_or_else(|| {
+            let long = noise([x * 0.06, 91.0, z * 0.06]) * 0.75 + noise([x * 0.19, 93.0, z * 0.19]) * 0.35;
+            (long * 0.9 + 0.42).clamp(0.0, 1.0)
+        });
+        self.dip.set(Some(made));
+        made
     }
 }
 
@@ -198,8 +283,12 @@ fn mixed(
     if untouched > 0.3 {
         return [0.0, 0.0, 0.5, 0.5]; // Heaped up by players.
     }
+    let here = Here::new(p);
     for block in blocks {
-        let share = nearness(block.distance(p));
+        if block.about(p).0 > 1.5 {
+            continue;
+        }
+        let share = nearness(block.distance_at(&here));
         let share = share * share;
         if block.kind != GRASS {
             kinds[block.kind] += share;
@@ -217,7 +306,8 @@ fn mixed(
         let (spot, steep) = ground();
         let below = (spot.height - p[1]).max(0.0);
         let turf = ((0.6 - below) / 0.3).clamp(0.0, 1.0);
-        let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0).max(((steep - 0.7) / 0.4).clamp(0.0, 1.0)).max(spot.stone);
+        let rock =
+            ((below - 1.6) / 1.0).clamp(0.0, 1.0).max(((steep - 0.7) / 0.4).clamp(0.0, 1.0)).max(spot.stone);
         let share = nearness(p[1] - spot.height).max(0.001);
         kinds[ROCK] += share * rock;
         kinds[GRAVEL] += share * (1.0 - rock) * turf * spot.worn;
@@ -321,7 +411,8 @@ impl Map {
         let cmin = corner.map(|v| v as f32 * STEP - 2.0);
         let cmax = corner.map(|v| (v + SIDE) as f32 * STEP + 2.0);
         let hits = |b: &Block, pad: f32| {
-            (0..3).all(|i| b.at[i] + b.half[i] + pad >= cmin[i] && b.at[i] - b.half[i] - pad <= cmax[i])
+            let pad = [pad + b.overhang(), pad, pad + b.overhang()];
+            (0..3).all(|i| b.at[i] + b.half[i] + pad[i] >= cmin[i] && b.at[i] - b.half[i] - pad[i] <= cmax[i])
         };
         let local_blocks: Vec<&Block> = self.blocks.iter().filter(|b| hits(b, 2.5)).collect();
         let side = SIDE as usize;
@@ -399,8 +490,17 @@ impl Map {
     fn shape_with(&self, p: Point, blocks: &[&Block]) -> f32 {
         let mut near = 9.0f32;
         let (mut rough, mut deep, mut total) = (0.0, 0.0, 1e-6);
+        let here = Here::new(p);
         for block in blocks {
-            let away = block.distance(p);
+            // Samples only tell distances up to a metre or so, and most blocks are farther than that.
+            let (least, most) = block.about(p);
+            if least > 3.5 {
+                continue;
+            }
+            if most < -4.0 {
+                return most;
+            }
+            let away = block.distance_at(&here);
             near = near.min(away);
             let share = nearness(away);
             let below = block.below_top(p);
@@ -433,7 +533,7 @@ impl Map {
             ground += (1.0 - weather(p)) * 0.12 * spot.wild;
         }
         near = near.min(ground);
-        for carve in carves {
+        for carve in carves.iter().filter(|carve| carve.about(p).0 < 3.5) {
             let c = carve.distance(p);
             near = near.max(-c - (1.0 - weather(p)) * ROUGH * 0.35 * carve.rough);
         }
@@ -448,8 +548,18 @@ impl Map {
     /// The height of the highest untouched ground under open sky, to within the weathering.
     pub fn top(&self, x: f32, z: f32) -> f32 {
         let over = |b: &Block| (x - b.at[0]).abs() < b.half[0] && (z - b.at[2]).abs() < b.half[2];
-        let mut top =
-            self.blocks.iter().filter(|b| over(b)).map(|b| b.at[1] + b.half[1]).fold(f32::MIN, f32::max);
+        let mut top = self
+            .blocks
+            .iter()
+            .filter(|b| !b.uneven() && over(b))
+            .map(|b| b.at[1] + b.half[1])
+            .fold(f32::MIN, f32::max);
+        for b in self.blocks.iter().filter(|b| b.uneven()) {
+            let reach = b.overhang();
+            if (x - b.at[0]).abs() < b.half[0] + reach && (z - b.at[2]).abs() < b.half[2] + reach {
+                top = top.max(b.crown(x, z, top));
+            }
+        }
         let Some(valley) = &self.valley else { return top };
         top = top.max(valley.solid_top(x, z));
         // Caves that lie open to the sky, one below another.
@@ -546,7 +656,8 @@ impl Map {
                 out.points.push([at_x, height, at_z]);
                 out.normals.push([slope[0] / long, 1.0 / long, slope[1] / long]);
                 // What is steep from far off is a cliff, whatever grows along its top.
-                let sheer = (((slope[0] * slope[0] + slope[1] * slope[1]).sqrt() - 0.8) / 0.5).clamp(0.0, 1.0);
+                let sheer =
+                    (((slope[0] * slope[0] + slope[1] * slope[1]).sqrt() - 0.8) / 0.5).clamp(0.0, 1.0);
                 let mut kinds = self.kinds([at_x, height - 0.05, at_z], 0.0).map(|k| k * (1.0 - sheer));
                 kinds[ROCK] += sheer;
                 out.kinds.push(kinds);
@@ -578,8 +689,9 @@ impl Map {
         let first = chunk.map(|v| (v * SIDE - 1) as f32 * STEP);
         let reach = SIDE as f32 * STEP + 2.0;
         let hits = |b: &&Block| {
+            let pad = [1.0 + b.overhang(), 1.0, 1.0 + b.overhang()];
             (0..3).all(|i| {
-                b.at[i] + b.half[i] + 1.0 >= first[i] && b.at[i] - b.half[i] - 1.0 <= first[i] + reach
+                b.at[i] + b.half[i] + pad[i] >= first[i] && b.at[i] - b.half[i] - pad[i] <= first[i] + reach
             })
         };
         Colors {

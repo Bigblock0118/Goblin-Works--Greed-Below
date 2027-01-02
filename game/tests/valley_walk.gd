@@ -78,7 +78,7 @@ static func run_all(suite: SceneTree) -> void:
 			if game.world.land_distance(Vector3(x, -80, z)) >= 0.0:
 				hollow += 1
 	suite.check(hollow == 0, "solid rock lies under the whole valley (%d holes)" % hollow)
-	suite.check(absf(game.world.land_top(200, 12)) < 0.1 and absf(game.world.land_top(360, 88) + 46.0) < 0.1 and absf(game.world.land_top(330, 60) - 8.0) < 0.1, "land_top finds the ground under open sky")
+	suite.check(absf(game.world.land_top(200, 12)) < 0.1 and absf(game.world.land_top(360, 88) + 46.0) < 0.1 and absf(game.world.land_top(330, 60) - 8.0) < 3.0 and absf(game.world.land_distance(Vector3(330, game.world.land_top(330, 60), 60))) < 0.3, "land_top finds the ground under open sky")
 	await _woods(suite, game)
 	suite.root.remove_child(space)
 	space.queue_free()

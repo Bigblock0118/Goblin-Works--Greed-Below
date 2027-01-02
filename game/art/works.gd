@@ -20,7 +20,7 @@ static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniL
 		_stand(parent, "mine", o + Vector3(-28.9, 5.35, 13.0), 0.0, lamps)
 		_stand(parent, "tent", o + Vector3(-7.0, 0.0, 23.8), 130.0, lamps)
 		_stand(parent, "timber", o + Vector3(-11.5, 0.0, 25.0), 20.0, lamps)
-		_stand(parent, "hoist", o + Vector3(27.0, 10.2, 2.0), 180.0, lamps)
+		_stand(parent, "hoist", o + Vector3(27.6, 10.15, 2.0), 180.0, lamps)
 	elif site == "":
 		for spot: Array in [
 				["tent", Vector3(112, 0, 56), -140.0], ["timber", Vector3(106, 0, 55), 15.0],
