@@ -713,3 +713,32 @@ static func prop(kind: String) -> Mesh:
 				kit.pipe(Vector3(-0.6, 0.5, 0), Vector3(0.65, 0.5, 0), 0.05, "iron_bar", 10)
 		_made[key] = kit.build()
 	return _made[key]
+
+
+## First-person hand tool items: "dig" pickaxe, "fill" shovel, "level" rake, "ramp" mallet, "build" wrench.
+static func tool(kind: String) -> Mesh:
+	var key := "tool:" + kind
+	if not _made.has(key):
+		var kit := Shapes.new(17)
+		kit.bar(Vector3(0, -0.24, 0), Vector3(0, 0.24, 0), 0.036, 0.036, Z, "oak_board")
+		kit.hoop(Vector3(0, 0.2, 0), Y, 0.025, 0.035, 0.01, "brass", 10)
+		match kind:
+			"dig":
+				kit.bar(Vector3(-0.02, 0.22, -0.18), Vector3(-0.02, 0.17, 0.0), 0.04, 0.03, X, "iron_bar")
+				kit.bar(Vector3(-0.02, 0.22, 0.0), Vector3(-0.02, 0.15, 0.19), 0.04, 0.025, X, "iron_bar")
+			"fill":
+				kit.bar(Vector3(0, 0.24, 0), Vector3(0, 0.42, 0.02), 0.16, 0.022, Z, "iron_bar")
+				kit.bar(Vector3(0, 0.24, 0), Vector3(0, 0.28, 0.01), 0.06, 0.035, Z, "iron_bar")
+			"level":
+				kit.bar(Vector3(-0.2, 0.24, 0), Vector3(0.2, 0.24, 0), 0.035, 0.035, Y, "iron_bar")
+				for x: float in [-0.16, -0.08, 0.0, 0.08, 0.16]:
+					kit.bar(Vector3(x, 0.24, 0), Vector3(x, 0.15, -0.05), 0.018, 0.018, Y, "iron_bar")
+			"ramp":
+				kit.bar(Vector3(0, 0.24, -0.11), Vector3(0, 0.24, 0.11), 0.11, 0.11, Y, "oak_planks")
+				for z: float in [-0.1, 0.1]:
+					kit.hoop(Vector3(0, 0.24, z), Z, 0.062, 0.03, 0.012, "iron_bar", 12)
+			"build":
+				kit.bar(Vector3(0, 0.23, -0.09), Vector3(0, 0.23, 0.11), 0.06, 0.08, Y, "iron_bar")
+				kit.bar(Vector3(0, 0.27, 0.06), Vector3(0, 0.27, 0.13), 0.04, 0.03, Y, "brass")
+		_made[key] = kit.build()
+	return _made[key]

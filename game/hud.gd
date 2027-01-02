@@ -81,6 +81,9 @@ var _about := _label("", 16)
 var _slot_boxes: Array[PanelContainer] = []
 var _slot_pictures: Array[TextureRect] = []
 var _slot_names: Array[Label] = []
+var _tool_bar := HBoxContainer.new()
+var _tool_boxes: Dictionary = {}
+var _tool_names: Dictionary = {}
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
@@ -103,6 +106,8 @@ func _ready() -> void:
 	_pictures.iron = _picture(Models.cargo("iron_ingot"), 3.0)
 	_pictures.ore = _picture(Models.cargo("iron_ore"))
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
+	for t: String in ["dig", "fill", "level", "ramp"]:
+		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
 	_make_inventory()
 	_make_stock_bar()
 	_make_centre()
@@ -179,16 +184,22 @@ func refresh_slots() -> void:
 
 
 func show_part(kind: String, shape: String) -> void:
+	_tool_bar.hide()
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
 	_about.text = "\n".join(["BUILD MODE: " + PARTS[kind][0], PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 
 
-func show_tool(title_text: String, hint_text_line: String) -> void:
+func show_tool(active_tool: String, title_text: String, hint_text_line: String) -> void:
 	if _chosen != "":
 		_chosen = ""
 		refresh_slots()
+	_tool_bar.visible = not is_open()
+	for t: String in _tool_boxes:
+		var chosen := t == active_tool
+		_tool_names[t].add_theme_color_override("font_color", GOLD if chosen else TEXT)
+		_tool_boxes[t].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
 	_about.text = "\n".join([title_text, hint_text_line])
 
 
@@ -280,6 +291,22 @@ func _make_hotbar() -> void:
 	bottom.offset_bottom = -10
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bottom)
+	_tool_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tool_bar.add_theme_constant_override("separation", 6)
+	bottom.add_child(_tool_bar)
+	for entry: Array in [["dig", "X", "Pickaxe"], ["fill", "C", "Shovel"], ["level", "M", "Rake"], ["ramp", "Q", "Grader"]]:
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 0)
+		stack.custom_minimum_size.x = 68
+		stack.add_child(_label(entry[1], 14, SOFT))
+		stack.add_child(_image("tool_" + entry[0], 40))
+		var lbl := _label(entry[2], 14)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(lbl)
+		var box := _boxed(stack, 6)
+		_tool_bar.add_child(box)
+		_tool_boxes[entry[0]] = box
+		_tool_names[entry[0]] = lbl
 	_about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_about.add_theme_color_override("font_outline_color", Color.BLACK)
 	_about.add_theme_constant_override("outline_size", 7)

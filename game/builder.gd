@@ -58,6 +58,10 @@ var _partners_for := [0, 0]
 var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
+var _hand_tool := MeshInstance3D.new()
+var _hand_kind := ""
+var _swing := 0.0
+var _bob := 0.0
 
 
 func _ready() -> void:
@@ -67,6 +71,9 @@ func _ready() -> void:
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
 	add_child(hud)
+	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if player != null and player.camera != null and _hand_tool.get_parent() == null:
+		player.camera.add_child(_hand_tool)
 	hud.part_picked.connect(func(picked: String) -> void:
 		hold(picked)
 		show_inventory(false))
@@ -126,7 +133,8 @@ func aim(force_build := false) -> void:
 		# Push the part out along the surface so that it rests flush against it.
 		var extent := (absf(normal.dot(turned.x)) * size.x + absf(normal.dot(turned.y)) * size.y
 				+ absf(normal.dot(turned.z)) * size.z) / 2.0
-		var at: Vector3 = sides[normal] + normal * extent
+		var seat := -0.025 if aimed_id == 0 and not upright else 0.0
+		var at: Vector3 = sides[normal] + normal * (extent + seat)
 		if snap:
 			# Line up with the part being built on. Parts are rarely on the world's own grid.
 			var grid := FINE_GRID if Input.is_physical_key_pressed(KEY_SHIFT) else GRID
@@ -171,6 +179,7 @@ func try_place() -> void:
 		return
 	message = send.call(candidate)
 	if message == "":
+		_swing = 1.0
 		message = _joined(world.last_id)
 
 
@@ -264,6 +273,7 @@ func _floor_height() -> float:
 func _dig() -> void:
 	if _on_land():
 		_next_dig = DIG_EVERY
+		_swing = 1.0
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
 
 
@@ -272,17 +282,21 @@ func _use_tool() -> void:
 		"dig": _dig()
 		"fill":
 			if _on_land():
+				_swing = 1.0
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
 		"level":
 			if _on_land():
+				_swing = 1.0
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
 		"ramp":
 			if not _on_land():
 				pass
 			elif ramp_from == Vector3.INF:
+				_swing = 0.7
 				ramp_from = hit_point
 				message = "Ramp starts here. Click its other end (right click cancels)."
 			else:
+				_swing = 1.0
 				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
 				ramp_from = Vector3.INF
 
@@ -304,7 +318,18 @@ func _draw_preview() -> void:
 	if not candidate.is_empty():
 		var spec := _candidate_spec()
 		if problem == "" or not _just_told():
-			_ghost(World.base_of(spec), spec, _good if problem == "" else _bad)
+			var xf := World.base_of(spec)
+			_ghost(xf, spec, _good if problem == "" else _bad)
+			# Grounding footprint so you can see where the part's base sits.
+			var foot := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			var sz := World.size_of(spec)
+			box.size = Vector3(sz.x, 0.02, sz.z)
+			foot.mesh = box
+			foot.material_override = _mark
+			foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			foot.transform = Transform3D(xf.basis, xf.origin - xf.basis.y * (sz.y * 0.5))
+			_ghosts.add_child(foot)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
@@ -475,9 +500,24 @@ func _physics_process(delta: float) -> void:
 	if build_mode:
 		hud.show_part(kind, shape_text())
 	else:
-		hud.show_tool("HAND TOOLS: %s   (%.1f m wide)" % [TOOL_NAMES[tool], dig_size * 2.0],
+		hud.show_tool(tool, "HAND TOOLS: %s   (%.1f m wide)" % [TOOL_NAMES[tool], dig_size * 2.0],
 				"Left click: use tool   •   Wheel: switch tool   •   , . : size   •   B: Build Mode")
 	hud.show_prompts(aim_text(), hint_text(), message_text())
+	_update_hand_tool(delta)
+
+
+func _update_hand_tool(delta: float) -> void:
+	var wanted := "build" if build_mode else tool
+	if _hand_kind != wanted:
+		_hand_kind = wanted
+		_hand_tool.mesh = Models.tool(wanted)
+	_hand_tool.visible = not hud.is_open() and not player.frozen
+	_swing = maxf(0.0, _swing - delta * 4.5)
+	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
+	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
+	var swing_arc := sin(_swing * PI)
+	_hand_tool.position = Vector3(0.32, -0.25 + sin(_bob) * 0.012 - swing_arc * 0.06, -0.46 - swing_arc * 0.12)
+	_hand_tool.rotation_degrees = Vector3(-18.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 12.0)
 
 
 ## Takes a part in hand, at its usual size, and enters Build Mode.
@@ -548,12 +588,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				if build_mode:
 					aim()
+					_swing = 0.8
 					_do({"c": "remove", "ids": selected.duplicate() if aimed_id in selected else [aimed_id]})
 				elif ramp_from != Vector3.INF:
 					ramp_from = Vector3.INF
 					message = "Ramp cancelled."
 				elif tool == "dig" and aimed_tag == "land":
 					aim()
+					_swing = 1.0
 					_do({"c": "fill", "p": hit_point, "size": dig_size})
 			MOUSE_BUTTON_WHEEL_UP:
 				if build_mode:
