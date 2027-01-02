@@ -89,6 +89,8 @@ static func _woods(land: ArrayMesh) -> MultiMesh:
 		var stand := sin(at.x * 0.043 + sin(at.z * 0.031) * 2.0) + sin(at.z * 0.057 - at.x * 0.019)
 		if at.y < 20.0 or normals[i].y < 0.13 or stand < -0.55 or luck.randf() > 0.42:
 			continue
+		if _near_road(at):  # Real pines stand there.
+			continue
 		var size := luck.randf_range(0.65, 1.35)
 		var shift := Vector3(luck.randf_range(-1.5, 1.5), -0.8, luck.randf_range(-1.5, 1.5))
 		spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * size), at + shift))
@@ -99,6 +101,14 @@ static func _woods(land: ArrayMesh) -> MultiMesh:
 	for i in spots.size():
 		many.set_instance_transform(i, spots[i])
 	return many
+
+
+static func _near_road(at: Vector3) -> bool:
+	for road in Land.cart_roads():
+		var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z))
+		if near.distance_squared_to(Vector2(at.x, at.z)) < 70.0 * 70.0:
+			return true
+	return false
 
 
 static func _far_pine() -> ArrayMesh:

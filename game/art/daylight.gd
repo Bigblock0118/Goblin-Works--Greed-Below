@@ -6,14 +6,14 @@ extends Node3D
 const SUN_COLOR := Color(1.0, 0.88, 0.72)
 const SUN_ENERGY := 3.1
 ## Each part of the day, as [night, dusk, day].
-const SKY_TOP := [Color(0.030, 0.050, 0.105), Color(0.20, 0.25, 0.38), Color(0.270, 0.340, 0.420)]
-const HORIZON := [Color(0.085, 0.120, 0.190), Color(0.80, 0.54, 0.38), Color(0.620, 0.655, 0.680)]
-const CLOUD_LIT := [Color(0.13, 0.17, 0.25), Color(0.98, 0.62, 0.42), Color(0.80, 0.785, 0.755)]
-const CLOUD_DARK := [Color(0.030, 0.042, 0.072), Color(0.24, 0.22, 0.28), Color(0.300, 0.325, 0.360)]
-const AIR := [Color(0.050, 0.075, 0.130), Color(0.56, 0.42, 0.37), Color(0.365, 0.415, 0.465)]
-const MIST := [Color(0.085, 0.115, 0.175), Color(0.72, 0.55, 0.45), Color(0.590, 0.620, 0.635)]
+const SKY_TOP := [Color(0.100, 0.150, 0.250), Color(0.25, 0.30, 0.41), Color(0.270, 0.340, 0.420)]
+const HORIZON := [Color(0.190, 0.245, 0.340), Color(0.74, 0.57, 0.45), Color(0.620, 0.655, 0.680)]
+const CLOUD_LIT := [Color(0.260, 0.315, 0.410), Color(0.86, 0.64, 0.50), Color(0.80, 0.785, 0.755)]
+const CLOUD_DARK := [Color(0.090, 0.115, 0.170), Color(0.29, 0.28, 0.33), Color(0.300, 0.325, 0.360)]
+const AIR := [Color(0.130, 0.170, 0.245), Color(0.47, 0.41, 0.40), Color(0.365, 0.415, 0.465)]
+const MIST := [Color(0.190, 0.235, 0.315), Color(0.58, 0.49, 0.45), Color(0.500, 0.530, 0.550)]
 const AIR_THICK := 0.0011
-const MIST_THICK := 0.0062
+const MIST_THICK := 0.0052
 
 var sun := DirectionalLight3D.new()
 var env := Environment.new()
@@ -39,7 +39,7 @@ func _init(outdoors := false) -> void:
 	sun.shadow_normal_bias = 1.4
 	sun.light_angular_distance = 0.5  # Shadows soften with distance from what casts them.
 	sun.light_indirect_energy = 1.3
-	sun.light_volumetric_fog_energy = 0.55
+	sun.light_volumetric_fog_energy = 0.28
 	add_child(sun)
 	if _noise == null:
 		var heaps := FastNoiseLite.new()
@@ -155,9 +155,9 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 	var part := parts(time)
 	_shade = lerpf(_shade, 0.0 if in_cave else 1.0, 1.0 - exp(-6.0 * delta))
 	sun.rotation_degrees = Art.sun_angles((time - 0.16) / 0.66)
-	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.56, 0.30), part.y * 0.75)
-	sun.light_energy = lerpf(0.42, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
-	env.ambient_light_energy = lerpf(0.9, 1.0, part.z) * lerpf(0.10, 1.0, _shade)
+	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.63, 0.40), part.y * 0.75)
+	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
+	env.ambient_light_energy = lerpf(2.4, 1.0, part.z) * lerpf(1.0, 1.35, part.y) * lerpf(0.10, 1.0, _shade)
 	env.sdfgi_energy = lerpf(0.35, 1.0, _shade)
 	if _mist != null:
 		_mist.visible = _shade > 0.02
@@ -167,7 +167,7 @@ func show_time(time: float, in_cave: bool, delta: float) -> void:
 		var glow := sun.light_color.srgb_to_linear()
 		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r, air.g, air.b, AIR_THICK * _shade))
 		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r, mist.g, mist.b, MIST_THICK * _shade * (1.0 + part.y * 0.5)))
-		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.04, 0.16, part.z)))
+		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.03, 0.10, part.z)))
 		RenderingServer.global_shader_parameter_set("haze_sun_from", from)
 		(_mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("drift", Vector2(time * 2.0, time * 1.1))
 	# Redrawing the sky relights the whole scene from it, so it moves in small steps.

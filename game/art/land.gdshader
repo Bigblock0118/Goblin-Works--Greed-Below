@@ -232,7 +232,7 @@ void fragment() {
 	albedo *= mix(1.0, mix(0.66, 1.16, seam), cliff);
 	// Moss and turf cling in patches, thickest where the rock leans back.
 	// Seen from far off, woods darken every slope that is not sheer.
-	float woods = (1.0 - close_up) * smoothstep(0.78, 0.90, texture(patches, spot.xz / 61.0).g + up.y * 0.12) * smoothstep(0.10, 0.35, up.y) * smoothstep(8.0, 22.0, spot.y);
+	float woods = (1.0 - close_up) * smoothstep(0.78, 0.90, texture(patches, mix(vec2(spot.x + spot.z, spot.y * 1.7), spot.xz, smoothstep(0.5, 0.8, up.y)) / 71.0).g + up.y * 0.10) * smoothstep(0.10, 0.35, up.y) * smoothstep(8.0, 22.0, spot.y);
 	float moss = smoothstep(0.86, 0.95, texture(patches, vec2(along / 9.0, spot.y / 6.0)).g * 0.6 + texture(patches, vec2(along / 2.3, spot.y / 1.9)).g * 0.4 + up.y * 0.12);
 	albedo = mix(albedo, albedo * vec3(0.50, 0.60, 0.34), moss * k.g * 0.62);
 	// Rusty stain in places, and dark runs where water has trickled down.
@@ -242,8 +242,15 @@ void fragment() {
 	albedo *= 1.0 - run * cliff * 0.28;
 	// Splashed earth and scree colour at the foot.
 	float foot = cliff * (1.0 - smoothstep(0.2, 2.4, spot.y + (blotch - 0.85) * 4.0)) * step(-0.05, spot.y);
-	albedo = mix(albedo, albedo * vec3(0.80, 0.72, 0.62), foot * 0.6);
-	bump.y += (seam - 0.5) * 0.18 * cliff;
+	albedo = mix(albedo, albedo * vec3(0.72, 0.67, 0.60), foot * 0.5);
+	// Upright splits run down the face, each with a shaded and a lit edge.
+	vec2 split_at = vec2(along / 9.0 + warp * 0.012, spot.y / 47.0);
+	float split_here = texture(patches, split_at).g;
+	float split = smoothstep(0.815, 0.755, split_here + (texture(patches, vec2(along / 2.1, spot.y / 3.7)).g - 0.85) * 0.22);
+	albedo *= 1.0 - split * cliff * 0.62;
+	float split_lean = (texture(patches, split_at + vec2(0.012, 0.0)).g - split_here) * 5.0 * cliff;
+	bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(split_lean, -0.6, 0.6);
+	bump.y += (seam - 0.5) * 0.45 * cliff;
 	// Hill turf: duller and greener than the scan, browner where it is thin.
 	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
@@ -260,6 +267,6 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
-	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.42, shine), 0.05, pool);
-	SPECULAR = mix(mix(mix(0.3, 0.08, k.r), 0.5, shine), 0.6, pool);
+	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.55, shine), 0.11, pool);
+	SPECULAR = mix(mix(mix(0.3, 0.08, k.r), 0.38, shine), 0.45, pool);
 }

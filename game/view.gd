@@ -96,11 +96,11 @@ func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticl
 	if _mist_mat == null:
 		_mist_mat = StandardMaterial3D.new()
 		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		_mist_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.28)
 		_smoke_mat = StandardMaterial3D.new()
 		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
 	var p := CPUParticles3D.new()
 	p.mesh = Models.smoke_puff()

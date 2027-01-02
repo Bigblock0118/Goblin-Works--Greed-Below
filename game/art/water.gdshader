@@ -1,7 +1,9 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, fog_disabled;
 // A brisk, silty hill brook and its falls.
 // COLOR.r carries foam intensity (high at waterfall crest, cascade, and plunge pool).
+
+#include "res://art/haze.gdshaderinc"
 
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 uniform vec3 deep_color : source_color = vec3(0.065, 0.125, 0.115);
@@ -31,18 +33,24 @@ void fragment() {
 	float foam = clamp(max(max(edge_foam * 0.6, rapid_foam), cascade_foam), 0.0, 1.0);
 
 	vec3 water_col = mix(deep_color, shallow_color, smoothstep(0.35, 0.88, churn));
-	ALBEDO = mix(water_col, foam_color, foam);
+	ALBEDO = mix(water_col, foam_color * 0.72, foam);
 	ALPHA = mix(0.76, 0.92, foam);
 	// The falls are ragged, with rock showing between the strands.
 	float falling = smoothstep(0.7, 0.95, COLOR.r);
 	float ragged = smoothstep(0.0, 0.3, min(UV.x, 1.0 - UV.x) + (strand - 0.85) * 1.2);
 	ALPHA *= mix(1.0, ragged * mix(0.45, 1.0, smoothstep(0.74, 0.92, strand)), falling);
-	ROUGHNESS = mix(0.16, 0.6, foam);
-	SPECULAR = 0.35;
+	ROUGHNESS = mix(0.24, 0.6, foam);
+	SPECULAR = mix(0.16, 0.1, foam);
 	// Subtle animated ripple perturbation for afternoon sun glints.
 	vec2 grad = vec2(
 		texture(patches, uv1 + vec2(0.03, 0.0)).g - n1,
 		texture(patches, uv2 + vec2(0.0, 0.03)).g - n2
 	);
 	NORMAL = normalize(NORMAL + vec3(grad.x, 0.0, grad.y) * mix(0.85, 0.25, foam));
+	// The valley's air is laid over solid things only, so the water carries its own.
+	vec3 place = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 air = haze_between(CAMERA_POSITION_WORLD, place, 1.0);
+	EMISSION = air.rgb * air.a;
+	ALBEDO *= 1.0 - air.a;
+	ALPHA = max(ALPHA, air.a);
 }
