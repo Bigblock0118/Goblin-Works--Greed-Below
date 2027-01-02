@@ -148,6 +148,7 @@ func checks() -> void:
 	await CreatorSaves.run_all(self)
 	await UiLook.run_all(self)
 	Guidance.run_all(self)
+	Guidance.menu(self)
 
 
 ## Nothing may reach the game as a plain box or without a texture.
