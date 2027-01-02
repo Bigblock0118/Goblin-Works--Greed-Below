@@ -118,3 +118,18 @@ static func _porter(t: SceneTree) -> void:
 	for cargo: int in Cargo.MODELS:
 		var box: AABB = basket.holding(Cargo.model(cargo), 5).get_aabb()
 		t.check(box.size.x < 0.55 and box.size.z < 0.55 and box.size.y < 0.5, "five of %s lie in a basket (%s)" % [Cargo.model(cargo), box.size])
+	# Whatever its build, a goblin has both hands on the basket.
+	for kind: String in GoblinBody.KINDS:
+		var goblin := Goblin.new()
+		t.root.add_child(goblin)
+		goblin.become(kind)
+		goblin.carry(basket.holding("charcoal", 5))
+		goblin.pose(1.0, 0.5, 0.0, 0.0)
+		GoblinJobs.apply(goblin, "haul", 0.0)
+		var held := GoblinGrip.basket_place(goblin)
+		for side: String in ["left", "right"]:
+			var wrist := goblin.skeleton.get_bone_global_pose(goblin.skeleton.find_bone(side + "_hand")).origin
+			var beside := absf(wrist.x) - basket.HAND.x
+			var ahead := wrist.z - held.z
+			t.check(beside > -0.02 and beside < 0.12 and ahead > -0.05 and ahead < 0.14 and absf(wrist.y - held.y - 0.1) < 0.1, "the %s's %s hand is on the basket (%.2f out, %.2f back, %.2f up)" % [kind, side, beside, ahead, wrist.y - held.y])
+		goblin.free()
