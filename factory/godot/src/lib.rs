@@ -641,6 +641,18 @@ impl GoblinFactory {
         self.world.crawl_path(from_vector(from), from_vector(to)).into_iter().map(vector).collect()
     }
 
+    /// The way for a heavy creature, which keeps to floors and goes through plain oak.
+    #[func]
+    fn walk_path(&self, from: Vector3, to: Vector3) -> PackedVector3Array {
+        self.world.walk_path(from_vector(from), from_vector(to)).into_iter().map(vector).collect()
+    }
+
+    /// A creature knocks a plain oak part loose. Only the host's creatures may call this.
+    #[func]
+    fn batter(&mut self, id: i64) -> bool {
+        self.wedge(|world| world.batter(id))
+    }
+
     /// Places joined to `from` by open tunnel, `least` to `most` metres away along it.
     #[func]
     fn crawl_spots(&self, from: Vector3, least: f32, most: f32) -> PackedVector3Array {

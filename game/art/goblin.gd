@@ -27,6 +27,9 @@ var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
 var driving := false  # Sitting on a hauler, pedalling.
+var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
+var _tool: MeshInstance3D
+var _load: MeshInstance3D
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -94,6 +97,10 @@ func _process(delta: float) -> void:
 		_reach_up(_step)
 	if driving:
 		_sit(_step)
+	var doing := job if not climbing and not driving and not falls and (job == "haul" or _walk < 0.15) else ""
+	if doing != "":
+		GoblinJobs.apply(self, doing, _time)
+	_hold_tool(GoblinJobs.TOOLS.get(doing, ""))
 	if falls and moved.y < 0.0:
 		_drop -= moved.y * delta
 		_drop_speed = maxf(_drop_speed, -moved.y)
@@ -141,6 +148,37 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 	var sway := Vector3(waddle * 0.03, breath * 0.003 * still, 0)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * sole() * (1.0 - air))
+
+
+## Puts the tool for the job in its right hand, or puts it away.
+func _hold_tool(kind: String) -> void:
+	if kind == "":
+		if _tool != null:
+			_tool.visible = false
+		return
+	if _tool == null:
+		var hand := BoneAttachment3D.new()
+		hand.bone_name = "right_hand"
+		skeleton.add_child(hand)
+		_tool = MeshInstance3D.new()
+		_tool.position = Vector3(0.035, -0.085, -0.015)  # The middle of the palm.
+		_tool.rotation.x = -PI / 2.0
+		hand.add_child(_tool)
+	_tool.mesh = Models.tool(kind)
+	_tool.visible = true
+
+
+## Puts something in its arms to carry, or takes it away with null.
+func carry(mesh: Mesh) -> void:
+	if _load == null:
+		if mesh == null:
+			return
+		_load = MeshInstance3D.new()
+		_load.position = Vector3(0.0, 0.82, -0.34)
+		_load.scale = Vector3.ONE * 1.5
+		add_child(_load)
+	_load.mesh = mesh
+	_load.visible = mesh != null
 
 
 ## Arms overhead, taking the rungs in turn.

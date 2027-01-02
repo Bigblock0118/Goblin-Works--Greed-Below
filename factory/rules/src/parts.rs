@@ -699,6 +699,11 @@ impl Part {
         self.kind.cut(self.len, self.wid)
     }
 
+    /// Oak without iron straps, which a heavy creature can knock loose.
+    pub fn is_plain_oak(&self) -> bool {
+        self.tier == 0 && matches!(self.kind, Beam | Deck | Stairs | Guardrail | Ladder)
+    }
+
     pub fn cost(&self) -> i64 {
         self.kind.cost(self.len, self.wid)
     }
@@ -821,7 +826,7 @@ pub enum Status {
 }
 
 /// What a machine says while a creature's leavings hold it.
-pub const GRUB_JAM: &str = "jammed by a grub, press E to free it";
+pub const GRUB_JAM: &str = "jammed by a creature, press E to free it";
 
 /// Rounded as players see it.
 fn neat(number: f64) -> f64 {
