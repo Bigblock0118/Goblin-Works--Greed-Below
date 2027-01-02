@@ -1122,9 +1122,17 @@ func _draw_stretch() -> void:
 		strap.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 		for i in 17:
 			var f := i / 16.0
-			var at := from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
+			var at: Vector3 = from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
 			strap.surface_add_vertex(at - side)
 			strap.surface_add_vertex(at + side)
+		strap.surface_end()
+		# And its edge, or it is a thread when seen from the side.
+		strap.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in 17:
+			var f := i / 16.0
+			var at: Vector3 = from.lerp(to, f) + Vector3.UP * (run[0] - sin(f * PI) * long * float(run[1]))
+			strap.surface_add_vertex(at)
+			strap.surface_add_vertex(at + Vector3.DOWN * 0.05)
 		strap.surface_end()
 	var node := MeshInstance3D.new()
 	node.mesh = strap
