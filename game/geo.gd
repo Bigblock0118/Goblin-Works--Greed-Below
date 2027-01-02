@@ -25,6 +25,8 @@ const SPAWNS := [
 const ORE_ZONE := Rect2(-8.0, -9.6, 16.0, 17.6)
 ## What the land is made of, for the vertex colors that land.gdshader reads.
 enum Soil { GRASS, ROCK, GRAVEL, EARTH }
+## The camp benches that stand in the map, by site. They work like a field workbench.
+const BENCHES := {"yard": Vector3(19.6, 0.5, -12.8), "quarry": Vector3(-13.2, 0.8, 15.5)}
 const WEBS := 12
 ## What a line of trails() does. Path is a road, Guide only shapes the ground, Tunnel is dug out.
 enum Way { PATH, GUIDE, TUNNEL, CUT }

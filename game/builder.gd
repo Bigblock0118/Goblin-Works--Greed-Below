@@ -1948,7 +1948,10 @@ func press(code: Key, ctrl := false) -> void:
 				var skind: int = int(aimed_tag.get_slice(":", 1))
 				var sname: String = str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)])
 				_swing = 0.65
-				_do({"c": "gather", "scrap": sid, "kind": skind, "p": player.global_position}, "+1 %s! (Press C to craft)" % sname)
+				var pile: Array = aimed_node.get_meta("sids", [sid]) if aimed_node != null else [sid]
+				pile = pile.filter(func(one: int) -> bool: return not world.scrap_gathered(one))
+				for one: int in pile:
+					_do({"c": "gather", "scrap": one, "kind": skind, "p": player.global_position}, "+%d %s! (Press C to craft)" % [pile.size(), sname])
 			elif aimed_tag.begins_with("mishap_log:"):
 				var lidx: int = clampi(int(aimed_tag.get_slice(":", 1)), 0, MISHAP_LOGS.size() - 1)
 				if not (lidx in found_logs):
