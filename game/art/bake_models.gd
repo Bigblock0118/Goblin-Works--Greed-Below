@@ -19,6 +19,11 @@ static func all() -> Dictionary:
 	for title: String in Models.PIECES:
 		list[title] = Models._piece.bind(title)
 	list[Models.file_name("windmill_still", World.KINDS.windmill.size)] = Models._piece.bind("windmill_still", World.KINDS.windmill.size)
+	for kind: String in LaterModels.MOVING:
+		var size: Vector3 = World.KINDS[kind].size
+		list[Models.file_name(kind + "_still", size)] = Models._piece.bind(kind + "_still", size)
+		for each: Array in LaterModels.MOVING[kind]:
+			list[kind + "_" + each[0]] = Models._piece.bind(kind + "_" + each[0])
 	for kind: String in Models.FITTINGS:
 		list["fitting_" + kind] = Models._fitting.bind(kind)
 	for kind: String in Models.TOOLS:

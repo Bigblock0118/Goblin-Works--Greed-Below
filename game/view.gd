@@ -1375,6 +1375,8 @@ func _sync_parts() -> void:
 				RailsView.add_wheels(body)
 			elif spec.k == "hauler":
 				HaulerView.add_wheels(body)
+			elif LaterModels.MOVING.has(spec.k):
+				MachineMotion.add(body, spec.k)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1723,6 +1725,8 @@ func _process(delta: float) -> void:
 			if str(world.machine_state(id)) == "Powered":  # The rollers draw the ore down between them.
 				nodes[id].get_node("Moving").rotate_x(-delta * 2.4)
 				nodes[id].get_node("Back").rotate_x(delta * 2.4)
+		elif LaterModels.MOVING.has(spec.k):
+			MachineMotion.step(nodes[id], spec.k, str(world.machine_state(id)) == "Powered", delta)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
