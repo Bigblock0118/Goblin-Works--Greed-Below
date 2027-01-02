@@ -1,2 +1,4 @@
 [toolchain]
 channel = "stable"
+# For code intelligence in editors and in Claude Code (the rust-analyzer-lsp plugin).
+components = ["rust-analyzer"]

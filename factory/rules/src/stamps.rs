@@ -123,13 +123,7 @@ impl World {
             self.may_build(part.kind, part.origin())?;
             self.need_space(part, &[], "Blueprint blocked")?;
         }
-        if self.save.stock.gated {
-            let total = parts.iter().fold(PartCost::default(), |acc, p| acc.add(p.campaign_cost()));
-            self.need_part_cost(total)?;
-        } else {
-            let cost: i64 = parts.iter().map(Part::cost).sum();
-            ensure(cost <= self.timber_left(), "Not enough timber.")?;
-        }
+        self.need_part_cost(parts.iter().fold(PartCost::default(), |acc, p| acc.add(p.campaign_cost())))?;
         let first = self.save.stock.next;
         let count = parts.len() as Id;
         let changes =

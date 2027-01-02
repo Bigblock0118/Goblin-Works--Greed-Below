@@ -5,12 +5,12 @@ extends Node3D
 ## feeds the camp's first waterwheel. Positions are from the yard's middle.
 
 const GATES := {
-	"ditch": {"at": Vector3(16.25, 0, 0.12), "wide": 5.9},
-	"gap": {"at": Vector3(16.85, 0, -5.95), "wide": 7.0},
+	"ditch": {"at": Vector3(19.7, 0, 0.12), "wide": 6.3},
+	"gap": {"at": Vector3(18.5, 0, -5.95), "wide": 9.7},
 }
 const TALL := 2.7  # More than anyone can jump or mantle from the ground beside it.
 const SINK := 3.1
-const LADDERS := [Vector3(18.3, -1.25, 3.5), Vector3(14.1, -1.25, -3.42), Vector3(18.7, -1.25, -3.42)]
+const LADDERS := [Vector3(22.2, -1.25, 3.5), Vector3(22.0, -1.25, -3.42)]
 const LADDER := Vector3(0.75, 3.1, 0.22)
 const FLUME := Vector3(20.4, 2.55, -17.4)  # The middle of the trough.
 
