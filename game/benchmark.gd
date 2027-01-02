@@ -1,0 +1,319 @@
+extends Node
+## Times the game on this computer. Start it with "-- --benchmark": it visits the heavy places by
+## itself, measures every frame and writes a report. It plays in a sandbox and never saves, so the
+## player's saves and settings stay as they were.
+##
+## More flags: --seconds=<per place>, --quality=low|medium|high (high if left out), --windowed.
+
+signal finished(report: Dictionary)
+
+const Geo := preload("res://geo.gd")
+const Examples := preload("res://examples.gd")
+const Creatures := preload("res://creatures/creatures.gd")
+
+const SAVE := "user://goblinworks_benchmark.json"
+const BUILD_INFO := "res://build_info.json"  # Written when a playtest copy is made.
+const NOON := 0.45
+const TARGET_FPS := 60.0
+
+## Where each measurement looks from: the player's feet and what they look at, moved through in turn.
+const PLACES := [
+	{"name": "Yard", "path": [[Vector3(0, 0.1, 10), Vector3(0, 1, -8)], [Vector3(8, 0.1, 4), Vector3(-8, 1, -6)], [Vector3(-8, 0.1, -2), Vector3(14, 2, 2)]]},
+	{"name": "Quarry", "path": [[Vector3(200, 0.1, 14), Vector3(200, 8, -14)], [Vector3(208, 0.1, 4), Vector3(176, 2, -8)], [Vector3(192, 0.1, 2), Vector3(224, 6, 20)]]},
+	{"name": "Road to the marsh", "time": 2.0, "path": [[Vector3(200, 0.1, 12), Vector3(205, 1, 50)], [Vector3(205, 0, 50), Vector3(198, -6, 120)], [Vector3(198, -7, 120), Vector3(178, -13, 196)], [Vector3(178, -14.5, 194), Vector3(168, -12, 231)], [Vector3(168, -13.4, 231), Vector3(160, -12, 248)]]},
+	{"name": "Marsh", "spot": "marsh"},
+	{"name": "Grove", "spot": "grove"},
+	{"name": "Mountain", "spot": "mountain"},
+	{"name": "Cavern", "spot": "cavern"},
+	{"name": "Gorge and water", "path": [[Vector3(392, 18.2, -152), Vector3(412, 2, -175)], [Vector3(392, 18.2, -152), Vector3(420, 14, -152)], [Vector3(392, 18.2, -152), Vector3(412, 2, -125)]]},
+	{"name": "Workshop", "spot": "workshop"},
+	{"name": "Busy quarry", "build": "factory", "path": [[Vector3(200, 0.1, 18), Vector3(196, 6, -10)], [Vector3(208, 0.1, 6), Vector3(196, 4, -9)], [Vector3(192, 0.1, 8), Vector3(206, 1, 30)]]},
+	{"name": "Busy yard", "path": [[Vector3(4, 0.1, 12), Vector3(6, 3, 0)], [Vector3(-2, 0.1, 6), Vector3(-6, 2, -8)]]},
+	{"name": "Creature fight", "build": "creatures", "path": [[Vector3(396.5, -8.8, 4), Vector3(392, -8.5, -1)], [Vector3(394, -8.8, 3.5), Vector3(396, -8.5, -3)]]},
+]
+
+var game: Node  # main.gd
+var seconds := 15.0  # Measured in each place.
+var settle := 3.0  # Let a place load before measuring it.
+var quality := "high"
+var windowed := false
+var results: Array[Dictionary] = []
+var report: Dictionary = {}
+
+var _place := -1
+var _clock := 0.0
+var _last_usec := 0
+var _frames := PackedFloat32Array()
+var _draws := 0.0
+var _gpu := 0.0
+var _cpu := 0.0
+var _load_ms := 0.0
+var _label := Label.new()
+var _backdrop := ColorRect.new()
+var _done := false
+var _folder := ""
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seconds="):
+			seconds = maxf(0.1, float(arg.get_slice("=", 1)))
+			settle = minf(settle, seconds)
+		elif arg.begins_with("--quality=") and arg.get_slice("=", 1) in ["low", "medium", "high"]:
+			quality = arg.get_slice("=", 1)
+		elif arg == "--windowed":
+			windowed = true
+	process_physics_priority = -10  # Before the game reads the time of day.
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	_backdrop.color = Color(0.05, 0.04, 0.03, 0.88)
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.visible = false
+	layer.add_child(_backdrop)
+	_label.position = Vector2(24, 12)
+	_label.add_theme_font_size_override("font_size", 18)
+	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_constant_override("outline_size", 5)
+	layer.add_child(_label)
+	_start.call_deferred()
+
+
+func _start() -> void:
+	game.look_path = "user://benchmark_goblin.json"  # The player's own goblin stays as it is.
+	game.start_sandbox_game()
+	game.world.save_path = SAVE
+	game.player.set_physics_process(false)
+	game.player.set_process_unhandled_input(false)
+	game.builder.set_process_unhandled_input(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if windowed else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var vp := get_viewport()
+	vp.msaa_3d = {"low": Viewport.MSAA_DISABLED, "medium": Viewport.MSAA_2X, "high": Viewport.MSAA_4X}[quality]
+	vp.scaling_3d_scale = 0.75 if quality == "low" else 1.0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	_next_place()
+
+
+func _next_place() -> void:
+	_place += 1
+	if _place >= PLACES.size():
+		_finish()
+		return
+	var place: Dictionary = PLACES[_place]
+	match str(place.get("build", "")):
+		"factory": _build_factory()
+		"creatures": _build_creatures()
+	_clock = 0.0
+	_last_usec = 0
+	_frames.clear()
+	_draws = 0.0
+	_gpu = 0.0
+	_cpu = 0.0
+	_load_ms = 0.0
+	_move(0.0)
+
+
+## The starter designs in the yard and the quarry, all running at once.
+func _build_factory() -> void:
+	var w: RefCounted = game.world
+	Examples.drawbridge(w)
+	Examples.gearbox(w)
+	Examples.lift(w)
+	Examples.railway(w)
+
+
+func _build_creatures() -> void:
+	game.creatures.build_practice()
+	var room := Geo.origin("grove") + Creatures.PRACTICE_ROOM
+	var at := Vector3(-2.0, 0.4, 0.0)
+	for kind: String in ["grub", "stalker", "delver"]:
+		game.creatures.den.put_beast(kind, room + at)
+		at += Vector3(2.0, 0.0, -1.0)
+
+
+## Puts the player a share of the way (0 to 1) along this place's path.
+func _move(share: float) -> void:
+	var place: Dictionary = PLACES[_place]
+	var feet: Vector3
+	var target: Vector3
+	if place.has("spot"):
+		var index := Geo.SITES.find(place.spot)
+		feet = Geo.SPAWNS[index]
+		var angle := share * TAU  # One full turn on the spot.
+		target = feet + Vector3(sin(angle) * 10.0, 1.6, -cos(angle) * 10.0)
+	else:
+		var path: Array = place.path
+		var along := clampf(share, 0.0, 1.0) * (path.size() - 1)
+		var from := mini(int(along), path.size() - 2)
+		var part := along - from
+		feet = (path[from][0] as Vector3).lerp(path[from + 1][0], part)
+		target = (path[from][1] as Vector3).lerp(path[from + 1][1], part)
+	var player: CharacterBody3D = game.player
+	player.position = feet
+	player.velocity = Vector3.ZERO
+	var way: Vector3 = target - (feet + Vector3.UP * player.STAND_EYE)
+	player.rotation.y = atan2(-way.x, -way.z)
+	player.camera.rotation.x = atan2(way.y, Vector2(way.x, way.z).length())
+
+
+func _physics_process(_delta: float) -> void:
+	if not _done and _place >= 0:
+		game.time_of_day = NOON  # The same light every time.
+		game._last_tod = NOON
+
+
+func _process(_delta: float) -> void:
+	if _done or _place < 0:
+		return
+	var now := Time.get_ticks_usec()
+	var ms := 0.0 if _last_usec == 0 else (now - _last_usec) / 1000.0
+	_last_usec = now
+	var place: Dictionary = PLACES[_place]
+	var length: float = seconds * float(place.get("time", 1.0))
+	_clock += minf(ms, 100.0) / 1000.0  # A long stall mustn't skip past what comes after it.
+	_label.text = "Benchmark %d/%d: %s. Leave the mouse and keyboard alone. Esc stops it." % [_place + 1, PLACES.size(), place.name]
+	if _clock < settle:
+		_load_ms = maxf(_load_ms, ms)
+		_move(0.0)
+		return
+	if ms > 0.0:
+		var vp := get_viewport().get_viewport_rid()
+		_frames.append(ms)
+		_draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+	_move((_clock - settle) / length)
+	if _clock >= settle + length and not _frames.is_empty():
+		var result := summary(_frames)
+		result.merge({"place": place.name, "load_ms": _load_ms, "draw_calls": _draws / _frames.size(),
+			"gpu_ms": _gpu / _frames.size(), "render_cpu_ms": _cpu / _frames.size()})
+		results.append(result)
+		_next_place()
+
+
+## Frame times in milliseconds to the numbers in the report. The "low" figures are the frame rate of
+## the slowest 1% and 0.1% of frames, which is what stutter feels like.
+static func summary(frames: PackedFloat32Array) -> Dictionary:
+	var sorted := frames.duplicate()
+	sorted.sort()
+	sorted.reverse()
+	var total := 0.0
+	var slow := 0
+	for ms in sorted:
+		total += ms
+		if ms > 1000.0 / TARGET_FPS:
+			slow += 1
+	var low := func(share: float) -> float:
+		var count := maxi(1, int(ceil(sorted.size() * share)))
+		var sum := 0.0
+		for i in count:
+			sum += sorted[i]
+		return 1000.0 / (sum / count)
+	return {"frames": sorted.size(), "avg_fps": 1000.0 * sorted.size() / total, "low1_fps": low.call(0.01),
+		"low01_fps": low.call(0.001), "worst_ms": sorted[0], "slow_percent": 100.0 * slow / sorted.size()}
+
+
+func _computer() -> Dictionary:
+	var build := "development copy"
+	if FileAccess.file_exists(BUILD_INFO):
+		var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(BUILD_INFO))
+		if info is Dictionary:
+			build = str(info.get("version", build))
+	var window := DisplayServer.window_get_size()
+	return {"game_version": build, "date": Time.get_datetime_string_from_system(false, true),
+		"graphics_card": RenderingServer.get_video_adapter_name(), "graphics_api": RenderingServer.get_video_adapter_api_version(),
+		"renderer": RenderingServer.get_current_rendering_method(), "processor": OS.get_processor_name(),
+		"threads": OS.get_processor_count(), "memory_gb": snappedf(OS.get_memory_info().physical / 1073741824.0, 0.1),
+		"system": "%s %s" % [OS.get_name(), OS.get_version()], "resolution": "%dx%d" % [window.x, window.y],
+		"quality": quality, "engine": Engine.get_version_info().string}
+
+
+static func text_of(data: Dictionary) -> String:
+	var c: Dictionary = data.computer
+	var lines := PackedStringArray([
+		"Goblinworks benchmark, %s" % c.date,
+		"Game %s, Godot %s" % [c.game_version, c.engine],
+		"%s, %s threads, %s GB memory, %s" % [c.processor, c.threads, c.memory_gb, c.system],
+		"%s (%s), %s renderer" % [c.graphics_card, c.graphics_api, c.renderer],
+		"%s, %s quality, V-Sync off" % [c.resolution, c.quality],
+		"",
+		"Place                 Average   Slowest 1%   Worst frame   Over 16.7 ms   Loading",
+	])
+	var worst: Dictionary = {}
+	for r: Dictionary in data.results:
+		lines.append("%-20s %5.0f fps    %5.0f fps     %6.0f ms        %5.1f %%   %5.0f ms" % [r.place, r.avg_fps, r.low1_fps, r.worst_ms, r.slow_percent, r.load_ms])
+		if worst.is_empty() or r.low1_fps < worst.low1_fps:
+			worst = r
+	if not worst.is_empty():
+		var verdict := "Every place held 60 fps, slow frames included."
+		var below: Array = data.results.filter(func(r: Dictionary) -> bool: return r.avg_fps < TARGET_FPS)
+		var stutter: Array = data.results.filter(func(r: Dictionary) -> bool: return r.avg_fps >= TARGET_FPS and r.low1_fps < TARGET_FPS)
+		var names := func(list: Array) -> String:
+			return ", ".join(list.map(func(r: Dictionary) -> String: return r.place))
+		if not below.is_empty():
+			verdict = "Below 60 fps on average: %s." % names.call(below)
+			if not stutter.is_empty():
+				verdict += " Stutters under 60 fps: %s." % names.call(stutter)
+		elif not stutter.is_empty():
+			verdict = "60 fps on average everywhere, but with stutters under it: %s." % names.call(stutter)
+		lines.append_array(["", verdict, "Weakest place: %s." % worst.place])
+	return "\n".join(lines) + "\n"
+
+
+func _finish() -> void:
+	_done = true
+	report = {"computer": _computer(), "results": results}
+	var text := text_of(report)
+	_folder = OS.get_executable_path().get_base_dir().path_join("benchmark-results") if OS.has_feature("template") \
+		else ProjectSettings.globalize_path("user://benchmark-results")
+	var stamp: String = str(report.computer.date).replace(":", "-").replace(" ", "_")
+	if not _save(_folder, stamp, text):
+		_folder = ProjectSettings.globalize_path("user://benchmark-results")  # The game's own folder is read-only.
+		_save(_folder, stamp, text)
+	print(text)
+	print("Saved to %s" % _folder)
+	_backdrop.visible = true
+	_label.add_theme_font_override("font", _fixed_width())
+	_label.size.x = get_viewport().get_visible_rect().size.x - 2.0 * _label.position.x
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.text = "%s\nSaved to %s\n\nPress Enter to open that folder and close, or Esc to just close." % [text, _folder]
+	finished.emit(report)
+	if DisplayServer.get_name() == "headless" and get_tree().current_scene == game:
+		get_tree().quit(0)
+
+
+func _save(folder: String, stamp: String, text: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(folder)
+	var file := FileAccess.open(folder.path_join("benchmark_%s.txt" % stamp), FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(text)
+	var json := FileAccess.open(folder.path_join("benchmark_%s.json" % stamp), FileAccess.WRITE)
+	if json != null:
+		json.store_string(JSON.stringify(report, "\t"))
+	return true
+
+
+func _fixed_width() -> Font:
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono", "monospace"])
+	return font
+
+
+## Nothing the player presses reaches the game while it is being measured.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
+	get_viewport().set_input_as_handled()
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return
+	if _done and key.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		OS.shell_open(_folder)
+		get_tree().quit(0)
+	elif key.keycode == KEY_ESCAPE:
+		get_tree().quit(0 if _done else 1)
