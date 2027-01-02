@@ -47,10 +47,11 @@ jobs:
           from="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
           curl -sSfL --retry 3 -O "$from/$editor" -O "$from/$templates" -O "$from/SHA512-SUMS.txt"
           grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt | sha512sum --check --strict
-          unzip -q "$editor"
+          7z x -y "$editor" > /dev/null
           into="$(cygpath "$APPDATA")/Godot/export_templates/${GODOT_VERSION/-/.}"
           mkdir -p "$into"
-          unzip -q -j "$templates" templates/windows_release_x86_64.exe -d "$into"
+          7z e -y "$templates" templates/windows_release_x86_64.exe -o"$(cygpath -w "$into")" > /dev/null
+          test -f "$into/windows_release_x86_64.exe"
       - name: Export the game
         shell: bash
         run: |
