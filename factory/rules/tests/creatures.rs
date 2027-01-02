@@ -1,0 +1,106 @@
+//! Creatures finding their way through dug ground, and wedging machines.
+use factory_land::Tool;
+use factory_rules::{
+    Command, Place, World,
+    layout::{Block, Layout, Site},
+    maths::{Vec3, vec3},
+    parts::{Id, Kind, ORE},
+};
+
+fn ground() -> World {
+    World::new(Layout {
+        spacing: 200.0,
+        sites: vec![Site { name: "quarry".into(), origin: Vec3::default(), solids: Vec::new() }],
+        land: vec![Block {
+            at: [0.0, -10.0, 0.0],
+            half: [36.0, 10.0, 36.0],
+            kind: 1,
+            rough: 0.2,
+            round: 0.2,
+        }],
+        ore_site: 0,
+        ore_from: [-8.0, -9.6],
+        ore_to: [8.0, 8.0],
+        carves: Vec::new(),
+        valley: false,
+        webs: 12,
+    })
+}
+
+fn dig(world: &mut World, x: f32, y: f32, z: f32, radius: i32) {
+    let at = [x, y, z].map(|v| (v * 1000.0) as i32);
+    world.execute(Command::Dig(Tool::Carve { at, radius })).unwrap();
+}
+
+/// A tunnel 8 m down, from x = -6 to x = 6.
+fn tunnel(world: &mut World) {
+    for i in -6..=6 {
+        dig(world, i as f32, -8.0, 0.0, 1200);
+    }
+}
+
+fn place(world: &mut World, kind: Kind, at: Vec3) -> Id {
+    let place = Place { kind, at, yaw: 0, up: false, len: None, wid: None, on: 0 };
+    world.execute(Command::Place(place)).unwrap();
+    world.last_id
+}
+
+const WEST: Vec3 = vec3(-6.0, -8.5, 0.0);
+const EAST: Vec3 = vec3(6.0, -8.5, 0.0);
+
+fn gap(world: &World) -> f32 {
+    world.crawl_path(WEST, EAST).last().map_or(f32::MAX, |end| end.distance_to(EAST))
+}
+
+#[test]
+fn finds_its_way_through_a_tunnel_that_changes() {
+    let mut world = ground();
+    tunnel(&mut world);
+    let way = world.crawl_path(WEST, EAST);
+    assert!(gap(&world) < 1.2, "ends {} m short", gap(&world));
+    assert!(way.iter().all(|p| world.land().distance([p.x, p.y, p.z]) > 0.0), "never through rock");
+    assert!(way.windows(2).all(|two| two[0].distance_to(two[1]) < 0.75), "no jumps");
+
+    // Filled in, it stops short. Dug around the plug, it gets there again.
+    let plug = Tool::Fill { at: [0, -8000, 0], radius: 2000 };
+    world.execute(Command::Dig(plug)).unwrap();
+    assert!(gap(&world) > 4.0, "a plug holds it");
+    for (x, z) in [(-3.0, 1.5), (-2.5, 2.7), (-1.0, 3.5), (0.5, 3.5), (2.0, 2.9), (3.0, 1.5)] {
+        dig(&mut world, x, -8.0, z, 1100);
+    }
+    assert!(gap(&world) < 1.2, "a new way round counts at once");
+}
+
+#[test]
+fn comes_out_in_open_tunnel_at_a_distance() {
+    let mut world = ground();
+    tunnel(&mut world);
+    let spots = world.crawl_spots(WEST, 5.0, 12.0);
+    assert!(!spots.is_empty());
+    assert!(spots.iter().all(|p| p.distance_to(WEST) > 1.5 && world.land().distance([p.x, p.y, p.z]) > 0.0));
+    assert!(world.crawl_spots(vec3(0.0, -14.0, 9.0), 1.0, 9.0).is_empty(), "never in solid rock");
+}
+
+#[test]
+fn a_wedged_machine_stops_keeps_its_cargo_and_carries_on() {
+    let mut world = ground();
+    let miner = place(&mut world, Kind::Miner, vec3(0.0, 0.5, 0.0));
+    let wheel = place(&mut world, Kind::Wheel, vec3(0.0, 0.75, 3.0));
+    world.execute(Command::Link { from: wheel, to: miner }).unwrap();
+    let run = |world: &mut World, seconds: i32| (0..seconds * 60).for_each(|_| world.step(1.0 / 60.0));
+    run(&mut world, 12);
+    let held = world.save().machines[0].state.output;
+    assert!(held > 0);
+    assert!(world.wedge(miner) && !world.wedge(miner) && !world.wedge(wheel));
+    run(&mut world, 12);
+    assert_eq!(world.save().machines[0].state.output, held, "stopped, with its ore");
+    assert_eq!(world.machine_state(miner), "Blocked");
+    assert_eq!(world.iron_total(), ORE);
+    assert!(world.free_jam(miner) && !world.free_jam(miner));
+    run(&mut world, 12);
+    assert!(world.save().machines[0].state.output > held);
+    assert_eq!(world.iron_total(), ORE);
+    world.wedge(miner);
+    world.execute(Command::Remove(vec![miner])).unwrap();
+    assert!(!world.is_jammed(miner));
+}

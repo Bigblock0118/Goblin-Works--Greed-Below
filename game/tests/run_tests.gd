@@ -6,6 +6,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Examples := preload("res://examples.gd")
 const ReviewGates := preload("res://tests/review_gates.gd")
+const CreatureGates := preload("res://tests/creature_gates.gd")
 const Slapstick := preload("res://tests/slapstick.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
@@ -89,6 +90,7 @@ func _run() -> void:
 	await scene_checks()
 	await coop()
 	await ReviewGates.run_all(self)
+	await CreatureGates.run_all(self)
 	await Slapstick.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")

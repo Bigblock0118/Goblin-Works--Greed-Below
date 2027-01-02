@@ -25,6 +25,7 @@ After pulling new scripts or art, open `game/` in the Godot editor once, or run 
 - `rules/src/links.rs` decides what may connect to what by belt, rope or contact, and makes the plain connections for you as you build.
 - `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
 - `rules/src/spin.rs` works out how fast and which way everything turns: gears, driveshafts, belts and clutches, and what each waterwheel can drive. `rules/src/rods.rs` is the mechanical logic.
+- `rules/src/crawl.rs` finds a creature's way over dug ground and around parts. It runs only while one is awake. The creatures themselves are in `game/creatures/`.
 - `godot/` is the thin layer that turns Godot's dictionaries into the rules' types and back.
 
 The map itself stays in `game/geo.gd`, and the game hands it to the rules when it starts.
