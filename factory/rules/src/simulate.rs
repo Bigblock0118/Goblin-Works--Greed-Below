@@ -38,6 +38,7 @@ impl World {
             self.work(at, delta);
         }
         self.step_workers(delta);
+        self.step_orders(delta);
     }
 
     fn step_hydraulics_and_boilers(&mut self, delta: f64) {

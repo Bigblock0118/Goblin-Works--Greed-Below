@@ -38,6 +38,17 @@ const SEAMS: Array[Dictionary] = [
 	{"name": "Mountain Coal Seam", "kind": "coal", "site": "mountain", "from": Vector3(-40, -40, 26), "to": Vector3(-6, -10.5, 44), "pace": 1.0},
 	{"name": "Mountain Limestone", "kind": "limestone", "site": "mountain", "from": Vector3(6, -30, 4), "to": Vector3(40, 1.5, 26), "pace": 1.0},
 	{"name": "Cavern Silver Vein", "kind": "silver", "site": "cavern", "from": Vector3(-14, -24, -14), "to": Vector3(14, 3, 14), "pace": 0.75},
+	# Out in the valley, in world metres (no site). Level ground to build on lies east of each: see fields().
+	# The farther from camp, the faster they give.
+	{"name": "Gorge Road Iron", "kind": "iron", "site": "", "from": Vector3(271, -12.2, -82), "to": Vector3(284, 12.3, -70), "pace": 1.25},
+	{"name": "Pinewood Iron", "kind": "iron", "site": "", "from": Vector3(-359, -10.7, -116), "to": Vector3(-346, 13.8, -104), "pace": 1.5},
+	{"name": "Canyon Copper", "kind": "copper", "site": "", "from": Vector3(791, 4.5, 379), "to": Vector3(804, 29, 391), "pace": 1.5},
+	{"name": "Moor Copper", "kind": "copper", "site": "", "from": Vector3(301, 16.6, -516), "to": Vector3(314, 41.1, -504), "pace": 1.25},
+	{"name": "Burnt Wood Coal", "kind": "coal", "site": "", "from": Vector3(296, -48, 459), "to": Vector3(309, -23.5, 471), "pace": 1.5},
+	{"name": "West Bank Coal", "kind": "coal", "site": "", "from": Vector3(-204, -22.2, 4), "to": Vector3(-191, 2.3, 16), "pace": 0.75},
+	{"name": "Snowfield Silver", "kind": "silver", "site": "", "from": Vector3(-284, -4.4, -461), "to": Vector3(-271, 20.1, -449), "pace": 1.25},
+	{"name": "Steamfield Limestone", "kind": "limestone", "site": "", "from": Vector3(-189, -18.4, 424), "to": Vector3(-176, 6.1, 436), "pace": 1.5},
+	{"name": "Far Canyon Iron", "kind": "iron", "site": "", "from": Vector3(826, -0.3, 24), "to": Vector3(839, 24.2, 36), "pace": 2},
 ]
 ## What can be in a seam: its cargo number, as in factory/rules/src/goods.rs, the model for a loose piece, and
 ## what the ground's ore color is multiplied by.
@@ -69,6 +80,15 @@ static func seams() -> Array[Dictionary]:
 	for seam in SEAMS:
 		var o := origin(seam.site)
 		out.append({"name": seam.name, "from": o + seam.from, "to": o + seam.to, "pace": seam.pace, "cargo": ORES[seam.kind].cargo})
+	return out
+
+
+## The open seams' building grounds: a level place that takes in the seam and as much again beside it.
+static func fields() -> PackedVector3Array:
+	var out: PackedVector3Array = []
+	for seam in SEAMS:
+		if seam.site == "":
+			out.append(Vector3(seam.to.x + 1.0, seam.to.y - 2.5, (seam.from.z + seam.to.z) / 2.0))
 	return out
 
 
@@ -343,6 +363,9 @@ static func trails() -> Array[Dictionary]:
 	for river: Dictionary in Wilds.RIVERS:
 		out += Wilds.river_lines(river)
 	out += HotPools.ledges()
+	out += Ruins.pads()
+	for field in fields():
+		out += _trail(Way.GUIDE, 20.0, [field - Vector3(7, 0, 0), field + Vector3(7, 0, 0)])
 	return out
 
 

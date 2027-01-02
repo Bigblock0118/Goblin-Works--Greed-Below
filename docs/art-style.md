@@ -33,6 +33,9 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
 - **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
+- **Water:** [`water.gd`](../game/art/water.gd) makes every stream, fall and pool, and [`water.gdshader`](../game/art/water.gdshader) colors it by how deep it is. Foam gathers by itself wherever water meets rock. Give a stream its points and width, and call `wet_banks()` to darken what stands at its edge. In the valley, [`valley_water.gd`](../game/valley_water.gd) runs slopes down in uneven steps and falls down the real cliff, and [`river.gd`](../game/art/river.gd) adds boulders, white wakes and mist. Each river has its own color and murk in `Water.KINDS`: name a new one there.
+- **Underground:** [`cave.gd`](../game/art/cave.gd) finds the ground that has land over it. That ground loses its grass and turns wet and grey, and the natural caves get dripstone, rubble and dim fungus. Keep caves dark enough that lamps matter, and light enough to see the floor.
+- **Dirt:** [`grime.gd`](../game/art/grime.gd) lays mud, soot, oil and rock dust on the ground. Add a new machine to `Grime.UNDER`, and call `Grime.trodden()` where many feet go.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.
 
@@ -101,6 +104,17 @@ Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/
 ## Changing the land
 
 Land starts as solid blocks in `land()` in [`game/geo.gd`](../game/geo.gd), each with a material, a roughness and a rounding. Rust melts them into one worn surface that players can dig, and [`game/art/land.gd`](../game/art/land.gd) adds grass and loose stones. Add new land inside an area as blocks. The ground between areas comes from the lines in `trails()`, so a new road or hill there needs only its points. It gets its shape and materials without any modelling. Let blocks overlap and carry on underground, or a crack opens between them.
+
+## Keeping it fast
+
+The graphics card sets the frame rate, and about three in four of its draw calls are for the sun's shadows.
+
+- **Cut wide things into pieces.** A `MultiMesh` or a mesh is drawn whole or not at all, and again for each step of the shadows. [`Slices`](../game/art/slices.gd) cuts up scattered things and big surfaces without changing how they look.
+- **Share corners.** Call `index()` on a `SurfaceTool` after `generate_tangents()` and before `commit()`. Otherwise each triangle has three corners of its own.
+- **Give solid meshes a bare copy for shadows.** `Shapes.build()` does this by itself. For others, set `shadow_mesh = Shapes.shadow_of(mesh)` once every surface is in.
+- **Use few materials on one model.** Each is a draw call of its own, and up to four more in the shadows.
+- **No shadow for what is too small or too far to throw one you can see.**
+- **Measure it.** Start the game with `-- --benchmark` for frame rates, or `-- --costs` for what each effect costs, on a computer with a real graphics card.
 
 ## Adding a new material
 

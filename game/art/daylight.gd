@@ -33,7 +33,7 @@ func _init(outdoors := false) -> void:
 	name = "Daylight"
 	sun.name = "Sun"
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 150.0
+	sun.directional_shadow_max_distance = 110.0
 	sun.directional_shadow_split_1 = 0.07
 	sun.directional_shadow_split_2 = 0.2
 	sun.directional_shadow_split_3 = 0.48
@@ -133,10 +133,11 @@ func set_quality(quality: String) -> void:
 	env.volumetric_fog_sky_affect = 0.0
 	env.ssr_enabled = high
 	env.ssr_max_steps = 48
-	RenderingServer.directional_shadow_atlas_set_size(2048 if low else (8192 if high else 4096), true)
+	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
+	# A finer map and blur, and shadows past 110 m, changed under 1% of the picture.
 	RenderingServer.directional_soft_shadow_filter_set_quality(
-			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else (RenderingServer.SHADOW_QUALITY_SOFT_HIGH if high else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM))
-	sun.directional_shadow_max_distance = 90.0 if low else 150.0
+			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+	sun.directional_shadow_max_distance = 90.0 if low else 110.0
 	Undergrowth.thick = 0.45 if low else (2.0 if high else 1.0)
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 	Land.material().set_shader_parameter("litter_on", not low)
@@ -193,3 +194,9 @@ func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -
 	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 0.6, part.z))
 	_sky.set_shader_parameter("sun_from", sun.basis.z)
 	_sky.set_shader_parameter("drift", Vector2(time * 0.9, time * 0.35))
+
+
+## Underground the valley's air is left out. cave.gd brings its own, and asks for it here.
+func show_air() -> void:
+	if _mist != null:
+		_mist.visible = true

@@ -22,6 +22,7 @@ var wait := 0.0
 
 var _player := AudioStreamPlayer.new()
 var _gain := 0.0
+var _loading := ""  # The loop that is being loaded.
 var _left := 0.0
 var _luck := RandomNumberGenerator.new()
 
@@ -35,6 +36,7 @@ func _ready() -> void:
 
 func stop() -> void:
 	_player.stop()
+	_loading = ""
 	playing_name = ""
 	_gain = 0.0
 
@@ -48,6 +50,9 @@ func update(delta: float, place: String, night: bool, volume: float) -> void:
 			_left = minf(_left, FADE_OUT)
 		pool = now
 		wait = minf(wait, _luck.randf_range(FIRST_WAIT.x, FIRST_WAIT.y))
+	if _loading != "":
+		_play_loaded()
+		return
 	if playing_name == "":
 		if pool == "" or volume <= 0.0001:
 			return
@@ -66,11 +71,23 @@ func update(delta: float, place: String, night: bool, volume: float) -> void:
 func _start() -> void:
 	var names: Array = POOLS[pool]
 	var pick: String = names[_luck.randi() % names.size()]
-	var stream := load(FOLDER % pick) as AudioStreamOggVorbis
+	if ResourceLoader.load_threaded_request(FOLDER % pick) == OK:
+		playing_name = pick
+		_loading = pick
+
+
+## Starts it once it has loaded in the background.
+func _play_loaded() -> void:
+	var path := FOLDER % _loading
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	_loading = ""
+	var stream := ResourceLoader.load_threaded_get(path) as AudioStreamOggVorbis
 	if stream == null:
+		playing_name = ""
+		wait = QUIET.x
 		return
 	stream.loop = true
-	playing_name = pick
 	_left = maxf(stream.get_length(), PLAY_AT_LEAST)
 	_gain = 0.0
 	_player.stream = stream
