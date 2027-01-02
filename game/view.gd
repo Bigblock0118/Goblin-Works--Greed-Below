@@ -258,6 +258,7 @@ func _place_props(site_name: String) -> void:
 			["chop_stump", Vector3(14.9, 0.0, 8.8), 12.0],
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
+			["order_board", Vector3(13.4, 0.0, -8.2), 70.0],
 			["banner", Vector3(14.0, 0.0, -14.8), 18.0],
 			["banner", Vector3(18.4, 0.0, -14.8), -20.0],
 			["stone_wall", Vector3(16.3, -1.75, -3.72), 0.0],
@@ -276,6 +277,7 @@ func _place_props(site_name: String) -> void:
 		items = [
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
 			["lantern", Vector3(-4.8, 12.0, -10.4), -20.0, false],
+			["order_board", Vector3(-10.4, 12.0, -12.4), 160.0],
 			["lantern", Vector3(-11.0, 0.0, 8.5), 40.0, true],
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
@@ -402,6 +404,16 @@ func _place_props(site_name: String) -> void:
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			lbl.width = 290.0
 			holder.add_child(lbl)
+		elif kind == "order_board":
+			var lbl := Label3D.new()
+			lbl.text = "ORDERS"
+			lbl.font = Art.ui_font()
+			lbl.position = Vector3(0, 1.62, 0.10)
+			lbl.pixel_size = 0.0036
+			lbl.modulate = Color(0.93, 0.86, 0.70)
+			lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+			lbl.outline_size = 8
+			holder.add_child(lbl)
 		elif kind == "incident_board":
 			var lbl := Label3D.new()
 			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n0"
@@ -456,7 +468,11 @@ func _mark_seams(site_name: String) -> void:
 			var spot: Vector3 = Geo.origin(site_name) + seam.from + (seam.to - seam.from) * Vector3(part.x, 0, part.y)
 			spot.y = world.land_top(spot.x, spot.z)
 			if world.seam_at(spot).get("name", "") == seam.name:
-				_add_ore_rock(spot + Vector3.UP * 0.02, spot.x * 23.0, Geo.ORES[seam.kind].model)
+				var seam_rock := MeshInstance3D.new()
+				seam_rock.mesh = Items.outcrop(seam.kind)
+				seam_rock.position = spot - Vector3.UP * 0.03
+				seam_rock.rotation.y = spot.x * 0.4
+				_scenery.add_child(seam_rock)
 
 
 func _add_ore_rock(at: Vector3, turn: float, model := "iron_ore") -> void:
@@ -506,7 +522,7 @@ func _make_prop_body(kind: String) -> Node3D:
 			b.size = Vector3(2.3, 3.6, 1.15)
 			col.shape = b
 			col.position.y = 1.8
-		"sign", "incident_board":
+		"sign", "incident_board", "order_board":
 			var b := BoxShape3D.new()
 			b.size = Vector3(1.5, 1.85, 0.22)
 			col.shape = b
@@ -528,6 +544,8 @@ func _make_prop_body(kind: String) -> Node3D:
 		_:
 			col.queue_free()
 			return body
+	if kind == "order_board":
+		body.set_meta("tag", kind)
 	body.add_child(col)
 	return body
 
@@ -790,7 +808,7 @@ func _place_waysigns(holder: Node3D) -> void:
 		[Vector3(376.5, 16, -106.5), -90.0, "RUINED WORKSHOP\nThe bridge is out"],
 		[Vector3(393.5, 18, -148.8), -90.0, "BRIDGE OUT. Oak holds 6 m,\nstrapped 14, steel 30"],
 		[Vector3(304, 12, -226.5), 60.0, "GORGE BOTTOM, down\nMOUNTAIN ROAD, up"],
-	]:
+	] + Finds.SIGNS:
 		var at: Vector3 = entry[0]
 		var post := Node3D.new()
 		post.position = Vector3(at.x, world.land_top(at.x, at.z) - 0.05, at.z)
@@ -934,7 +952,6 @@ func shudder_log(idx: int, seg: int) -> void:
 
 func _place_scraps(site_name: String) -> void:
 	var o := Geo.origin(site_name)
-	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
 	var spots: Array = []
 	if site_name == "yard":
 		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
@@ -996,8 +1013,9 @@ func _place_scraps(site_name: String) -> void:
 		body.add_child(shape)
 		for i in clampi(ceili(sids.size() / 2.0), 1, 3):
 			var mesh := MeshInstance3D.new()
-			mesh.mesh = Models.prop(mesh_names[skind])
-			mesh.position = [Vector3.ZERO, Vector3(0.24, 0.0, 0.16), Vector3(0.04, 0.12, 0.08)][i]
+			mesh.mesh = Items.mesh(Items.SCRAPS[skind])
+			mesh.scale = Vector3.ONE * 1.75
+			mesh.position = [Vector3.ZERO, Vector3(0.36, 0.0, 0.24), Vector3(-0.3, 0.0, 0.26)][i]
 			mesh.rotation_degrees.y = i * 65.0
 			body.add_child(mesh)
 		_scenery.add_child(body)
@@ -1299,6 +1317,8 @@ func _show_ground() -> void:
 		ValleyWater.build(_ground, world)
 		HotPools.build(_ground)
 		Ruins.build(_ground, world.land_top)
+		OreOutcrops.build(_ground, world.land_top)
+		_ground.add_child(Finds.new(world))
 		_forest = Forest.new(world)
 		_ground.add_child(_forest)
 	_ground.enter(site, eye())

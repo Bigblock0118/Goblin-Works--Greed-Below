@@ -117,6 +117,8 @@ pub enum Command {
     },
     UnlockAllKits,
     DeliverMotherlode,
+    /// Starts an order by its number, or puts it back with 0.
+    TakeOrder(i64),
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -247,6 +249,7 @@ impl World {
             Command::Adjust { id, direction, wide } => self.adjust(id, direction.signum() as f64, wide),
             Command::Toggle(id) => self.toggle(id),
             Command::Work(id) => {
+                self.forget_load();
                 if self.part(id).is_some_and(|p| p.kind == Kind::Crusher) && !self.turning(id) {
                     if let Some(at) = self.find(id) {
                         self.state_mut(at).hand = HAND_TIME;
@@ -468,6 +471,7 @@ impl World {
                 }
                 Ok(())
             }
+            Command::TakeOrder(id) => self.take_order(id),
             Command::DeliverMotherlode => {
                 ensure(
                     self.save.stock.motherlode_tier == 0,
@@ -500,17 +504,12 @@ impl World {
                     return Ok(());
                 }
                 ensure(kind == Kind::Chest, "That is not a chest.")?;
-                let pose = self.wiring.nodes[at].pose;
-                let sidx = self.layout.site_at(pose.origin);
-                let is_quarry_rim = self
-                    .layout
-                    .sites
-                    .get(sidx)
-                    .is_some_and(|s| s.name == "quarry" && (pose.origin.y - s.origin.y) >= 6.0);
+                let rim = self.on_rim(at);
                 let cargo = in_chest(self.state_at(at));
                 let taken = std::mem::take(&mut self.state_mut(at).input);
-                self.save.stock.store(cargo, taken);
-                if cargo == IRON && is_quarry_rim {
+                let given = if rim { self.hand_over(cargo, taken) } else { 0 };
+                self.save.stock.store(cargo, taken - given);
+                if cargo == IRON && rim {
                     self.save.stock.quarry_iron += taken;
                 }
                 Ok(())
@@ -518,6 +517,9 @@ impl World {
             Command::Feed(id) => {
                 let Some(at) = self.find(id) else { return refuse("Nothing there.") };
                 let kind = self.part_at(at).kind;
+                if !matches!(kind, Kind::SoupCauldron | Kind::WaterPipe) {
+                    self.forget_load();
+                }
                 if kind == Kind::Kiln {
                     ensure(self.state_at(at).input < 4, "That charcoal kiln is full.")?;
                     ensure(self.timber_left() >= 1, "Need 1 timber to load the charcoal kiln.")?;
@@ -1204,7 +1206,8 @@ impl World {
                 w.status = "awake!".into();
             }
         }
-        let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12);
+        let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12)
+            + self.crew_earned();
         if (self.save.workers.len() as i64) < max_recruits {
             let names = [
                 "Lugnut", "Sprocket", "Turnip", "Knuckle", "Gristle", "Bucket",
@@ -1342,6 +1345,7 @@ impl World {
         (stock.ore, stock.raw_ore, stock.charcoal) = (ORE, 0, CHARCOAL);
         (stock.salvage, stock.iron, stock.quarry_iron, stock.spent, stock.drawn) = (0, 0, 0, 0, 0);
         self.packs.clear();
+        self.forget_load();
         self.repose_all();
         self.undo.clear();
         self.redo.clear();

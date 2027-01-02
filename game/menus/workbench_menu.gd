@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal closed
 
+const Guide := preload("res://guide.gd")
+
 const TEXT := UiKit.TEXT
 const SOFT := UiKit.SOFT
 const GOLD := UiKit.GOLD
@@ -11,7 +13,7 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 
 ## Stock id, name for more than one, and the picture the HUD has of it.
-const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "fiber", "fiber"], ["pitch", "pitch", ""], ["timber", "timber", "timber"],
+const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "fiber", "fiber"], ["pitch", "pitch", "pitch"], ["timber", "timber", "timber"],
 	["rope", "rope", "rope"], ["iron", "ingots", "iron"], ["fittings", "fittings", "fittings"], ["mechanisms", "mechanisms", "mechanisms"], ["torches", "torches", "torches"]]
 
 const KITS := [
@@ -152,27 +154,21 @@ func refresh() -> void:
 		var tool_key: String = str(rec.get("tool_key", ""))
 		var target_tier: int = int(rec.get("tool_tier", 0))
 		var already: bool = tool_key != "" and int(st.get(tool_key + "_tier", 0)) >= target_tier
+		var where: Label = r.where
+		where.hide()
 		if already:
 			status_lbl.text = "You have it"
 			status_lbl.add_theme_color_override("font_color", GOOD)
 			btn.disabled = true
 			btn.text = "Crafted"
 			continue
-		var can_afford: bool = (
-			sticks >= int(rec.get("sticks", 0))
-			and flint >= int(rec.get("flint", 0))
-			and fiber >= int(rec.get("fiber", 0))
-			and pitch >= int(rec.get("pitch", 0))
-			and timber >= int(rec.get("timber", 0))
-			and rope >= int(rec.get("rope", 0))
-			and avail_iron >= int(rec.get("iron", 0))
-		)
-		if can_afford and rec.has("extra_in") and rec["extra_in"] is Dictionary:
-			var ex_in: Dictionary = rec["extra_in"]
-			for ek: Variant in ex_in:
-				if int(st.get(str(ek), 0)) < int(ex_in[ek]):
-					can_afford = false
-					break
+		var cost: Dictionary = _recipe_cost(rec)
+		var have: Dictionary = st.duplicate()
+		have.merge({"timber": timber, "flint": flint, "rope": rope, "iron": avail_iron}, true)
+		var short: Array[String] = Guide.shortfalls(cost, have, cost.keys())
+		var can_afford: bool = short.is_empty()
+		where.text = "\n".join(short)
+		where.visible = not short.is_empty()
 		var cost_text: String = _recipe_cost_text(rec)
 		if not station_ok:
 			status_lbl.text = "Needs %s" % station.capitalize()
@@ -204,6 +200,9 @@ func refresh() -> void:
 			var amt: int = int(scost.get(pair[0], 0))
 			if amt > 0:
 				parts_s.append("%d %s" % [amt, pair[1]])
+		var swhere: Label = sr.where
+		swhere.text = "\n".join(Guide.shortfalls(scost, comp)) if ok_st else ""
+		swhere.visible = swhere.text != ""
 		slbl.text = "Free" if parts_s.is_empty() else ", ".join(parts_s)
 		slbl.add_theme_color_override("font_color", GOOD if (ok_st and afford_st) else (SOFT if not ok_st else BAD))
 		sbtn.disabled = not ok_st
@@ -258,18 +257,24 @@ func _show_stock(amounts: Dictionary) -> void:
 		_stock_row.add_child(one)
 
 
+## Everything a recipe uses up, by material.
+func _recipe_cost(rec: Dictionary) -> Dictionary:
+	var cost := {}
+	for id: String in ["sticks", "flint", "fiber", "pitch", "timber", "rope", "iron", "canvas"]:
+		if int(rec.get(id, 0)) > 0:
+			cost[id] = int(rec[id])
+	var extra: Dictionary = rec.get("extra_in", {})
+	for id: String in extra:
+		if int(extra[id]) > 0:
+			cost[id] = int(extra[id])
+	return cost
+
+
 func _recipe_cost_text(rec: Dictionary) -> String:
 	var out: Array[String] = []
-	for pair: Array in [["sticks", "sticks"], ["flint", "flint"], ["fiber", "fiber"], ["pitch", "pitch"], ["timber", "timber"], ["rope", "rope"], ["iron", "iron"]]:
-		var n: int = int(rec.get(pair[0], 0))
-		if n > 0:
-			out.append("%d %s" % [n, "stick" if n == 1 and pair[0] == "sticks" else pair[1]])
-	if rec.has("extra_in") and rec["extra_in"] is Dictionary:
-		var ex_in: Dictionary = rec["extra_in"]
-		for ek: Variant in ex_in:
-			var en: int = int(ex_in[ek])
-			if en > 0:
-				out.append("%d %s" % [en, str(ek).replace("_", " ")])
+	var cost := _recipe_cost(rec)
+	for id: String in cost:
+		out.append("%d %s" % [cost[id], "stick" if cost[id] == 1 and id == "sticks" else id.replace("_", " ")])
 	return ", ".join(out)
 
 
@@ -429,6 +434,9 @@ func _make_craft_row(rec: Dictionary) -> PanelContainer:
 	info.add_theme_constant_override("separation", -4)
 	info.add_child(_label(str(rec.title), 16, TEXT))
 	info.add_child(_label("Station: %s" % str(rec.station).capitalize(), 13, SOFT))
+	var where := _label("", 13, BAD)
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(where)
 	row.add_child(info)
 	var status_lbl := _label("", 14, GOLD)
 	status_lbl.custom_minimum_size.x = 260
@@ -439,7 +447,7 @@ func _make_craft_row(rec: Dictionary) -> PanelContainer:
 	var rid: String = str(rec.id)
 	btn.pressed.connect(func() -> void: _on_craft_pressed(rid))
 	row.add_child(btn)
-	_craft_rows.append({"rec": rec, "btn": btn, "status": status_lbl})
+	_craft_rows.append({"rec": rec, "btn": btn, "status": status_lbl, "where": where})
 	return row_box
 
 
@@ -453,6 +461,9 @@ func _make_station_row(st_info: Dictionary) -> PanelContainer:
 	info.add_theme_constant_override("separation", -4)
 	info.add_child(_label(str(st_info.title), 16, TEXT))
 	info.add_child(_label(str(st_info.desc), 13, SOFT))
+	var where := _label("", 13, BAD)
+	where.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(where)
 	row.add_child(info)
 	var status_lbl := _label("", 14, GOLD)
 	status_lbl.custom_minimum_size.x = 260
@@ -466,7 +477,7 @@ func _make_station_row(st_info: Dictionary) -> PanelContainer:
 			on_pick_station.call(sk)
 		close())
 	row.add_child(btn)
-	_station_rows.append({"k": sk, "btn": btn, "status": status_lbl})
+	_station_rows.append({"k": sk, "btn": btn, "status": status_lbl, "where": where})
 	return row_box
 
 

@@ -10,13 +10,16 @@ const LAYERS := {
 	"oak_beam": 0, "oak_end": 0, "oak_board": 0, "oak_planks": 0, "goblin_red_wood": 0, "iron_plate": 1, "iron_bar": 1, "iron_ingot": 1, "steel_plate": 1,
 	"copper_plate": 2, "brass": 2, "cut_stone": 3, "furnace_brick": 3, "loose_rock": 3, "charcoal": 3, "iron_ore": 3,
 	"leather": 4, "rope": 4, "canvas": 4, "red_cloth": 4, "spider_silk": 4,
+	"earth": 3, "oak_bark": 0,  # Add new ones at the end: baked parts hold these by number.
 }
 const FORMAT := Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 const RAYS := 8  # For what has not been baked. bake_models.gd sets more.
 const QUICK := 4000  # Corners above which an unbaked part goes without, or the game would halt.
 const FAR := 0.34  # Metres at which another piece no longer darkens this one.
 
-const ENDS := Color(0.68, 0.64, 0.58)  # Cut ends go grey and dirty out of doors.
+const WEATHERED := {  # What goes dull out of doors, and how much.
+	"oak_end": Color(0.68, 0.64, 0.58), "rope": Color(0.6, 0.57, 0.55), "brass": Color(0.72, 0.66, 0.6),
+}
 
 static var baking := 0  # How many rays bake_models.gd wants.
 static var unshaded := false  # For the test, which only compares shapes.
@@ -57,7 +60,7 @@ static func material(title := "worn") -> ShaderMaterial:
 		return pictures.find(albedo)
 	for name: String in LAYERS:
 		var from: ORMMaterial3D = Art.material(name)
-		tints.append(from.albedo_color * ENDS if name == "oak_end" else from.albedo_color)
+		tints.append(from.albedo_color * (WEATHERED.get(name, Color.WHITE) as Color))
 		about.append(Vector4(add.call(from.albedo_texture, from.normal_texture, from.orm_texture), LAYERS[name], 0.5 if name == "oak_end" else 0.0, 0))
 	var rust: int = add.call(load("res://art/textures/rust_albedo.jpg"), load("res://art/textures/rust_normal.jpg"), load("res://art/textures/rust_orm.jpg"))
 	var looks: Array[ShaderMaterial] = [Art.material("worn"), Art.material("belt")]
@@ -457,3 +460,47 @@ func coil(from: Vector3, to: Vector3, radius: float, thick: float, name := "rope
 	for i in steps:
 		for j in 6:
 			_face(tool, [rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]])
+
+
+## Hammered metal or carved wood, swept through some points. `sizes` is half the width and half the
+## thickness at each, with the thickness along `up`. `square` is 1 for round and near 0 for square.
+## `curl` draws the corners of the far end back, as on an axe's edge, and `dish` bends it like a shovel.
+func forged(points: Array[Vector3], sizes: Array[Vector2], up: Vector3, name: String, square := 0.45, curl := 0.0, dish := 0.0, bright := 0.0) -> void:
+	_next_piece()
+	var tool := _tool(name)
+	const SIDES := 16
+	var rings: Array = []
+	var travelled := 0.0
+	for i in points.size():
+		var along := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		var side := along.cross(up).normalized()
+		var high := side.cross(along).normalized()
+		if i > 0:
+			travelled += points[i].distance_to(points[i - 1])
+		var far := float(i) / (points.size() - 1)
+		var ring: Array = []
+		for j in SIDES + 1:
+			var angle := (j + 0.5) * TAU / SIDES
+			var across := signf(cos(angle)) * pow(absf(cos(angle)), square)
+			var tall := signf(sin(angle)) * pow(absf(sin(angle)), square)
+			var size := sizes[i]
+			var at := points[i] + side * across * size.x + high * tall * size.y - along * curl * far * far * across * across + high * dish * across * across * minf(1.0, far * 2.0)
+			at += side * _luck.randf_range(-1, 1) * minf(size.x, 0.02) * 0.03 if j < SIDES else Vector3.ZERO
+			var facing := side * signf(across) * pow(absf(across), 2.0 / square - 1.0) / maxf(size.x, 0.001) + high * signf(tall) * pow(absf(tall), 2.0 / square - 1.0) / maxf(size.y, 0.001)
+			ring.append([at, (facing - high * 0.0).normalized(), Vector2(travelled, across * size.x + (0.37 if tall < 0.0 else 0.0)), Vector2.ZERO])
+		ring[SIDES][0] = ring[0][0]
+		rings.append(ring)
+	for i in points.size() - 1:
+		var rim := [bright if i >= points.size() - 2 else 0.0, bright if i + 1 >= points.size() - 2 else 0.0]
+		for j in SIDES:
+			var c: Array = [rings[i][j], rings[i + 1][j], rings[i + 1][j + 1], rings[i][j + 1]]
+			var turned_over: bool = (c[2][0] - c[0][0]).cross(c[3][0] - c[1][0]).dot(c[0][1] + c[1][1] + c[2][1] + c[3][1]) > 0.0
+			for k: int in ([0, 2, 1, 0, 3, 2] if turned_over else [0, 1, 2, 0, 2, 3]):
+				_rub = maxf(rim[1 if k in [1, 2] else 0], 0.55 if absf(c[k][1].dot(up)) < 0.8 and absf(c[k][1].dot(up)) > 0.2 else 0.0)
+				_edge = Vector2.ZERO
+				_put(tool, c[k][0], c[k][1], c[k][2])
+	_rub = 0.0
+	for last: int in [0, points.size() - 1]:
+		var out := (points[last] - points[1 if last == 0 else last - 1]).normalized()
+		for j in SIDES:
+			_tri(tool, [points[last], out, Vector2.ZERO, Vector2.ZERO], [rings[last][j][0], out, Vector2(0.02, 0), Vector2.ZERO], [rings[last][j + 1][0], out, Vector2(0.02, 0.02), Vector2.ZERO], 0.6)
