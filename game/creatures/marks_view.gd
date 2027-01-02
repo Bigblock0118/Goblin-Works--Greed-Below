@@ -59,7 +59,7 @@ func _knock(world: World, id: int, body: Node3D) -> void:
 	var move := Transform3D(turn, pivot - turn * pivot)
 	var were := {}
 	for child in body.get_children():
-		if child is Node3D and not child is Label3D:
+		if child is Node3D and not child is SignalArm:
 			were[child] = child.transform
 			child.transform = pose.affine_inverse() * move * pose * child.transform
 	_loose[id] = [body, were]

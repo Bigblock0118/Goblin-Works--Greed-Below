@@ -98,6 +98,9 @@ func _ready() -> void:
 	builder.voices = voices
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
+	builder.editor_of = func(id: int) -> int:
+		var peer: int = net.active_lock_peer(id)
+		return peer if peer != multiplayer.get_unique_id() else 0
 	builder.open_workbench = open_workbench
 	builder.open_crafting = open_crafting
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
@@ -115,7 +118,8 @@ func _ready() -> void:
 		main_menu.set_coop_status(reason)
 		builder.message = reason)
 	net.pinged.connect(func(at: Vector3, label_text: String) -> void:
-		view.show_ping(at, label_text)
+		view.show_ping(at)
+		builder.message = "Look: %s" % label_text
 		sounds.play_named("placing_part"))
 	GoblinSaves.keep_old(look_path)
 	net.look = GoblinLook.load_saved(look_path)
