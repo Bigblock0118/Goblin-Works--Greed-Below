@@ -74,6 +74,8 @@ uniform vec4 biome_sheet = vec4(0.0, 0.0, 1.0, 1.0);
 // Fallen leaves, pine needles and road mud. See forest_floor.gd. Low quality leaves them out.
 uniform bool litter_on = true;
 uniform bool mud_on = true;
+// Where two kinds of ground meet, the one that stands higher there covers the other.
+uniform bool edges_on = true;
 uniform sampler2D leaf_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D leaf_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D leaf_orm : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -381,20 +383,56 @@ void fragment() {
 	vec3 albedo = vec3(0.0);
 	vec3 bump = vec3(0.0);
 	vec3 orm = vec3(0.0);
-	layer(spot, grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
-	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
-	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
-	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
-	layer(spot, leaf_albedo, vec3(0.85, 0.98, 1.2), leaf_normal, leaf_orm, 2.35, leaves, sides, albedo, bump, orm);
-	layer(spot, needle_albedo, vec3(0.125, 0.130, 0.100), needle_normal, needle_orm, 2.0, needles, sides, albedo, bump, orm);
+	// Each kind of loose ground by itself: grass, gravel, earth, ore, leaves, needles and mud.
+	float part[7] = {k.r, k.b, k.a, ore, leaves, needles, scanned};
+	vec3 color[7];
+	vec3 lean[7];
+	vec3 rest[7];
+	for (int i = 0; i < 7; i++) {
+		color[i] = vec3(0.0);
+		lean[i] = vec3(0.0);
+		rest[i] = vec3(0.0);
+	}
+	layer(spot, grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, step(0.02, part[0]), sides, color[0], lean[0], rest[0]);
+	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, step(0.02, part[1]), sides, color[1], lean[1], rest[1]);
+	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, step(0.02, part[2]), sides, color[2], lean[2], rest[2]);
+	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, step(0.02, part[3]), sides, color[3], lean[3], rest[3]);
+	layer(spot, leaf_albedo, vec3(0.85, 0.98, 1.2), leaf_normal, leaf_orm, 2.35, step(0.02, part[4]), sides, color[4], lean[4], rest[4]);
+	layer(spot, needle_albedo, vec3(0.125, 0.130, 0.100), needle_normal, needle_orm, 2.0, step(0.02, part[5]), sides, color[5], lean[5], rest[5]);
+	layer(spot, mud_albedo, mud_tint, mud_normal, mud_orm, 1.3, step(0.02, part[6]), sides, color[6], lean[6], rest[6]);
+	float loose = 0.0;
+	float top = 0.0;
+	for (int i = 0; i < 7; i++) {
+		part[i] *= step(0.02, part[i]);
+		loose += part[i];
+		if (edges_on) {
+			// Stones stand out of the mud, and grass roots grip the soil.
+			part[i] += rest[i].b * 0.55 * smoothstep(0.02, 0.15, part[i]);
+			top = max(top, part[i]);
+		}
+	}
+	float kept_all = 0.0001;
+	for (int i = 0; i < 7; i++) {
+		if (edges_on) {
+			part[i] = max(part[i] - top + mix(0.5, 0.16, close_up), 0.0);
+		}
+		kept_all += part[i];
+	}
+	for (int i = 0; i < 7; i++) {
+		part[i] *= loose / kept_all;
+		albedo += color[i] * part[i];
+		bump += lean[i] * part[i];
+		orm += rest[i] * part[i];
+	}
+	k.r = part[0];
+	ore = part[3];
+	leaves = part[4];
+	needles = part[5];
 	float soaked_in = 0.0;
 	float depth = 1.0;
 	if (scanned > 0.02) {
-		vec3 churned = vec3(0.0);
-		layer(spot, mud_albedo, mud_tint, mud_normal, mud_orm, 1.3, scanned, sides, albedo, bump, churned);
-		orm += churned;
 		// Water finds its level: it fills the hollows of the mud and leaves the lumps dry.
-		float deep = fill - 0.27 - churned.b / scanned * 0.42;
+		float deep = fill - 0.27 - rest[6].b * 0.42;
 		float only = smoothstep(0.3, 0.7, scanned);
 		pool = smoothstep(0.0, 0.05, deep) * only;
 		depth = clamp(deep * 5.0, 0.0, 1.0);
@@ -496,7 +534,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
 	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet + marks.y * 0.95 + marks.x * 0.4, 0.0, 1.0);
-	ROUGHNESS = mix(mix(mix(max(orm.g, 0.78), 0.55, shine), 0.50, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
+	ROUGHNESS = mix(mix(mix(1.0 - (1.0 - orm.g) * 0.55, 0.55, shine), 0.50, soaked_in * 0.85), mud_on ? 0.05 : 0.11, pool);
 	shine = max(shine, soaked_in);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 	ROUGHNESS = mix(mix(ROUGHNESS, 0.38, drip), 0.07, film);
