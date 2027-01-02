@@ -2,6 +2,12 @@ class_name GoblinJobs
 ## What a goblin does with itself while it stands: work, rest and fidgeting. Like the gags,
 ## these only move the goblin. Unlike them they go round and round until the job changes.
 
+## Work that is broken off now and then for a breather, and how often.
+const HARD_WORK: Array[String] = ["crank", "stoke", "dig", "hammer"]
+const BREATHER_EVERY := 13.0
+const BREATHER := 2.8
+const BROW := {"goblin": Vector3(0.0, 1.225, -0.12), "goblin_grumpy": Vector3(0.0, 1.235, -0.1),
+		"goblin_scout": Vector3(0.0, 1.215, -0.075), "goblin_tinker": Vector3(0.0, 1.21, -0.125)}
 ## The tool each job is done with.
 const TOOLS := {"stoke": "fill", "dig": "fill", "hammer": "mallet"}
 const JOBS: Array[String] = ["crank", "stoke", "dig", "hammer", "haul", "doze", "watch", "wait", "boss", "ponder", "shrug", "cower", "chat", "listen"]
@@ -76,10 +82,60 @@ static func apply(goblin: Goblin, job: String, time: float) -> void:
 				"left_arm": Vector3(-0.1, 0, -0.8), "left_forearm": Vector3(0.2, 0, 1.4)}
 		_:
 			return
+	if job in HARD_WORK:
+		_rest_a_moment(bends, time)
 	for bone: String in bends:
 		goblin._turn(bone, bends[bone].x, bends[bone].y, bends[bone].z)
+	if job in HARD_WORK and resting(time) > 0.0 and _wiping(time):
+		_wipe_brow(goblin, resting(time), time)
 	# Whatever the legs are doing, the lowest boot stays on the ground.
 	var hips := goblin.skeleton.find_bone("hips")
 	goblin.skeleton.set_bone_pose_position(hips, goblin.skeleton.get_bone_pose_position(hips) + Vector3.DOWN * goblin.sole())
 	if job == "haul":
 		goblin.hold_load()
+
+
+## How far into a breather it is: 0 while it works, 1 while it has stopped.
+static func resting(time: float) -> float:
+	var at := fposmod(time, BREATHER_EVERY) - (BREATHER_EVERY - BREATHER)
+	return smoothstep(0.0, 0.55, at) - smoothstep(BREATHER - 0.55, BREATHER, at)
+
+
+## Straightens up from the work to wipe its brow, or to ease its back, and then gets on with it.
+static func _rest_a_moment(bends: Dictionary, time: float) -> void:
+	var share := resting(time)
+	if share <= 0.0:
+		return
+	var pose: Dictionary
+	if _wiping(time):  # Head up, and the free hand goes to its forehead (_wipe_brow).
+		pose = {"spine": Vector3(0.05, 0, 0), "head": Vector3(-0.12, sin(time * 5.0) * 0.12, 0.08),
+			"right_arm": Vector3(0.05, 0, 0.3), "right_forearm": Vector3(0.25, 0, 0)}
+	else:  # Hands in the small of its back, and a long lean.
+		pose = {"spine": Vector3(0.22, 0, 0), "chest": Vector3(0.12, 0, 0), "head": Vector3(0.3, sin(time * 2.0) * 0.1, 0),
+			"left_arm": Vector3(-0.55, 0, -0.45), "left_forearm": Vector3(-0.2, 0, 0.9),
+			"right_arm": Vector3(-0.55, 0, 0.45), "right_forearm": Vector3(-0.2, 0, -0.9)}
+	for bone: String in pose:
+		var from: Vector3 = bends.get(bone, Vector3.ZERO)
+		bends[bone] = from.lerp(pose[bone], share)
+
+
+static func _wiping(time: float) -> bool:
+	return int(time / BREATHER_EVERY) % 2 == 0
+
+
+## The back of the left hand, drawn across the forehead, wherever this body's forehead is.
+static func _wipe_brow(goblin: Goblin, share: float, time: float) -> void:
+	var bones := goblin.skeleton
+	var arm: Array[int] = []
+	var before: Array[Quaternion] = []
+	for part: String in ["left_arm", "left_forearm", "left_hand"]:
+		arm.append(bones.find_bone(part))
+		before.append(bones.get_bone_pose_rotation(arm[-1]))
+	var head := bones.find_bone("head")
+	var brow: Vector3 = BROW[goblin.kind]
+	var moved := bones.get_bone_global_pose(head) * bones.get_bone_global_rest(head).affine_inverse()
+	var across := sin(time * 5.0) * 0.05
+	GoblinGrip.reach(goblin, "left", moved * (brow + Vector3(-0.015 + across, 0, -0.015)),
+			Vector3(1.0, 0.25, 0.1), Vector3(0.1, -0.3, -1.0), Vector3(-1.0, -0.35, -0.25))
+	for i in arm.size():
+		bones.set_bone_pose_rotation(arm[i], before[i].slerp(bones.get_bone_pose_rotation(arm[i]), share))
