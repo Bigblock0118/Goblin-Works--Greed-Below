@@ -1,6 +1,8 @@
 extends RefCounted
 ## The shapes of running water. Called from run_tests.gd.
 
+const Geo := preload("res://geo.gd")
+
 
 static func run_all(suite: SceneTree) -> void:
 	print("-- Water")
@@ -14,3 +16,38 @@ static func run_all(suite: SceneTree) -> void:
 	Water.wet_banks(bank, [[Vector3.ZERO, 4.0, 0.2], [Vector3(0, 0, 20), 4.0, 0.2], [Vector3(0, -9, 21), 4.0, 0.9]])
 	suite.check(bank.get_child_count() == 2, "banks are wet along level water and not down a fall")
 	bank.free()
+	_rivers(suite)
+
+
+static func _rivers(suite: SceneTree) -> void:
+	var world: RefCounted = suite.new_world()
+	var down := true
+	var inside := true
+	var held := true
+	for stream: Dictionary in Geo.streams():
+		var rows := ValleyWater.rows(stream.points, stream.width, world)
+		for i in rows.size() - 1:
+			down = down and rows[i + 1][0].y <= rows[i][0].y + 0.01
+		if not stream.has("name"):
+			continue
+		for row: Array in rows:
+			if row[2] >= 0.6:
+				continue
+			# Banks stand 0.7 above the water that the land was cut for.
+			var line: Vector3 = row[0]
+			var near := INF
+			for i in stream.points.size() - 1:
+				var on := Geometry3D.get_closest_point_to_segment(line, stream.points[i], stream.points[i + 1])
+				near = minf(near, on.distance_to(line))
+			inside = inside and near < 0.95
+			held = held and world.land_top(line.x, line.z) > line.y - 3.0
+	suite.check(down, "every stream runs downhill all the way")
+	suite.check(inside, "its steps stay between its bed and its banks")
+	suite.check(held, "no river hangs in the air before it falls")
+	var far: Array = []
+	far.resize(Mesh.ARRAY_MAX)
+	var spot: Vector3 = Geo.streams().filter(func(s: Dictionary) -> bool: return s.get("name", "") == "Blackwater")[0].points[10]
+	var cell := Vector3(roundf(spot.x / 4.0) * 4.0, 90.0, roundf(spot.z / 4.0) * 4.0)
+	far[Mesh.ARRAY_VERTEX] = PackedVector3Array([cell, cell + Vector3(60, 0, 0)])
+	River.open_beds(far, 4.0)
+	suite.check(far[Mesh.ARRAY_VERTEX][0].y < spot.y and far[Mesh.ARRAY_VERTEX][1].y == 90.0, "far land never covers a river, and keeps its height elsewhere")

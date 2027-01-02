@@ -27,7 +27,7 @@ void fragment() {
 	strong += 0.55 * smoothstep(arm, arm * 0.4, across) * smoothstep(0.12, 0.3, down) * smoothstep(0.75, 0.25, down);
 	float lace = texture(waves, metres * vec2(0.55, 0.38) + vec2(luck, luck * 3.1 - TIME * 0.55)).b;
 	lace = lace * 0.6 + 0.6 * texture(waves, metres * vec2(1.1, 0.8) + vec2(luck * 5.0, -TIME * 0.95)).b;
-	float foam = smoothstep(0.15, 0.60, strong * 1.25 + lace - 0.72) * smoothstep(0.0, 0.12, strong);
+	float foam = smoothstep(0.25, 0.70, strong * 1.25 + lace - 0.80) * smoothstep(0.0, 0.12, strong);
 	vec4 air = haze_between(CAMERA_POSITION_WORLD, place, 1.0);
 	ALBEDO = foam_color * (1.0 - air.a);
 	EMISSION = air.rgb * air.a;

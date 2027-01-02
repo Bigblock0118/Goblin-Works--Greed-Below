@@ -11,6 +11,7 @@ uniform vec3 deep_color : source_color = vec3(0.045, 0.075, 0.072);
 uniform vec3 shallow_color : source_color = vec3(0.13, 0.165, 0.145);
 uniform vec3 foam_color : source_color = vec3(0.50, 0.53, 0.53);
 uniform float speed = 1.3;  // Metres a second on the level.
+uniform float glow = 0.0;  // Daylight caught in a fall, where no lamp or sun reaches it.
 uniform float chop = 1.0;  // How rough running water is.
 uniform float murk = 0.95;  // How quickly the bed is lost, for each metre of water.
 
@@ -30,7 +31,10 @@ void fragment() {
 	vec4 seen = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	vec3 bed = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
 	float through = depth > 0.0 ? distance(bed, place) : 50.0;
-	float under = depth > 0.0 ? max(place.y - bed.y, 0.0) : 50.0;
+	// Straight down from the surface. On a slope above the eye, the bed behind is higher than the water.
+	vec3 top = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	top *= top.y < 0.0 ? -1.0 : 1.0;
+	float under = depth > 0.0 ? max(dot(place - bed, top), through * 0.25) : 50.0;
 
 	// Two layers of waves that drift apart, and longer ones on fast water.
 	float t = TIME * speed;
@@ -66,7 +70,7 @@ void fragment() {
 		float strand = long_ones * 0.75 + short_ones * 0.45 + (body - 0.5) * 0.9;
 		float middle = smoothstep(0.0, 0.26, min(UV2.x, 1.0 - UV2.x));
 		float torn = smoothstep(0.06, 0.62, strand * 0.8 + middle * 0.62 - 0.42 - COLOR.g * 0.16);
-		vec3 white = mix(shallow_color * 1.25, foam_color, smoothstep(0.12, 0.75, strand));
+		vec3 white = mix(shallow_color * 1.25, foam_color, smoothstep(0.05, 0.6, strand)) * 1.15;
 		color = mix(color, white, falls);
 		solid = mix(solid, torn * mix(0.88, 0.6, COLOR.g), falls);
 		foam = mix(foam, 0.0, falls);
@@ -84,8 +88,9 @@ void fragment() {
 	// The valley's air is laid over solid things only, so the water carries its own.
 	vec4 air = haze_between(CAMERA_POSITION_WORLD, place, 1.0);
 	ALBEDO = mix(color, foam_color, foam) * (1.0 - air.a);
-	EMISSION = air.rgb * air.a;
-	ROUGHNESS = mix(0.65, mix(0.06, 0.16, runs) + away * 0.2, calm);
-	SPECULAR = 0.5 * calm * (1.0 - air.a);
+	EMISSION = air.rgb * air.a + color * glow * falls;
+	ROUGHNESS = mix(0.65, mix(0.06, 0.24, runs) + away * 0.2, calm);
+	SPECULAR = mix(0.5, 0.34, runs) * calm * (1.0 - air.a);
+	solid = max(solid, smoothstep(34.0, 60.0, length(VERTEX)) * (1.0 - falls) * 0.9);
 	ALPHA = max(mix(solid, max(solid, 0.9) * smoothstep(0.0, 0.05, touch), glance), air.a * smoothstep(0.0, 0.05, touch) * (1.0 - falls));
 }

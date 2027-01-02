@@ -6,7 +6,8 @@ extends RefCounted
 const Geo := preload("res://geo.gd")
 ## One step of a stream on a slope: how far along, how far down, and how white.
 const STAIR := [Vector3(0.0, 0.0, 0.46), Vector3(0.14, 0.05, 0.34), Vector3(0.36, 0.12, 0.16), Vector3(0.58, 0.20, 0.14), Vector3(0.74, 0.45, 0.40), Vector3(0.88, 0.82, 0.56)]
-const STEP_BEND := 1.0  # Metres that a step wanders up and down the stream from bank to bank.
+const STEP_BEND := 2.0  # Metres that a step wanders up and down the stream from bank to bank.
+const POOL := 0.55  # How far below its banks the pool under a fall lies.
 const CELL := 2.0
 ## More cells than the marsh could ever need, in case its banks ever leak.
 const MOST_CELLS := 6000
@@ -34,8 +35,8 @@ static func rows(points: Array, width: float, world: RefCounted = null) -> Array
 		var run: Vector3 = points[i + 1] - points[i]
 		var steep := absf(run.y) / maxf(run.length(), 0.01)
 		if steep > 0.7:
-			_pour(out, from, points[i + 1] - Vector3.UP * 0.35, width, world)
-			sunk = 0.35
+			_pour(out, from, points[i + 1] - Vector3.UP * POOL, width, world)
+			sunk = POOL
 		elif steep < 0.05:
 			var steps := maxi(1, roundi(run.length() / 4.0))
 			for step in steps:
@@ -43,11 +44,20 @@ static func rows(points: Array, width: float, world: RefCounted = null) -> Array
 		else:
 			var stairs := maxi(1, roundi(run.length() / clampf(0.75 / steep, 2.8, 11.0)))
 			var strong := smoothstep(0.04, 0.2, steep)
+			# No two steps are alike: long and short, sudden and hardly there.
+			var luck := RandomNumberGenerator.new()
+			luck.seed = hash(points[i])
+			var ends: Array[float] = [0.0]
 			for stair in stairs:
+				ends.append(ends[-1] + luck.randf_range(0.45, 1.55))
+			for stair in stairs:
+				var a := ends[stair] / ends[-1]
+				var b := ends[stair + 1] / ends[-1]
+				var sudden := luck.randf_range(0.45, 1.0)
 				for part: Vector3 in STAIR:
-					var at := from + Vector3(run.x, 0, run.z) * (stair + part.x) / stairs
-					at.y += run.y * (stair + part.y) / stairs
-					out.append([at, width, lerpf(0.14, part.z, strong), STEP_BEND * strong])
+					var at := from + Vector3(run.x, 0, run.z) * lerpf(a, b, part.x)
+					at.y += run.y * lerpf(a, b, lerpf(part.x, part.y, sudden))
+					out.append([at, width, lerpf(0.14, lerpf(0.30, part.z, sudden), strong), STEP_BEND * strong])
 		i += 1
 	var last: Vector3 = points[-1] - Vector3.UP * sunk
 	out.append([last, width, out[-1][2] if sunk == 0.0 else 0.2])
@@ -83,7 +93,7 @@ static func _pour(out: Array, from: Vector3, to: Vector3, width: float, world: R
 				far += 0.35
 				bump = 1.0
 		var part := clampf((lip.y - y) / tall, 0.0, 1.0)
-		var wide := width * (0.40 + 0.22 * part + 0.08 * bump + 0.04 * sin(y * 0.9))
+		var wide := width * (0.62 + 0.20 * part + 0.08 * bump + 0.05 * sin(y * 0.9))
 		out.append([Vector3(lip.x + way.x * far, maxf(y, to.y), lip.z + way.z * far), wide, lerpf(0.66, 1.0, minf((lip.y - y) / 2.5, 1.0))])
 	# It churns where it lands, and quietens on its way out.
 	var foot: Vector3 = out[-1][0]

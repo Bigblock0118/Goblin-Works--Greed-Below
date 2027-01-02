@@ -33,7 +33,9 @@ func _init(of_world: World) -> void:
 	world = of_world
 	if _far_mesh == null:
 		_far_mesh = ArrayMesh.new()
-		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, world.valley_far(FAR_STEP))
+		var coarse := world.valley_far(FAR_STEP)
+		River.open_beds(coarse, FAR_STEP)
+		_far_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, coarse)
 	_far = Land.far_material()
 	var distance := MeshInstance3D.new()
 	distance.mesh = _far_mesh

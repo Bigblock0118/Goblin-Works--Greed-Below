@@ -42,6 +42,8 @@ func _ready() -> void:
 	_steps.append(func() -> void: _tiny(game.view._make_puff_particles(Vector3.ZERO, false, 1)))
 	_steps.append(func() -> void: _tiny(game.view._make_puff_particles(Vector3.ZERO, true, 1)))
 	_steps.append(func() -> void: _tiny(SiteFx.flame(Vector3.ZERO)))
+	_steps.append(func() -> void: _shape(Water.strip([[Vector3.ZERO, 1.0, 0.2], [Vector3(0, -1, 1), 1.0, 0.9]], 1), Water.look()))
+	_steps.append(func() -> void: _shape(QuadMesh.new(), River.wake()))
 	_steps.append(func() -> void: _tiny(SiteFx.dust(Vector3.ZERO)))
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:

@@ -13,9 +13,9 @@ const WET_EACH := 9.0  # Metres of bank to one mark.
 
 const KINDS := {
 	"Coldrush": {"murk": 0.55, "deep_color": Color(0.060, 0.100, 0.100), "shallow_color": Color(0.130, 0.175, 0.165)},
-	"Blackwater": {"murk": 1.5, "chop": 0.5, "deep_color": Color(0.040, 0.042, 0.030), "shallow_color": Color(0.120, 0.100, 0.060)},
-	"The Roar": {"murk": 0.8},
-	"Sootwater": {"murk": 2.1, "chop": 0.7, "deep_color": Color(0.028, 0.030, 0.028), "shallow_color": Color(0.085, 0.080, 0.066), "foam_color": Color(0.40, 0.41, 0.38)},
+	"Blackwater": {"murk": 1.5, "chop": 0.5, "deep_color": Color(0.048, 0.054, 0.036), "shallow_color": Color(0.120, 0.108, 0.060)},
+	"The Roar": {"murk": 0.8, "glow": 0.10},
+	"Sootwater": {"murk": 2.1, "chop": 0.7, "deep_color": Color(0.044, 0.048, 0.046), "shallow_color": Color(0.100, 0.096, 0.082), "foam_color": Color(0.40, 0.41, 0.38)},
 	"Veil Beck": {"murk": 0.6, "deep_color": Color(0.050, 0.082, 0.078), "shallow_color": Color(0.130, 0.160, 0.140)},
 }
 
@@ -92,9 +92,12 @@ static func strip(rows: Array, across := 6) -> Mesh:
 				if white > 0.7:
 					bulge = (0.10 + 0.14 * sheet) * (1.0 + sin(part * 17.0 + sheet * 2.0) * 0.6 + sin(far * 1.3 + part * 9.0) * 0.4)
 				var bend := Vector3.ZERO
+				var foam := white
 				if rows[i].size() > 3:
-					bend = Vector3(way.x, 0, way.z) * (sin(part * 5.3 + far * 0.05) + 0.6 * sin(part * 11.0 - far * 0.11)) * 0.6 * rows[i][3]
-				tool.set_color(Color(white, sheet, 0))
+					bend = Vector3(way.x, 0, way.z) * (sin(part * 4.7 + far * 0.23) + 0.5 * sin(part * 10.0 - far * 0.31)) * 0.6 * rows[i][3]
+					# A step is not white all the way across.
+					foam = minf(white * (1.15 + 0.5 * sin(part * 6.1 - far * 0.47) * sin(part * 2.3 + far * 0.19)), 0.6)
+				tool.set_color(Color(foam, sheet, 0))
 				tool.set_uv(Vector2(part * wide, far))
 				tool.set_uv2(Vector2(part, wide))
 				tool.set_normal(out)
