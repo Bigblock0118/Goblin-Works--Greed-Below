@@ -128,12 +128,16 @@ func gameplay() -> void:
 	yard.player.set_physics_process(false)
 	await frames(10)
 	yard.player.velocity = Vector3(3.2, 0, 0)
-	await frames(20)
+	for i in 20:
+		yard.player._walk_bob += 0.16
+		await frames(1)
 	check(sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood") >= 1, "walking plays footsteps")
 	var steps: int = sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood")
 	await frames(4)
 	check(sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood") <= steps + 1, "footsteps do not stack on top of themselves")
-	await frames(40)
+	for i in 40:
+		yard.player._walk_bob += 0.16
+		await frames(1)
 	var later: int = sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood")
 	check(later > steps, "walking keeps a step cadence instead of one long clip")
 	yard.player.velocity = Vector3.ZERO
@@ -222,6 +226,17 @@ func gameplay() -> void:
 	await frames(4)
 	check(other.heard("placing_part") == heard_before + 1, "a second listener plays a remote place once")
 	other.queue_free()
+
+	var spoken = yard.voices
+	spoken.fall(true)
+	check(yard.builder.hud._dialogue_box.visible, "a hard fall shows its line")
+	var spoken_at := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - spoken_at < 5200:
+		await frames(1)
+	check(not yard.builder.hud._dialogue_box.visible, "and the line clears itself")
+
+	sounds.play_chop(yard.player.position, true)
+	check(sounds.heard("chop") == 1 and sounds.heard("tree_fall") == 1, "a felling blow chops and crashes")
 
 	sounds.music.wait = 0.0
 	await frames(4)
