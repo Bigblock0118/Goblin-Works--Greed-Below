@@ -84,6 +84,7 @@ var _slot_names: Array[Label] = []
 var _tool_bar := HBoxContainer.new()
 var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
+var _tutorial := _label("", 17, GOLD)
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
@@ -191,16 +192,22 @@ func show_part(kind: String, shape: String) -> void:
 	_about.text = "\n".join(["BUILD MODE: " + PARTS[kind][0], PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 
 
-func show_tool(active_tool: String, title_text: String, hint_text_line: String) -> void:
+func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String) -> void:
 	if _chosen != "":
 		_chosen = ""
 		refresh_slots()
-	_tool_bar.visible = not is_open()
+	_tool_bar.visible = not is_open() and not unlocked.is_empty()
 	for t: String in _tool_boxes:
+		_tool_boxes[t].visible = t in unlocked
 		var chosen := t == active_tool
 		_tool_names[t].add_theme_color_override("font_color", GOLD if chosen else TEXT)
 		_tool_boxes[t].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
-	_about.text = "\n".join([title_text, hint_text_line])
+	_about.text = "\n".join([title_text, hint_text_line].filter(func(line: String) -> bool: return line != ""))
+
+
+func show_tutorial(text: String) -> void:
+	_tutorial.text = text
+	_tutorial.get_parent().visible = text != "" and not is_open()
 
 
 func show_stock(stock: Dictionary, timber: int) -> void:
@@ -253,6 +260,12 @@ func _make_centre() -> void:
 	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_centre)
+	var tut_box := _boxed(_tutorial, 10, GOLD)
+	tut_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	tut_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tut_box.offset_top = 64
+	tut_box.visible = false
+	_centre.add_child(tut_box)
 	for size: float in [8.0, 4.0]:  # A light dot with a dark rim shows on any ground.
 		var dot := Panel.new()
 		var look := StyleBoxFlat.new()

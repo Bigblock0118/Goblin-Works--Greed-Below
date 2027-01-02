@@ -37,6 +37,7 @@ func _ready() -> void:
 	add_child(sounds)
 	view.world = world
 	view.player = player
+	view.builder = builder
 	add_child(view)
 	builder.world = world
 	builder.player = player
@@ -81,8 +82,10 @@ func _ready() -> void:
 			builder.message = "Could not start co-op (error %d)." % error
 
 
-	if get_tree().current_scene == self and not FileAccess.file_exists(look_path):
-		open_creator()  # The first time anyone plays.
+	if get_tree().current_scene == self:
+		builder.start_tutorial()
+		if not FileAccess.file_exists(look_path):
+			open_creator()  # The first time anyone plays.
 
 
 func _unhandled_input(event: InputEvent) -> void:

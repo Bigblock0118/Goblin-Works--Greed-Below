@@ -12,6 +12,7 @@ const SHEAVE := 0.125
 
 var world: World
 var player: Node3D
+var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
 var _signatures: Dictionary = {}
@@ -122,6 +123,32 @@ func _place_props(site_name: String) -> void:
 			_scenery.add_child(ore)
 
 
+func _place_pickups() -> void:
+	var o := Geo.origin("yard")
+	var pickups: Array = [
+		["dig", Vector3(0.0, 0.35, -0.4), Vector3(0, 20, 35)],
+		["fill", Vector3(-6.2, 0.35, 2.8), Vector3(0, -30, 30)],
+		["level", Vector3(-7.4, 0.35, 3.6), Vector3(0, 15, 25)],
+		["ramp", Vector3(-8.2, 0.35, 2.2), Vector3(0, 45, 20)],
+		["build", Vector3(-2.6, 0.65, 2.1), Vector3(85, 15, 0)],
+	]
+	for p: Array in pickups:
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "pickup:" + p[0])
+		body.position = o + p[1]
+		body.rotation_degrees = p[2]
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.45, 0.7, 0.45)
+		shape.shape = box
+		body.add_child(shape)
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = Models.tool(p[0])
+		mesh.scale = Vector3.ONE * 1.4
+		body.add_child(mesh)
+		_scenery.add_child(body)
+
+
 func _clear(parent: Node) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
@@ -136,6 +163,8 @@ func refresh() -> void:
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
 		_place_props(site)
+		if site == "yard":
+			_place_pickups()
 		_show_ground()
 		_built_revision = -1
 	if _built_revision != world.revision:
@@ -147,6 +176,11 @@ func refresh() -> void:
 			var gone: bool = world.harvested(int(tag.get_slice(":", 1)))
 			child.visible = not gone
 			child.get_child(0).disabled = gone
+		elif tag.begins_with("pickup:") and builder != null:
+			var item_key := tag.get_slice(":", 1)
+			var taken: bool = builder.build_unlocked if item_key == "build" else (item_key in builder.unlocked_tools)
+			child.visible = not taken
+			child.get_child(0).disabled = taken
 
 
 func _show_ground() -> void:

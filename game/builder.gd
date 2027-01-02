@@ -17,7 +17,7 @@ const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
 const TOOLS := ["dig", "fill", "level", "ramp"]
-const TOOL_NAMES := {"dig": "Pickaxe (Dig)", "fill": "Shovel (Fill)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
+const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
 
 var world: World
 var player: CharacterBody3D
@@ -25,6 +25,9 @@ var send: Callable  # Sends a command to the world (or to the co-op host).
 
 var build_mode := false
 var tool := "dig"
+var unlocked_tools: Array[String] = ["dig", "fill", "level", "ramp"]
+var build_unlocked := true
+var tutorial_step := -1  # -1 = off (all unlocked), 0..5 = active tutorial steps
 var kind := "deck"
 var yaw := 0
 var upright := false
@@ -275,20 +278,55 @@ func _floor_height() -> float:
 	return snappedf(player.global_position.y, 0.5)
 
 
+func start_tutorial() -> void:
+	unlocked_tools = []
+	build_unlocked = false
+	build_mode = false
+	tool = ""
+	tutorial_step = 0
+
+
+func unlock_all() -> void:
+	unlocked_tools = ["dig", "fill", "level", "ramp"]
+	build_unlocked = true
+	if tool == "":
+		tool = "dig"
+	tutorial_step = -1
+
+
+func tutorial_text() -> String:
+	match tutorial_step:
+		0: return "Tutorial (1/5): Walk up to the Pickaxe ahead and press E to pick it up."
+		1: return "Tutorial (2/5): Aim at the dirt mound or ground and Left-click with the Pickaxe to break stone."
+		2: return "Tutorial (3/5): Pick up the Shovel (E) to move & place dirt, or the Rake & Grader beside it."
+		3: return "Tutorial (4/5): Try the Shovel (Left-click) to place stone/dirt, then grab the Builder's Wrench by the crates (E)."
+		4: return "Tutorial (5/5): Press B to enter Build Mode, then Left-click to place a deck!"
+		_: return ""
+
+
 func _dig() -> void:
+	if not ("dig" in unlocked_tools):
+		message = "Pick up the Pickaxe first."
+		return
 	if _on_land():
 		_next_dig = DIG_EVERY
 		_swing = 1.0
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
+		if tutorial_step == 1:
+			tutorial_step = 2
 
 
 func _use_tool() -> void:
+	if tool == "" or not (tool in unlocked_tools):
+		return
 	match tool:
 		"dig": _dig()
 		"fill":
 			if _on_land():
 				_swing = 1.0
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
+				if tutorial_step == 3:
+					message = "Nice! Now grab the Builder's Wrench by the crates (E)."
 		"level":
 			if _on_land():
 				_swing = 1.0
@@ -310,16 +348,6 @@ func _draw_preview() -> void:
 	for child in _ghosts.get_children():
 		_ghosts.remove_child(child)
 		child.queue_free()
-	if not build_mode and aimed_tag == "land":
-		var marker := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = dig_size
-		sphere.height = dig_size * 2.0
-		marker.mesh = sphere
-		marker.material_override = _mark if tool != "fill" else _good
-		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		marker.position = hit_point
-		_ghosts.add_child(marker)
 	if not candidate.is_empty():
 		var spec := _candidate_spec()
 		if problem == "" or not _just_told():
@@ -379,14 +407,22 @@ func aim_text() -> String:
 			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
 		return "\n".join(lines)
 	if spec.is_empty():
-		if aimed_tag.begins_with("web:"):
+		if aimed_tag.begins_with("pickup:"):
+			var item_key := aimed_tag.get_slice(":", 1)
+			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
+			lines.append("E   Pick up %s" % label)
+		elif aimed_tag.begins_with("web:"):
 			lines.append("E   gather silk")
 		elif aimed_tag == "bench":
 			lines.append("E   unlock silk cable (needs %d silk and %d iron)" % [World.SILK_COST, World.IRON_COST])
-		elif aimed_tag == "land":
+		elif aimed_tag == "land" and not unlocked_tools.is_empty():
 			lines.append("")  # No title: the ground is under the crosshair most of the time.
-			lines.append("X   dig      C   fill      M   level      Q   %s      , .   %.1f m wide" % [
-					"ramp" if ramp_from == Vector3.INF else "end the ramp here", dig_size * 2.0])
+			var hints: Array[String] = []
+			if "dig" in unlocked_tools: hints.append("X   break stone")
+			if "fill" in unlocked_tools: hints.append("C   move dirt")
+			if "level" in unlocked_tools: hints.append("M   level")
+			if "ramp" in unlocked_tools: hints.append("Q   " + ("ramp" if ramp_from == Vector3.INF else "end ramp"))
+			lines.append("      ".join(hints))
 		return "\n".join(lines)
 
 	var status: String = world.state(aimed_id).status
@@ -502,20 +538,27 @@ func _physics_process(delta: float) -> void:
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
 	hud.show_stock(world.stock(), world.timber_left())
+	hud.show_tutorial(tutorial_text())
 	if build_mode:
 		hud.show_part(kind, shape_text())
+	elif unlocked_tools.is_empty():
+		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Find your tools around the Yard (press E to pick up)")
 	else:
-		hud.show_tool(tool, "HAND TOOLS: %s   (%.1f m wide)" % [TOOL_NAMES[tool], dig_size * 2.0],
-				"Left click: use tool   •   Wheel: switch tool   •   , . : size   •   B: Build Mode")
+		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, ""),
+				"Left click: use tool   •   Wheel: switch tool" + ("   •   B: Build Mode" if build_unlocked else ""))
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 
 
 func _update_hand_tool(delta: float) -> void:
 	var wanted := "build" if build_mode else tool
-	if _hand_kind != wanted:
-		_hand_kind = wanted
-		_hand_tool.mesh = Models.tool(wanted)
+	if wanted == "":
+		_hand_tool.visible = false
+	else:
+		_hand_tool.visible = true
+		if _hand_kind != wanted:
+			_hand_kind = wanted
+			_hand_tool.mesh = Models.tool(wanted)
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * 4.5)
 	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
@@ -645,13 +688,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				if build_mode:
 					yaw = posmod(yaw + turn_step, 360)
-				else:
-					tool = TOOLS[posmod(TOOLS.find(tool) - 1, TOOLS.size())]
+				elif unlocked_tools.size() > 1:
+					tool = unlocked_tools[posmod(unlocked_tools.find(tool) - 1, unlocked_tools.size())]
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if build_mode:
 					yaw = posmod(yaw - turn_step, 360)
-				else:
-					tool = TOOLS[posmod(TOOLS.find(tool) + 1, TOOLS.size())]
+				elif unlocked_tools.size() > 1:
+					tool = unlocked_tools[posmod(unlocked_tools.find(tool) + 1, unlocked_tools.size())]
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo:
 		if hud.is_open():
@@ -675,8 +718,15 @@ func press(code: Key, ctrl := false) -> void:
 		return
 	match code:
 		KEY_B:
+			if not build_unlocked:
+				message = "Find the Builder's Wrench by the crates to unlock Build Mode."
+				return
 			build_mode = not build_mode
-			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES[tool]
+			if build_mode and tutorial_step == 4:
+				tutorial_step = -1
+				message = "Build Mode unlocked! Left-click to place, Tab for parts, F2 for the Quarry."
+			else:
+				message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
 		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
 		KEY_V: upright = not upright
 		KEY_G: snap = not snap
@@ -740,7 +790,26 @@ func press(code: Key, ctrl := false) -> void:
 			if ctrl:
 				_do({"c": "redo"})
 		KEY_E:
-			if aimed_tag.begins_with("web:"):
+			if aimed_tag.begins_with("pickup:"):
+				var item_key := aimed_tag.get_slice(":", 1)
+				_swing = 0.8
+				if item_key == "build":
+					build_unlocked = true
+					build_mode = true
+					if tutorial_step >= 0 and tutorial_step < 4:
+						tutorial_step = 4
+					message = "Picked up Builder's Wrench! Press B anytime for Build Mode."
+				else:
+					if not (item_key in unlocked_tools):
+						unlocked_tools.append(item_key)
+					tool = item_key
+					build_mode = false
+					if item_key == "dig" and tutorial_step == 0:
+						tutorial_step = 1
+					elif item_key == "fill" and tutorial_step == 2:
+						tutorial_step = 3
+					message = "Picked up %s!" % TOOL_NAMES.get(item_key, item_key)
+			elif aimed_tag.begins_with("web:"):
 				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
 			elif aimed_tag == "bench":
 				_do({"c": "unlock"}, "Silk cable unlocked!")
@@ -777,6 +846,8 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_F1, KEY_F2, KEY_F3:
 			player.position = Geo.SPAWNS[code - KEY_F1]
 			player.velocity = Vector3.ZERO
+			if code != KEY_F1:
+				unlock_all()
 		KEY_F4: _do({"c": "reset_test"}, "Quarry test stock reset.")
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
