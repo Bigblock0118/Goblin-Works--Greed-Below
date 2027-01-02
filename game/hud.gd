@@ -83,6 +83,8 @@ const CARRIED := [
 	["silk", "Silk", "Gather it from webs in the grove with E."],
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
+## Campaign materials that the stock bar shows once there are some.
+const GATHERED := [["sticks", "Sticks", ""], ["flint", "Flint", ""], ["fiber", "Reeds", ""], ["rope", "Rope", ""], ["fittings", "Fittings", ""]]
 const CONTROLS := [
 	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
 		["Left click", "Place"], ["Right click", "Remove"], ["Wheel or R", "Turn (hold Shift for 5°)"],
@@ -96,7 +98,7 @@ const CONTROLS := [
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
-		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
+		["F1, F2, F3", "Travel to yard, quarry, grove (free-build)"], ["F4", "Restart the quarry test (free-build)"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
 ]
 
@@ -119,6 +121,8 @@ var _pictures: Dictionary = {}
 var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
 var _power := Label.new()
 var _stock_bar := HBoxContainer.new()
+var _empty: Array = []  # Boxes with nothing to show.
+var _stock_boxes: Dictionary = {}  # Material -> its box in the bar.
 var _quarry_box: PanelContainer
 var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear zero.
 var _quarry_stats := _label("", 14, TEXT)
@@ -141,6 +145,12 @@ var _tool_names: Dictionary = {}
 var _radial_box: PanelContainer
 var _radial_labels: Array[Label] = []
 var _tutorial := _label("", 17, TEXT)
+var _sheet_box: PanelContainer
+var _sheet_title := UiKit.heading("", 20, GOLD)
+var _sheet_chapter := _label("", 14, SOFT)
+var _sheet_count := _label("", 15, SOFT)
+var _sheet_needle := Needle.new()
+var _sheet_far := _label("", 13, SOFT)
 var _dialogue_box: PanelContainer
 var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
@@ -153,6 +163,17 @@ var _part_picture := TextureRect.new()
 var _part_text := _label("", 16)
 var _part_facts := _label("", 16, SOFT)
 var _copies := HFlowContainer.new()
+
+
+## A brass needle that points the way to the next job.
+class Needle extends Control:
+	var turn := 0.0
+
+	func _draw() -> void:
+		var mid := size / 2.0
+		draw_arc(mid, 18.0, 0.0, TAU, 32, UiKit.FAINT, 1.5, true)
+		draw_set_transform(mid, turn)
+		draw_colored_polygon(PackedVector2Array([Vector2(0, -16), Vector2(6, 9), Vector2(0, 5), Vector2(-6, 9)]), UiKit.GOLD)
 
 
 func _ready() -> void:
@@ -343,9 +364,23 @@ func show_radial(open_now: bool, active_idx: int) -> void:
 		(_radial_labels[i].get_parent() as PanelContainer).add_theme_stylebox_override("panel", UiKit.box("button_on" if i == active_idx else "button"))
 
 
-func show_tutorial(text: String) -> void:
-	_tutorial.text = text
-	_tutorial.get_parent().visible = text != "" and not is_open()
+## What to do next: {chapter, title, do, count, toward}, or nothing. The needle turns as `player` does.
+func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
+	_sheet_box.visible = not sheet.is_empty() and not is_open()
+	if sheet.is_empty():
+		return
+	_sheet_title.text = sheet.title
+	_sheet_chapter.text = sheet.chapter
+	_tutorial.text = sheet.do
+	_say(_sheet_count, sheet.count)
+	var toward: Vector3 = sheet.toward
+	_sheet_needle.visible = player != null and toward.is_finite()
+	_sheet_far.visible = _sheet_needle.visible
+	if _sheet_needle.visible:
+		var way := player.to_local(toward)
+		_sheet_needle.turn = atan2(way.x, -way.z)
+		_sheet_needle.queue_redraw()
+		_sheet_far.text = "%d m" % roundi(Vector2(way.x, way.z).length())
 
 
 func show_subtitle(speaker: String, text: String) -> void:
@@ -366,7 +401,7 @@ func show_subtitle(speaker: String, text: String) -> void:
 func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float, report: Dictionary = {}) -> void:
 	_quarry_box.visible = visible_now and not is_open()
 	for box in _quarry_only:
-		box.visible = not _quarry_box.visible
+		box.visible = not _quarry_box.visible and not box in _empty
 	if not _quarry_box.visible:
 		return
 	var goal := 20
@@ -377,19 +412,35 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 	var crushed := int(report.get("crushed", 0))
 	var in_flight := int(report.get("in_flight", 0))
 	var bottleneck := str(report.get("bottleneck", ""))
+	var next := str(report.get("next", ""))
 	var extra := "\nCrushed: %d   •   In-flight iron: %d" % [crushed, in_flight]
 	if bottleneck != "":
 		extra += "\nLimiter: " + bottleneck
-	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
+	_quarry_stats.text = ("Next: %s\n" % next if next != "" else "") + "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
 
 
-func show_stock(stock: Dictionary, timber: int) -> void:
+## `left` is what the parts that stand have not used up. A campaign only lists what the player has had.
+func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
+	var gated := bool(stock.get("gated", false))
+	_empty.clear()
+	for id: String in _stock_boxes:
+		var has: bool = (timber if id == "timber" else int(left.get(id, stock[id]))) > 0
+		var shown := has or not gated
+		if GATHERED.any(func(item: Array) -> bool: return item[0] == id):
+			shown = has and gated
+		elif id == "ore":  # The quarry's. Its order says how much is left.
+			shown = not gated
+		if not shown:
+			_empty.append(_stock_boxes[id])
+		if not _stock_boxes[id] in _quarry_only:
+			_stock_boxes[id].visible = not _stock_boxes[id] in _empty
 	for id: String in _amounts:
 		for label: Label in _amounts[id]:
 			match id:
 				"timber": label.text = str(timber)
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
-				_: label.text = str(stock[id])
+				_: label.text = str(left.get(id, stock[id]))
+	_power.get_parent().visible = not gated or not stock.power  # Early on, only news if they stand still.
 	_power.text = "Wheels turning" if stock.power else "WHEELS STOPPED (P)"
 	_power.add_theme_color_override("font_color", TEXT if stock.power else BAD)
 
@@ -423,7 +474,7 @@ func _make_stock_bar() -> void:
 	_stock_bar.position = Vector2(8, 6)
 	_stock_bar.add_theme_constant_override("separation", 2)
 	add_child(_stock_bar)
-	for item: Array in CARRIED + [["ore", "Ore in ground", ""], ["charcoal", "Charcoal", ""]]:
+	for item: Array in CARRIED.slice(0, 1) + GATHERED + CARRIED.slice(1) + [["ore", "Ore in ground", ""], ["charcoal", "Charcoal", ""]]:
 		var row := HBoxContainer.new()
 		row.add_child(_image(item[0], 30))
 		var words := VBoxContainer.new()
@@ -433,7 +484,8 @@ func _make_stock_bar() -> void:
 		row.add_child(words)
 		var box := UiKit.boxed(row)
 		_stock_bar.add_child(box)
-		if item[0] in ["ore", "charcoal"]:
+		_stock_boxes[item[0]] = box
+		if item[0] in ["ore", "charcoal"] or item in GATHERED:
 			_quarry_only.append(box)
 	_power.add_theme_font_size_override("font_size", 15)
 	_stock_bar.add_child(UiKit.boxed(_power))
@@ -457,16 +509,34 @@ func _make_centre() -> void:
 	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_centre)
 	_tutorial.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tutorial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_tutorial.custom_minimum_size.x = 510
-	var tut_box := UiKit.boxed(_tutorial, "paper")
-	tut_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	tut_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	tut_box.offset_left = -280
-	tut_box.offset_right = 280
-	tut_box.offset_top = 62
-	tut_box.visible = false
-	_centre.add_child(tut_box)
+	_tutorial.custom_minimum_size.x = 430
+	var sheet_top := HBoxContainer.new()
+	_sheet_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet_top.add_child(_sheet_title)
+	sheet_top.add_child(_sheet_chapter)
+	var sheet_text := VBoxContainer.new()
+	sheet_text.add_theme_constant_override("separation", -2)
+	for line: Control in [sheet_top, _tutorial, _sheet_count]:
+		sheet_text.add_child(line)
+	var dial := VBoxContainer.new()
+	dial.alignment = BoxContainer.ALIGNMENT_CENTER
+	dial.custom_minimum_size.x = 46
+	dial.add_theme_constant_override("separation", 0)
+	_sheet_needle.custom_minimum_size = Vector2(40, 40)
+	_sheet_needle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_sheet_far.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dial.add_child(_sheet_needle)
+	dial.add_child(_sheet_far)
+	var sheet_row := HBoxContainer.new()
+	sheet_row.add_theme_constant_override("separation", 12)
+	sheet_row.add_child(sheet_text)
+	sheet_row.add_child(dial)
+	_sheet_box = UiKit.boxed(sheet_row, "paper")
+	_sheet_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_sheet_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_sheet_box.offset_top = 62
+	_sheet_box.visible = false
+	_centre.add_child(_sheet_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
