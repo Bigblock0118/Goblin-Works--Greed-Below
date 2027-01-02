@@ -89,6 +89,12 @@ pub struct Stock {
     pub goggles_tier: i64,
     pub pot_hat_tier: i64,
     pub rag_chute_tier: i64,
+    /// Weapons. The jars and kegs are used up.
+    pub skillet_tier: i64,
+    pub boot_tier: i64,
+    pub kettle_tier: i64,
+    pub slime_jars: i64,
+    pub kegs: i64,
     pub unlocked: bool,
     pub gated: bool,
     pub power: bool,
@@ -172,6 +178,11 @@ impl Default for Save {
                 goggles_tier: 0,
                 pot_hat_tier: 0,
                 rag_chute_tier: 0,
+                skillet_tier: 0,
+                boot_tier: 0,
+                kettle_tier: 0,
+                slime_jars: 0,
+                kegs: 0,
                 unlocked: false,
                 gated: false,
                 power: true,
@@ -493,6 +504,9 @@ impl World {
             "goggles" => s.goggles_tier,
             "pot_hat" => s.pot_hat_tier,
             "rag_chute" => s.rag_chute_tier,
+            "skillet" => s.skillet_tier,
+            "boot" => s.boot_tier,
+            "kettle" => s.kettle_tier,
             _ => 0,
         }
     }
@@ -509,6 +523,9 @@ impl World {
             "goggles" => s.goggles_tier = tier,
             "pot_hat" => s.pot_hat_tier = tier,
             "rag_chute" => s.rag_chute_tier = tier,
+            "skillet" => s.skillet_tier = tier,
+            "boot" => s.boot_tier = tier,
+            "kettle" => s.kettle_tier = tier,
             _ => {}
         }
     }

@@ -82,6 +82,8 @@ pub enum Command {
         at: Option<Vec3>,
     },
     UseTorch,
+    /// Uses a weapon up if it can only be used once. Refused if there is none.
+    UseWeapon(String),
     Zoop {
         places: Vec<Place>,
     },
@@ -443,6 +445,22 @@ impl World {
                 if self.save.stock.gated {
                     ensure(self.save.stock.torches > 0, "No scouting torches left. Craft some (press C).")?;
                     self.save.stock.torches -= 1;
+                }
+                Ok(())
+            }
+            Command::UseWeapon(weapon) => {
+                let stock = &mut self.save.stock;
+                let (have, used_up) = match weapon.as_str() {
+                    "skillet" => (&mut stock.skillet_tier, 0),
+                    "boot" => (&mut stock.boot_tier, 0),
+                    "kettle" => (&mut stock.kettle_tier, 0),
+                    "jar" => (&mut stock.slime_jars, 1),
+                    "keg" => (&mut stock.kegs, 1),
+                    _ => return refuse("Unknown weapon."),
+                };
+                if stock.gated {
+                    ensure(*have > 0, "You have none of those. Make one at a workbench (C).")?;
+                    *have -= used_up;
                 }
                 Ok(())
             }
@@ -1417,6 +1435,9 @@ impl World {
         let s = &self.save.stock;
         match key {
             "clay" => s.clay,
+            "slime" => s.slime,
+            "slime_jars" => s.slime_jars,
+            "kegs" => s.kegs,
             "brick" => s.brick,
             "cut_stone" => s.cut_stone,
             "copper_ore" => s.copper_ore,
@@ -1442,6 +1463,9 @@ impl World {
         let s = &mut self.save.stock;
         match key {
             "clay" => s.clay += delta,
+            "slime" => s.slime += delta,
+            "slime_jars" => s.slime_jars += delta,
+            "kegs" => s.kegs += delta,
             "brick" => s.brick += delta,
             "cut_stone" => s.cut_stone += delta,
             "copper_ore" => s.copper_ore += delta,
