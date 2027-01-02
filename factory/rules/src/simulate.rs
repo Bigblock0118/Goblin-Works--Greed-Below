@@ -398,13 +398,15 @@ impl World {
                     why
                 } else if !self.ore_left(spot) {
                     Status::Says("seam empty")
-                } else if output >= 4 {
+                } else if output >= 4 || self.holds_other_ore(at, spot) {
                     Status::Says("output full")
                 } else {
                     let pace = self.layout.seam_at(spot).map_or(1.0, |seam| seam.pace);
                     if self.job_done(at, delta * self.runs_at(at).abs() * pace, 5.0) {
-                        self.take_ore(spot);
-                        self.state_mut(at).output += 1;
+                        let cargo = self.take_ore(spot);
+                        let state = self.state_mut(at);
+                        state.cargo = cargo;
+                        state.output += 1;
                     }
                     Status::Says("mining")
                 }
@@ -686,6 +688,12 @@ impl World {
         }
     }
 
+    /// True if a miner still has ore from another seam. It carries one kind at a time.
+    fn holds_other_ore(&self, at: usize, spot: Vec3) -> bool {
+        let state = self.state_at(at);
+        (state.output > 0 || !state.belt.is_empty()) && state.cargo != self.ore_at(spot)
+    }
+
     /// True if bellows that turn blow into this furnace.
     pub(crate) fn has_bellows(&self, at: usize) -> bool {
         let my_id = self.save.machines[at].id;
@@ -795,7 +803,7 @@ impl World {
         let mut moved = Vec::with_capacity(self.save.workers.len());
         for w in &self.save.workers {
             let mut at = Vec3 { x: w.pos[0] as f32, y: w.pos[1] as f32, z: w.pos[2] as f32 };
-            let id = if w.role == 2 && w.carried == 0 { w.src } else { w.dst };
+            let id = w.bound_for();
             let target = self.find(id).map(|i| {
                 let size = self.part_at(i).size();
                 (self.wiring.nodes[i].pose.origin, size.x.max(size.z) * 0.5 + 0.9)
@@ -922,8 +930,10 @@ impl World {
                 self.save.workers[wi] = w;
                 continue;
             }
-            let target_id = if w.role == 2 && w.carried == 0 { w.src } else { w.dst };
+            let target_id = w.bound_for();
             let Some(target_at) = self.find(target_id) else {
+                // With nothing left to load from, it goes on with what it has.
+                w.loading = false;
                 w.status =
                     if w.role == 0 { "idle — press E to assign".into() } else { "target missing".into() };
                 self.save.workers[wi] = w;
@@ -959,44 +969,7 @@ impl World {
                         w.status = "nothing to crank".into();
                     }
                 }
-                2 => {
-                    if w.carried == 0 {
-                        let skind = self.part_at(target_at).kind;
-                        let out_c = self.out_cargo(target_at);
-                        let took = if matches!(skind, Kind::Chest | Kind::Bin) {
-                            let s = self.state_mut(target_at);
-                            if s.input > 0 {
-                                s.input -= 1;
-                                Some(out_c)
-                            } else {
-                                None
-                            }
-                        } else {
-                            let s = self.state_mut(target_at);
-                            if s.output > 0 {
-                                let mixed = flap::mixes(skind);
-                                let cargo = if mixed { s.step_out(s.belt.len()) } else { out_c };
-                                s.output -= 1;
-                                Some(cargo)
-                            } else {
-                                None
-                            }
-                        };
-                        if let Some(cargo) = took {
-                            w.cargo = cargo;
-                            w.carried = 1;
-                            w.status = "picked up cargo".into();
-                        } else {
-                            w.status = "waiting for output".into();
-                        }
-                    } else if self.accepts_cargo(target_at, w.cargo) {
-                        self.deliver(target_at, w.cargo);
-                        w.carried = 0;
-                        w.status = "delivered cargo".into();
-                    } else {
-                        w.status = "destination full".into();
-                    }
-                }
+                2 => self.porter(&mut w, target_at, delta),
                 3 => {
                     let kind = self.part_at(target_at).kind;
                     if kind == Kind::Kiln && self.state_at(target_at).input < 2 && self.timber_left() >= 1 {

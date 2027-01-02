@@ -393,7 +393,7 @@ fn steel_stays_steel_in_a_goblins_hands() {
     run_until(&mut world, 1);
     run_until(&mut world, 0);
     let held = &world.save().machines[world.find(to).unwrap()].state;
-    assert_eq!((held.input, held.cargo), (1, 5), "it arrives as steel");
+    assert_eq!((held.input, held.cargo), (2, 5), "a whole basket arrives, as steel");
 }
 
 #[test]
