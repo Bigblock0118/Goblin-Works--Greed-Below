@@ -7,6 +7,7 @@ signal copy_picked(title: String)
 
 const World := preload("res://world.gd")
 const Guide := preload("res://guide.gd")
+const Handbook := preload("res://handbook.gd")
 const Cargo := preload("res://cargo.gd")
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
@@ -69,6 +70,8 @@ const PARTS := {
 	"blast_furnace": ["Blast Furnace", "2x faster iron with Bellows. Press T when empty to toggle Act 3 Steel mode."],
 	"runic_relay": ["Runic Relay", "Wireless Act 5 rod transmitter/receiver on channel 1-8 ([ and ] to set channel)."],
 }
+const SMALLEST := 0.7
+const LARGEST := 1.25
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
@@ -124,7 +127,9 @@ var _chosen := ""
 var _pictures: Dictionary = {}
 var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
 var _power := Label.new()
-var _stock_bar := HBoxContainer.new()
+var _play := Control.new()  # All that shows while playing, drawn at the size chosen in the settings.
+var size_factor := 1.0
+var _stock_bar := HFlowContainer.new()
 var _empty: Array = []  # Boxes with nothing to show.
 var _stock_boxes: Dictionary = {}  # Material -> its box in the bar.
 var _quarry_box: PanelContainer
@@ -203,11 +208,39 @@ func _ready() -> void:
 	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0, 0.6)
 	_pictures.torches = _pictures["tool_torch"]
 	_make_inventory()
+	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_play)
+	get_viewport().size_changed.connect(_fit)
 	_make_stock_bar()
 	_make_centre()
 	_make_hotbar()
 	_make_radial()
+	_fit()
 	refresh_slots()
+
+
+## The HUD's size, 1 being as drawn. Menus keep their own size.
+func set_size_factor(factor: float) -> void:
+	size_factor = clampf(factor, SMALLEST, LARGEST)
+	_fit()
+
+
+## Lays the HUD out on a screen made smaller by the size it is drawn at.
+func _fit() -> void:
+	if not is_inside_tree():
+		return
+	_play.scale = Vector2.ONE * size_factor
+	_play.size = get_viewport().get_visible_rect().size / size_factor
+	# The stock wraps onto another line before it runs under the quarry order.
+	var room := _play.size.x - 16.0
+	if _quarry_box != null and _quarry_box.visible:
+		room -= _quarry_box.get_combined_minimum_size().x + 8.0
+	_stock_bar.size = Vector2(room, 0.0)
+
+
+## Where things under the stock bar start.
+func _under_stock() -> float:
+	return maxf(62.0, _stock_bar.position.y + _stock_bar.size.y + 8.0)
 
 
 ## Dark goods need more light to be made out on the dark tray.
@@ -380,6 +413,7 @@ func show_radial(open_now: bool, active_idx: int) -> void:
 ## What to do next: {chapter, title, do, count, toward, steps}, or nothing. The needle turns as `player` does.
 func show_tutorial(sheet: Dictionary, player: Node3D = null) -> void:
 	_sheet_box.visible = not sheet.is_empty() and not is_open()
+	_sheet_box.offset_top = _under_stock()
 	if sheet.is_empty():
 		return
 	_sheet_title.text = sheet.title
@@ -402,6 +436,7 @@ func show_pin(title_text: String, text: String) -> void:
 	_pin_title.text = title_text
 	_pin_text.text = text
 	_pin_box.visible = title_text != "" and not is_open()
+	_pin_box.position.y = _under_stock() + 4.0
 
 
 ## Where this job stands among the others of its part: {text, done, now} for each.
@@ -436,6 +471,7 @@ func show_subtitle(speaker: String, text: String) -> void:
 
 func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float, report: Dictionary = {}) -> void:
 	_quarry_box.visible = visible_now and not is_open()
+	_fit.call_deferred()
 	for box in _quarry_only:
 		box.visible = not _quarry_box.visible and not box in _empty
 	if not _quarry_box.visible:
@@ -515,8 +551,9 @@ func _say(label: Label, text: String) -> void:
 func _make_stock_bar() -> void:
 	_stock_bar.theme = UiKit.theme()
 	_stock_bar.position = Vector2(8, 6)
-	_stock_bar.add_theme_constant_override("separation", 2)
-	add_child(_stock_bar)
+	_stock_bar.add_theme_constant_override("h_separation", 2)
+	_stock_bar.add_theme_constant_override("v_separation", 2)
+	_play.add_child(_stock_bar)
 	for item: Array in CARRIED.slice(0, 1) + GATHERED + CARRIED.slice(1) + [["ore", "Ore in ground", ""], ["charcoal", "Charcoal", ""]]:
 		var row := HBoxContainer.new()
 		row.add_child(_image(item[0], 30))
@@ -543,14 +580,14 @@ func _make_stock_bar() -> void:
 	_quarry_box.offset_right = -8
 	_quarry_box.offset_top = 6
 	_quarry_box.hide()
-	add_child(_quarry_box)
+	_play.add_child(_quarry_box)
 
 
 func _make_centre() -> void:
 	_centre.theme = UiKit.theme()
 	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_centre)
+	_play.add_child(_centre)
 	_tutorial.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tutorial.custom_minimum_size.x = 430
 	var sheet_top := HBoxContainer.new()
@@ -647,7 +684,7 @@ func _make_hotbar() -> void:
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.offset_bottom = -5
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bottom)
+	_play.add_child(bottom)
 	bottom.add_child(_dialogue_box)
 	_about_box.add_theme_constant_override("separation", -4)
 	_about_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -733,7 +770,7 @@ func _make_radial() -> void:
 	_radial_box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_radial_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_radial_box.hide()
-	add_child(_radial_box)
+	_play.add_child(_radial_box)
 
 
 func _make_inventory() -> void:
@@ -757,8 +794,8 @@ func _make_inventory() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	page.add_child(top)
-	for i in 2:
-		var button := _button(["Inventory", "Controls"][i], 18, 38)
+	for i in 3:
+		var button := _button(["Inventory", "Controls", "Handbook"][i], 18, 38)
 		button.custom_minimum_size.x = 150
 		button.pressed.connect(_turn_to.bind(i))
 		top.add_child(button)
@@ -768,7 +805,7 @@ func _make_inventory() -> void:
 	closing.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(closing)
 
-	for columns: HBoxContainer in [_make_items(), _make_controls()]:
+	for columns: HBoxContainer in [_make_items(), _make_controls(), _make_handbook()]:
 		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		columns.add_theme_constant_override("separation", 22)
 		page.add_child(columns)
@@ -893,6 +930,35 @@ func _make_controls() -> HBoxContainer:
 				does.add_theme_constant_override("line_spacing", -5)
 				row.add_child(does)
 				column.add_child(row)
+	return columns
+
+
+## Subjects on the left, what the book says about one on the right.
+func _make_handbook() -> HBoxContainer:
+	var columns := HBoxContainer.new()
+	var subjects := VBoxContainer.new()
+	subjects.custom_minimum_size.x = 250
+	columns.add_child(subjects)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(scroll)
+	var words := _label("", 17)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("line_spacing", -3)
+	scroll.add_child(words)
+	var buttons: Array[Button] = []
+	for page: Dictionary in Handbook.pages():
+		var button := _button(page.title, 16, 38)
+		button.pressed.connect(func() -> void:
+			words.text = page.text
+			scroll.scroll_vertical = 0
+			for other: Button in buttons:
+				other.add_theme_stylebox_override("normal", UiKit.box("button_on" if other == button else "button")))
+		subjects.add_child(button)
+		buttons.append(button)
+	buttons[0].pressed.emit()
 	return columns
 
 

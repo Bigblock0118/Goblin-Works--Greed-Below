@@ -2,6 +2,7 @@ extends RefCounted
 ## Every screen is built from the same pieces and fits a 1280 x 720 screen. Called from run_tests.gd.
 
 const SCREEN := Rect2(-1, -1, 1282, 722)
+const HudScene := preload("res://hud.gd")
 
 
 static func run_all(suite: SceneTree) -> void:
@@ -44,10 +45,10 @@ static func run_all(suite: SceneTree) -> void:
 		await _fits(suite, craft._panel, "crafting menu, tab %d" % (tab + 1))
 	craft.queue_free()
 
-	var hud: CanvasLayer = preload("res://hud.gd").new()
+	var hud: CanvasLayer = HudScene.new()
 	window.add_child(hud)
 	hud.open({"lift": {}, "bridge": {}})
-	for page in 2:
+	for page in 3:
 		hud._turn_to(page)
 		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
 	hud.cost_of_part = func(_kind: String) -> String: return "2 timber (have 12), 4 flint (have 20), 2 rope (have 1), 2 iron fittings (have 0), 2 iron mechanisms (have 0)"
@@ -71,6 +72,15 @@ static func run_all(suite: SceneTree) -> void:
 	suite.check(not order.intersects(hud._stock_bar.get_global_rect()) and not order.intersects(hud._sheet_box.get_global_rect()), "the quarry order hides no stock and no tutorial")
 	suite.check(not hud._dialogue_box.get_global_rect().intersects(hud._hint.get_parent().get_global_rect()) and not hud._about_box.visible, "speech hides no prompt")
 	suite.check(hud._slot_boxes[0].get_theme_stylebox("panel") == UiKit.box("slot_on") and UiKit.box("slot_on").crest != null, "the slot in use has a pointer as well as a brass rim")
+	hud._pin_box.visible = false
+	for factor: float in [HudScene.SMALLEST, HudScene.LARGEST]:
+		hud.set_size_factor(factor)
+		hud.show_quarry(false, 3, 60, 30, 61.0)
+		hud.show_stock({"gated": true, "power": true, "stone": 12500, "sticks": 4, "flint": 20, "fiber": 11, "raw_ore": 2, "iron": 1, "silk": 1, "ore": 60, "charcoal": 2, "rope": 1, "fittings": 2}, 12)
+		await suite.process_frame
+		hud.show_tutorial({"chapter": "3 of 7", "title": "The washed-out ditch", "do": Tutorial.STEPS[7].do, "count": "1 / 3 filled", "toward": Vector3(3, 0, -40)}, guide)
+		await _fits(suite, hud._play, "the HUD at %d%% size" % roundi(factor * 100.0))
+		suite.check(not hud._sheet_box.get_global_rect().intersects(hud._stock_bar.get_global_rect()), "and the stock bar does not cover the tutorial")
 	hud.queue_free()
 	window.queue_free()
 	await suite.process_frame
