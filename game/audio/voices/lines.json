@@ -37,6 +37,14 @@
     { "id": "bark_jam",     "speaker": "player", "event": "on_machine_jammed",  "text": "Oi! Who jammed the spinny bit?!", "say": "[annoyed] Oi! Who jammed the spinny bit?!" },
     { "id": "bark_jam_2",   "speaker": "player", "event": "on_machine_jammed",  "text": "Gah! Something's stuck solid!", "say": "[frustrated] Gah! Something's stuck solid!" },
     { "id": "bark_leak",    "speaker": "player", "event": "on_pipe_leaking",    "text": "Ack! The pipe's squirtin' everywhere again!", "say": "[yelps] Ack! The pipe's squirtin' everywhere again!" },
-    { "id": "bark_leak_2",  "speaker": "player", "event": "on_pipe_leaking",    "text": "Oi! Free shower wasn't on the blueprint!", "say": "[annoyed] Oi! Free shower wasn't on the blueprint!" }
+    { "id": "bark_leak_2",  "speaker": "player", "event": "on_pipe_leaking",    "text": "Oi! Free shower wasn't on the blueprint!", "say": "[annoyed] Oi! Free shower wasn't on the blueprint!" },
+    { "id": "fall_pot", "speaker": "player", "event": "on_fall_helmet", "text": "OOF! My pot helmet rang like a dinner bell!", "say": "[winded] OOF! My pot helmet rang like a dinner bell!" },
+    { "id": "fall_bonk", "speaker": "player", "event": "on_fall_helmet", "text": "Bonk! Good pot. Saved me thinkin' bits!", "say": "[dazed] Bonk! Good pot. [relieved] Saved me thinkin' bits!" },
+    { "id": "fall_ears", "speaker": "player", "event": "on_fall_helmet", "text": "Ow, ow, ow. Me ears is still ringin'!", "say": "[groans] Ow, ow, ow. Me ears is still ringin'!" },
+    { "id": "fall_ground", "speaker": "player", "event": "on_fall_helmet", "text": "Who put the ground so far down?!", "say": "[annoyed] Who put the ground so far down?!" },
+    { "id": "fall_whump", "speaker": "player", "event": "on_fall", "text": "WHUMP! Knees folded, nothin' broken, nothin' lost!", "say": "[winded] WHUMP! Knees folded, [relieved] nothin' broken, nothin' lost!" },
+    { "id": "fall_meant", "speaker": "player", "event": "on_fall", "text": "Oof. I meant to do that.", "say": "[groans] Oof. [sheepishly] I meant to do that." },
+    { "id": "fall_bones", "speaker": "player", "event": "on_fall", "text": "Me bones! Me poor little bones!", "say": "[whimpers] Me bones! Me poor little bones!" },
+    { "id": "fall_ladder", "speaker": "player", "event": "on_fall", "text": "Next time, I'm takin' the ladder.", "say": "[grumbling] Next time, I'm takin' the ladder." }
   ]
 }

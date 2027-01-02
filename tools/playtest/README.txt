@@ -2,7 +2,7 @@ Goblinworks - Greed Below: playtest copy
 =========================================
 
 Play:      double-click Goblinworks.exe
-Everything: double-click "Run all measurements.bat" (timing, pictures and benchmark, about 20 minutes)
+Everything: double-click "Run all measurements.bat" (timing, benchmark and pictures, about 25 minutes)
 Benchmark: double-click "Run benchmark.bat"
 Pictures:  double-click "Take pictures.bat" (about a minute, no timing)
 

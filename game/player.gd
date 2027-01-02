@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## First-person controller. The node origin is at the goblin's feet.
 
-signal fall_knockdown(wheeze_text: String)
+signal fall_knockdown(pot_helmet: bool)
 signal zipline_spark(at: Vector3)
 
 const SPEED := 4.0
@@ -267,7 +267,7 @@ func _physics_process(delta: float) -> void:
 		if not bounced and pre_land_vy < -12.5 and not on_moving_lift:
 			knockdown_timer = 0.55 if has_pot_helmet else 1.1
 			add_kick(-6.0, 0.04)
-			fall_knockdown.emit("OOF! My pot helmet rang like a dinner bell!" if has_pot_helmet else "WHUMP! Knees folded—nothing broken, nothing lost!")
+			fall_knockdown.emit(has_pot_helmet)
 		elif not bounced and pre_land_vy < -2.0 and not on_moving_lift:
 			land_dip = clampf(pre_land_vy * 0.025, -0.18, 0.0)
 			add_kick(-1.5, 0.015)
@@ -282,10 +282,12 @@ func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.22, 1.0 - exp(-12.0 * delta))
 	elif is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
-		var bob_mult := 1.25 if sprinting else (0.75 if crouched else 1.0)
+		# A footfall every PI of the bob: about 3 a second walking, 4 running, 1 sneaking.
+		var bob_mult := 0.8 if sprinting else (0.75 if crouched else 1.0)
 		var bob_amp := 0.042 if sprinting else (0.02 if crouched else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
-		bob_y = sin(_walk_bob * 2.0) * bob_amp
+		# Lowest as a foot comes down, which is when the step is heard.
+		bob_y = -cos(_walk_bob * 2.0) * bob_amp
 		var waddle: float = 0.016 if encumbered else 0.0
 		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * ((0.011 if sprinting else 0.008) + waddle), 1.0 - exp(-12.0 * delta))
 	else:
