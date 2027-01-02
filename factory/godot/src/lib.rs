@@ -30,6 +30,7 @@ fn cost_dict(c: PartCost) -> VarDictionary {
         "rope" => c.rope,
         "fittings" => c.fittings,
         "mechanisms" => c.mechanisms,
+        "frames" => c.frames,
     }
 }
 
@@ -55,6 +56,7 @@ fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Op
         "rope" => cost.rope,
         "fittings" => cost.fittings,
         "mechanisms" => cost.mechanisms,
+        "frames" => cost.frames,
         "kits" => &kits.into_iter().collect::<Array<i64>>(),
         "kit_goods" => &paid,
         "stronger" => stronger,
@@ -225,6 +227,10 @@ impl GoblinFactory {
             for &(key, amt) in cr.extra_in {
                 extra_in.set(key, amt);
             }
+            let mut extra_out = VarDictionary::new();
+            for &(key, amt) in cr.extra_out {
+                extra_out.set(key, amt);
+            }
             let item = vdict! {
                 "id" => cr.id,
                 "title" => cr.title,
@@ -246,6 +252,7 @@ impl GoblinFactory {
                 "tool_key" => cr.tool_key,
                 "tool_tier" => cr.tool_tier,
                 "extra_in" => &extra_in,
+                "extra_out" => &extra_out,
             };
             craft_recipes.push(&item.to_variant());
         }
@@ -662,6 +669,7 @@ impl GoblinFactory {
             "rope" => c.rope,
             "fittings" => c.fittings,
             "mechanisms" => c.mechanisms,
+            "frames" => c.frames,
         }
     }
 
@@ -940,6 +948,18 @@ impl GoblinFactory {
     #[func]
     fn hand_cargo(&self, id: i64) -> i64 {
         self.world.hand_cargo(id)
+    }
+
+    /// What is on a joining bench: {makes, seconds, wants, trays: [[cargo, held, most], ...]}. `wants` is what
+    /// a player would load by hand, or -1. Empty for other parts.
+    #[func]
+    fn bench(&self, id: i64) -> VarDictionary {
+        let Some(view) = self.world.bench(id) else { return VarDictionary::new() };
+        let mut trays = VarArray::new();
+        for (cargo, held, most) in view.trays {
+            trays.push(&varray![cargo, held, most].to_variant());
+        }
+        vdict! { "makes" => view.makes, "seconds" => view.seconds, "wants" => view.wants.unwrap_or(-1), "trays" => &trays }
     }
 
     /// The ore in the ground at a spot: {name, pace, endless, left, cargo}. Empty if there is none.

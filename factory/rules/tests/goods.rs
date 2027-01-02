@@ -202,3 +202,123 @@ fn nothing_is_lost_when_a_loaded_machine_goes() {
     assert_eq!(count(&world), after);
     assert_eq!(world.iron_total(), ORE);
 }
+
+/// A joining bench with both trays filled by belts, one from a sawmill and one from a forge.
+#[test]
+fn a_bench_joins_planks_and_fittings_into_frames() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let sawmill = place(&mut world, Kind::Sawmill, -5.0, 0.0, 0.0);
+    let forge = place(&mut world, Kind::TripHammer, 5.0, 0.0, 0.0);
+    let chest = place(&mut world, Kind::Chest, 0.0, 0.0, -4.0);
+    belt(&mut world, bench, chest);
+    belt(&mut world, sawmill, bench);
+    belt(&mut world, forge, bench);
+    set(&mut world, sawmill, State { input: 4, cargo: TIMBER, ..State::default() });
+    run(&mut world, 30.0);
+    assert_eq!(status(&world, bench), "waiting for fittings");
+    assert_eq!(state(&world, bench).hold[0], 6, "a tray takes three jobs' worth and no more");
+    set(&mut world, forge, State { input: 3, cargo: IRON, ..State::default() });
+    let total = world.iron_total();
+    run(&mut world, 70.0);
+    assert_eq!((state(&world, chest).input, state(&world, chest).cargo), (4, FRAMES));
+    assert_eq!(world.iron_total(), total);
+    world.execute(Command::Collect(chest)).unwrap();
+    assert_eq!(world.save().stock.frames, 4);
+}
+
+#[test]
+fn a_bench_is_loaded_by_hand_and_gives_everything_back() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let refused = (0..6).try_for_each(|_| world.execute(Command::Feed(bench)));
+    assert_eq!(refused, Ok(()), "planks can be had from timber");
+    assert_eq!(world.execute(Command::Feed(bench)), Err("You have no fittings to load.".into()));
+    let mut save = world.save().clone();
+    save.stock.fittings = 9;
+    world.restore(save);
+    (0..6).for_each(|_| world.execute(Command::Feed(bench)).unwrap());
+    assert_eq!(world.execute(Command::Feed(bench)), Err("Both trays are full.".into()));
+    let timber = world.timber_left();
+    world.execute(Command::Remove(vec![bench])).unwrap();
+    assert_eq!((world.save().stock.fittings, world.timber_left()), (9, timber + 6));
+}
+
+#[test]
+fn a_bench_with_nowhere_to_send_frames_puts_them_in_the_stock() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let wheel = place(&mut world, Kind::Wheel, 0.0, 0.0, 4.0);
+    link(&mut world, wheel, bench);
+    set(&mut world, bench, State { hold: [6, 6, 0], ..State::default() });
+    run(&mut world, 37.0);
+    assert_eq!(world.save().stock.frames, 3);
+    assert_eq!(state(&world, bench).hold, [0, 0, 0]);
+}
+
+#[test]
+fn a_cart_takes_a_frame_and_gives_it_back() {
+    let mut world = yard();
+    let mut save = world.save().clone();
+    save.stock.gated = true;
+    save.stock.wood = 20;
+    save.stock.frames = 1;
+    world.restore(save);
+    assert_eq!(Kind::Cart.campaign_cost(1.6, 1.1).frames, 1);
+    let mut left = world.components_left();
+    left.frames += 1;
+    assert_eq!(left.frames, 2);
+    assert!(world.need_part_cost(Kind::Hauler.campaign_cost(0.0, 0.0)).unwrap_err().contains("braced frame"));
+}
+
+/// Undoing a built bench gives back what was put in it since.
+#[test]
+fn undoing_a_bench_gives_back_what_lies_in_its_trays() {
+    let mut world = yard();
+    let place = Place { kind: Kind::JoiningBench, at: vec3(0.0, 0.66, 0.0), yaw: 0, up: false, len: None, wid: None, on: 0 };
+    world.execute(Command::Place(place)).unwrap();
+    let bench = world.last_id;
+    let before = world.timber_left();
+    set(&mut world, bench, State { hold: [3, 2, 0], output: 1, ..State::default() });
+    world.execute(Command::Undo).unwrap();
+    assert!(world.part(bench).is_none());
+    let stock = &world.save().stock;
+    assert_eq!((world.timber_left(), stock.fittings, stock.frames), (before + 3, 2, 1));
+}
+
+/// The goblin at the bench does the work, so nothing has to turn it. Hot soup makes it faster.
+#[test]
+fn the_goblin_at_a_bench_needs_no_belt_and_likes_soup() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let full = State { hold: [6, 6, 0], ..State::default() };
+    set(&mut world, bench, full.clone());
+    run(&mut world, 11.0);
+    assert_eq!((world.save().stock.frames, status(&world, bench).as_str()), (0, "joining"));
+    run(&mut world, 2.0);
+    assert_eq!(world.save().stock.frames, 1);
+    let pot = place(&mut world, Kind::SoupCauldron, 6.0, 0.0, 0.0);
+    set(&mut world, pot, State { job: 60.0, ..State::default() });
+    set(&mut world, bench, full);
+    run(&mut world, 10.0);
+    assert_eq!(world.save().stock.frames, 2);
+}
+
+#[test]
+fn a_bench_works_on_until_a_belt_that_stands_still_fills_its_shelf() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let chest = place(&mut world, Kind::Chest, 0.0, 0.0, -6.0);
+    link(&mut world, bench, chest);
+    let full = State { hold: [6, 6, 0], ..State::default() };
+    set(&mut world, bench, full.clone());
+    run(&mut world, 5.0);
+    assert_eq!(status(&world, bench), "joining");
+    for _ in 0..4 {
+        let state = State { hold: full.hold, ..state(&world, bench).clone() };
+        set(&mut world, bench, state);
+        run(&mut world, 40.0);
+    }
+    assert_eq!(status(&world, bench), "conveyor is not turning");
+    assert!(state(&world, bench).output > 1);
+}

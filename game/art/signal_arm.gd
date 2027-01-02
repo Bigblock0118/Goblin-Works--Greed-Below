@@ -13,7 +13,7 @@ const STATES := {
 }
 ## The kinds that carry one.
 const KINDS := ["wheel", "windmill", "steam_engine", "winch", "ram", "crusher", "smelter", "miner", "tipper", "slat_belt", "kiln", "sawmill",
-	"trip_hammer", "pump", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "dock"]
+	"trip_hammer", "joining_bench", "pump", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay", "dock"]
 
 const SIZE := 1.5  # Big enough to read from across the quarry. view.gd scales it.
 

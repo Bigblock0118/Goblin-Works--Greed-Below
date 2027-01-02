@@ -18,7 +18,7 @@ const UNDER := {
 	"steam_engine": [[Kind.SOOT, 3.0, 0.0], [Kind.OIL, 2.2, 0.7]], "crusher": [[Kind.DUST, 3.2, 0.5], [Kind.OIL, 2.4, 0.9]],
 	"cam_hammer": [[Kind.OIL, 2.0, 0.2]], "crushing_rollers": [[Kind.DUST, 3.2, 0.4], [Kind.OIL, 1.6, 0.0]],
 	"winch": [[Kind.OIL, 1.5, 0.2]], "miner": [[Kind.DUST, 2.8, 0.4], [Kind.OIL, 1.2, 0.0]], "chest": [[Kind.MUD, 3.4, 1.0]],
-	"hopper": [[Kind.MUD, 2.4, 0.3]], "brazier": [[Kind.SOOT, 1.8, 0.0]], "workbench": [[Kind.MUD, 3.0, 0.8]],
+	"hopper": [[Kind.MUD, 2.4, 0.3]], "brazier": [[Kind.SOOT, 1.8, 0.0]], "workbench": [[Kind.MUD, 3.0, 0.8]], "joining_bench": [[Kind.MUD, 2.8, 0.0]],
 }
 
 static var _maps: Array = []

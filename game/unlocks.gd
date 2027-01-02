@@ -9,7 +9,7 @@ const GROUPS := {
 		"why": "The camp's first power."},
 	2: {"title": "Winches & Lifts", "part": "winch", "parts": "Winch, Sheave, Ram, Tipper, Pump and Water Pipe",
 		"why": "Nobody builds a lift until their arms hurt."},
-	3: {"title": "Gears & Heavy Forge", "part": "gear", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Cam Hammer, Rollers and Bellows",
+	3: {"title": "Gears & Heavy Forge", "part": "gear", "parts": "Gear, Bevel, Shaft, Joint, Trip-Hammer, Joining Bench, Cam Hammer, Rollers and Bellows",
 		"why": "Show that a crusher can look after itself."},
 	4: {"title": "Auto-Miner", "part": "miner", "parts": "the Miner",
 		"why": "Nobody lends a drill to a crew that has sent nothing up."},

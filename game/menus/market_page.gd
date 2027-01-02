@@ -4,7 +4,7 @@ extends VBoxContainer
 
 const Guide := preload("res://guide.gd")
 ## What the stock and the HUD's pictures don't call the same.
-const PICTURES := {"planks": "timber", "crew": "camp_bell", "steel": "steel_ingot", "copper": "copper_ingot", "silver": "silver_ingot"}
+const PICTURES := {"planks": "timber", "crew": "camp_bell", "frames": "frame", "steel": "steel_ingot", "copper": "copper_ingot", "silver": "silver_ingot"}
 
 var world
 var send: Callable  # Takes a command. Returns why not, or "".

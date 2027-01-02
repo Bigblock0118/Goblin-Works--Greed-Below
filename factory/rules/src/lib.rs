@@ -11,6 +11,7 @@ pub mod goods;
 mod ground;
 mod haul;
 mod history;
+pub mod joins;
 pub mod layout;
 mod links;
 mod loot;

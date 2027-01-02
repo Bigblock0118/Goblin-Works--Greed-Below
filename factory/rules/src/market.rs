@@ -3,7 +3,7 @@
 //! To add a good or change a price, change `OFFERS` or `SUPPLIES`. Nothing else knows them.
 use crate::{
     commands::{Outcome, ensure, refuse},
-    goods::{FITTINGS, IRON, MECHANISMS, PLANKS, STEEL, in_chest},
+    goods::{FITTINGS, FRAMES, IRON, MECHANISMS, PLANKS, STEEL, in_chest},
     orders::STEADY,
     parts::Kind,
     recipes::cargo_iron_equiv,
@@ -30,7 +30,7 @@ const fn offer(buyer: i64, good: &'static str, cargo: i64, coin: i64) -> Offer {
     Offer { buyer, good, cargo, coin }
 }
 
-pub const OFFERS: [Offer; 10] = [
+pub const OFFERS: [Offer; 11] = [
     offer(MARTA, "iron", IRON, 4),
     offer(MARTA, "steel", STEEL, 12),
     offer(BARON, "planks", PLANKS, 2),
@@ -41,6 +41,7 @@ pub const OFFERS: [Offer; 10] = [
     offer(DORRIN, "silver", 7, 10),
     offer(BARON, "brick", -1, 3),
     offer(DORRIN, "brass", -1, 4),
+    offer(BARON, "frames", FRAMES, 9),
 ];
 
 /// What coin buys: the good, how many, and the price. All of it can be found or made without coin.
@@ -88,6 +89,7 @@ impl World {
             "planks" => 0,
             "fittings" => self.fittings_left(),
             "mechanisms" => self.mechanisms_left(),
+            "frames" => self.frames_left(),
             "flint" => self.flint_left(),
             _ => self.stock_mat(good),
         }

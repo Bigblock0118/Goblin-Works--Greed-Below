@@ -12,6 +12,7 @@ const GoblinSocial := preload("res://goblin_social.gd")
 const CrewMind := preload("res://crew_mind.gd")
 const RailsView := preload("res://rails_view.gd")
 const BeltView := preload("res://belt_view.gd")
+const BenchView := preload("res://bench_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
 const NEAR_SITE := 36.0  # Metres from the middle of a site within which it has to be there at once.
 const FREED_A_TICK := 6
@@ -1775,6 +1776,11 @@ func _process(delta: float) -> void:
 			RailsView.roll(id, nodes[id], world)
 		elif spec.k == "hauler":
 			HaulerView.roll(id, nodes[id], world, delta)
+		if MachineHands.POSTS.has(spec.k):
+			MachineHands.step(nodes[id], id, spec.k, str(world.machine_state(id)), eye(), delta)
+		if spec.k == "joining_bench" and nodes[id].global_position.distance_to(eye()) < BenchView.SEEN:
+			for each: Array in BenchView.goods(world.bench(id), world.state(id), str(world.machine_state(id)) == "Powered"):
+				_lay(Models.cargo(Cargo.model(each[0])), world.pose(id) * (each[1] as Transform3D))
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and spec.k != "flap_gate" and not world.part(spec.to).is_empty():

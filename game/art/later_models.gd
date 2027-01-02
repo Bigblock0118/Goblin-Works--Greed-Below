@@ -25,7 +25,7 @@ const SPOUT := Vector3(0, 0.34, 0)
 
 
 static func draws(kind: String) -> bool:
-	return kind in ["anvil", "sawmill", "trip_hammer", "steam_engine", "cam_hammer", "crushing_rollers", "pump", "bellows", "blast_furnace", "runic_relay", "windmill", "hopper", "miner"]
+	return kind in ["anvil", "sawmill", "trip_hammer", "joining_bench", "steam_engine", "cam_hammer", "crushing_rollers", "pump", "bellows", "blast_furnace", "runic_relay", "windmill", "hopper", "miner"]
 
 
 ## The whole machine at rest, as it is shown before it is placed.
@@ -47,6 +47,7 @@ static func still(kit: Worn, kind: String, size: Vector3) -> void:
 		"anvil": _anvil(kit, size)
 		"sawmill": _sawmill(kit, size)
 		"trip_hammer": _trip_hammer(kit, size)
+		"joining_bench": _joining_bench(kit, size)
 		"steam_engine": _steam_engine(kit, size)
 		"cam_hammer": _cam_hammer(kit, size)
 		"crushing_rollers": _crushing_rollers(kit, size)
@@ -259,6 +260,60 @@ static func _drum(kit: Worn) -> void:
 	kit.grease = 0.5
 	kit.pipe(Vector3(0, 0, -0.46), Vector3(0, 0, 0.46), 0.04, "iron_bar", 12)
 	kit.grease = 0.0
+
+
+## A goblin stands on the duckboard at the back (machine_hands.gd) and nails things together on the block
+## in the middle. What it takes comes in over the two trays, and what it makes goes down the red lip.
+static func _joining_bench(kit: Worn, size: Vector3) -> void:
+	var low := -size.y * 0.5
+	for x: float in [-0.74, 0.74]:
+		_sill(kit, Vector3(x, low + 0.06, -0.7), Vector3(x, low + 0.06, 0.7), 0.13, 0.11)
+		for z: float in [0.04, 0.6]:
+			_post(kit, Vector3(x, low + 0.1, z), Vector3(x, -0.03, z), 0.11)
+		kit.bar(Vector3(x, low + 0.15, 0.1), Vector3(x, -0.08, 0.54), 0.06, 0.06, X, "oak_beam", 0.005, "oak_end")
+	kit.bar(Vector3(-0.78, low + 0.2, 0.32), Vector3(0.78, low + 0.2, 0.32), 0.1, 0.09, Y, "oak_beam", 0.007, "oak_end")
+	# Thick boards, worn in the middle and not quite the same length.
+	for i in 4:
+		kit.bar(Vector3(-0.87 - kit._luck.randf_range(0.0, 0.025), 0.01, 0.065 + i * 0.172), Vector3(0.87 + kit._luck.randf_range(0.0, 0.025), 0.01, 0.065 + i * 0.172), 0.166, 0.075, Y, "oak_beam", 0.006, "oak_end")
+	for x: float in [-0.74, 0.74]:
+		kit.strap(Vector3(x, 0.052, 0.0), Vector3(x, 0.052, 0.66), 0.05, Y, 4)
+	# The duckboard it stands on.
+	for i in 3:
+		kit.bar(Vector3(-0.7, low + 0.03, -0.56 + i * 0.2), Vector3(0.7, low + 0.03, -0.56 + i * 0.2), 0.17, 0.045, Y, "oak_board", 0.005, "oak_end")
+	# A tray at each end, open at the top, with iron corners.
+	for side: float in [-1.0, 1.0]:
+		var middle := Vector3(side * 0.62, 0.06, 0.33)
+		kit.bar(middle + Vector3(-0.23, 0.035, 0), middle + Vector3(0.23, 0.035, 0), 0.6, 0.03, Y, "oak_board", 0.003, "oak_end")
+		for z: float in [-0.3, 0.3]:
+			for row in 2:
+				kit.bar(middle + Vector3(-0.25, 0.07 + row * 0.085, z), middle + Vector3(0.25, 0.07 + row * 0.085, z), 0.026, 0.08, Y, "oak_board", 0.004, "oak_end")
+			for x: float in [-0.235, 0.235]:
+				kit.bar(middle + Vector3(x, 0.02, z + signf(z) * 0.016), middle + Vector3(x, 0.2, z + signf(z) * 0.016), 0.05, 0.01, Z * signf(z), "iron_bar", 0.0)
+				kit.rivet(middle + Vector3(x, 0.15, z + signf(z) * 0.02), Z * signf(z), "iron_bar", 0.011)
+		for x: float in [-0.24, 0.24]:
+			kit.bar(middle + Vector3(x, 0.07, -0.3), middle + Vector3(x, 0.07, 0.3), 0.026, 0.08, Y, "oak_board", 0.004, "oak_end")
+	# The block it works on, with pegs that hold the rails square.
+	kit.bar(Vector3(-0.25, 0.073, 0.3), Vector3(0.25, 0.073, 0.3), 0.4, 0.055, Y, "oak_end", 0.004, "oak_end")
+	for x: float in [-0.235, 0.235]:
+		for z: float in [0.13, 0.47]:
+			kit.turned(Vector3(x, 0.09, z), Y, [Vector2(0, 0.018), Vector2(0.05, 0.016), Vector2(0.055, 0.01), Vector2(0.055, 0)], "iron_bar", 10)
+	# The way out, painted red like the mouth of everything that lets goods go.
+	var top := Vector3(0, 0.03, 0.55)
+	var lip := Vector3(0, -0.07, 0.755)
+	kit.bar(top, lip, 0.46, 0.022, Y, "iron_plate", 0.001)
+	for side: float in [-1.0, 1.0]:
+		kit.bar(top + X * side * 0.24 + Y * 0.03, lip + X * side * 0.24 + Y * 0.03, 0.03, 0.1, Y, "goblin_red_wood", 0.003)
+	kit.bar(lip + Vector3(-0.255, -0.01, 0), lip + Vector3(0.255, -0.01, 0), 0.03, 0.04, Y, "goblin_red_wood", 0.002)
+	# What a joiner keeps in reach: a saw hung on the front, and a pot of nails.
+	kit.bar(Vector3(-0.62, -0.16, 0.668), Vector3(-0.3, -0.19, 0.668), 0.07, 0.006, Y, "iron_ingot", 0.0, "", 0.5)
+	kit.bar(Vector3(-0.72, -0.15, 0.668), Vector3(-0.62, -0.16, 0.668), 0.03, 0.075, Y, "oak_board", 0.003, "oak_end")
+	kit.turned(Vector3(0.31, 0.048, 0.1), Y, [Vector2(0, 0), Vector2(0, 0.045), Vector2(0.08, 0.052), Vector2(0.08, 0.044), Vector2(0.05, 0.04), Vector2(0.05, 0)], "iron_plate", 14, 0.002)
+	for i in 7:
+		var way := Basis(Y, i * 2.4) * Vector3(0.02, 0, 0)
+		kit.pipe(Vector3(0.31, 0.09, 0.1) + way, Vector3(0.31, 0.155, 0.1) + way * 2.0, 0.004, "iron_bar", 5)
+	# Shavings and sawn ends under it.
+	for i in 8:
+		kit.stone(Vector3(kit._luck.randf_range(-0.55, 0.55), low + 0.03, kit._luck.randf_range(0.1, 0.6)), Vector3(0.05, 0.025, 0.035), "oak_end", 0.8, 0.1, Basis(Y, i * 1.7), 2)
 
 
 static func _bellows(kit: Worn, size: Vector3) -> void:

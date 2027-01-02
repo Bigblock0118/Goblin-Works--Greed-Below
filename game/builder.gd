@@ -1348,6 +1348,8 @@ func aim_text() -> String:
 	elif spec.k == "trip_hammer":
 		keys.append("E   load 1 ingot (%d/4)" % int(world.state(aimed_id).get("in", 0)))
 		keys.append("T   mode (%s)" % ("Mechanisms" if int(world.state(aimed_id).get("goal", 0)) != 0 else "Fittings x3"))
+	elif spec.k == "joining_bench":
+		keys.append(Cargo.bench_key(world, aimed_id))
 	elif spec.k == "water_pipe":
 		keys.append("E   caulk leaky joint (Marsh Slime)" if int(spec.get("tier", 0)) == 0 else "Sealed pipe (%d PSI)" % int(world.state(aimed_id).get("out", 0)))
 	elif spec.k == "steam_engine":
@@ -2305,6 +2307,9 @@ func press(code: Key, ctrl := false) -> void:
 				_do({"c": "feed", "id": aimed_id}, "Loaded 1 timber.")
 			elif world.part(aimed_id).get("k", "") == "trip_hammer":
 				_do({"c": "feed", "id": aimed_id}, "Loaded 1 iron ingot.")
+			elif world.part(aimed_id).get("k", "") == "joining_bench":
+				var wants := int(world.bench(aimed_id).wants)
+				_do({"c": "feed", "id": aimed_id}, "Put in 1 %s." % str(Cargo.NAMES.get(wants, "item")).trim_suffix("s"))
 			elif world.part(aimed_id).get("k", "") == "water_pipe":
 				_do({"c": "feed", "id": aimed_id}, "Caulked leaky pipe joint with Marsh Slime!")
 			elif world.part(aimed_id).get("k", "") == "steam_engine":
@@ -2450,7 +2455,7 @@ func _handle_worker_assign_target(target_id: int) -> void:
 	elif tk == "lever":
 		_do({"c": "assign_worker", "worker": assign_worker_id, "role": 4, "src": 0, "dst": target_id}, "Assigned Watchman!")
 		assign_worker_id = 0
-	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "bin", "hopper", "chest", "chute", "slat_belt"]:
+	elif tk in ["kiln", "miner", "smelter", "blast_furnace", "sawmill", "trip_hammer", "joining_bench", "bin", "hopper", "chest", "chute", "slat_belt"]:
 		assign_src_id = target_id
 		message = "Porter source set (%s). Press E on destination machine!" % Hud.title(tk)
 	else:

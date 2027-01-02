@@ -3,12 +3,12 @@ extends RefCounted
 ## The numbers are the ones in factory/rules/src/goods.rs.
 
 const MODELS := {0: "iron_ore", 1: "quarry_rock", 2: "iron_ingot", 3: "copper_ore", 4: "copper_ingot", 5: "steel_ingot", 6: "silver_ore", 7: "silver_ingot", 8: "charcoal", 9: "coal_seam", 10: "limestone",
-	11: "timber", 12: "fittings", 13: "mechanisms", 14: "planks"}
-const NAMES := {0: "iron ore", 1: "crushed ore", 2: "iron ingot", 3: "copper ore", 4: "copper ingot", 5: "steel ingot", 6: "silver ore", 7: "silver ingot", 8: "charcoal", 9: "coal", 10: "limestone", 11: "timber"}
+	11: "timber", 12: "fittings", 13: "mechanisms", 14: "planks", 15: "frame"}
+const NAMES := {0: "iron ore", 1: "crushed ore", 2: "iron ingot", 3: "copper ore", 4: "copper ingot", 5: "steel ingot", 6: "silver ore", 7: "silver ingot", 8: "charcoal", 9: "coal", 10: "limestone", 11: "timber", 12: "iron fittings", 13: "mechanism", 14: "planks", 15: "braced frame"}
 ## Where the shared stock keeps what a player can load by hand.
 const STOCK := {0: "raw_ore", 2: "iron", 8: "charcoal", 9: "coal", 10: "limestone"}
 ## These fill the shared stock until a player gives them somewhere else to put things.
-const MAKERS := {"kiln": "charcoal", "sawmill": "planks", "trip_hammer": "what it forges"}
+const MAKERS := {"kiln": "charcoal", "sawmill": "planks", "trip_hammer": "what it forges", "joining_bench": "what it joins"}
 
 
 static func model(cargo: int) -> String:
@@ -26,6 +26,16 @@ static func load_key(world: Object, id: int) -> String:
 	if held >= most:
 		return "Input full (%d/%d)" % [held, most]
 	return "E   load 1 %s (%d/%d, you have %d)" % [NAMES[cargo], held, most, have]
+
+
+## The E line for a joining bench.
+static func bench_key(world: Object, id: int) -> String:
+	var bench: Dictionary = world.bench(id)
+	if int(bench.wants) >= 0:
+		return "E   put in 1 %s" % str(NAMES[bench.wants]).trim_suffix("s")
+	if bench.trays.all(func(tray: Array) -> bool: return tray[1] >= tray[2]):
+		return "Both trays are full"
+	return ""
 
 
 static func loaded(world: Object, id: int) -> String:
@@ -48,7 +58,13 @@ static func lines(world: Object, id: int) -> Array[String]:
 				beside.append("%d %s" % [int(hold[i]), ["charcoal", "coal", "limestone"][i]])
 		if not beside.is_empty():
 			out.append("Beside it: %s. It uses this before your stock" % ", ".join(beside))
-	elif MAKERS.has(spec.k) and spec.to == 0:
+	elif spec.k == "joining_bench":
+		var bench: Dictionary = world.bench(id)
+		var trays: Array[String] = []
+		for tray: Array in bench.trays:
+			trays.append("%s %d/%d" % [NAMES[tray[0]], tray[1], tray[2]])
+		out.append("Joins %s into a %s. In the trays: %s" % [" and ".join(bench.trays.map(func(t: Array) -> String: return NAMES[t[0]])), NAMES[bench.makes], ", ".join(trays)])
+	if MAKERS.has(spec.k) and spec.to == 0:
 		out.append("Puts %s in your stock. Press L to send it somewhere by belt instead" % MAKERS[spec.k])
 	return out
 

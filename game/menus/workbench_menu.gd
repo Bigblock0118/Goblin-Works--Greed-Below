@@ -20,7 +20,7 @@ const PICTURES := {
 	"skillet": "tool_skillet", "spring_boot": "tool_boot", "steam_kettle": "tool_kettle", "slime_jar": "tool_jar", "blasting_keg": "tool_keg",
 	"hemp_rope": "rope", "rope_bundle": "rope", "iron_fittings": "fittings", "iron_mechanism": "mechanisms", "woven_canvas": "canvas",
 	"cut_stone": "cut_stone", "furnace_brick": "brick", "smelt_copper": "copper_ingot", "alloy_brass": "brass", "braided_cable": "cable",
-	"cut_runic_crystal": "crystal", "smelt_silver": "silver_ingot",
+	"cut_runic_crystal": "crystal", "smelt_silver": "silver_ingot", "braced_frame": "frame",
 }
 ## What a tool or a piece of gear is good for. Materials say so themselves, in guide.gd.
 const GOOD_FOR := {
@@ -39,7 +39,7 @@ const GOOD_FOR := {
 const TOOL_KEYS := ["pick", "axe", "shovel", "mallet", "wrench", ""]
 const STATION_NAMES := {"pocket": "by hand", "workbench": "at a Field Workbench", "anvil": "at a Blacksmith Anvil"}
 
-const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "sawmill", "trip_hammer"]
+const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "sawmill", "trip_hammer", "joining_bench"]
 
 const SKETCHBOOK := [
 	"Charcoal: press E on a kiln to load timber. It gives 2 charcoal every 8 seconds.",
@@ -336,7 +336,7 @@ func _recipe_cost(rec: Dictionary) -> Dictionary:
 func _picture(id: String) -> Texture2D:
 	if builder == null or not "hud" in builder or builder.hud == null:
 		return null
-	id = {"copper": "copper_ingot", "silver": "silver_ingot", "steel": "steel_ingot", "braided_cable": "cable"}.get(id, id)
+	id = {"copper": "copper_ingot", "silver": "silver_ingot", "steel": "steel_ingot", "braided_cable": "cable", "frames": "frame"}.get(id, id)
 	return builder.hud.pictures().get(id)
 
 
@@ -461,7 +461,7 @@ func _build_ui() -> void:
 		var group := 2 if rec.category == "components" else 0 if rec.tool_key in TOOL_KEYS and rec.id in GOOD_FOR and not rec.id in ["slime_jar", "blasting_keg"] else 1
 		var about: String = GOOD_FOR.get(rec.id, "")
 		if about == "":
-			var makes: String = {"hemp_rope": "rope", "rope_bundle": "rope", "iron_fittings": "fittings", "iron_mechanism": "mechanisms", "woven_canvas": "canvas", "alloy_brass": "brass", "smelt_copper": "copper"}.get(rec.id, "")
+			var makes: String = {"hemp_rope": "rope", "rope_bundle": "rope", "iron_fittings": "fittings", "iron_mechanism": "mechanisms", "woven_canvas": "canvas", "alloy_brass": "brass", "smelt_copper": "copper", "braced_frame": "frames"}.get(rec.id, "")
 			if makes != "":
 				about = "\n".join(Array(Guide.about(makes, recipes).split("\n")).slice(1, 2))
 		var names := _recipe_cost(rec).keys().map(func(id: String) -> String: return Guide.SOURCES[id][0])

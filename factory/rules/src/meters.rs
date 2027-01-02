@@ -107,7 +107,7 @@ pub(crate) fn batch(kind: Kind, state: &State) -> i64 {
 fn makes(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Miner | Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::BlastFurnace
+        Kind::Miner | Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::BlastFurnace | Kind::JoiningBench
     ) || recipes::machine_recipe(kind).is_some()
 }
 
@@ -170,6 +170,7 @@ impl World {
             Kind::Kiln => (8.0, 1.0),
             Kind::Sawmill => (5.0, turns),
             Kind::TripHammer => (6.0, turns),
+            Kind::JoiningBench => (crate::joins::join(self.state_at(at)).seconds, self.hustle()),
             Kind::BlastFurnace if self.state_at(at).goal == 1 => (6.0, 1.0),
             Kind::BlastFurnace => (if self.has_bellows(at) { 5.0 } else { 10.0 }, 1.0),
             _ => {

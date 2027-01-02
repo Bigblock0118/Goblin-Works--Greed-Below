@@ -36,6 +36,7 @@ pub struct PartCost {
     pub rope: i64,
     pub fittings: i64,
     pub mechanisms: i64,
+    pub frames: i64,
 }
 
 impl PartCost {
@@ -46,6 +47,7 @@ impl PartCost {
             rope: self.rope + other.rope,
             fittings: self.fittings + other.fittings,
             mechanisms: self.mechanisms + other.mechanisms,
+            frames: self.frames + other.frames,
         }
     }
 
@@ -56,6 +58,7 @@ impl PartCost {
             rope: self.rope - other.rope,
             fittings: self.fittings - other.fittings,
             mechanisms: self.mechanisms - other.mechanisms,
+            frames: self.frames - other.frames,
         }
     }
 }
@@ -97,6 +100,8 @@ pub enum Kind {
     Anvil,
     Sawmill,
     TripHammer,
+    /// Puts two goods together. See `joins`.
+    JoiningBench,
     Ladder,
     Stairs,
     Guardrail,
@@ -138,10 +143,10 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 55] = [
+    pub const ALL: [Kind; 56] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
-        Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
+        Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer, JoiningBench,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
         RunicRelay, Rail, Cart, Dock, Hauler, FlapGate,
@@ -184,6 +189,7 @@ impl Kind {
             Anvil => "anvil",
             Sawmill => "sawmill",
             TripHammer => "trip_hammer",
+            JoiningBench => "joining_bench",
             Ladder => "ladder",
             Stairs => "stairs",
             Guardrail => "guardrail",
@@ -228,6 +234,7 @@ impl Kind {
             Anvil => "blacksmith anvil",
             Sawmill => "water sawmill",
             TripHammer => "trip-hammer forge",
+            JoiningBench => "joining bench",
             Ladder => "wooden ladder",
             Stairs => "catwalk stairs",
             Guardrail => "wooden guardrail",
@@ -287,6 +294,7 @@ impl Kind {
             Anvil => vec3(1.0, 0.9, 0.7),
             Sawmill => vec3(1.6, 1.1, 1.2),
             TripHammer => vec3(1.4, 1.3, 1.0),
+            JoiningBench => vec3(1.8, 1.1, 1.5),
             Ladder => vec3(0.75, 2.5, 0.22),
             Stairs => vec3(1.4, 1.5, 2.0),
             Guardrail => vec3(2.0, 0.95, 0.16),
@@ -352,7 +360,7 @@ impl Kind {
             Torch | PostLantern | WorkLamp | Hopper | Tipper | FlapGate => 1,
             Workbench => 3,
             Kiln | Anvil => 2,
-            Sawmill | TripHammer => 4,
+            Sawmill | TripHammer | JoiningBench => 4,
             _ => 0,
         }
     }
@@ -389,6 +397,7 @@ impl Kind {
             Miner => PartCost { timber: 3, fittings: 2, mechanisms: 2, ..PartCost::default() },
             Sawmill => PartCost { timber: 4, fittings: 2, mechanisms: 1, ..PartCost::default() },
             TripHammer => PartCost { timber: 4, flint: 4, fittings: 2, mechanisms: 2, ..PartCost::default() },
+            JoiningBench => PartCost { timber: 5, fittings: 3, ..PartCost::default() },
             Ladder => PartCost { timber: self.cost(len, wid).max(1), rope: 1, ..PartCost::default() },
             Stairs => PartCost { timber: 2, ..PartCost::default() },
             Guardrail => PartCost { timber: self.cost(len, wid).max(1), ..PartCost::default() },
@@ -419,8 +428,9 @@ impl Kind {
                 PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
             }
             Rail => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
-            Hauler => PartCost { timber: 6, fittings: 4, mechanisms: 1, ..PartCost::default() },
-            Cart | Dock => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
+            Hauler => PartCost { timber: 2, frames: 2, mechanisms: 1, ..PartCost::default() },
+            Cart => PartCost { timber: 1, frames: 1, ..PartCost::default() },
+            Dock => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
         }
     }
 
@@ -432,7 +442,8 @@ impl Kind {
             | SoupCauldron | FlapGate => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
             Winch | Sheave | Ram | Tipper | Pump | WaterPipe => 2,
-            Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows => 3,
+            Gear | Bevel | Shaft | Joint | TripHammer | JoiningBench | CamHammer | CrushingRollers
+            | Bellows => 3,
             Miner => 4,
             Lever | Trip | Governor | Linkage | Timer => 5,
             SteamEngine => 6,
@@ -454,8 +465,10 @@ impl Kind {
             Timer => (3.0, 1.0, 60.0, 1.0),
             Dock => (5.0, 1.0, 60.0, 1.0),
             RunicRelay => (1.0, 1.0, 8.0, 1.0),
-            // See `flap`. The last one sorts out planks.
-            FlapGate => (crate::flap::SHARE, crate::flap::SHARE, 16.0, 1.0),
+            // See `flap`. From `SORT` up there is one for each cargo.
+            FlapGate => {
+                (crate::flap::SHARE, crate::flap::SHARE, (crate::flap::SORT + crate::goods::LAST) as f64, 1.0)
+            }
             _ => return None,
         };
         Some(Setting { default, min, max, step })
@@ -494,6 +507,7 @@ impl Kind {
                 TripHammer,
                 Kiln,
                 Sawmill,
+                JoiningBench,
                 SteamEngine,
                 FlapGate,
             ],
@@ -517,12 +531,14 @@ impl Kind {
                 TripHammer,
                 Kiln,
                 Sawmill,
+                JoiningBench,
                 SteamEngine,
                 FlapGate,
             ],
             Kiln => &[Smelter, BlastFurnace, SteamEngine, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
-            Sawmill => &[Kiln, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
-            TripHammer => &[Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            Sawmill => &[Kiln, JoiningBench, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            TripHammer => &[JoiningBench, Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            JoiningBench => &[Chest, Bin, Hopper, Chute, SlatBelt, FlapGate],
             _ => &[],
         }
     }
@@ -579,6 +595,7 @@ impl Kind {
                 | SlatBelt
                 | Sawmill
                 | TripHammer
+                | JoiningBench
                 | Kiln
                 | Pump
                 | CamHammer
@@ -656,7 +673,7 @@ impl Kind {
             Pump => (8.0, 50.0, 0.5),
             Bellows => (8.0, 50.0, 0.6),
             Winch => (5.0, 60.0, 1.0),
-            Ram | Hinge | Smelter | BlastFurnace | Kiln => (10.0, 40.0, 0.5),
+            Ram | Hinge | Smelter | BlastFurnace | Kiln | JoiningBench => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
             _ => return None,
         };
@@ -928,6 +945,7 @@ impl Status {
                 | "sawing planks"
                 | "forging fittings"
                 | "forging mechanism"
+                | "joining"
                 | "bubbling hot soup"
                 | "pumping water"
                 | "pressurized (slime-caulked)"

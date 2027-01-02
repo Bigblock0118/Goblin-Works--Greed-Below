@@ -1,6 +1,7 @@
 //! What belts, bins, carts and porters carry, and the fuel that furnaces keep beside their ore.
 //! Every item is in one place: on a belt, in a machine, in a porter's hands, or in the shared stock.
 use crate::flap;
+use crate::joins;
 use crate::parts::{Id, Kind, Part, State};
 use crate::recipes;
 use crate::wiring::Node;
@@ -16,10 +17,14 @@ pub const FITTINGS: i64 = 12;
 pub const MECHANISMS: i64 = 13;
 /// Sawn timber. A kiln burns it, but a sawmill won't saw it twice.
 pub const PLANKS: i64 = 14;
+/// Planks and fittings put together on a joining bench.
+pub const FRAMES: i64 = 15;
+/// The highest cargo number there is.
+pub const LAST: i64 = FRAMES;
 
 /// How much charcoal and coal together, and how much limestone, a furnace keeps by it.
 const FURNACE_KEEPS: i64 = 4;
-/// How many finished items a kiln, sawmill or forge keeps before it stops.
+/// How many finished items a kiln, sawmill, forge or bench keeps before it stops.
 const SHELF: i64 = 6;
 
 /// What players read on a bin.
@@ -39,6 +44,7 @@ pub fn plural(cargo: i64) -> &'static str {
         FITTINGS => "fittings",
         MECHANISMS => "mechanisms",
         PLANKS => "planks",
+        FRAMES => "braced frames",
         _ => "ore",
     }
 }
@@ -60,7 +66,7 @@ fn shelf(kind: Kind, cargo: i64) -> Option<usize> {
 
 /// These make things that go into the shared stock, unless something takes them away.
 fn stocks(kind: Kind) -> bool {
-    matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::TripHammer)
+    matches!(kind, Kind::Kiln | Kind::Sawmill | Kind::TripHammer | Kind::JoiningBench)
 }
 
 /// What a chest holds. Old saves don't say, and those could only hold ingots.
@@ -86,6 +92,7 @@ impl Stock {
             TIMBER | PLANKS => &mut self.wood,
             FITTINGS => &mut self.fittings,
             MECHANISMS => &mut self.mechanisms,
+            FRAMES => &mut self.frames,
             _ => return,
         } += count;
     }
@@ -126,6 +133,7 @@ pub(crate) fn has_room(part: &Part, state: &State, cargo: i64) -> bool {
             cargo >= IRON && (held == 0 || in_chest(state) == cargo) && held < part.set as i64
         }
         Kind::TripHammer => cargo == IRON && held < 4,
+        Kind::JoiningBench => joins::has_room(state, cargo),
         Kind::Kiln => matches!(cargo, TIMBER | PLANKS) && held < 4,
         Kind::Sawmill => cargo == TIMBER && held < 6,
         Kind::SteamEngine => matches!(cargo, CHARCOAL | COAL) && held < 4,
@@ -140,6 +148,12 @@ pub(crate) fn has_room(part: &Part, state: &State, cargo: i64) -> bool {
 pub(crate) fn put_in(kind: Kind, state: &mut State, cargo: i64) {
     if let Some(shelf) = shelf(kind, cargo) {
         state.hold[shelf] += 1;
+        return;
+    }
+    if kind == Kind::JoiningBench {
+        if let Some(side) = joins::tray(state, cargo) {
+            state.hold[side] += 1;
+        }
         return;
     }
     if kind == Kind::SteamEngine {
@@ -159,25 +173,46 @@ pub(crate) fn put_in(kind: Kind, state: &mut State, cargo: i64) {
 }
 
 impl World {
+    /// True if the crew has one of these that isn't part of something they built.
+    pub(crate) fn have(&self, cargo: i64) -> bool {
+        let stock = &self.save.stock;
+        let left = match cargo {
+            TIMBER | PLANKS => self.timber_left(),
+            0 => stock.raw_ore,
+            IRON => stock.iron,
+            CHARCOAL => stock.charcoal,
+            COAL => stock.coal,
+            LIMESTONE => stock.limestone,
+            FITTINGS => self.fittings_left(),
+            MECHANISMS => self.mechanisms_left(),
+            FRAMES => self.frames_left(),
+            _ => 0,
+        };
+        left >= 1
+    }
+
     /// Takes one item out of the shared stock to load by hand. False if there is none.
     fn fetch(&mut self, cargo: i64) -> bool {
-        if matches!(cargo, TIMBER | PLANKS) {
-            let any = self.timber_left() >= 1;
-            self.save.stock.timber_spent += i64::from(any);
-            return any;
+        if !self.have(cargo) {
+            return false;
         }
         let stock = &mut self.save.stock;
-        let pile = match cargo {
+        if matches!(cargo, TIMBER | PLANKS) {
+            stock.timber_spent += 1;
+            return true;
+        }
+        *match cargo {
             0 => &mut stock.raw_ore,
             IRON => &mut stock.iron,
             CHARCOAL => &mut stock.charcoal,
             COAL => &mut stock.coal,
             LIMESTONE => &mut stock.limestone,
+            FITTINGS => &mut stock.fittings,
+            MECHANISMS => &mut stock.mechanisms,
+            FRAMES => &mut stock.frames,
             _ => return false,
-        };
-        let any = *pile >= 1;
-        *pile -= i64::from(any);
-        any
+        } -= 1;
+        true
     }
 
     /// What a machine passes on.
@@ -189,6 +224,7 @@ impl World {
             Kind::Kiln => CHARCOAL,
             Kind::Sawmill => PLANKS,
             Kind::TripHammer => if state.goal == 1 { MECHANISMS } else { FITTINGS },
+            Kind::JoiningBench => joins::join(state).makes,
             Kind::Chest => in_chest(state),
             kind if flap::mixes(kind) => state.kind_of(0),
             // A miner notes what its seam gives.
@@ -215,19 +251,19 @@ impl World {
         self.wiring.nodes[at].to.is_some() || self.save.workers.iter().any(|w| w.role == 2 && w.src == id)
     }
 
-    /// True if a kiln, sawmill or forge has room for one more job's worth.
+    /// True if a kiln, sawmill, forge or bench has room for one more job's worth.
     pub(crate) fn has_shelf(&self, at: usize) -> bool {
         let batch = crate::meters::batch(self.part_at(at).kind, self.state_at(at));
         !self.keeps_output(at) || self.state_at(at).output + batch <= SHELF
     }
 
-    /// Where a finished job of a kiln, sawmill or forge goes.
+    /// Where a finished job of a kiln, sawmill, forge or bench goes.
     pub(crate) fn shelve(&mut self, at: usize) {
         self.state_mut(at).output += crate::meters::batch(self.part_at(at).kind, self.state_at(at));
         self.clear_shelf(at);
     }
 
-    /// Empties the shelf of a kiln, sawmill or forge into the shared stock if nothing else will.
+    /// Empties the shelf of a kiln, sawmill, forge or bench into the shared stock if nothing else will.
     pub(crate) fn clear_shelf(&mut self, at: usize) {
         if stocks(self.part_at(at).kind) && self.state_at(at).output > 0 && !self.keeps_output(at) {
             let cargo = self.out_cargo(at);
@@ -292,6 +328,7 @@ impl World {
             match self.part_at(at).kind {
                 Kind::Kiln | Kind::Sawmill => return TIMBER,
                 Kind::TripHammer => return IRON,
+                Kind::JoiningBench => return self.bench_wants(at).unwrap_or(0),
                 Kind::BlastFurnace if self.state_at(at).goal == 1 => {
                     return if hold[2] < hold[1] { LIMESTONE } else { COAL };
                 }
@@ -333,6 +370,10 @@ impl World {
             _ if flap::mixes(kind) => goods = state.mixture().map(|cargo| (cargo, 1)).collect(),
             Kind::Kiln | Kind::Sawmill => goods.extend([(TIMBER, state.input), (out, state.output)]),
             Kind::TripHammer => goods.push((out, state.output)),
+            Kind::JoiningBench => {
+                goods.push((out, state.output));
+                goods.extend(joins::in_trays(state));
+            }
             Kind::Miner => goods.push((out, state.output)),
             Kind::SteamEngine => goods = vec![(CHARCOAL, state.input)],
             Kind::Smelter | Kind::BlastFurnace => {

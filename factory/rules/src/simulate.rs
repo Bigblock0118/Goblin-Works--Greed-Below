@@ -531,6 +531,7 @@ impl World {
                     Status::Says(if make_mech { "forging mechanism" } else { "forging fittings" })
                 }
             }
+            Kind::JoiningBench => self.work_bench(at, delta),
             Kind::Cart => match self.wiring.nodes[at].driver {
                 Some(driver) => self.state_at(driver).status.clone(),
                 None => Status::Says("not on a track"),
@@ -716,7 +717,7 @@ impl World {
     }
 
     /// Spends time on a machine's current job. True when it finishes, which counts as made.
-    fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
+    pub(crate) fn job_done(&mut self, at: usize, delta: f64, length: f64) -> bool {
         let batch = crate::meters::batch(self.part_at(at).kind, self.state_at(at));
         let state = self.state_mut(at);
         state.job += delta;
@@ -770,6 +771,9 @@ impl World {
         }
         let pace = self.runs_at(at).abs();
         if pace == 0.0 {
+            if self.part_at(at).kind == Kind::JoiningBench && self.state_at(at).status.canonical() == "Powered" {
+                return; // Its goblin works on until the shelf is full.
+            }
             let why = self.out_of_range(at).unwrap_or(Status::Says("conveyor is not turning"));
             self.state_mut(at).status = why;
             return;
@@ -902,12 +906,15 @@ impl World {
         moved.into_iter().map(|(_, arrived)| arrived).collect()
     }
 
+    pub(crate) fn soup_is_on(&self) -> bool {
+        self.save.machines.iter().any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0)
+    }
+
     fn step_workers(&mut self, delta: f64) {
         if self.save.workers.is_empty() {
             return;
         }
-        let soup_active =
-            self.save.machines.iter().any(|m| m.part.kind == Kind::SoupCauldron && m.state.job > 0.0);
+        let soup_active = self.soup_is_on();
         let pace = if soup_active { 1.25 } else { 0.75 };
         let lights: Vec<Vec3> = self
             .save

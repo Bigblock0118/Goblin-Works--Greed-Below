@@ -54,7 +54,7 @@ static func _machines(recipes: Array) -> String:
 				" and %d charcoal" % fuel if fuel > 0 else "", recipe.output_count, Cargo.NAMES[int(recipe.output_cargo)],
 				str(snappedf(recipe.seconds, 0.1)).trim_suffix(".0"), ", faster when turned faster" if recipe.rpm_scaled else ""])
 	var hud := load("res://hud.gd")
-	for kind: String in ["kiln", "sawmill", "trip_hammer", "smelter", "miner"]:
+	for kind: String in ["kiln", "sawmill", "trip_hammer", "joining_bench", "smelter", "miner"]:
 		out.append("\n%s. %s" % [_name(kind), hud.PARTS[kind][1]])
 	return "\n".join(out)
 

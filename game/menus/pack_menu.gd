@@ -14,7 +14,7 @@ const GOODS := [
 		["silk", "silk"], ["clay", "clay"], ["slime", "slime"], ["rock_oil", "rock_oil"]]],
 	["Ore and fuel", [["raw_ore", "ore"], ["charcoal", "charcoal"], ["coal", "coal"], ["limestone", "limestone"], ["copper_ore", "copper_ore"],
 		["silver_ore", "silver_ore"], ["raw_crystal", "raw_crystal"]]],
-	["Made by goblins", [["iron", "iron_ingot"], ["rope", "rope"], ["fittings", "fittings"], ["mechanisms", "mechanisms"], ["canvas", "canvas"],
+	["Made by goblins", [["iron", "iron_ingot"], ["rope", "rope"], ["fittings", "fittings"], ["mechanisms", "mechanisms"], ["frames", "frame"], ["canvas", "canvas"],
 		["torches", "torches"], ["brick", "brick"], ["cut_stone", "cut_stone"], ["copper", "copper_ingot"], ["brass", "brass"], ["steel", "steel_ingot"],
 		["silver", "silver_ingot"], ["crystal", "crystal"], ["braided_cable", "cable"], ["slag", "slag"]]],
 ]

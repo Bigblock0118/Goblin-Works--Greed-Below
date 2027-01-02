@@ -112,7 +112,7 @@ fn every_recipe_can_be_undone_and_redone() {
         let mut world = campaign();
         give(&mut world, |s| {
             s.ore -= 40;
-            (s.iron, s.steel) = (10, 10);
+            (s.iron, s.steel, s.fittings) = (10, 10, 10);
             (s.wood, s.sticks, s.flint, s.fiber, s.pitch, s.rope, s.canvas) = (50, 50, 50, 50, 50, 50, 50);
             (s.slime, s.clay, s.charcoal, s.copper_ore, s.copper, s.rock_oil) = (50, 50, 50, 50, 50, 50);
             (s.brass, s.coal, s.limestone, s.silk, s.raw_crystal, s.silver_ore) = (50, 50, 50, 50, 50, 50);

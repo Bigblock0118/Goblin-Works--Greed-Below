@@ -17,10 +17,10 @@ const LETTERS := {
 ## Who buys what nobody ordered, by the numbers in factory/rules/src/market.rs.
 const BUYERS := {
 	1: {"name": "Marta Spann", "wants": "Bridge builder. Pays best for ingots and steel."},
-	2: {"name": "The Baron of Nether Wick", "wants": "Gates and bars. Takes planks and brick, and is stingy with iron."},
+	2: {"name": "The Baron of Nether Wick", "wants": "Gates and bars. Takes planks, braced frames and brick, and is stingy with iron."},
 	3: {"name": "Dorrin Deepwright", "wants": "Dwarf. Small exact parts, and metals that aren't iron."},
 }
-const GOODS := {2: "ingots", 12: "fittings", 13: "mechanisms", 14: "planks"}
+const GOODS := {2: "ingots", 12: "fittings", 13: "mechanisms", 14: "planks", 15: "braced frames"}
 const STEADY := 1
 
 
