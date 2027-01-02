@@ -26,6 +26,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Haze:** [`mist.gdshader`](../game/art/mist.gdshader) lays thin blue air over far things and pale mist over low ground, from one setting for the whole valley. Clear materials such as water add it themselves with `haze.gdshaderinc`, so Godot's own fog stays off.
 - **Cliffs:** `land.gdshader` lays one scan of broken rock (`crags`) over every cliff, grey, with the finer `quarry_rock` scan as its grain. Up close its cracks have depth, except on Low.
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
+- **Forest floor and mud:** [`forest_floor.gd`](../game/art/forest_floor.gd) lets leaves fall under oaks and needles under pines, and gives each biome's roads their own mud color and wetness. Ground that was dug has no leaves. Low leaves the leaves and the mud scan out.
 - **Grass:** it grows in drifts, tall and lush in the middle, short and thin at the edges, with ferns, docks and seed heads between. Blades share the two patterns that tint the turf, so keep `grass.gdshader` and `land.gdshader` in step.
 - **Loose rock:** [`Rocks`](../game/art/rocks.gd) has six boulders to bump into and four small stones to strew, all in the stone of the cliffs. Rubble gathers by itself at the top and foot of every cliff.
 - **Worked rock:** only the quarry walls (`worked_zone` in `land.gdshader`) show what digging bares: warm and cold beds, broken ledges, crooked iron veins, rows of half drill holes, and damp by the falls. Iron stays dark rust, never orange, so that it can't be taken for a machine's warning colour.
@@ -58,6 +59,10 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 | `spider_silk` | Silk parts and webs |
 | `goblin_skin` | Goblins |
 | `rune_stone` | Magic industry |
+
+## Goods
+
+Every good is one model in [`items.gd`](../game/art/items.gd). The same mesh lies in scrap piles, rides on belts, is carried by goblins and is pictured in the HUD, so a new good is added there and nowhere else. Tell goods apart by shape first and color second. Keep each one within a third of a metre and a few hundred triangles. An endless seam is drawn as `Items.outcrop()`, a banded ledge, so nobody takes it for loose ore.
 
 ## Giving a new part its look
 

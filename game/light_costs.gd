@@ -82,6 +82,8 @@ func switches() -> Array:
 		["Grass and stones", func() -> void: hide.call(func(n: Node) -> bool: return n is MultiMeshInstance3D)],
 		["Water", func() -> void: hide.call(func(n: Node) -> bool: return n.layers == Water.LAYER)],
 		["Cracks with depth", func() -> void: Land.material().set_shader_parameter("crack_deep", 0.0)],
+		["Fallen leaves and needles", func() -> void: Land.material().set_shader_parameter("litter_on", false)],
+		["Scanned road mud", func() -> void: Land.material().set_shader_parameter("mud_on", false)],
 		["Roads in the ground", func() -> void: Land.material().set_shader_parameter("road_count", 0)],
 		["Plain grey land", func() -> void: _plain_land()],
 		["Everything solid hidden", func() -> void: hide.call(func(n: Node) -> bool: return n != light._mist)],

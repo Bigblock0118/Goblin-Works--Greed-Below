@@ -64,11 +64,15 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i, covered := Packe
 			var lush := Land.noise_at(at * 0.9 + Vector3(40, 0, 17)) + stand * 0.35
 			var tall := smoothstep(0.0, 0.38, lush)
 			var full := smoothstep(-0.5, 0.05, lush)
-			if luck < 0.62 * minf(thick, 1.0) * lerpf(0.45, 1.0, full):
+			# Little grows in the shade of trees, under their leaves.
+			var open := 1.0 - 0.85 * ForestFloor.at(at.x, at.z)
+			tall *= open
+			full *= open
+			if luck < 0.62 * minf(thick, 1.0) * lerpf(0.45, 1.0, full) * open:
 				_put(spots[Kind.TURF], at - middle, luck, 0.8 + full * 0.35, 0.65 + full * 0.5 + _hash(at * 9.0) * 0.25)
 			if thick > 1.0:  # More blades between those, for the High setting.
 				for more in 3:
-					if _hash(at * (5.0 + more)) < lerpf(0.3, 1.0, full):
+					if _hash(at * (5.0 + more)) < lerpf(0.3, 1.0, full) * open:
 						_put(spots[Kind.TURF], at - middle, _hash(at * (2.0 + more)), 0.75 + full * 0.3, 0.55 + full * 0.5)
 			for more in 2 if thick > 1.0 else 1:
 				if _hash(at * (11.0 + more)) < tall * 0.75 * minf(thick, 1.0):

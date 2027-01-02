@@ -66,7 +66,7 @@ pub const ALL: &[Material] = &[
     of("gravel", Scan("gravel"), 2.0, [0.35, 0.36, 0.365]),
     of("earth", Scan("earth"), 1.3, [0.47, 0.50, 0.53]),
     of("ore_ground", Scan("ore_ground"), 1.5, [0.62, 0.68, 0.71]),
-    of("iron_ore", Scan("quarry_rock"), 0.9, [0.85, 0.55, 0.44]),
+    of("iron_ore", Scan("quarry_rock"), 0.9, [0.68, 0.45, 0.37]),
     of("charcoal", Scan("quarry_rock"), 0.9, [0.29, 0.275, 0.26]),
     of("embers", Painted(embers), 0.5, PLAIN),
     of("leather", Scan("leather"), 0.4, [0.56, 0.56, 0.58]),
@@ -88,6 +88,12 @@ pub const ALL: &[Material] = &[
     of("crystal_raw", Scan("cut_stone"), 0.8, [0.62, 0.72, 0.74]),
     of("steel_plate", Scan("iron_plate"), 1.0, [0.76, 0.82, 0.88]),
     of("gallery_floor", Scan("gravel"), 2.0, [0.78, 0.76, 0.72]),
+    // Goods that are carried, stored and belted. See art/items.gd.
+    of("flint", Painted(flint), 0.5, PLAIN),
+    of("pitch", Painted(pitch), 0.4, PLAIN),
+    of("coal_lump", Painted(coal_lump), 0.5, PLAIN),
+    of("clay_wet", Painted(clay_wet), 0.5, PLAIN),
+    of("silver", Scan("iron_plate"), 0.5, [1.75, 1.8, 1.85]),
 ];
 
 /// A round-headed rivet or nail: height from 0 to 1 at a distance from its middle.
@@ -130,6 +136,31 @@ fn facets(u: f32, v: f32, fu: i32, fv: i32, seed: u32) -> (f32, f32) {
     let tilt = (big.id - 0.5) * big.dx * 2.0 + (big.id * 7.3).sin() * big.dy;
     let chip = cells(u + bv, v + bu, fu * 3, fv * 3, 1.0, seed + 20);
     (tilt + chip.dy * (chip.id - 0.5) * 0.7 + (big.id - 0.5) * 0.8, smooth(0.0, 0.07, big.edge))
+}
+
+/// Glassy stone that breaks in smooth shells.
+fn flint(u: f32, v: f32) -> Dab {
+    let (shape, _) = facets(u, v, 4, 4, 301);
+    let cloud = fbm(u, v, 5, 5, 4, 302);
+    dab(&FLINT, shape * 3.0, 0.42 + cloud * 0.5 + shape * 0.08, 0.28)
+}
+
+fn pitch(u: f32, v: f32) -> Dab {
+    let flow = fbm(u, v, 4, 4, 4, 303);
+    dab(&PITCH, flow * 6.0, 0.45 + flow * 0.7, 0.16)
+}
+
+/// Bright broken faces, unlike charcoal, which is dull.
+fn coal_lump(u: f32, v: f32) -> Dab {
+    let (shape, crack) = facets(u, v, 6, 6, 304);
+    dab(&COAL, shape * 6.0 + crack * 4.0, 0.34 + shape * 0.22, 0.24 + (1.0 - crack) * 0.5)
+}
+
+/// Smooth, with the drag marks of the spade that cut it.
+fn clay_wet(u: f32, v: f32) -> Dab {
+    let lump = fbm(u, v, 4, 4, 4, 305);
+    let drag = noise(u, v + lump * 0.06, 3, 40, 306);
+    dab(&CLAY, lump * 5.0 + drag * 1.2, 0.52 + lump * 0.4 + drag * 0.08, 0.55)
 }
 
 fn embers(u: f32, v: f32) -> Dab {
