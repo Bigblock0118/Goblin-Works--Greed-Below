@@ -45,6 +45,7 @@ var on_unlock: Callable
 var on_craft: Callable
 var on_pick_station: Callable
 
+var wanted := ""  # What the tutorial asks for: a recipe, a station or "kit:1". It is shown first.
 var _mode := "pocket"
 var _has_bench := false
 var _has_anvil := false
@@ -85,9 +86,24 @@ func open_mode(mode: String, has_bench: bool, has_anvil: bool, initial_tab := -1
 	else:
 		_tab = 0 if mode == "pocket" else (1 if mode == "workbench" else 0)
 	_msg_lbl.text = ""
+	_bring_up_wanted()
 	_select_tab(_tab)
 	refresh()
 	_panel.show()
+
+
+## Opens on the row the tutorial asks for, moved to the top of its page and framed in brass.
+func _bring_up_wanted() -> void:
+	for entry: Dictionary in _craft_rows + _station_rows + _kit_rows:
+		var key := str(entry.rec.id) if entry.has("rec") else str(entry.k) if entry.has("k") else "kit:%d" % int(entry.kit.id)
+		var row: Control = entry.btn.get_parent().get_parent()
+		var page: Control = row.get_parent()
+		var chosen := key == wanted
+		row.add_theme_stylebox_override("panel", UiKit.box("tag_brass" if chosen else "row"))
+		if chosen:
+			page.move_child(row, 0)
+			(page.get_parent() as ScrollContainer).scroll_vertical = 0
+			_tab = _pages.find(page.get_parent())
 
 
 func close() -> void:

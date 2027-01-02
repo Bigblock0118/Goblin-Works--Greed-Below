@@ -412,3 +412,66 @@ fn a_goblin_with_a_new_job_hands_over_whatever_they_carry() {
         assert_eq!([now.raw_ore, now.iron, now.steel], [0, 2, 5].map(|each| i64::from(each == cargo)));
     }
 }
+
+/// A beam on flat ground, and the dig that takes that ground away.
+fn beam_and_dig(world: &mut World) -> (Id, Command) {
+    give(world, |s| (s.wood, s.stone) = (50, 100_000));
+    (build(world, Kind::Beam, 5.0, 0.15, 8.0), carve(5000, -400, 8000, 2000))
+}
+
+#[test]
+fn a_loose_part_that_was_removed_comes_back_loose() {
+    let mut world = campaign();
+    let (beam, dig) = beam_and_dig(&mut world);
+    world.execute(dig).unwrap();
+    assert!(world.save().loose.contains(&beam));
+    for _ in 0..2 {
+        world.execute(Command::Remove(vec![beam])).unwrap();
+        assert!(!world.save().loose.contains(&beam));
+        world.execute(Command::Undo).unwrap();
+        assert!(world.save().loose.contains(&beam), "undo");
+    }
+    world.execute(Command::Redo).unwrap();
+    assert!(world.save().loose.is_empty(), "redo removes it again");
+    world.execute(Command::Undo).unwrap();
+    // Taking back the dig as well gives it its ground again.
+    world.execute(Command::Undo).unwrap();
+    assert!(world.save().loose.is_empty());
+}
+
+#[test]
+fn a_part_that_comes_back_looks_at_the_ground_as_it_is_now() {
+    // Dug away by a teammate while the part was gone, with undo and then with redo.
+    let mut world = campaign();
+    let (beam, dig) = beam_and_dig(&mut world);
+    world.execute(Command::Remove(vec![beam])).unwrap();
+    world.execute_as(dig, KYLE).unwrap();
+    world.execute(Command::Undo).unwrap();
+    assert!(world.save().loose.contains(&beam), "undo");
+
+    let mut world = campaign();
+    let (beam, dig) = beam_and_dig(&mut world);
+    world.execute(Command::Undo).unwrap();
+    world.execute_as(dig, KYLE).unwrap();
+    world.execute(Command::Redo).unwrap();
+    assert!(world.save().loose.contains(&beam), "redo");
+
+    // Filled again while it was gone.
+    let mut world = campaign();
+    let (beam, dig) = beam_and_dig(&mut world);
+    world.execute_as(dig, KYLE).unwrap();
+    world.execute(Command::Remove(vec![beam])).unwrap();
+    world.execute_as(Command::Undo, KYLE).unwrap();
+    world.execute(Command::Undo).unwrap();
+    assert!(!world.save().loose.contains(&beam), "it stands on the ground again");
+}
+
+#[test]
+fn a_part_that_never_stood_on_the_ground_does_not_come_back_loose() {
+    let mut world = campaign();
+    give(&mut world, |s| s.wood = 50);
+    let beam = build(&mut world, Kind::Beam, 5.0, 3.0, 8.0);
+    world.execute(Command::Remove(vec![beam])).unwrap();
+    world.execute(Command::Undo).unwrap();
+    assert!(world.part(beam).is_some() && world.save().loose.is_empty());
+}
