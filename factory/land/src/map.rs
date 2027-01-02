@@ -2,17 +2,14 @@
 //!
 //! Every computer must get exactly the same land, so use only plain arithmetic and `sqrt` here.
 //! `exp`, `sin` and the like differ a little between Windows and Linux.
-use crate::{Cell, Point, SIDE, STEP, Samples, pack, slot};
-use std::{collections::HashMap, sync::RwLock};
-
-/// World bounds for the seamless 1,024 x 1,024 m valley map.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ValleyBounds {
-    pub min: Point,
-    pub max: Point,
-    pub dig_min: Point,
-    pub dig_max: Point,
-}
+use crate::{
+    Cell, Mesh, Point, SIDE, STEP, Samples, pack, slot,
+    valley::{Nearby, Spot, Valley, ValleyBounds},
+};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock, RwLock},
+};
 
 /// How far weathering wears the surface away.
 const ROUGH: f32 = 0.3;
@@ -23,6 +20,9 @@ const REACH: [i32; 2] = [4, 2];
 /// How far from the middle players can dig, and how deep, in metres.
 const DIG_SIDE: f32 = 27.0;
 const DIG_DEEP: f32 = 15.0;
+
+/// How many chunks away a cave's walls are kept. Its tunnels are long and straight.
+const CAVE_SIGHT: i32 = 30;
 
 pub const GRASS: usize = 0;
 pub const ROCK: usize = 1;
@@ -45,7 +45,7 @@ pub struct Block {
 
 impl Block {
     /// Distance from the block's surface, negative inside.
-    fn distance(&self, p: Point) -> f32 {
+    pub(crate) fn distance(&self, p: Point) -> f32 {
         let q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i] + self.round);
         let outside = q.map(|x| x.max(0.0));
         let corner = outside.iter().map(|v| v * v).sum::<f32>().sqrt();
@@ -67,7 +67,7 @@ fn hash(x: i32, y: i32, z: i32) -> f32 {
 }
 
 /// Smooth noise from -1 to 1.
-fn noise(p: Point) -> f32 {
+pub(crate) fn noise(p: Point) -> f32 {
     let base = p.map(f32::floor);
     let [x, y, z] = base.map(|v| v as i32);
     let t: [f32; 3] = std::array::from_fn(|i| {
@@ -107,56 +107,139 @@ fn nearness(away: f32) -> f32 {
     near * near * near
 }
 
+/// Samples along one side of `Columns`, with one before the chunk and one after it.
+const WIDE: usize = SIDE as usize + 2;
+
+/// The valley's ground over one upright pile of chunks, worked out once for each column of samples.
+#[derive(Debug)]
+struct Columns {
+    /// The ground, and how steep it is.
+    spots: Vec<(Spot, f32)>,
+    low: f32,
+    high: f32,
+}
+
+impl Columns {
+    fn new(valley: &Valley, x: i32, z: i32) -> Columns {
+        // One more all round, to tell how steep the outermost are.
+        let around = WIDE + 2;
+        let first = [x * SIDE - 2, z * SIDE - 2];
+        let spots: Vec<Spot> = (0..around * around)
+            .map(|i| {
+                let at = [first[0] + (i % around) as i32, first[1] + (i / around) as i32];
+                valley.spot(at[0] as f32 * STEP, at[1] as f32 * STEP)
+            })
+            .collect();
+        let high = |x: usize, z: usize| spots[z * around + x].height;
+        let inner = (0..WIDE * WIDE).map(|i| {
+            let (x, z) = (i % WIDE + 1, i / WIDE + 1);
+            // Over two samples, which is a metre.
+            let lean = [high(x + 1, z) - high(x - 1, z), high(x, z + 1) - high(x, z - 1)];
+            (spots[z * around + x], (lean[0] * lean[0] + lean[1] * lean[1]).sqrt())
+        });
+        let heights = spots.iter().map(|s| s.height);
+        Columns {
+            spots: inner.collect(),
+            low: heights.clone().fold(f32::MAX, f32::min),
+            high: heights.fold(f32::MIN, f32::max),
+        }
+    }
+
+    /// From one sample before the chunk to one after it.
+    fn at(&self, x: usize, z: usize) -> (Spot, f32) {
+        self.spots[z * WIDE + x]
+    }
+}
+
+/// What colors the surface of one chunk, found once for all its points.
+pub(crate) struct Colors<'a> {
+    blocks: Vec<&'a Block>,
+    ground: Option<(Arc<Columns>, Point)>,
+    valley: Option<&'a Valley>,
+}
+
+impl Colors<'_> {
+    pub fn kinds(&self, p: Point, untouched: f32) -> [f32; 4] {
+        let ground = || match &self.ground {
+            Some((columns, first)) => {
+                let slot = |v: f32| (v / STEP).round().clamp(0.0, WIDE as f32 - 1.0) as usize;
+                columns.at(slot(p[0] - first[0]), slot(p[2] - first[2]))
+            }
+            None => (Spot::default(), 0.0),
+        };
+        mixed(&self.blocks, self.valley.map(|valley| (valley, ground)), p, untouched)
+    }
+}
+
+/// How much of each kind there is at a point of the surface, dug or not.
+fn mixed(
+    blocks: &[&Block],
+    valley: Option<(&Valley, impl Fn() -> (Spot, f32))>,
+    p: Point,
+    untouched: f32,
+) -> [f32; 4] {
+    let mut kinds = [0.0; 4];
+    if untouched > 0.3 {
+        return [0.0, 0.0, 0.5, 0.5]; // Heaped up by players.
+    }
+    for block in blocks {
+        let share = nearness(block.distance(p));
+        let share = share * share;
+        if block.kind != GRASS {
+            kinds[block.kind] += share;
+            continue;
+        }
+        // Turf, then soil, then rock.
+        let below = block.below_top(p);
+        let turf = ((0.35 - below) / 0.2).clamp(0.0, 1.0);
+        let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0);
+        kinds[GRASS] += share * turf;
+        kinds[ROCK] += share * rock;
+        kinds[EARTH] += share * (1.0 - turf - rock);
+    }
+    if let Some((_, ground)) = valley.filter(|(valley, _)| valley.owns(p[0], p[2])) {
+        let (spot, steep) = ground();
+        let below = (spot.height - p[1]).max(0.0);
+        let turf = ((0.6 - below) / 0.3).clamp(0.0, 1.0);
+        let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0).max(((steep - 0.7) / 0.4).clamp(0.0, 1.0));
+        let share = nearness(p[1] - spot.height).max(0.001);
+        kinds[ROCK] += share * rock;
+        kinds[GRAVEL] += share * (1.0 - rock) * turf * spot.worn;
+        kinds[GRASS] += share * (1.0 - rock) * turf * (1.0 - spot.worn);
+        kinds[EARTH] += share * (1.0 - rock) * (1.0 - turf);
+    }
+    let sum = kinds.iter().sum::<f32>();
+    if sum < 1e-6 { [0.0, 1.0, 0.0, 0.0] } else { kinds.map(|k| k / sum) }
+}
+
 /// The untouched land of every site.
 #[derive(Debug, Default)]
 pub struct Map {
     blocks: Vec<Block>,
-    carves: Vec<Block>,
     /// The middle of each site, in samples.
     middles: Vec<Cell>,
-    valley: Option<ValleyBounds>,
+    valley: Option<Valley>,
     chunks: RwLock<HashMap<Cell, Samples>>,
+    columns: RwLock<HashMap<[i32; 2], Arc<Columns>>>,
+    sum: OnceLock<u64>,
+    caves: OnceLock<Vec<Cell>>,
 }
 
 impl Map {
     /// Site middles must be a whole number of chunks from the origin.
     pub fn new(blocks: Vec<Block>, middles: &[Point]) -> Map {
-        let middles: Vec<Cell> = middles.iter().map(|m| m.map(|v| (v / STEP).round() as i32)).collect();
-        let map = Map {
-            blocks,
-            carves: Vec::new(),
-            middles,
-            valley: None,
-            chunks: RwLock::new(HashMap::new()),
-        };
-        let wanted: Vec<Cell> = (0..map.middles.len()).flat_map(|site| map.site_chunks(site)).collect();
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let made: Vec<(Cell, Samples)> = std::thread::scope(|scope| {
-            let share = wanted.len().div_ceil(threads).max(1);
-            let work = |part: &[Cell]| part.iter().map(|&c| (c, map.make(c))).collect::<Vec<_>>();
-            let parts: Vec<_> = wanted.chunks(share).map(|part| scope.spawn(move || work(part))).collect();
-            parts.into_iter().flat_map(|part| part.join().unwrap()).collect()
-        });
-        map.chunks.write().unwrap().extend(made);
-        map
+        Map::prepared(blocks, middles, None, middles.len())
     }
 
-    /// Creates a seamless lazy-evaluated valley map supporting subtractive caves.
-    pub fn new_valley(
-        blocks: Vec<Block>,
-        carves: Vec<Block>,
-        middles: &[Point],
-        valley: ValleyBounds,
-    ) -> Map {
+    /// One continuous valley with caves. Only the first sites are worked out now, the rest when
+    /// somebody gets near.
+    pub fn new_valley(blocks: Vec<Block>, middles: &[Point], valley: Valley) -> Map {
+        Map::prepared(blocks, middles, Some(valley), middles.len().min(3))
+    }
+
+    fn prepared(blocks: Vec<Block>, middles: &[Point], valley: Option<Valley>, eager: usize) -> Map {
         let middles: Vec<Cell> = middles.iter().map(|m| m.map(|v| (v / STEP).round() as i32)).collect();
-        let map = Map {
-            blocks,
-            carves,
-            middles,
-            valley: Some(valley),
-            chunks: RwLock::new(HashMap::new()),
-        };
-        let eager = map.middles.len().min(3);
+        let map = Map { blocks, middles, valley, ..Map::default() };
         let wanted: Vec<Cell> = (0..eager).flat_map(|site| map.site_chunks(site)).collect();
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
         let made: Vec<(Cell, Samples)> = std::thread::scope(|scope| {
@@ -169,30 +252,25 @@ impl Map {
         map
     }
 
+    /// The same number for the same untouched land. The game asks on every frame, so it is kept.
+    pub(crate) fn checksum(&self) -> u64 {
+        *self.sum.get_or_init(|| {
+            let eager = self.middles.len().min(3);
+            let chunks = (0..eager).flat_map(|site| self.site_chunks(site)).filter_map(|c| self.chunk(c));
+            chunks.fold(0xcbf2_9ce4_8422_2325, |sum, values| {
+                values.iter().fold(sum, |sum, &v| (sum ^ u64::from(v as u8)).wrapping_mul(0x100_0000_01b3))
+            })
+        })
+    }
+
     pub fn valley_bounds(&self) -> Option<ValleyBounds> {
-        self.valley
+        self.valley.as_ref().map(|valley| valley.bounds)
     }
 
-    pub fn is_made_of(&self, blocks: &[Block], middles: &[Point]) -> bool {
+    pub fn is_made_of(&self, blocks: &[Block], middles: &[Point], valley: Option<&Valley>) -> bool {
         let same = |a: &Cell, b: &Point| *a == b.map(|v| (v / STEP).round() as i32);
-        self.valley.is_none()
-            && self.carves.is_empty()
+        self.valley.as_ref() == valley
             && self.blocks == blocks
-            && self.middles.len() == middles.len()
-            && self.middles.iter().zip(middles).all(|(a, b)| same(a, b))
-    }
-
-    pub fn is_made_of_valley(
-        &self,
-        blocks: &[Block],
-        carves: &[Block],
-        middles: &[Point],
-        valley: ValleyBounds,
-    ) -> bool {
-        let same = |a: &Cell, b: &Point| *a == b.map(|v| (v / STEP).round() as i32);
-        self.valley == Some(valley)
-            && self.blocks == blocks
-            && self.carves == carves
             && self.middles.len() == middles.len()
             && self.middles.iter().zip(middles).all(|(a, b)| same(a, b))
     }
@@ -214,7 +292,7 @@ impl Map {
     }
 
     fn in_valley(&self, chunk: Cell) -> bool {
-        let Some(v) = self.valley else { return false };
+        let Some(v) = self.valley_bounds() else { return false };
         let cmin = chunk.map(|c| c as f32 * SIDE as f32 * STEP);
         let cmax = cmin.map(|x| x + SIDE as f32 * STEP);
         (0..3).all(|i| cmax[i] >= v.min[i] && cmin[i] <= v.max[i])
@@ -228,14 +306,35 @@ impl Map {
             (0..3).all(|i| b.at[i] + b.half[i] + pad >= cmin[i] && b.at[i] - b.half[i] - pad <= cmax[i])
         };
         let local_blocks: Vec<&Block> = self.blocks.iter().filter(|b| hits(b, 2.5)).collect();
-        if local_blocks.is_empty() {
-            return std::iter::repeat_n(127i8, SIDE.pow(3) as usize).collect();
+        let side = SIDE as usize;
+        let uniform = |value: i8| -> Samples { std::iter::repeat_n(value, side.pow(3)).collect() };
+        let place = |i: usize| -> Point {
+            let at = [i % side, i / side % side, i / (side * side)];
+            std::array::from_fn(|a| (corner[a] + at[a] as i32) as f32 * STEP)
+        };
+        let Some(valley) = &self.valley else {
+            if local_blocks.is_empty() {
+                return uniform(127);
+            }
+            return (0..side.pow(3)).map(|i| pack(self.shape_with(place(i), &local_blocks))).collect();
+        };
+        let nearby = valley.nearby(cmin, cmax);
+        let carves: Vec<&Block> = valley.carves.iter().filter(|c| hits(c, 2.5)).collect();
+        let ground = self.columns(valley, chunk[0], chunk[2]);
+        if local_blocks.is_empty() && nearby.is_empty() && carves.is_empty() {
+            if cmin[1] > ground.high {
+                return uniform(127);
+            }
+            if cmax[1] < ground.low {
+                return uniform(-127);
+            }
         }
-        let local_carves: Vec<&Block> = self.carves.iter().filter(|c| hits(c, 2.5)).collect();
-        (0..SIDE.pow(3))
+        (0..side.pow(3))
             .map(|i| {
-                let at = [corner[0] + i % SIDE, corner[1] + i / SIDE % SIDE, corner[2] + i / (SIDE * SIDE)];
-                pack(self.shape_with(at.map(|v| v as f32 * STEP), &local_blocks, &local_carves))
+                let p = place(i);
+                let (spot, steep) = ground.at(i % side + 1, i / (side * side) + 1);
+                let lean = 1.0 / (1.0 + steep * steep).sqrt();
+                pack(self.valley_shape(p, &local_blocks, &carves, &nearby, spot, lean))
             })
             .collect()
     }
@@ -262,7 +361,7 @@ impl Map {
 
     /// The edges and the bottom of each site (or the valley boundary) can't be dug.
     pub(crate) fn locked(&self, at: Cell) -> bool {
-        if let Some(v) = self.valley {
+        if let Some(v) = self.valley_bounds() {
             let p: Point = at.map(|c| c as f32 * STEP);
             return (0..3).any(|i| p[i] < v.dig_min[i] || p[i] > v.dig_max[i]);
         }
@@ -274,7 +373,7 @@ impl Map {
 
     /// Roughly how far the untouched surface is. Weathering only wears rock away, so nothing
     /// sticks out of the blocks.
-    fn shape_with(&self, p: Point, blocks: &[&Block], carves: &[&Block]) -> f32 {
+    fn shape_with(&self, p: Point, blocks: &[&Block]) -> f32 {
         let mut near = 9.0f32;
         let (mut rough, mut deep, mut total) = (0.0, 0.0, 1e-6);
         for block in blocks {
@@ -293,38 +392,173 @@ impl Map {
         if near.abs() < (ROUGH + BAY) * 2.0 {
             near += (1.0 - weather(p)) * ROUGH * 0.5 * (rough / total) + bays(p) * deep / total;
         }
+        near
+    }
+
+    fn valley_shape(
+        &self,
+        p: Point,
+        blocks: &[&Block],
+        carves: &[&Block],
+        nearby: &Nearby,
+        spot: Spot,
+        lean: f32,
+    ) -> f32 {
+        let mut near = if blocks.is_empty() { 9.0 } else { self.shape_with(p, blocks) };
+        let mut ground = nearby.ground(p, spot.height, lean);
+        if ground.abs() < 1.5 {
+            ground += (1.0 - weather(p)) * 0.12 * spot.wild;
+        }
+        near = near.min(ground);
         for carve in carves {
             let c = carve.distance(p);
-            let carved = -c - (1.0 - weather(p)) * ROUGH * 0.35 * carve.rough;
-            if carved > near {
-                near = carved;
-            }
+            near = near.max(-c - (1.0 - weather(p)) * ROUGH * 0.35 * carve.rough);
+        }
+        let open = nearby.tunnels(p);
+        if open < 2.0 {
+            // Rough walls and roof, but a floor that is good to walk on.
+            near = near.max(-open - (1.0 - weather(p)) * 0.05);
         }
         near
     }
 
-    /// How much of each kind there is at a point of the surface, dug or not.
-    pub(crate) fn kinds(&self, p: Point, untouched: f32) -> [f32; 4] {
-        let mut kinds = [0.0; 4];
-        if untouched > 0.3 {
-            return [0.0, 0.0, 0.5, 0.5]; // Heaped up by players.
-        }
-        for block in &self.blocks {
-            let share = nearness(block.distance(p));
-            let share = share * share;
-            if block.kind != GRASS {
-                kinds[block.kind] += share;
-                continue;
+    /// The height of the highest untouched ground under open sky, to within the weathering.
+    pub fn top(&self, x: f32, z: f32) -> f32 {
+        let over = |b: &Block| (x - b.at[0]).abs() < b.half[0] && (z - b.at[2]).abs() < b.half[2];
+        let mut top =
+            self.blocks.iter().filter(|b| over(b)).map(|b| b.at[1] + b.half[1]).fold(f32::MIN, f32::max);
+        let Some(valley) = &self.valley else { return top };
+        top = top.max(valley.solid_top(x, z));
+        // Caves that lie open to the sky, one below another.
+        for _ in 0..8 {
+            let cave = valley
+                .carves
+                .iter()
+                .find(|c| over(c) && c.at[1] + c.half[1] >= top - 0.05 && c.at[1] - c.half[1] < top - 0.05);
+            match cave.map(|c| c.at[1] - c.half[1]).or_else(|| valley.tunnel_floor(x, top, z)) {
+                Some(floor) => top = floor,
+                None => break,
             }
-            // Turf, then soil, then rock.
-            let below = block.below_top(p);
-            let turf = ((0.35 - below) / 0.2).clamp(0.0, 1.0);
-            let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0);
-            kinds[GRASS] += share * turf;
-            kinds[ROCK] += share * rock;
-            kinds[EARTH] += share * (1.0 - turf - rock);
         }
-        let sum = kinds.iter().sum::<f32>();
-        if sum < 1e-6 { [0.0, 1.0, 0.0, 0.0] } else { kinds.map(|k| k / sum) }
+        top
+    }
+
+    /// Chunks to have around a player, nearest first: those around them, and those that hold the
+    /// surface of the ground within `reach` chunks. Underground, also all the caves within sight.
+    pub fn chunks_around(&self, at: Point, reach: i32) -> Vec<Cell> {
+        let size = SIDE as f32 * STEP;
+        let here = at.map(|v| (v / size).floor() as i32);
+        let Some(bounds) = self.valley_bounds() else { return Vec::new() };
+        let within = |axis: usize, v: i32| {
+            v as f32 * size >= bounds.min[axis] && (v + 1) as f32 * size <= bounds.max[axis]
+        };
+        let mut out = Vec::new();
+        for x in here[0] - reach..=here[0] + reach {
+            for z in here[2] - reach..=here[2] + reach {
+                if !within(0, x) || !within(2, z) {
+                    continue;
+                }
+                let (mut low, mut high) = (f32::MAX, f32::MIN);
+                for i in 0..9 {
+                    let spot = [(i % 3) as f32 * 0.5, (i / 3) as f32 * 0.5];
+                    let top = self.top((x as f32 + spot[0]) * size, (z as f32 + spot[1]) * size);
+                    (low, high) = (low.min(top), high.max(top));
+                }
+                let (low, high) = (((low - 1.5) / size).floor() as i32, ((high + 1.0) / size).floor() as i32);
+                let mut tall: Vec<i32> = (low..=high).chain(here[1] - 2..=here[1] + 2).collect();
+                tall.sort_unstable();
+                tall.dedup();
+                out.extend(tall.into_iter().filter(|&y| within(1, y)).map(|y| [x, y, z]));
+            }
+        }
+        if at[1] < self.top(at[0], at[2]) - 3.0 {
+            let caves = self.caves.get_or_init(|| self.valley.as_ref().map_or(Vec::new(), Valley::cave_chunks));
+            out.extend(caves.iter().filter(|c| (0..3).all(|i| (c[i] - here[i]).abs() <= CAVE_SIGHT)));
+        }
+        out.sort_by_key(|c| {
+            let off: Cell = std::array::from_fn(|i| c[i] - here[i]);
+            (off.iter().map(|v| v * v).sum::<i32>(), *c)
+        });
+        out.dedup();
+        out
+    }
+
+    /// The whole valley seen from far away: a point every `step` metres, and what grows there.
+    pub fn far(&self, step: f32) -> Mesh {
+        let mut out = Mesh::default();
+        let Some(bounds) = self.valley_bounds() else { return out };
+        let across = ((bounds.max[0] - bounds.min[0]) / step) as usize + 1;
+        let deep = ((bounds.max[2] - bounds.min[2]) / step) as usize + 1;
+        let place = |x: usize, z: usize| (bounds.min[0] + x as f32 * step, bounds.min[2] + z as f32 * step);
+        let tops: Vec<f32> = (0..across * deep)
+            .map(|i| {
+                let (x, z) = place(i % across, i / across);
+                self.top(x, z)
+            })
+            .collect();
+        let top = |x: usize, z: usize| tops[z.min(deep - 1) * across + x.min(across - 1)];
+        for z in 0..deep {
+            for x in 0..across {
+                let (at_x, at_z) = place(x, z);
+                let height = top(x, z);
+                let slope = [
+                    (top(x.saturating_sub(1), z) - top(x + 1, z)) / (2.0 * step),
+                    (top(x, z.saturating_sub(1)) - top(x, z + 1)) / (2.0 * step),
+                ];
+                let long = (slope[0] * slope[0] + slope[1] * slope[1] + 1.0).sqrt();
+                out.points.push([at_x, height, at_z]);
+                out.normals.push([slope[0] / long, 1.0 / long, slope[1] / long]);
+                out.kinds.push(self.kinds([at_x, height - 0.05, at_z], 0.0));
+            }
+        }
+        for z in 0..deep - 1 {
+            for x in 0..across - 1 {
+                let i = (z * across + x) as i32;
+                let next = i + across as i32;
+                out.triangles.extend([i, i + 1, next, i + 1, next + 1, next]);
+            }
+        }
+        out
+    }
+
+    /// Like `Colors::kinds`, for a single place.
+    pub(crate) fn kinds(&self, p: Point, untouched: f32) -> [f32; 4] {
+        let blocks: Vec<&Block> = self.blocks.iter().collect();
+        let ground = |valley: &Valley| {
+            let spot = valley.spot(p[0], p[2]);
+            let lean = [valley.spot(p[0] + 1.0, p[2]), valley.spot(p[0], p[2] + 1.0)]
+                .map(|next| next.height - spot.height);
+            (spot, (lean[0] * lean[0] + lean[1] * lean[1]).sqrt())
+        };
+        mixed(&blocks, self.valley.as_ref().map(|valley| (valley, move || ground(valley))), p, untouched)
+    }
+
+    pub(crate) fn colors(&self, chunk: Cell) -> Colors<'_> {
+        let first = chunk.map(|v| (v * SIDE - 1) as f32 * STEP);
+        let reach = SIDE as f32 * STEP + 2.0;
+        let hits = |b: &&Block| {
+            (0..3).all(|i| {
+                b.at[i] + b.half[i] + 1.0 >= first[i] && b.at[i] - b.half[i] - 1.0 <= first[i] + reach
+            })
+        };
+        Colors {
+            blocks: self.blocks.iter().filter(hits).collect(),
+            ground: self.valley.as_ref().map(|valley| (self.columns(valley, chunk[0], chunk[2]), first)),
+            valley: self.valley.as_ref(),
+        }
+    }
+
+    fn columns(&self, valley: &Valley, x: i32, z: i32) -> Arc<Columns> {
+        if let Some(made) = self.columns.read().unwrap().get(&[x, z]) {
+            return made.clone();
+        }
+        let made = Arc::new(Columns::new(valley, x, z));
+        let mut all = self.columns.write().unwrap();
+        // They are quick to work out again, so there is no need to keep the whole valley's.
+        if all.len() > 1024 {
+            all.clear();
+        }
+        all.insert([x, z], made.clone());
+        made
     }
 }

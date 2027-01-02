@@ -149,3 +149,77 @@ fn lines_stop_at_rock() {
     assert!(land.crosses([0.0, 1.0, 0.0], [0.0, 6.0, -20.0]));
     assert!(!land.crosses([0.0, 1.0, 6.0], [0.0, 13.0, -11.0]));
 }
+
+/// Two flat sites, one 20 m above the other, with a road and a tunnel between them.
+fn valley() -> Land {
+    let site = |x: f32, y: f32| Block {
+        at: [x, y - 10.0, 0.0],
+        half: [20.0, 10.0, 20.0],
+        kind: GRASS,
+        rough: 0.5,
+        round: 0.2,
+    };
+    let land = |x: f32, y: f32| Footprint {
+        from: [x - 20.0, -20.0],
+        to: [x + 20.0, 20.0],
+        edges: [y; 4],
+        under: y - 15.0,
+    };
+    let line = |from, to, width, tall, way| Trail { from, to, width, tall, way };
+    let valley = Valley {
+        bounds: ValleyBounds {
+            min: [-256.0, -96.0, -256.0],
+            max: [256.0, 128.0, 256.0],
+            dig_min: [-192.0, -88.0, -192.0],
+            dig_max: [192.0, 120.0, 192.0],
+        },
+        carves: Vec::new(),
+        trails: vec![
+            line([18.0, 0.0, 0.0], [102.0, 20.0, 0.0], 5.0, 0.0, Way::Path),
+            line([-40.0, 0.0, 60.0], [60.0, -40.0, 60.0], 5.0, 4.0, Way::Tunnel),
+        ],
+        footprints: vec![land(0.0, 0.0), land(120.0, 20.0)],
+    };
+    Land::new(Arc::new(Map::new_valley(vec![site(0.0, 0.0), site(120.0, 20.0)], &[[0.0; 3]], valley)))
+}
+
+#[test]
+fn a_road_joins_two_sites_without_a_gap_or_a_step() {
+    let land = valley();
+    let mut before = 0.0;
+    for i in 0..=480 {
+        let x = i as f32 * 0.25;
+        let down = land.ground_below([x, 30.0, 0.0], 60.0).expect("there is ground all the way");
+        let height = 30.0 - down;
+        assert!((height - before).abs() < 0.35, "a step of {} at {x}", height - before);
+        before = height;
+    }
+    assert!((before - 20.0).abs() < 0.2);
+    assert!(land.distance([0.0, -60.0, 0.0]) < -0.9, "solid below a site");
+    assert!(land.distance([60.0, -60.0, 0.0]) < -0.9, "solid below the road");
+}
+
+#[test]
+fn a_tunnel_is_open_all_the_way_and_has_a_roof() {
+    let land = valley();
+    for i in 0..=70 {
+        // Its mouth is in rolling ground, so start where it is well under.
+        let x = -10.0 + i as f32;
+        let floor = -0.4 * (x + 40.0);
+        assert!(land.distance([x, floor + 1.5, 60.0]) > 0.5, "blocked at {x}");
+        assert!(land.distance([x, floor - 0.5, 60.0]) < 0.0, "no floor at {x}");
+    }
+    assert!(land.distance([40.0, -32.0 + 6.0, 60.0]) < 0.0, "no roof");
+}
+
+#[test]
+fn the_valley_has_walls_and_its_top_is_known() {
+    let land = valley();
+    for z in [-150.0, -60.0, 0.0, 35.0, 150.0] {
+        for x in [-150.0, -60.0, 0.0, 50.0, 120.0, 150.0] {
+            let found = 126.0 - land.ground_below([x, 126.0, z], 200.0).unwrap();
+            assert!((land.map().top(x, z) - found).abs() < 0.6, "{x} {z}: {found}");
+        }
+        assert!(land.map().top(-190.0, z) > land.map().top(-140.0, z) + 40.0);
+    }
+}

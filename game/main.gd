@@ -294,11 +294,7 @@ func _rebind_world(new_world: World) -> void:
 	sounds.world = world
 	workbench_menu.world = world
 	workbench_menu.builder = builder
-	if "_grounds" in view:
-		for g: Node in view._grounds.values():
-			if is_instance_valid(g):
-				g.queue_free()
-		view._grounds.clear()
+	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
 
@@ -507,7 +503,8 @@ func _physics_process(delta: float) -> void:
 	if world.land_distance(player.position + Vector3.UP * 0.5) < 0.0:
 		player.position.y += 0.15
 		player.velocity.y = 0.0
-	if player.position.y < -20.0:
+	# Caves go deep, so only somebody under the bedrock has fallen out of the world.
+	if player.position.y < Geo.BEDROCK - 2.0:
 		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 1:
 			player.position = Vector3(16.3, 0.1, 17.5)
 		else:
@@ -536,6 +533,7 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var in_cave := Geo.site_at(player.position) == "yard" and player.position.x >= 12.5 and player.position.x <= 20.5 and player.position.z >= 10.6 and player.position.z <= 20.5 and player.position.y < 3.0
+	in_cave = in_cave or player.position.y < world.land_top(player.position.x, player.position.z) - 4.0
 	var in_tunnel: bool = in_cave or world.land_distance(player.position + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):
 		AudioServer.set_bus_effect_enabled(0, _reverb_idx, in_tunnel)

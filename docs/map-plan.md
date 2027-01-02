@@ -3,7 +3,10 @@
 **Status:** Design plan (authoring guide for `M3`–`M6`)
 
 > [!NOTE]
-> Current prototype milestones (`M3`–`M5`) run on the three-site prototype layout (`yard` at `X = 0`, `quarry` at `X = 200`, `grove` at `X = 400`, with a `±27 m` horizontal / `15 m` vertical dig envelope per site in `game/geo.gd` and `factory/land/src/map.rs`). Unification onto the single continuous `1,024 × 1,024 m` valley grid below follows once regional gameplay slices are locked.
+> **Built so far:** one continuous, diggable valley with seven areas (camp yard, quarry, grove, marsh, mountain, cavern, workshop) that can all be reached on foot. Game coordinates put the camp at the origin, so add `200` to this plan's `X` to find a place in the game. Roads, tunnels and the ground between areas are drawn through the lines in `trails()` in `game/geo.gd`, and `footprints()` says where each area makes its own land.
+>
+> **Different from this plan for now:** an earth causeway crosses the Split Gorge, so the workshop needs no bridge yet. The Under-Gorge Tunnel is already open, so nobody who falls into the vault is stuck. All four edges are steep rock walls. The marsh has no visible water, and the creek bed south of the quarry is dry.
+
 **Related:** [Game Outline](game-outline.md) · [Art Style](art-style.md) · [The Goblin Quarry](quarry-test.md) · [ROADMAP](../ROADMAP.md) · [Decision 004: Dig Anywhere](decisions/004-dig-anywhere.md) · [M5 Progression](roadmap/m5-progression-and-blueprints.md) · [M5b Something Lurks Below](roadmap/m5b-something-lurks-below.md)
 
 ---

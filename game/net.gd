@@ -191,16 +191,6 @@ func active_lock_peer(part_id: int) -> int:
 	return int(info.get("peer", 0))
 
 
-## World positions of the local player plus all connected co-op peers (for 4-player streaming).
-func all_player_positions() -> PackedVector3Array:
-	var pts := PackedVector3Array()
-	if main != null and main.player != null:
-		pts.append(main.player.global_position)
-	for pid: Variant in _peer_pos:
-		pts.append(_peer_pos[pid] as Vector3)
-	return pts
-
-
 @rpc("authority", "call_remote", "reliable")
 func _sync_locks(locks: Dictionary) -> void:
 	if not is_guest:

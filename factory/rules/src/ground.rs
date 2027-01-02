@@ -7,7 +7,7 @@ use crate::{
     parts::Id,
     world::World,
 };
-use factory_land::{Cell, Land, Map, Tool, ValleyBounds};
+use factory_land::{Cell, Land, Map, Tool, Valley, ValleyBounds};
 use std::sync::{Arc, Mutex};
 
 const VALLEY_BOUNDS: ValleyBounds = ValleyBounds {
@@ -30,25 +30,18 @@ pub(crate) fn land_of(layout: &Layout) -> Land {
     let middles: Vec<[f32; 3]> =
         layout.sites.iter().map(|site| [site.origin.x, site.origin.y, site.origin.z]).collect();
     let mut last = LAST_MAP.lock().unwrap();
-    let map = if layout.valley {
-        match &*last {
-            Some(map)
-                if map.is_made_of_valley(&layout.land, &layout.carves, &middles, VALLEY_BOUNDS) =>
-            {
-                map.clone()
-            }
-            _ => Arc::new(Map::new_valley(
-                layout.land.clone(),
-                layout.carves.clone(),
-                &middles,
-                VALLEY_BOUNDS,
-            )),
-        }
-    } else {
-        match &*last {
-            Some(map) if map.is_made_of(&layout.land, &middles) => map.clone(),
-            _ => Arc::new(Map::new(layout.land.clone(), &middles)),
-        }
+    let valley = layout.valley.then(|| Valley {
+        bounds: VALLEY_BOUNDS,
+        carves: layout.carves.clone(),
+        trails: layout.trails.clone(),
+        footprints: layout.footprints.clone(),
+    });
+    let map = match &*last {
+        Some(map) if map.is_made_of(&layout.land, &middles, valley.as_ref()) => map.clone(),
+        _ => Arc::new(match valley {
+            Some(valley) => Map::new_valley(layout.land.clone(), &middles, valley),
+            None => Map::new(layout.land.clone(), &middles),
+        }),
     };
     *last = Some(map.clone());
     Land::new(map)
@@ -183,7 +176,10 @@ impl World {
                 let dx = (node.pose.origin.x - at.x).abs() - node.half.x;
                 let dz = (node.pose.origin.z - at.z).abs() - node.half.z;
                 let dy = (foot_y - at.y).abs();
-                dx <= reach && dz <= reach && dy <= reach && reaches(&self.land, &node.pose, node.half, FOOTING)
+                dx <= reach
+                    && dz <= reach
+                    && dy <= reach
+                    && reaches(&self.land, &node.pose, node.half, FOOTING)
             })
             .count() as i64
     }

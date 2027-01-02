@@ -1,5 +1,5 @@
 //! Turns samples into a surface.
-use crate::{Cell, Land, Point, SIDE, STEP};
+use crate::{Cell, Land, Point, SIDE, STEP, Samples, slot};
 
 /// Samples along one side, with one before the chunk and one after it.
 const N: usize = SIDE as usize + 2;
@@ -38,10 +38,21 @@ impl Land {
         let first = chunk.map(|v| v * SIDE - 1);
         let mut out = Mesh::default();
         let mut field = [0i8; N * N * N];
+        // Look each of the 27 chunks up only once.
+        let around: Vec<Option<Samples>> = (0..27)
+            .map(|i| self.chunk([chunk[0] + i % 3 - 1, chunk[1] + i / 3 % 3 - 1, chunk[2] + i / 9 - 1]))
+            .collect();
         for (i, value) in field.iter_mut().enumerate() {
-            let at = [i % N, i / N % N, i / (N * N)];
-            *value = self.raw(std::array::from_fn(|a| first[a] + at[a] as i32));
+            let at: Cell = std::array::from_fn(|a| first[a] + [i % N, i / N % N, i / (N * N)][a] as i32);
+            let near = crate::chunk_of(at);
+            let which: Cell = std::array::from_fn(|a| near[a] - chunk[a] + 1);
+            let values = &around[(which[2] * 9 + which[1] * 3 + which[0]) as usize];
+            *value = values.as_ref().map_or_else(|| self.raw(at), |values| values[slot(at)]);
         }
+        if field.iter().all(|v| *v < 0) || field.iter().all(|v| *v >= 0) {
+            return out;
+        }
+        let colors = self.map.colors(chunk);
         let at = |x: usize, y: usize, z: usize| (z * N + y) * N + x;
         let mut ids = [-1i32; N * N * N];
         for z in 0..N - 1 {
@@ -93,7 +104,7 @@ impl Land {
                         self.map
                             .raw(std::array::from_fn(|i| first[i] + base[i] as i32 + i32::from(t[i] > 0.5))),
                     );
-                    out.kinds.push(self.map.kinds(point, before / 127.0));
+                    out.kinds.push(colors.kinds(point, before / 127.0));
                     out.points.push(point);
                     let long = slope.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
                     out.normals.push(slope.map(|v| v / long));

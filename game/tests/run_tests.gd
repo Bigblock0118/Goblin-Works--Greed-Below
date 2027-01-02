@@ -6,6 +6,7 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Examples := preload("res://examples.gd")
 const ReviewGates := preload("res://tests/review_gates.gd")
+const ValleyWalk := preload("res://tests/valley_walk.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
 const TICK := 1.0 / 60.0
@@ -88,6 +89,7 @@ func _run() -> void:
 	await scene_checks()
 	await coop()
 	await ReviewGates.run_all(self)
+	await ValleyWalk.run_all(self)
 	DirAccess.remove_absolute(PATH)
 	DirAccess.remove_absolute(PATH + ".bak")
 	DirAccess.remove_absolute(LOOK_PATH)
