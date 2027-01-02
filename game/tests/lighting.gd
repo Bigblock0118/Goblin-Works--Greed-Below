@@ -42,8 +42,9 @@ static func _works(suite: SceneTree) -> void:
 	suite.root.add_child(holder)
 	Works.raise(holder, "quarry", Callable())
 	var o := Geo.origin("quarry")
-	# The ore floor, the face, the rim behind it and the middle of the brook belong to the players.
-	var kept := [AABB(o + Vector3(-16, -1, -16), Vector3(32, 30, 27)), AABB(o + Vector3(-22, -2, -11), Vector3(4, 5, 45))]
+	# The ore floor, the face, the rim behind it and the middle of the brook belong to the players,
+	# but for the brook's last 10 m, where the great works' wheel stands.
+	var kept := [AABB(o + Vector3(-16, -1, -16), Vector3(32, 30, 27)), AABB(o + Vector3(-22, -2, -11), Vector3(4, 5, 35))]
 	var clear := true
 	for body in holder.get_children():
 		for shape in body.find_children("*", "CollisionShape3D", true, false):
@@ -51,7 +52,7 @@ static func _works(suite: SceneTree) -> void:
 			var half: Vector3 = shape.shape.size / 2.0
 			for space: AABB in kept:
 				clear = clear and not space.intersects(at * AABB(-half, half * 2.0))
-	suite.check(holder.get_child_count() == 7 and clear, "old works leave the ore floor, the face, the rim and the brook clear")
+	suite.check(holder.get_child_count() == 8 and clear, "old works leave the ore floor, the face, the rim and the brook clear")
 	holder.free()
 
 

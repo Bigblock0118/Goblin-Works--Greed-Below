@@ -33,6 +33,8 @@ var land_epoch := 0
 var who := 1
 var save_path := "user://goblinworks.json"
 var session: Dictionary = {}
+const IN_THE_WAY := "The old works stand there."
+
 var write_session: Callable
 var apply_session: Callable
 
@@ -64,11 +66,23 @@ func my_ore() -> int:
 	return carried(who)
 
 
+## Why a part can't go there, or "" if it can.
+func why_not(place: Dictionary) -> String:
+	return IN_THE_WAY if _taken(place) else place_problem(place)
+
+
+func _taken(place: Dictionary) -> bool:
+	return GreatWorks.fills(place.get("p", Vector3.INF)) and GreatWorks.stands(self)
+
+
 ## Applies one player command. Returns "" on success, otherwise the reason it was refused.
 func execute(c: Dictionary, actor := 1) -> String:
 	match c.get("c", ""):
 		"save": return "" if save_game() else "Save failed."
 		"load": return "" if load_game() else "No usable save found."
+		"place":
+			if _taken(c):
+				return IN_THE_WAY
 	var err: String = run_command_as(c, actor)
 	if take_land_rewound():
 		land_epoch += 1

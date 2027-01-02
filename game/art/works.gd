@@ -9,7 +9,8 @@ static var _made: Dictionary = {}
 
 
 ## Stands every work of the quarry, or of the open valley if `site` is empty. Returns their lamps.
-static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniLight3D]:
+## `great` is whether there is room for the great works (GreatWorks.stands()).
+static func raise(parent: Node3D, site: String, height: Callable, great := true) -> Array[OmniLight3D]:
 	var lamps: Array[OmniLight3D] = []
 	var o := Geo.origin("quarry")
 	if site == "quarry":
@@ -21,9 +22,10 @@ static func raise(parent: Node3D, site: String, height: Callable) -> Array[OmniL
 		_stand(parent, "tent", o + Vector3(-7.0, 0.0, 23.8), 130.0, lamps)
 		_stand(parent, "timber", o + Vector3(-11.5, 0.0, 25.0), 20.0, lamps)
 		_stand(parent, "hoist", o + Vector3(27.0, 10.2, 2.0), 180.0, lamps)
-		var great := GreatWorks.new(lamps)
-		great.position = o + Vector3(-24.0, 0.0, 25.0)
-		parent.add_child(great)
+		if great:
+			var tall := GreatWorks.new(lamps)
+			tall.position = o + GreatWorks.AT
+			parent.add_child(tall)
 	elif site == "":
 		for spot: Array in [
 				["tent", Vector3(112, 0, 56), -140.0], ["timber", Vector3(106, 0, 55), 15.0],

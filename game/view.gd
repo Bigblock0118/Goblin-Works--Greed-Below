@@ -432,7 +432,7 @@ func _place_props(site_name: String) -> void:
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
-		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
+		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top, GreatWorks.stands(world)))
 		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
 			_add_ore_rock(o + spot, spot.x * 23.0)
 		_place_trees(o, 4)

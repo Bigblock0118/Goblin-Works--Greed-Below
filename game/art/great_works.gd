@@ -6,6 +6,7 @@ extends Node3D
 ##
 ## +x is out from the cliff, over the water. The brook runs towards +z. y 0 is the quarry floor.
 
+const Geo := preload("res://geo.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
@@ -15,6 +16,8 @@ const WHEEL := Vector3(4.2, 4.35, 3.2)
 const REACH := 4.7  # The great wheel's radius.
 const COG := Vector3(3.15, 7.3, -4.3)
 const PINION := Vector3(3.15, 4.9, -6.98)
+const AT := Vector3(-25.1, 0.0, 25.0)  # From the middle of the quarry.
+const SPACE := AABB(Vector3(-4.6, -2.6, -9.6), Vector3(10.6, 23.6, 19.2))  # What it fills, round AT.
 const PACE := 0.32  # Radians a second.
 const SEEN := 420.0
 const MOVES := 150.0  # Nobody sees it turn from farther away than this.
@@ -31,6 +34,19 @@ var _wheel: MeshInstance3D
 var _cog: MeshInstance3D
 var _pinion: MeshInstance3D
 var _turned := 0.0
+
+
+## Whether it stands in this world. In a game from before it was built, players may have machines there,
+## and those keep their place.
+static func stands(world: RefCounted) -> bool:
+	for id: int in world.ids():
+		if fills(world.pose(id).origin):
+			return false
+	return true
+
+
+static func fills(at: Vector3) -> bool:
+	return SPACE.has_point(at - Geo.origin("quarry") - AT)
 
 
 static func mesh(part: String) -> Mesh:

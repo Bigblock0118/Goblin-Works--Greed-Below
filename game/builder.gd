@@ -336,7 +336,7 @@ func aim(force_build := false) -> void:
 			wall_cands.append(wall_xf.origin + wall_xf.basis.x * snap_x + Vector3.UP * (wall_sz.y + sz_w.y * 0.5 - 0.02))
 		for wp: Vector3 in wall_cands:
 			var wcmd := {"c": "place", "k": kind, "p": wp, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0}
-			var wprob: String = world.place_problem(wcmd)
+			var wprob: String = world.why_not(wcmd)
 			var wxf := World.base_of({"k": kind, "len": length, "wid": width, "p": [wp.x, wp.y, wp.z], "yaw": yaw, "up": upright})
 			if wprob == "" and not Geo.overlap(wxf, sz_w / 2.0, body, Vector3(0.3, 0.65, 0.3)):
 				candidate = wcmd
@@ -345,7 +345,7 @@ func aim(force_build := false) -> void:
 		if not wall_cands.is_empty():
 			var fp: Vector3 = wall_cands[0]
 			candidate = {"c": "place", "k": kind, "p": fp, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0}
-			problem = world.place_problem(candidate)
+			problem = world.why_not(candidate)
 			if problem == "":
 				problem = "You are standing there."
 			return
@@ -353,7 +353,7 @@ func aim(force_build := false) -> void:
 	# Gears mesh and shafts line up by themselves.
 	for mount: Dictionary in world.mounts(command, hit_point, hit_normal):
 		candidate = mount
-		problem = world.place_problem(mount)
+		problem = world.why_not(mount)
 		var xf := World.base_of(_candidate_spec())
 		if problem == "" and Geo.overlap(xf, World.size_of(mount) / 2.0, body, Vector3(0.3, 0.65, 0.3)):
 			problem = "You are standing there."
@@ -396,13 +396,13 @@ func aim(force_build := false) -> void:
 					at[axis] = snappedf(at[axis], grid)
 		command.p = at
 		candidate = command
-		problem = world.place_problem(command)
+		problem = world.why_not(command)
 		# Rough ground: sit on the bumps rather than refuse.
 		for lift in 4:
 			if aimed_id != 0 or normal.y < 0.7 or upright or not problem.begins_with("Blocked by ground"):
 				break
 			command.p += Vector3.UP * 0.05
-			problem = world.place_problem(command)
+			problem = world.why_not(command)
 		if problem == "" and Geo.overlap(Transform3D(turned, at), size / 2.0, body, Vector3(0.3, 0.65, 0.3)):
 			problem = "You are standing there."
 		if problem == "":
@@ -411,7 +411,7 @@ func aim(force_build := false) -> void:
 
 ## Why a part can't go there, or "".
 func _problem_at(place: Dictionary) -> String:
-	var why: String = world.place_problem(place)
+	var why: String = world.why_not(place)
 	if why != "":
 		return why
 	var at: Vector3 = place.p
@@ -455,7 +455,7 @@ func _refresh_locked_candidate() -> void:
 	_locked_candidate["len"] = length
 	_locked_candidate["wid"] = width
 	candidate = _locked_candidate.duplicate()
-	problem = world.place_problem(candidate)
+	problem = world.why_not(candidate)
 	var lbody := Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.65)
 	var lxf := World.base_of(_candidate_spec())
 	if problem == "" and Geo.overlap(lxf, World.size_of(candidate) / 2.0, lbody, Vector3(0.3, 0.65, 0.3)):
