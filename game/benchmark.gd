@@ -20,6 +20,13 @@ const NOON := 0.45
 const TARGET_FPS := 60.0
 const LONGEST := 8  # Long frames of each place that the report explains.
 
+const Cargo := preload("res://cargo.gd")
+const BELT_ROWS := 4
+const BELT_PARTS := 15  # Loaded slat belts in a row. One more at the end takes what they feed on.
+const BELT_LOAD := 4  # Goods on each.
+const IRON_INGOT := 2
+const BELT_VIEW := [Vector3(201, 0.4, 38), Vector3(201, -2, 22)]
+
 ## Where each measurement looks from: the player's feet and what they look at, moved through in turn.
 const PLACES := [
 	{"name": "Yard", "path": [[Vector3(0, 0.1, 10), Vector3(0, 1, -8)], [Vector3(8, 0.1, 4), Vector3(-8, 1, -6)], [Vector3(-8, 0.1, -2), Vector3(14, 2, 2)]]},
@@ -39,6 +46,11 @@ const PLACES := [
 	{"name": "River crossing", "path": [[Vector3(-98, 2.1, 36), Vector3(-160, 3, 14)], [Vector3(-98, 2.1, 36), Vector3(-160, 3, 14)]]},
 	{"name": "Boulder field", "path": [[Vector3(304, 36.6, -472), Vector3(293, 39, -500)], [Vector3(304, 36.6, -472), Vector3(293, 39, -500)]]},
 	{"name": "Creature fight", "build": "creatures", "path": [[Vector3(396.5, -8.8, 4), Vector3(392, -8.5, -1)], [Vector3(394, -8.8, 3.5), Vector3(396, -8.5, -3)]]},
+	# The same packed belts three times: the gaps between them are the cost of the goods and of mixing
+	# them. These come last, since building them clears away everything built above.
+	{"name": "Belts, mixed goods", "build": "belts", "goods": "mixed", "path": [BELT_VIEW, BELT_VIEW]},
+	{"name": "Belts, iron only", "build": "belts", "goods": "iron", "path": [BELT_VIEW, BELT_VIEW]},
+	{"name": "Belts, empty", "build": "belts", "goods": "none", "path": [BELT_VIEW, BELT_VIEW]},
 ]
 
 ## Extra views for --pictures: ground, rock and trees from where a player stands, and the light early
@@ -81,6 +93,7 @@ var _gpu := 0.0
 var _cpu := 0.0
 var _load_ms := 0.0
 var _hidden: Node3D
+var _bare: Dictionary = {}  # The world before the benchmark built anything in it.
 var _label := Label.new()
 var _backdrop := ColorRect.new()
 var _done := false
@@ -135,6 +148,7 @@ func _start() -> void:
 	game.look_path = "user://benchmark_goblin.json"  # The player's own goblin stays as it is.
 	game.start_sandbox_game()
 	game.world.save_path = SAVE
+	_bare = game.world.data.duplicate(true)
 	game.player.set_physics_process(false)
 	game.player.set_process_unhandled_input(false)
 	game.builder.set_process_unhandled_input(false)
@@ -167,6 +181,7 @@ func _next_place() -> void:
 	match str(place.get("build", "")):
 		"factory": _build_factory()
 		"creatures": _build_creatures()
+		"belts": _build_belts(str(place.goods))
 	_clock = 0.0
 	_last_usec = 0
 	_frames.clear()
@@ -185,6 +200,43 @@ func _build_factory() -> void:
 	Examples.gearbox(w)
 	Examples.lift(w)
 	Examples.railway(w)
+
+
+## Rows of slat belts on the quarry floor, each feeding the next. Nothing turns them, so the goods
+## stay put and every one is drawn in every frame.
+func _build_belts(goods: String) -> void:
+	var w: RefCounted = game.world
+	w.restore(_bare.duplicate(true))
+	var rows: Array = []
+	for row in BELT_ROWS:
+		var ids: Array[int] = []
+		for i in BELT_PARTS + 1:
+			var at := Geo.origin("quarry") + Vector3(-15.0 + i * 2.0, 0.0, 17.0 + row * 3.5)
+			at.y = w.land_top(at.x, at.z) + 0.2
+			var problem: String = w.execute({"c": "place", "k": "slat_belt", "p": at, "len": 2.0})
+			if problem == "":
+				ids.append(w.get_last_id())
+			else:
+				push_warning("Benchmark could not place a belt: " + problem)
+		for i in ids.size() - 1:
+			if w.part(ids[i]).to != ids[i + 1]:
+				w.execute({"c": "link", "from": ids[i], "to": ids[i + 1]})
+		rows.append(ids)
+	if goods == "none":
+		return
+	var data: Dictionary = w.data.duplicate(true)
+	var kinds: Array = Cargo.MODELS.keys()
+	var count := 0
+	for ids: Array[int] in rows:
+		for id: int in ids.slice(0, BELT_PARTS):
+			var line: Array = []
+			for i in BELT_LOAD:
+				line.append(kinds[count % kinds.size()] if goods == "mixed" else IRON_INGOT)
+				count += 1
+			var key: Variant = str(id) if data.state.has(str(id)) else id
+			data.state[key].merge({"cargo": line[0], "line": line, "belt": [0.25, 0.75, 1.25, 1.75]}, true)
+	if not w.restore(data):
+		push_warning("Benchmark could not load its belts")
 
 
 func _build_creatures() -> void:
