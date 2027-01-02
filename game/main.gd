@@ -20,6 +20,7 @@ const Creatures := preload("res://creatures/creatures.gd")
 const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Insects := preload("res://wildlife/insects.gd")
+const Critters := preload("res://wildlife/critters.gd")
 const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const DAY_LENGTH := 1500.0  # 25-minute full day/night cycle (~19.5 min daylight).
@@ -41,6 +42,7 @@ var creatures := Creatures.new()
 var driving := Driving.new()
 var birds := Birds.new()
 var insects := Insects.new()
+var critters := Critters.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
 var _last_milestone := 0
@@ -129,6 +131,9 @@ func _ready() -> void:
 	insects.name = "Insects"
 	insects.game = self
 	add_child(insects)
+	critters.name = "Critters"
+	critters.game = self
+	add_child(critters)
 	_bind_world_session(world)
 	sounds.net = net
 	settings_manager.add_to_group("settings_manager")
