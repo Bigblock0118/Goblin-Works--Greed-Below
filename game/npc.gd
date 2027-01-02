@@ -38,7 +38,7 @@ var voices: Node = null
 var player: Node3D
 var goblin: Goblin
 var _shape: CollisionShape3D
-var _bubble: Label3D
+var muttering := ""  # What it says to itself. The HUD shows it to whoever looks at the goblin.
 var _waypoints: Array[Vector3] = []
 var _wp_idx := 0
 var _wait := 0.4
@@ -77,20 +77,6 @@ func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_playe
 	GoblinLook.dress(goblin, GoblinLook.plain().merged(look, true))
 	goblin.go(Vector3.ZERO, yaw)
 	add_child(goblin)
-
-	_bubble = Label3D.new()
-	_bubble.position = Vector3(0, 1.68, 0)
-	_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_bubble.font = Art.ui_font()
-	_bubble.pixel_size = 0.0040
-	_bubble.modulate = Color(0.95, 0.89, 0.74)
-	_bubble.outline_modulate = Color(0.13, 0.08, 0.04)
-	_bubble.outline_size = 10
-	_bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bubble.width = 260.0
-	_bubble.visibility_range_end = 12.0
-	_bubble.text = ""
-	add_child(_bubble)
 
 	if not patrol.is_empty():
 		_waypoints = patrol
@@ -206,7 +192,7 @@ func speak(line_id := "") -> void:
 	if performing():
 		_beats.clear()
 		goblin.act("")
-	_bubble.text = ""
+	muttering = ""
 	if voices == null:
 		return
 	if line_id != "":
@@ -274,22 +260,21 @@ func _process(delta: float) -> void:
 	goblin.job = job
 	_stand(delta)
 	_shape.position = goblin.position + Vector3(0, 0.72, 0)
-	_bubble.position = goblin.position + Vector3(0, 1.68, 0)
 
 	# Keep Voice3D synced to walking goblin if present.
 	var v3d := get_node_or_null("Voice3D") as Node3D
 	if v3d != null:
 		v3d.position = goblin.position + Vector3(0, 1.2, 0)
 
-	# Silent floating goofy idle barks (no random player bark audio).
+	# It mutters to itself, without a sound.
 	if dist < 6.5 and _talk_pause <= 0.0:
 		_bark_timer -= delta
 		if _bark_timer <= 0.0:
 			var lines: Array = BARKS.get(npc_id, [])
 			if not lines.is_empty():
-				_bubble.text = lines[_bark_idx % lines.size()]
+				muttering = lines[_bark_idx % lines.size()]
 				_bark_idx += 1
 			_bark_timer = randf_range(5.5, 8.5)
 	elif dist >= 6.5:
-		_bubble.text = ""
+		muttering = ""
 		_bark_timer = 1.2

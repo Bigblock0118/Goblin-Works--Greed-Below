@@ -7,6 +7,7 @@ const Hud := preload("res://hud.gd")
 const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
+const FAR_LOOK := 40.0  # How far off a machine can be read through goggles.
 const GRID := 0.25
 const FINE_GRID := 0.05
 const TURN := 15
@@ -56,6 +57,7 @@ var strike: Callable  # A swing at a creature. True if it took the swing.
 var fire: Callable  # Uses the weapon in hand. True if it did something.
 var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
 var interact: Callable  # E on something to do with creatures. True if it did it.
+var editor_of: Callable  # Which friend is changing a part, or 0.
 var dev_shortcuts := true
 var debug_run := OS.is_debug_build()  # False in the released game.
 
@@ -101,6 +103,9 @@ var message := "":
 		message = value
 		_message_left = MESSAGE_TIME
 var hud := Hud.new()
+
+var _glowing: Node = null  # What the crosshair is on, and has lit up.
+var _glow := StandardMaterial3D.new()
 
 var _ghosts := Node3D.new()
 var _next_dig := 0.0
@@ -159,6 +164,10 @@ func _ready() -> void:
 		pair[0].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
+	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow.albedo_color = Color(0.55, 0.36, 0.14, 0.22)
 	add_child(_ghosts)
 	add_child(_debris_root)
 	add_child(_torches_root)
@@ -1132,18 +1141,32 @@ func aim_text() -> String:
 			lines.append("L   connect the %s and this %s" % [_name(link_from), _name(aimed_id)] if why == "" else why)
 		return "\n".join(lines)
 	if spec.is_empty():
+		if aimed_tag == "":
+			lines.append_array(_far_machine())
 		if aimed_tag.begins_with("npc:"):
-			lines.append("E   Talk to %s" % aimed_tag.get_slice(":", 1).capitalize())
+			lines.append(aimed_tag.get_slice(":", 1).capitalize())
+			var mutter: String = str(aimed_node.get("muttering")) if is_instance_valid(aimed_node) else ""
+			if mutter != "" and mutter != "<null>":
+				lines.append(mutter)
+			lines.append("E   talk")
 		elif aimed_tag.begins_with("pickup:"):
 			var item_key := aimed_tag.get_slice(":", 1)
 			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
 			lines.append("E   Pick up %s" % label)
 		elif aimed_tag.begins_with("scrap:"):
 			var skind: int = int(aimed_tag.get_slice(":", 1))
-			lines.append("E   Gather %s" % str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
+			var left: int = (aimed_node.get_meta("sids", [0]) as Array).filter(func(one: int) -> bool: return not world.scrap_gathered(one)).size() if is_instance_valid(aimed_node) else 1
+			lines.append(str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
+			lines.append("E   gather" if left <= 1 else "E   gather all %d" % left)
 		elif aimed_tag.begins_with("worker:"):
 			var wid_t: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("Goblin Worker #%d" % wid_t)
+			for wd: Dictionary in world.workers_list():
+				if int(wd.get("id", 0)) == wid_t:
+					var roles: Array[String] = ["Idle", "Cranker", "Porter", "Stoker", "Watchman"]
+					lines[-1] = "%s, %s" % [str(wd.get("name", "Goblin")), roles[clampi(int(wd.get("role", 0)), 0, 4)].to_lower()]
+					if str(wd.get("status", "")) != "":
+						lines.append(str(wd.status).left(1).to_upper() + str(wd.status).substr(1))
 			lines.append("E / L   Assign Role (Cranker / Porter / Stoker / Watchman)")
 		elif aimed_tag.begins_with("rescue:"):
 			lines.append("Stranded Crew #3 Goblin")
@@ -1199,6 +1222,13 @@ func aim_text() -> String:
 	var hinge := world.hinge_of(aimed_id)
 	var locked: bool = hinge != 0 and not world.state(hinge).free
 	lines.append("[%s] %s%s" % [canon, Hud.PARTS[spec.k][0], "" if status == "" else ": " + status])
+	if editor_of.is_valid() and int(editor_of.call(aimed_id)) > 0:
+		lines.append("A teammate is changing this.")
+	if inspector_mode:
+		var noise: float = float(world.machine_noise(aimed_id))
+		var tier: int = int(spec.get("tier", 0))
+		if noise > 0.0 or tier > 0:
+			lines.append("Noise %.0f%s" % [noise, "   •   Retrofit tier %d" % tier if tier > 0 else ""])
 	if build_mode:
 		var rem_ids: Array = selected if aimed_id in selected else [aimed_id]
 		var lost: int = int(world.unanchored_if_removed(rem_ids))
@@ -1320,6 +1350,22 @@ func aim_text() -> String:
 	return "\n".join(lines)
 
 
+## A machine too far off to touch: goggles, the wrench or the inspector still read its state.
+func _far_machine() -> Array[String]:
+	var goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or str(_current_look.get("eyewear", "")) == "goggles"
+	if not (goggles or build_mode or inspector_mode):
+		return []
+	var camera: Camera3D = player.camera
+	var ray := PhysicsRayQueryParameters3D.create(camera.global_position, camera.global_position - camera.global_basis.z * FAR_LOOK)
+	ray.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var id: int = hit.collider.get_meta("part_id", 0) if not hit.is_empty() else 0
+	if id == 0 or not world.part(id).k in SignalArm.KINDS:
+		return []
+	var status := str(world.state(id).get("status", ""))
+	return ["[%s] %s%s" % [world.machine_state(id), Hud.PARTS[world.part(id).k][0], "" if status == "" else ": " + status]]
+
+
 func _has_driveshaft(joint: int) -> bool:
 	if world.part(joint).from != 0:
 		return true
@@ -1347,11 +1393,30 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 	return lines
 
 
+## Warms what the crosshair is on, if it can be used, so nothing needs a label to be found.
+func _glow_on_aimed() -> void:
+	var now: Node = null
+	if aimed_id == 0 and is_instance_valid(aimed_node):
+		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "mishap_log:", "brazier", "web:", "motherlode", "travel:"]:
+			if aimed_tag.begins_with(start):
+				now = aimed_node as Node
+	if now == _glowing:
+		return
+	if is_instance_valid(_glowing):
+		for mesh in _glowing.find_children("*", "MeshInstance3D", true, false):
+			(mesh as MeshInstance3D).material_overlay = null
+	_glowing = now
+	if now != null:
+		for mesh in now.find_children("*", "MeshInstance3D", true, false):
+			(mesh as MeshInstance3D).material_overlay = _glow
+
+
 func _physics_process(delta: float) -> void:
 	selected = selected.filter(func(id: int) -> bool: return not world.part(id).is_empty())
 	if world.part(link_from).is_empty():
 		link_from = 0
 	aim()
+	_glow_on_aimed()
 	_draw_preview()
 	_next_dig -= delta
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
