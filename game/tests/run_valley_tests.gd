@@ -4,6 +4,7 @@ extends "res://tests/run_tests.gd"
 
 
 func checks() -> void:
+	preload("res://tests/wreckage.gd").run_all(self)
 	await ValleyWalk.run_all(self)
 	await Tutorial.run_all(self)
 	await CreatureGates.run_all(self)
