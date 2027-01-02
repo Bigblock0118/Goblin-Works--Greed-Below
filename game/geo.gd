@@ -153,17 +153,16 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-36.0, -20.0, -36.0), Vector3(13.6, 0.0, 36.0), Soil.GRASS, 0.9, 0.2))
 		# Eastern Tutorial Canyon corridor floor (X = 13.5..24.5) split by two physical chasms.
 		# South floor: Collapsed Chamber + Fallen Oak Pass (Z = 3.6..36.0).
-		out.append(_block(Vector3(13.5, -20.0, 3.6), Vector3(36.0, 0.0, 36.0), Soil.GRASS, 0.7, 0.2))
-		# Soft earth mound on the EAST side of the pass beside Splinter (leaves X=14.2..16.2 flat for Shovel crate).
-		out.append(_block(Vector3(16.4, -1.5, 4.0), Vector3(18.8, 1.35, 6.0), Soil.EARTH, 0.6, 0.75))
+		out.append(_block(Vector3(13.0, -20.0, 3.6), Vector3(36.0, 0.0, 36.0), Soil.GRASS, 0.7, 0.2))
 		# Step 3 Washed-Out Ditch (Z = 0.6..3.6, floor at Y = -2.8 m).
-		out.append(_block(Vector3(13.5, -20.0, 0.4), Vector3(19.5, -2.8, 3.8), Soil.EARTH, 0.6, 0.2))
+		out.append(_block(Vector3(13.5, -20.0, 0.4), Vector3(23.5, -2.8, 3.8), Soil.EARTH, 0.6, 0.2))
 		# Middle Wrench Pier (Z = -3.6..0.6, Y = 0.0).
-		out.append(_block(Vector3(13.5, -20.0, -3.6), Vector3(19.5, 0.0, 0.6), Soil.GRAVEL, 0.5, 0.2))
+		out.append(_block(Vector3(13.5, -20.0, -3.6), Vector3(23.5, 0.0, 0.6), Soil.GRAVEL, 0.5, 0.2))
 		# Step 4 Broken Walkway Chasm (Z = -5.8..-3.6, 2.2 m chasm, floor at Y = -2.8 m).
-		out.append(_block(Vector3(13.5, -20.0, -6.0), Vector3(19.5, -2.8, -3.4), Soil.ROCK, 0.7, 0.2))
+		out.append(_block(Vector3(13.5, -20.0, -6.0), Vector3(23.5, -2.8, -3.4), Soil.ROCK, 0.7, 0.2))
+		out.append(_block(Vector3(23.0, -20.0, -7.0), Vector3(36.0, 0.0, 4.5), Soil.GRASS, 0.8, 0.2))
 		# North Ruined Camp Smelting & Workbench Terrace (Z = -36.0..-5.8, open eastward to X=23.2 and west into Yard).
-		out.append(_block(Vector3(13.5, -20.0, -36.0), Vector3(36.0, 0.0, -5.8), Soil.GRASS, 0.8, 0.2))
+		out.append(_block(Vector3(11.0, -20.0, -36.0), Vector3(36.0, 0.0, -5.8), Soil.GRASS, 0.8, 0.2))
 	elif site == "grove":
 		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
 	elif site == "marsh":
@@ -199,25 +198,8 @@ static func land(site: String) -> Array[Dictionary]:
 	if site == "yard":
 		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
 		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
-		# Staggered, rounded natural ravine walls (West wall stays >= X=11.95; East opens to X=23.2 at Camp Z < -5.8).
-		out.append(_block(Vector3(11.95, -4.0, 12.0), Vector3(14.1, 8.8, 24.0), Soil.ROCK, 0.95, 0.7))
-		out.append(_block(Vector3(11.95, -4.0, 4.5), Vector3(14.0, 6.6, 13.0), Soil.ROCK, 0.95, 0.9))
-		out.append(_block(Vector3(11.95, -4.0, -2.0), Vector3(13.9, 5.4, 5.8), Soil.EARTH, 0.85, 1.0))
-		out.append(_block(Vector3(11.95, -4.0, -6.8), Vector3(13.8, 4.8, -0.8), Soil.ROCK, 0.9, 0.9))
-		# East ravine crag spurs (south of camp terrace).
-		out.append(_block(Vector3(18.7, -4.0, 11.5), Vector3(25.0, 9.5, 24.0), Soil.ROCK, 0.95, 0.75))
-		out.append(_block(Vector3(18.8, -4.0, 4.2), Vector3(24.5, 7.6, 13.0), Soil.ROCK, 0.95, 0.9))
-		out.append(_block(Vector3(18.9, -4.0, -1.8), Vector3(24.2, 6.2, 5.5), Soil.ROCK, 0.9, 1.0))
-		out.append(_block(Vector3(19.0, -4.0, -5.8), Vector3(24.0, 5.5, -0.5), Soil.EARTH, 0.85, 1.1))
-		# East Camp amphitheatre cliff pushed back to X=23.2 so camp_ore (19.6,-9.5) and camp_bench (19.6,-12.8) are open!
-		out.append(_block(Vector3(23.2, -4.0, -22.0), Vector3(32.0, 9.0, -4.5), Soil.ROCK, 0.95, 1.2))
-		# Collapsed Chamber south back wall, roof, and Step 1 cave-in rock seal.
-		out.append(_block(Vector3(11.95, -4.0, 19.5), Vector3(25.0, 9.0, 24.5), Soil.ROCK, 0.9, 0.35))
-		out.append(_block(Vector3(11.95, 2.9, 10.2), Vector3(25.0, 9.0, 24.5), Soil.ROCK, 0.9, 0.4))
-		out.append(_block(Vector3(11.95, -2.0, 10.4), Vector3(20.5, 4.4, 13.8), Soil.ROCK, 0.8, 0.25))
-		# Outer decorative hills framing the Yard hollow (clear of X in [-10.5, 11.5], Z in [-11.5, 14.5]).
-		out.append(_block(Vector3(24.0, -2.0, -28.0), Vector3(36.0, 8.5, 36.0), Soil.ROCK, 0.95, 1.4, 2.5))
-		out.append(_block(Vector3(27.5, -2.0, -28.0), Vector3(36.0, 12.5, 36.0), Soil.ROCK, 1.0, 1.6, 2.5))
+		out += TutorialLand.land()
+		# The hills around the yard (clear of X in [-10.5, 11.5], Z in [-11.5, 14.5]).
 		out.append(_block(Vector3(-36.0, -2.0, 20.5), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5, 2.5))
 		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8, 2.5))
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6, 2.5))
@@ -286,7 +268,7 @@ static func carves() -> Array[Dictionary]:
 		_block(Vector3(521, -56, -171), Vector3(532, 28, -160), Soil.ROCK, 0.5, 0.8),
 		_block(Vector3(492, -62, -172), Vector3(532, -44, -132), Soil.ROCK, 0.7, 1.4),
 	]
-	return out + HotPools.bowls()
+	return out + HotPools.bowls() + TutorialLand.hollows()
 
 
 static func _trail(way: Way, width: float, points: Array[Vector3], tall := 0.0) -> Array[Dictionary]:
@@ -301,7 +283,7 @@ static func _trail(way: Way, width: float, points: Array[Vector3], tall := 0.0) 
 static func trails() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	# Out of the camp through a cleft in its east wall, then along the valley to the quarry.
-	out += _trail(Way.TUNNEL, 3.2, [Vector3(20.5, 0, -7), Vector3(40, 0, -7)], 4.5)
+	out += _trail(Way.TUNNEL, 3.2, [Vector3(26.2, 0, -7), Vector3(40, 0, -7)], 4.5)
 	out += _road(5.0, [Vector3(35, 0, -7), Vector3(50, 0, -7), Vector3(70, 0, 45), Vector3(205, 0, 50), Vector3(205, 0, 33)])
 	# East to the grove, with a turning up to the lip of the Roaring Sink.
 	out += _road(5.0, [Vector3(205, 0, 50), Vector3(245, 0, 46), Vector3(292, 0, 36), Vector3(367, 0, 24)])

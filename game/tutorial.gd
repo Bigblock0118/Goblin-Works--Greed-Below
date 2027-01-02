@@ -13,20 +13,20 @@ const CAMP := 5  # The chapter that starts in the camp, where the limits end.
 ## id, chapter, what to do, and where the needle on the sheet points (from the yard's middle).
 ## "want" is what the crafting menu opens on. "line" is what a goblin says as the step starts.
 const STEPS := [
-	{"id": "gather", "ch": 1, "name": "Gather scraps", "do": "Look at each pile and press E to take it: sticks, flint and reeds.", "line": ["grizzle", "tut_wake"]},
+	{"id": "gather", "ch": 1, "name": "Find sticks, flint and reeds", "do": "Look for dead roots on the wall, flint in the rock and reeds by the pool. Press E to take them.", "line": ["grizzle", "tut_wake"]},
 	{"id": "pick", "ch": 1, "name": "Craft a pickaxe", "do": "Press C and craft the Crude Stone Pick.", "want": "crude_pick"},
-	{"id": "breakout", "ch": 1, "name": "Break out", "do": "Break through the rockfall. Look at it and hold the left mouse button.", "at": Vector3(16.3, 1.2, 11.5), "line": ["grizzle", "tut_grizzle_dig"]},
+	{"id": "breakout", "ch": 1, "name": "Break out", "do": "Break through the rockfall. Look at it and hold the left mouse button.", "at": Vector3(21.8, 1.2, 19.4), "line": ["grizzle", "tut_grizzle_dig"]},
 	{"id": "hatchet", "ch": 2, "name": "Craft a hatchet", "do": "A fallen oak blocks the way. Press C and craft the Crude Stone Hatchet.", "want": "crude_axe", "line": ["grizzle", "tut_oak"]},
-	{"id": "oak", "ch": 2, "name": "Clear the oak", "do": "Chop the trunk apart. Look at a log and hold the left mouse button.", "at": Vector3(16.3, 0.6, 6.8)},
-	{"id": "gather2", "ch": 3, "name": "Gather scraps", "do": "Take the three piles beside Splinter.", "line": ["splinter", "tut_ditch"]},
+	{"id": "oak", "ch": 2, "name": "Clear the oak", "do": "Chop the trunk apart. Look at a log and hold the left mouse button.", "at": Vector3(18.0, 0.6, 6.8)},
+	{"id": "gather2", "ch": 3, "name": "Find sticks, flint and reeds", "do": "Take the dead bush, the flint in the rock and the reeds near Splinter.", "line": ["splinter", "tut_ditch"]},
 	{"id": "spade", "ch": 3, "name": "Craft a spade", "do": "Press C and craft the Wooden Spade.", "want": "wooden_spade"},
-	{"id": "ditch", "ch": 3, "name": "Fill the ditch", "do": "Fill a way across the ditch. Left click digs earth from the mound, right click drops it in the ditch.", "at": Vector3(16.3, -1.0, 2.1)},
-	{"id": "over", "ch": 3, "name": "Walk across", "do": "The gate is open. Walk across to Clank.", "at": Vector3(16.3, 0.5, -1.2)},
+	{"id": "ditch", "ch": 3, "name": "Fill the ditch", "do": "Fill a way across the ditch. Left click digs earth from the mound, right click drops it in the ditch.", "at": Vector3(18.5, -1.0, 2.1)},
+	{"id": "over", "ch": 3, "name": "Walk across", "do": "The gate is open. Walk across to Clank.", "at": Vector3(18.5, 0.5, -1.2)},
 	{"id": "rope", "ch": 4, "name": "Twist some rope", "do": "Press C and twist some Hemp Rope from reeds.", "want": "hemp_rope", "line": ["splinter", "tut_cross"]},
 	{"id": "mallet", "ch": 4, "name": "Craft a mallet", "do": "Press C and craft the Wooden Mallet. It lets you build.", "want": "wooden_mallet"},
-	{"id": "bridge", "ch": 4, "name": "Bridge the gap", "do": "Bridge the gap. Press B, look at the stone edge, and left click to lay a deck.", "at": Vector3(16.3, 0.0, -4.0), "line": ["clank", "tut_bridge"]},
-	{"id": "cross", "ch": 4, "name": "Walk into the camp", "do": "The gate is open. Walk over your bridge into the camp.", "at": Vector3(16.3, 0.5, -8.0)},
-	{"id": "stores", "ch": 5, "name": "Empty the stores", "do": "Take the flint and the reeds from the camp's stores.", "line": ["clank", "tut_iron"]},
+	{"id": "bridge", "ch": 4, "name": "Bridge the gap", "do": "Bridge the gap. Press B, look at the stone edge, and left click to lay a deck.", "at": Vector3(18.5, 0.0, -4.0), "line": ["clank", "tut_bridge"]},
+	{"id": "cross", "ch": 4, "name": "Walk into the camp", "do": "The gate is open. Walk over your bridge into the camp.", "at": Vector3(18.0, 0.5, -8.0)},
+	{"id": "stores", "ch": 5, "name": "Find flint and reeds", "do": "Pry the flint out of the north cliff and cut the reeds by the pool under the flume.", "line": ["clank", "tut_iron"]},
 	{"id": "ore", "ch": 5, "name": "Mine ore", "do": "Mine two lumps of ore from the iron vein. Press B to put the mallet away first.", "at": Vector3(19.6, 0.7, -9.5)},
 	{"id": "kiln", "ch": 5, "name": "Build a kiln", "do": "Press C and build a Charcoal Kiln. Left click sets it down.", "want": "kiln"},
 	{"id": "charcoal", "ch": 5, "name": "Burn charcoal", "do": "Press E on the kiln to load a timber, then wait for the charcoal.", "part": "kiln"},
@@ -42,7 +42,7 @@ const STEPS := [
 	{"id": "wheel", "ch": 6, "name": "Set a waterwheel", "do": "Press B, then 6 for the waterwheel. Set it under the water that falls from the flume.", "at": Vector3(20.4, 1.0, -16.0)},
 	{"id": "belt", "ch": 6, "name": "Join wheel and crusher", "do": "Press L on the crusher, then L on the waterwheel, to run a belt between them.", "part": "crusher"},
 	{"id": "watch", "ch": 6, "name": "Watch it crush", "do": "Load ore into the crusher again. This time keep your hands in your pockets.", "part": "crusher"},
-	{"id": "road", "ch": 7, "name": "Walk to the quarry", "do": "Leave by the camp's east gate and follow the road to the quarry.", "at": Vector3(22.0, 1.0, -7.0)},
+	{"id": "road", "ch": 7, "name": "Walk to the quarry", "do": "Leave by the camp's east gate and follow the road to the quarry.", "at": Vector3(26.0, 1.0, -7.0)},
 ]
 const TIMBER := {"kiln": 2, "crusher": 3, "smelter": 2, "wheel": 4}  # What each costs.
 const PILES := {"gather": [[0, 1, 2, 3], [4, 5, 6, 7, 8], [9, 10, 11]], "gather2": [[12, 13, 14, 15], [16, 17, 18, 19, 20], [21, 22, 23, 24, 25]],
@@ -56,10 +56,10 @@ const DITCH := [1.1, 2.1, 3.1]
 const DITCH_LEVEL := -0.6
 
 ## Where each tool may work before the camp.
-const ROCKFALL := AABB(Vector3(13.9, 0.1, 9.6), Vector3(5.1, 2.9, 4.8))
-const MOUND := AABB(Vector3(15.9, -0.8, 3.9), Vector3(3.4, 2.5, 2.8))  # Deep enough never to run out.
-const DITCH_BOX := AABB(Vector3(13.4, -3.3, 0.2), Vector3(6.1, 3.25, 3.9))
-const GAP := AABB(Vector3(13.4, -1.0, -6.7), Vector3(6.2, 1.4, 3.6))
+const ROCKFALL := AABB(Vector3(19.6, 0.1, 16.8), Vector3(4.4, 2.9, 5.4))
+const MOUND := AABB(Vector3(17.0, -0.8, 3.9), Vector3(3.5, 2.6, 3.0))  # Deep enough never to run out.
+const DITCH_BOX := AABB(Vector3(13.4, -3.3, 0.2), Vector3(10.6, 3.25, 3.9))
+const GAP := AABB(Vector3(13.4, -1.0, -6.7), Vector3(11.0, 1.4, 3.6))
 
 var builder: Node3D
 var at := -1  # Place in STEPS, or -1 when there is no tutorial.
@@ -130,7 +130,7 @@ func _taken(piles: Array) -> int:
 ## How many of the three places along the best filled lane across the ditch will carry a goblin.
 func ditch_filled() -> int:
 	var best := 0
-	for lane in range(14, 19):
+	for lane in range(18, 23):
 		best = maxi(best, DITCH.filter(func(z: float) -> bool: return builder.world.land_distance(Vector3(lane + 0.3, DITCH_LEVEL, z)) < 0.0).size())
 	return best
 
@@ -139,7 +139,7 @@ func ditch_filled() -> int:
 func settle(command: Dictionary) -> void:
 	if not active() or STEPS[at].ch >= CAMP or str(command.get("c", "")) != "fill" or not DITCH_BOX.grow(0.9).has_point(command.p):
 		return
-	var lane := clampf(command.p.x, 14.0, 18.5)
+	var lane := clampf(command.p.x, 18.0, 22.3)
 	var low := Vector3(lane, INF, 0)
 	for i in 7:
 		var z := 0.9 + i * 0.4
@@ -167,7 +167,7 @@ func done(id: String) -> bool:
 	match id:
 		"gather", "gather2", "stores": return _taken(PILES[id]) == PILES[id].size()
 		"pick": return int(st.pick_tier) >= 1
-		"breakout": return here.z < 10.1 or not in_yard or w.tree_chopped(8)
+		"breakout": return here.z < 17.6 or not in_yard or w.tree_chopped(8)
 		"hatchet": return int(st.axe_tier) >= 1
 		"oak": return w.tree_chopped(8)
 		"spade": return int(st.shovel_tier) >= 1
@@ -279,8 +279,24 @@ func line_for(who: String) -> String:
 
 ## For whoever has done it before: the same piles, tools, oak and kit, all at once.
 func skip() -> void:
+	_hand_over(PILES.keys())
+	builder.world.execute({"c": "skip_tutorial"})
+	_finish()
+
+
+## Moves a save from the old gorge on to the camp, with the tools it would have made by then.
+## False if it was past that already.
+func leave_gorge() -> bool:
+	if not active() or STEPS[at].ch >= CAMP:
+		return false
+	_hand_over(["gather", "gather2"])
+	go_to_chapter(CAMP)
+	return true
+
+
+func _hand_over(piles: Array) -> void:
 	var w: World = builder.world
-	for pile: String in PILES:
+	for pile: String in piles:
 		for i in PILES[pile].size():
 			for sid: int in PILES[pile][i]:
 				w.execute({"c": "gather", "scrap": sid, "kind": i if pile != "stores" else i + 1, "p": Vector3.ZERO})
@@ -288,8 +304,6 @@ func skip() -> void:
 		w.execute({"c": "chop_log", "tree": 8, "seg": seg})
 	for recipe: String in ["crude_pick", "crude_axe", "wooden_spade", "hemp_rope", "wooden_mallet"]:
 		w.execute({"c": "craft", "recipe": recipe})
-	w.execute({"c": "skip_tutorial"})
-	_finish()
 
 
 func _finish() -> void:
@@ -366,7 +380,7 @@ func _count(id: String) -> String:
 	var w: World = builder.world
 	var st: Dictionary = w.stock()
 	match id:
-		"gather", "gather2", "stores": return "%d / %d piles" % [_taken(PILES[id]), PILES[id].size()]
+		"gather", "gather2", "stores": return "%d / %d found" % [_taken(PILES[id]), PILES[id].size()]
 		"oak": return "%d / 3 logs" % [1, 2, 3].filter(func(seg: int) -> bool: return w.log_chopped(8, seg)).size()
 		"ditch": return "%d / %d filled, %.1f m³ of earth and stone in hand" % [ditch_filled(), DITCH.size(), int(st.stone) / 1000.0]
 		"ore": return "%d / 2 ore" % mini(2, int(st.raw_ore))
@@ -398,7 +412,7 @@ func _toward(step: Dictionary) -> Vector3:
 				if child.position.distance_to(here) < best.distance_to(here):
 					best = child.position
 		return best
-	if step.id == "road" and (here.x > 21.0 or here.distance_to(step.at) < 3.0):
+	if step.id == "road" and (here.x > 25.0 or here.distance_to(step.at) < 3.0):
 		for point in Wilds.bend(ROAD):  # As it winds, not straight across the country.
 			if here.distance_to(Vector3(point.x, 1, point.z)) > 8.0 and point.x > here.x - 1.0:
 				return Vector3(point.x, 1, point.z)

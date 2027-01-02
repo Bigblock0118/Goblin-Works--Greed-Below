@@ -116,7 +116,8 @@ static func cart_roads() -> Array[Dictionary]:
 ## Ground kept clear of growth, in world x and z: the ore floor, and the yard's test field.
 static func trodden() -> Array[Rect2]:
 	var quarry := Geo.origin("quarry")
-	return [Rect2(Geo.ORE_ZONE.position + Vector2(quarry.x, quarry.z), Geo.ORE_ZONE.size)]
+	var out: Array[Rect2] = [Rect2(Geo.ORE_ZONE.position + Vector2(quarry.x, quarry.z), Geo.ORE_ZONE.size)]
+	return out + Crossing.bare()
 
 
 ## The same ground for the valley seen from far off. It leaves room for the near ground.

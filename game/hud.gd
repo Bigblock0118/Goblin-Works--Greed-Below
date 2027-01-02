@@ -4,12 +4,15 @@ extends CanvasLayer
 
 signal part_picked(kind: String)
 signal copy_picked(title: String)
+signal tool_picked(tool: String)
+signal craft_wanted(about: String)  # Turn to crafting, with the recipes that use something if it is named.
+signal leave_wanted
 
 const World := preload("res://world.gd")
 const Guide := preload("res://guide.gd")
-const Handbook := preload("res://handbook.gd")
 const Cargo := preload("res://cargo.gd")
 const Arms := preload("res://creatures/arms.gd")
+const PackMenu := preload("res://menus/pack_menu.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
 
 ## Name and one-line description of each part.
@@ -36,7 +39,7 @@ const PARTS := {
 	"governor": ["Governor", "Goes on a driveshaft. Pulls its rods while the shaft turns fast enough."],
 	"linkage": ["Linkage", "Pulls its rods when any, all or none of the rods into it are pulled, or the other way each time."],
 	"timer": ["Timer", "Passes a pull on after a few seconds."],
-	"miner": ["Miner", "Digs whatever ore it stands on. Iron goes to a crusher, copper and silver to a smelter, coal and limestone to a furnace. The quarry pit runs out. The lean seam by the creek and the deep ones don't. Needs a belt."],
+	"miner": ["Miner", "Digs the ore it stands on. A belt from a waterwheel turns it, and the ore leaves by its spout."],
 	"crusher": ["Crusher", "Crushes ore and passes it to a smelter. Needs a belt."],
 	"smelter": ["Smelter", "Turns crushed iron ore, or copper or silver ore as it is, into ingots with charcoal and passes them to a chest. Burns charcoal or coal that a belt brings, then your stock."],
 	"chest": ["Chest", "Holds finished ingots. E collects them."],
@@ -56,7 +59,7 @@ const PARTS := {
 	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode). Can fill a chest."],
 	"ladder": ["Wooden Ladder", "Climbable vertical ladder. Snaps to cliffs, walls & deck edges; [ and ] adjust height."],
 	"stairs": ["Catwalk Stairs", "Walkable 45-degree timber stair flight with 6 stepped treads."],
-	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Zoopable (Z)."],
+	"guardrail": ["Wooden Guardrail", "Timber safety rail for walkways, roofs and quarry rims. Hold and drag to build a row."],
 	"slime_pad": ["Slime Bounce Pad", "Cushions big falls and bounces goblins right back up with zero knockdown."],
 	"camp_bell": ["Foreman's Camp Bell", "Press E to wake napping workers and summon new recruits as your charter rank rises."],
 	"soup_cauldron": ["Camp Soup Cauldron", "Press E to add rations (fiber/timber) for a 125% goblin worker hustle buff."],
@@ -93,9 +96,9 @@ const CARRIED := [
 const GATHERED := [["sticks", "Sticks", ""], ["flint", "Flint", ""], ["fiber", "Reeds", ""], ["rope", "Rope", ""], ["fittings", "Fittings", ""]]
 const CONTROLS := [
 	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
-		["Left click", "Place"], ["Right click", "Remove"], ["Wheel or R", "Turn (hold Shift for 5°)"],
-		["Z", "Zoop: drag-place up to 8 connected segments"], ["Hold Q", "Builder's radial wheel"],
-		["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or setting (Shift for fine)"],
+		["Left click", "Place. Hold and drag: up to 8 in a row"], ["Right click", "Hold to take away. Cancels a row or link"], ["Middle click", "Hold another like it"], ["Wheel, R", "Turn a little (Shift for 5°), or a quarter"],
+		["Hold Q", "Builder's radial wheel"],
+		["V", "Stand up or lay flat"], ["[  ]", "Size or setting (Shift for fine, Ctrl for a built one)"],
 		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
 		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
@@ -105,7 +108,7 @@ const CONTROLS := [
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove (free-build)"], ["F4", "Restart the quarry test (free-build)"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["F10", "Show or hide what a build would cost in a campaign (free-build)"], ["Esc", "Pause menu and settings"]]],
 ]
 
 const TEXT := UiKit.TEXT
@@ -113,15 +116,16 @@ const SOFT := UiKit.SOFT
 const GOLD := UiKit.GOLD
 const BAD := UiKit.BAD
 
-## One part in the inventory, and how many stand side by side.
-const TILE := Vector2(84, 76)
-const TILES_ACROSS := 8
-
 ## The part on each of SLOT_KEYS. The others are only in the inventory.
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
 var is_unlocked: Callable
-var cost_of_part: Callable  # Kind -> what it would use up, with what you have of each.
+var bill_nearby: Callable  # What everything standing around the player would cost in a campaign.
+var cost_of_part: Callable  # Kind -> what it would use up in a campaign: [material, how many you have, how many it takes] for each.
+var look_of_player: Callable  # What the player's goblin looks like.
+var free_build := true  # Nothing is charged for. Costs are only there to plan with.
+var tools_unlocked: Array = []
+var tool_in_hand := ""
 
 var _chosen := ""
 var _pictures: Dictionary = {}
@@ -137,6 +141,7 @@ var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear z
 var _quarry_stats := _label("", 14, TEXT)
 var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
+var _dial := Dial.new()
 var _aim_title := UiKit.heading("", 21)
 var _aim_rest := _label("", 17)
 var _hint := _label("", 17)
@@ -162,20 +167,25 @@ var _sheet_needle := Needle.new()
 var _sheet_far := _label("", 13, SOFT)
 var _sheet_jobs := VBoxContainer.new()  # The job just done, the one in hand and the one after it.
 var _dialogue_box: PanelContainer
+var _bill_box: PanelContainer
+var _bill_title := UiKit.heading("", 17, GOLD)
+var _bill_text := _label("", 14, TEXT)
 var _pin_box: PanelContainer
 var _pin_title := UiKit.heading("", 17, GOLD)
 var _pin_text := _label("", 14, TEXT)
 var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
 var _dialogue_hint := _label("Press E to continue", 14, SOFT)
-var _inventory := Control.new()
-var _pages: Array[Control] = []
-var _page_buttons: Array[Button] = []
-var _part_title := UiKit.heading("", 28)
-var _part_picture := TextureRect.new()
-var _part_text := _label("", 16)
-var _part_facts := _label("", 16, SOFT)
-var _copies := HFlowContainer.new()
+var _inventory: PackMenu
+
+
+## Fills round the crosshair while right click is held.
+class Dial extends Control:
+	var full := 0.0
+
+	func _draw() -> void:
+		draw_arc(size / 2.0, 15.0, 0.0, TAU, 40, Color(UiKit.FAINT, 0.5), 2.0, true)
+		draw_arc(size / 2.0, 15.0, -PI / 2.0, -PI / 2.0 + TAU * full, 40, UiKit.BAD, 3.5, true)
 
 
 ## A brass needle that points the way to the next job.
@@ -203,11 +213,22 @@ func _ready() -> void:
 	_pictures.raw_ore = _pictures.ore
 	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 2.0, 0.7)
+	for t: String in ["dig_crude", "fill_crude", "axe_crude", "mallet", "build"]:
+		_pictures["tool_" + t] = _picture(Models.tool(t), 2.0, 0.7)
+	for gear: String in ["miner_cap", "goggles", "pot"]:
+		_pictures["gear_" + gear] = _picture(GoblinGear.model(gear), 1.5)
 	for weapon: String in Arms.ALL:
 		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 2.0, 0.5 if weapon in ["skillet", "kettle"] else 0.0)
 	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0, 0.6)
 	_pictures.torches = _pictures["tool_torch"]
-	_make_inventory()
+	_inventory = PackMenu.new(self)
+	_inventory.hide()
+	_inventory.turned.connect(func(page: String) -> void:
+		if page == "craft":
+			craft_wanted.emit("")
+		else:
+			_inventory.open_at(page))
+	add_child(_inventory)
 	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_play)
 	get_viewport().size_changed.connect(_fit)
@@ -288,22 +309,11 @@ func is_open() -> bool:
 	return _inventory.visible
 
 
-func open(copies: Dictionary) -> void:
-	for child in _copies.get_children():
-		child.queue_free()
-	for copy: String in copies:
-		var button := _button("%s (%d parts)" % [copy.capitalize(), copies[copy].size()])
-		button.mouse_entered.connect(func() -> void: pointed = "bp:" + copy)
-		button.mouse_exited.connect(func() -> void:
-			if pointed == "bp:" + copy:
-				pointed = "")
-		button.pressed.connect(func() -> void: copy_picked.emit(copy))
-		_copies.add_child(button)
-	if copies.is_empty():
-		_copies.add_child(_label("None yet. Aim at something you built and press K.", 15, SOFT))
-	_point("")
-	_turn_to(0)
-	_inventory.show()
+func open(copies: Dictionary, page := "pack") -> void:
+	_inventory.opened(copies)
+	_inventory.open_at(page)
+	_tool_bar.hide()
+	_part_bar.hide()
 	_centre.hide()
 	_stock_bar.hide()
 	_about_box.hide()
@@ -311,10 +321,21 @@ func open(copies: Dictionary) -> void:
 
 
 func close() -> void:
-	_inventory.hide()
+	_inventory.closed()
+	pointed = ""
 	_centre.show()
 	_stock_bar.show()
 	_about_box.show()
+
+
+## The part in hand, or "".
+func chosen() -> String:
+	return _chosen
+
+
+## What a part takes in a campaign: [material, how many you have, how many it takes] for each.
+func costs(kind: String) -> Array:
+	return cost_of_part.call(kind) if cost_of_part.is_valid() and PARTS.has(kind) else []
 
 
 ## Puts a part on a slot. The part that was there takes its old slot.
@@ -342,9 +363,7 @@ func refresh_slots() -> void:
 			_slot_names[i].add_theme_color_override("font_color", GOLD if chosen else TEXT)
 			_slot_boxes[i].add_theme_stylebox_override("panel", UiKit.box("slot_on" if chosen else "slot"))
 	if is_open():
-		var target: String = pointed if pointed != "" else _chosen
-		if target != "" and not target.begins_with("bp:"):
-			_describe(target)
+		_inventory.show_hotbar()
 
 
 ## `copy` is the name of the copy in hand, when it isn't a single part.
@@ -359,11 +378,13 @@ func show_part(kind: String, shape: String, copy := "") -> void:
 		_about.text = "Click to build it   •   M to mirror   •   Wheel or R to turn\nPick a part to put it away   •   B for Hand Tools"
 		return
 	_about_title.text = "Build mode: " + PARTS[kind][0]
-	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
+	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape].filter(func(line: String) -> bool: return line != ""))
 
 
 func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String, stock: Dictionary = {}) -> void:
 	_part_bar.hide()
+	tools_unlocked = unlocked
+	tool_in_hand = active_tool
 	if _chosen != "":
 		_chosen = ""
 		refresh_slots()
@@ -439,6 +460,16 @@ func show_pin(title_text: String, text: String) -> void:
 	_pin_box.position.y = _under_stock() + 4.0
 
 
+## Free-Build's sheet of what a build would cost in a campaign, or nothing.
+func show_bill(title_text: String, text: String) -> void:
+	_bill_title.text = title_text
+	_bill_text.text = text
+	_bill_box.visible = text != "" and not is_open()
+	if _bill_box.visible:
+		_bill_box.reset_size()
+		_bill_box.position.y = _pin_box.position.y + _pin_box.size.y + 6.0 if _pin_box.visible else _under_stock() + 4.0
+
+
 ## Where this job stands among the others of its part: {text, done, now} for each.
 func _show_jobs(steps: Array) -> void:
 	var at := 0
@@ -500,6 +531,11 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 ## `left` is what the parts that stand have not used up. A campaign only lists what the player has had.
 func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 	var gated := bool(stock.get("gated", false))
+	free_build = not gated
+	if is_open():
+		var all := stock.merged(left, true)
+		all.timber = timber
+		_inventory.show_stock(all)
 	_empty.clear()
 	for id: String in _stock_boxes:
 		var has: bool = (timber if id == "timber" else int(left.get(id, stock[id]))) > 0
@@ -525,6 +561,14 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 
 
 ## What is under the crosshair, what a click would do, and the result of the last action.
+## How far something held down has got, from 0 to 1.
+func show_hold(full: float) -> void:
+	_dial.visible = full > 0.0
+	if _dial.visible and _dial.full != full:
+		_dial.full = full
+		_dial.queue_redraw()
+
+
 func show_prompts(aim: String, hint: String, message: String) -> void:
 	var cut := aim.find("\n")
 	_say(_aim_title, aim if cut < 0 else aim.left(cut))
@@ -630,6 +674,16 @@ func _make_centre() -> void:
 	_pin_box.position = Vector2(8, 66)
 	_pin_box.hide()
 	_centre.add_child(_pin_box)
+	var bill_lines := VBoxContainer.new()
+	bill_lines.add_theme_constant_override("separation", -3)
+	_bill_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bill_text.custom_minimum_size.x = 250
+	bill_lines.add_child(_bill_title)
+	bill_lines.add_child(_bill_text)
+	_bill_box = UiKit.boxed(bill_lines)
+	_bill_box.position = Vector2(8, 66)
+	_bill_box.hide()
+	_centre.add_child(_bill_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -656,6 +710,10 @@ func _make_centre() -> void:
 		dot.offset_right = size / 2
 		dot.offset_bottom = size / 2
 		_centre.add_child(dot)
+	_dial.set_anchors_preset(Control.PRESET_CENTER)
+	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial.hide()
+	_centre.add_child(_dial)
 	var stack := VBoxContainer.new()
 	stack.set_anchors_preset(Control.PRESET_CENTER)
 	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -688,6 +746,8 @@ func _make_hotbar() -> void:
 	bottom.add_child(_dialogue_box)
 	_about_box.add_theme_constant_override("separation", -4)
 	_about_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # Long ones ran off both sides of the screen.
+	_about.custom_minimum_size.x = 860
 	for label: Label in [_about_title, _about]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.025, 0.9))
@@ -715,7 +775,7 @@ func _make_hotbar() -> void:
 		_slot_boxes.append(box)
 		_slot_pictures.append(image)
 		_slot_names.append(text)
-	var more := _label("Tab\nInventory\nand controls", 13)
+	var more := _label("Tab\nYour bag", 13)
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_part_bar.add_child(UiKit.boxed(more, "slot"))
@@ -763,7 +823,7 @@ func _make_radial() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wrap.add_child(heading)
 	wrap.add_child(grid)
-	_radial_box = UiKit.boxed(wrap, "board")
+	_radial_box = UiKit.boxed(wrap, "satchel")
 	_radial_box.theme = UiKit.theme()
 	_radial_box.set_anchors_preset(Control.PRESET_CENTER)
 	_radial_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -771,228 +831,6 @@ func _make_radial() -> void:
 	_radial_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_radial_box.hide()
 	_play.add_child(_radial_box)
-
-
-func _make_inventory() -> void:
-	_inventory.theme = UiKit.theme()
-	_inventory.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_inventory.mouse_filter = Control.MOUSE_FILTER_STOP  # A click must not recapture the mouse.
-	_inventory.hide()
-	add_child(_inventory)
-	var shade := UiKit.shade(0.45)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_inventory.add_child(shade)
-	var page := VBoxContainer.new()
-	page.custom_minimum_size = Vector2(1170, 620)
-	page.add_theme_constant_override("separation", 10)
-	var box := UiKit.boxed(page, "board")
-	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.offset_top = 14
-	_inventory.add_child(box)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	page.add_child(top)
-	for i in 3:
-		var button := _button(["Inventory", "Controls", "Handbook"][i], 18, 38)
-		button.custom_minimum_size.x = 150
-		button.pressed.connect(_turn_to.bind(i))
-		top.add_child(button)
-		_page_buttons.append(button)
-	var closing := _label("Tab or Esc closes this", 15, SOFT)
-	closing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	closing.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top.add_child(closing)
-
-	for columns: HBoxContainer in [_make_items(), _make_controls(), _make_handbook()]:
-		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		columns.add_theme_constant_override("separation", 22)
-		page.add_child(columns)
-		_pages.append(columns)
-
-
-func _make_items() -> HBoxContainer:
-	var columns := HBoxContainer.new()
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	columns.add_child(left)
-	var scroll := ScrollContainer.new()  # There are more parts than fit on a small screen.
-	scroll.custom_minimum_size.x = TILE.x * TILES_ACROSS + 30
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left.add_child(scroll)
-	var cats_box := VBoxContainer.new()
-	cats_box.add_theme_constant_override("separation", 2)
-	for cat: Array in CATEGORIES:
-		cats_box.add_child(UiKit.heading(cat[0], 18))
-		var row := GridContainer.new()
-		row.columns = TILES_ACROSS
-		row.add_theme_constant_override("h_separation", 0)
-		row.add_theme_constant_override("v_separation", 0)
-		for kind: String in cat[1]:
-			var button := Button.new()
-			button.focus_mode = Control.FOCUS_NONE
-			for state: String in ["normal", "hover", "pressed"]:
-				button.add_theme_stylebox_override(state, UiKit.box("slot" if state == "normal" else "slot_on"))
-			button.custom_minimum_size = TILE
-			button.mouse_entered.connect(_point.bind(kind))
-			button.mouse_exited.connect(func() -> void:
-				if pointed == kind:
-					pointed = "")
-			button.pressed.connect(func() -> void: part_picked.emit(kind))
-			var stack := VBoxContainer.new()
-			stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
-			stack.add_theme_constant_override("separation", -2)
-			stack.alignment = BoxContainer.ALIGNMENT_CENTER
-			stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			stack.add_child(_image(kind, 38))
-			var text := _label(PARTS[kind][0], 12)
-			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			text.add_theme_constant_override("line_spacing", -7)
-			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			stack.add_child(text)
-			button.add_child(stack)
-			row.add_child(button)
-		cats_box.add_child(row)
-	scroll.add_child(cats_box)
-	left.add_child(_label("Click a part to hold it. To move it on the hotbar, point at it and press the slot's key.", 14, SOFT))
-
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 4)
-	columns.add_child(right)
-	var detail := HBoxContainer.new()
-	detail.custom_minimum_size.y = 170
-	detail.add_theme_constant_override("separation", 14)
-	_part_picture.custom_minimum_size = Vector2(120, 120)
-	_part_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_part_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	detail.add_child(_part_picture)
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_part_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_part_facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for label: Label in [_part_title, _part_text, _part_facts]:
-		words.add_child(label)
-	detail.add_child(words)
-	right.add_child(detail)
-	right.add_child(UiKit.heading("You have"))
-	for item: Array in CARRIED:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		row.add_child(_image(item[0], 36))
-		var amount := _amount(item[0], 22)
-		amount.custom_minimum_size.x = 66
-		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(amount)
-		var words_for := VBoxContainer.new()
-		words_for.add_theme_constant_override("separation", -4)
-		words_for.add_child(_label(item[1], 16))
-		words_for.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var use := _label(item[2], 13, SOFT)
-		use.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		use.add_theme_constant_override("line_spacing", -5)
-		words_for.add_child(use)
-		row.add_child(words_for)
-		right.add_child(row)
-	right.add_child(UiKit.heading("Your copies"))
-	right.add_child(_copies)
-	return columns
-
-
-func _make_controls() -> HBoxContainer:
-	var columns := HBoxContainer.new()
-	for group: Array in [[0], [1, 2], [3, 4]]:
-		var column := VBoxContainer.new()
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.size_flags_stretch_ratio = 1.0
-		column.add_theme_constant_override("separation", 1)
-		columns.add_child(column)
-		for i: int in group:
-			column.add_child(UiKit.heading(CONTROLS[i][0]))
-			for line: Array in CONTROLS[i][1]:
-				var row := HBoxContainer.new()
-				row.add_theme_constant_override("separation", 8)
-				var cap := _label(line[0], 13)
-				cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				var key := UiKit.boxed(cap, "key")
-				key.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-				key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				var holder := HBoxContainer.new()
-				holder.custom_minimum_size.x = 92
-				holder.add_child(key)
-				row.add_child(holder)
-				var does := _label(line[1], 14, TEXT)
-				does.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				does.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				does.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				does.add_theme_constant_override("line_spacing", -5)
-				row.add_child(does)
-				column.add_child(row)
-	return columns
-
-
-## Subjects on the left, what the book says about one on the right.
-func _make_handbook() -> HBoxContainer:
-	var columns := HBoxContainer.new()
-	var subjects := VBoxContainer.new()
-	subjects.custom_minimum_size.x = 250
-	columns.add_child(subjects)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(scroll)
-	var words := _label("", 17)
-	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_theme_constant_override("line_spacing", -3)
-	scroll.add_child(words)
-	var buttons: Array[Button] = []
-	for page: Dictionary in Handbook.pages():
-		var button := _button(page.title, 16, 38)
-		button.pressed.connect(func() -> void:
-			words.text = page.text
-			scroll.scroll_vertical = 0
-			for other: Button in buttons:
-				other.add_theme_stylebox_override("normal", UiKit.box("button_on" if other == button else "button")))
-		subjects.add_child(button)
-		buttons.append(button)
-	buttons[0].pressed.emit()
-	return columns
-
-
-func _turn_to(page: int) -> void:
-	for i in _pages.size():
-		_pages[i].visible = i == page
-		_page_buttons[i].add_theme_color_override("font_color", GOLD if i == page else SOFT)
-		_page_buttons[i].add_theme_stylebox_override("normal", UiKit.box("button_on" if i == page else "button"))
-
-
-func _point(kind: String) -> void:
-	pointed = kind
-	if kind != "" and not kind.begins_with("bp:"):
-		_describe(kind)
-	elif _chosen != "" and not _chosen.begins_with("bp:"):
-		_describe(_chosen)
-
-
-func _describe(kind: String) -> void:
-	var size: Vector3 = World.KINDS[kind].size
-	var cost := World.cost_of({"k": kind, "len": size.x, "wid": size.z})
-	var key := _key_name(SLOT_KEYS[slots.find(kind)]) if kind in slots else "none yet"
-	var locked_note := ""
-	if is_unlocked.is_valid() and not bool(is_unlocked.call(kind)):
-		var kit := GoblinFactory.part_kit(kind)
-		locked_note = "\nLocked. Unlock the %s on the Camp Workbench." % Guide.KITS[kit]
-	_part_title.text = PARTS[kind][0]
-	_part_picture.texture = _pictures[kind]
-	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind)) + locked_note
-	var needed := "Free" if cost == 0 else "%d timber" % cost
-	if cost_of_part.is_valid():
-		var full: String = cost_of_part.call(kind)
-		needed = "Free" if full == "" else "Needs " + full
-	_part_facts.text = "%s   •   Hotbar key: %s" % [needed, key]
 
 
 # ------------------------------------------------------------ Pieces

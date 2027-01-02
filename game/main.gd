@@ -64,11 +64,13 @@ var _was_jammed := false
 var _skip_next_ingot_bark := false
 var _jam_checked_rev := -1
 var _jam_check_wait := 0.0
+var _crew_sync_wait := 0.0
 var look_path := GoblinLook.SAVE
 var campaign_path := "user://goblinworks.json"  # What New Campaign saves to and Continue loads.
 var game_id := GoblinSaves.new_game_id()  # Saved with the game, and told to guests.
 var _greet_waiting := false
 var _avatars: Dictionary = {}
+var _wading := Wading.new()
 var _looks: Dictionary = {}
 var _creator: GoblinCreator
 var _headlamp: SpotLight3D = null
@@ -80,9 +82,9 @@ func _ready() -> void:
 	_daylight = Art.light(self, true)
 	add_child(_cave)
 	player.position = Geo.SPAWNS[0]
-	player.fall_knockdown.connect(func(wheeze_text: String) -> void:
-		builder.hud.show_subtitle("You", wheeze_text)
-		sounds.play_named("blocked_machine"))
+	player.fall_knockdown.connect(func(pot_helmet: bool) -> void:
+		voices.fall(pot_helmet)
+		sounds.play_fall(pot_helmet))
 	player.zipline_spark.connect(func(at: Vector3) -> void:
 		view._spawn_jam_sparks(at))
 	add_child(player)
@@ -92,6 +94,12 @@ func _ready() -> void:
 	sounds.player = player
 	sounds.clock = self
 	add_child(sounds)
+	_wading.name = "Wading"
+	_wading.player = player
+	_wading.world = world
+	_wading.sounds = sounds
+	_wading.others = _avatars
+	add_child(_wading)
 	music_cues.name = "MusicCues"
 	add_child(music_cues)
 	view.world = world
@@ -103,6 +111,7 @@ func _ready() -> void:
 	builder.player = player
 	builder.view = view
 	builder.voices = voices
+	builder.sounds = sounds
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
 	builder.editor_of = func(id: int) -> int:
@@ -112,6 +121,7 @@ func _ready() -> void:
 	builder.open_workbench = open_workbench
 	builder.open_orders = open_orders
 	builder.open_crafting = open_crafting
+	builder.turn_to_recipes = workbench_menu.show_uses
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -158,6 +168,7 @@ func _ready() -> void:
 	settings_manager.settings_changed.connect(_apply_settings)
 	add_child(settings_manager)
 	pause_menu.settings_manager = settings_manager
+	pause_menu.creatures = creatures
 	pause_menu.resumed.connect(func() -> void: _pause_player(false))
 	pause_menu.save_requested.connect(func() -> void:
 		builder.message = send.call({"c": "save"})
@@ -190,9 +201,13 @@ func _ready() -> void:
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	workbench_menu.turned_away.connect(func(page: String) -> void:
+		_pause_player(false, true)
+		builder.show_inventory(true, page))
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
+	order_board.send = send
 	order_board.closed.connect(func() -> void: _pause_player(false))
 	add_child(order_board)
 	main_menu.settings_manager = settings_manager
@@ -238,7 +253,7 @@ func _ready() -> void:
 			add_child(costs)
 		elif has_net_arg:
 			_started_game = true
-			player.position = Vector3(16.3, 0.1, 17.5)
+			player.position = TutorialLand.START
 			builder.start_tutorial()
 			if not net.is_guest:  # A guest is asked once the host's game has arrived.
 				open_creator()
@@ -266,6 +281,7 @@ func open_workbench() -> void:
 func open_orders() -> void:
 	order_board.world = world
 	_pause_player(true)
+	order_board.pictures = builder.hud.pictures()
 	order_board.open()
 
 
@@ -356,6 +372,7 @@ func _bind_world_session(w: World) -> void:
 		meta["time_of_day"] = time_of_day
 		meta["days_without_incident"] = days_without_incident
 		meta["creatures"] = creatures.den.save()
+		meta["crew"] = view.crew.feelings.save()
 		meta["goblin"] = net.look.duplicate()
 		meta["game_id"] = game_id
 		return meta
@@ -364,6 +381,7 @@ func _bind_world_session(w: World) -> void:
 		game_id = str(meta.get("game_id", GoblinSaves.old_game_id(w.save_path)))
 		_wear(GoblinSaves.of_session(meta, look_path))
 		creatures.den.restore(meta.get("creatures"))
+		view.crew.feelings.restore(meta.get("crew"))
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
 			var p: Array = meta.pos
 			player.position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -379,6 +397,8 @@ func _bind_world_session(w: World) -> void:
 			days_without_incident = maxi(0, int(meta.days_without_incident))
 			view.set_incident_days(days_without_incident)
 		builder.restore_session(meta, bool(w.stock().get("gated", false)))
+		if TutorialLand.is_old(meta) and builder.tutorial.leave_gorge():
+			player.position = TutorialLand.CAMP
 
 
 func _on_welcome_completed(host_meta: Dictionary) -> void:
@@ -391,7 +411,7 @@ func _on_welcome_completed(host_meta: Dictionary) -> void:
 	# Only the first welcome names the game. A later resync of the land doesn't.
 	if host_meta.has("game_id"):
 		if builder.tutorial.active() and builder.tutorial_step < Tutorial.CAMP:
-			player.position = Vector3(16.3, 0.1, 17.5)  # In the canyon with the host, not on the far side of its gates.
+			player.position = TutorialLand.START  # In the canyon with the host, not on the far side of its gates.
 			player.velocity = Vector3.ZERO
 		game_id = str(host_meta.game_id)
 		var mine := GoblinSaves.coop_look(game_id, look_path)
@@ -416,11 +436,13 @@ func _rebind_world(new_world: World) -> void:
 	view.world = world
 	builder.world = world
 	sounds.world = world
+	_wading.world = world
 	creatures.bind(world)
 	workbench_menu.world = world
 	workbench_menu.builder = builder
 	order_board.world = world
 	_orders_done = -1
+	view.crew.feelings.reset()
 	view.forget_ground()
 	view.site = ""
 	view._built_revision = -1
@@ -497,7 +519,7 @@ func start_new_game() -> void:
 	view.set_incident_days(0)
 	time_of_day = 0.24
 	_last_tod = 0.24
-	player.position = Vector3(16.3, 0.1, 17.5)
+	player.position = TutorialLand.START
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.start_tutorial()
@@ -509,6 +531,8 @@ func start_past_tutorial() -> void:
 	start_new_game()
 	builder.tutorial.skip()
 	player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
+	var left := world.components_left()
+	builder.message = "You start with what the camp could spare: %d timber and %d flint. Every machine uses some up." % [left.timber, left.flint]
 
 
 ## Grizzle's first words wait until the creator is closed.
@@ -529,7 +553,7 @@ func start_sandbox_game() -> void:
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
 	builder.unlock_sandbox_tools()
-	builder.message = "Free-Build Sandbox: 200 timber & all machines unlocked (F4 resets Quarry, F6 builds examples)."
+	builder.message = "Free-Build Sandbox: building is free and every machine is unlocked. In Build Mode (B), a sheet shows what it would cost in a campaign."
 
 
 ## A small burrow to try creatures in, apart from the campaign and the scored quarry.
@@ -608,11 +632,13 @@ func _wear(look: Dictionary) -> void:
 	net.wear(look)
 
 
-func _pause_player(paused: bool) -> void:
+## `keep_mouse` leaves the pointer free and where it is, for going from one menu to the next.
+func _pause_player(paused: bool, keep_mouse := false) -> void:
 	player.frozen = paused
 	player.set_process_unhandled_input(not paused)
 	builder.set_process_unhandled_input(not paused)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+	if not keep_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 ## Used by the local player's tools.
@@ -705,7 +731,7 @@ func _physics_process(delta: float) -> void:
 			builder.message = "CHARTER RANK 1! The buyer has all 20 ingots, and you have the Foreman's Top Hat. There are letters on the order board."
 			_equip_crafted_gear("top_hat_trophy")
 		else:
-			builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
+			voices.show_text("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
 	var filled := int(st.get("orders_done", 0))
 	if _orders_done >= 0 and filled > _orders_done:
 		for order: Dictionary in world.orders():
@@ -736,10 +762,14 @@ func _physics_process(delta: float) -> void:
 	# Caves go deep, so only somebody under the bedrock has fallen out of the world.
 	if player.position.y < Geo.BEDROCK - 2.0:
 		if Geo.site_at(player.position) == "yard" and builder.tutorial_step >= 1:
-			player.position = Vector3(16.3, 0.1, 17.5)
+			player.position = TutorialLand.START
 		else:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
+	_crew_sync_wait -= delta
+	if _crew_sync_wait <= 0.0:
+		_crew_sync_wait = 5.0
+		net.send_crew(view.crew.feelings.save())
 	if not net.is_guest:
 		_last_tod = time_of_day
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)
@@ -763,7 +793,7 @@ func _physics_process(delta: float) -> void:
 		_menu_cam.look_at(qo + Vector3(-10.0, 5.5, -14.0), Vector3.UP)
 	# Wide daylight arc (~78% day, ~22% dusk + readable silver-blue moonlight night).
 	var eye := view.eye()
-	var in_cave := Geo.site_at(eye) == "yard" and eye.x >= 12.5 and eye.x <= 20.5 and eye.z >= 10.6 and eye.z <= 20.5 and eye.y < 3.0
+	var in_cave := Geo.site_at(eye) == "yard" and TutorialLand.CAVE.has_point(eye)
 	in_cave = in_cave or eye.y < world.land_top(eye.x, eye.z) - 4.0 or Cave.in_cavern(eye)
 	var in_tunnel: bool = in_cave or world.land_distance(eye + Vector3.UP * 3.0) < 0.0
 	if _reverb_idx >= 0 and _reverb_idx < AudioServer.get_bus_effect_count(0):

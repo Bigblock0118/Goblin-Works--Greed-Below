@@ -12,7 +12,8 @@ const ACROSS := 256  # Places in a row.
 const LOW := Vector2(-444, -636)  # The corner where the numbers start.
 const HIGH := Vector2(900, 636)
 const BLOCK := 96.0
-const REACH := 40.0  # Trees nearer than this are real.
+const REACH := 42.0  # Trees nearer than this are real.
+const SHOWN := 38.0  # Nearer than this they look it, too. Less than REACH by the 4 m that the player may walk unnoticed.
 const SEEN := 620.0
 ## How much thicker or thinner the woods are in each biome, in the order of Biomes.NAMES.
 const WOODED := [-0.16, 0.20, 0.03, -0.05, 0.0, 0.03, 0.19, -0.30, -0.33, 0.12, -0.13, -0.05]
@@ -136,6 +137,10 @@ static func _kept_free() -> Dictionary:
 		_keep(taken, Vector2(field.x - 7, field.z), Vector2(field.x + 7, field.z), 10.0)
 	for ruin in Ruins.PLACES:
 		_keep(taken, Vector2(ruin.at.x, ruin.at.z), Vector2(ruin.at.x, ruin.at.z), ruin.clear)
+	for line in Crossing.kept_open():
+		_keep(taken, line[0], line[1], line[2])
+	for scene in LeftBehind.OUTSIDE:
+		_keep(taken, scene[1], scene[1], LeftBehind.ROOM)
 	for spot: Array in OPEN:
 		_keep(taken, Vector2(spot[0], spot[1]), Vector2(spot[0], spot[1]), spot[2])
 	return taken
@@ -181,10 +186,17 @@ func _plant(block: Vector2i, trees: PackedInt32Array) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = many
 		node.position = middle
+		if _swaps(kind):
+			Trees.swapped(node, SHOWN, true)
 		node.visibility_range_end = SEEN
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	_blocks[block] = held
+
+
+## Bare trees look the same near and far, so they have no grain to change places by.
+static func _swaps(kind: int) -> bool:
+	return kind < BiomeTrees.CHARRED or kind >= BiomeTrees.OAK
 
 
 func _show_far(held: Dictionary, id: int, there: bool) -> void:
@@ -222,16 +234,16 @@ func _block_of(at: Vector3) -> Dictionary:
 
 
 func _come_near(held: Dictionary, id: int, i: int) -> void:
-	_show_far(held, id, false)
 	var cut: bool = world.tree_felled(id)
 	# Gone with the ground it stood on.
 	if not cut and world.on_ground(PackedVector3Array([_places[i] + Vector3.UP * 0.15]))[0] == 0 and world.land_distance(_places[i] - Vector3.UP * 0.5) > 0.0:
 		_gone[id] = true
 	if cut:
 		_gone[id] = true
-	elif _gone.has(id):
-		return
 	var kind := _kinds[i]
+	_show_far(held, id, _swaps(kind) and not _gone.has(id))
+	if not cut and _gone.has(id):
+		return
 	var size := _sizes[i] * BiomeTrees.scale_of(kind)
 	var body := StaticBody3D.new()
 	body.set_meta("tag", "stump" if cut else "tree:%d" % id)
@@ -253,6 +265,8 @@ func _come_near(held: Dictionary, id: int, i: int) -> void:
 	pine.name = "Pine"
 	pine.mesh = BiomeTrees.near(kind)
 	pine.scale = Vector3.ONE * size
+	if _swaps(kind):
+		Trees.swapped(pine, SHOWN, false)
 	body.add_child(pine)
 	if kind >= BiomeTrees.OAK:  # Its foot is a mesh of its own.
 		_stump(body, size / 0.7)
@@ -279,6 +293,7 @@ func _watch_cut() -> void:
 			continue
 		_gone[id] = true
 		var body: Node3D = _near[id]
+		_show_far(_block_of(body.position), id, false)
 		body.set_meta("tag", "stump")
 		var shape: CollisionShape3D = body.get_child(0)
 		shape.shape.height = 0.5

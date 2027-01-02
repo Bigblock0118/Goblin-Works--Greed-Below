@@ -3,6 +3,8 @@ Sounds in Goblinworks, and where they come from. A game that uses them may be so
 Footsteps, digging, placing_part, wood_creaking, waterwheel, crusher, blocked_machine, cart_rolling,
 wagon_rolling, cue_craft, cue_milestone, places/cry.ogg and goblin_grunts.wav (the player goblin's voice)
 were generated on 2027-01-02 with ElevenLabs on a paid plan, by tools/audio/foley_sounds.py.
+axe_chop_*.wav and tree_fall.wav were made with ElevenLabs (tools/audio/foley_sounds.py).
+
 Voices: see voices/.
 
 music/*.ogg are five of "Ironchest's Dungeon Music Loops" by Ironchest Games, CC0, tagged as made without AI:
@@ -56,6 +58,8 @@ Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit aske
   https://bigsoundbank.com/s0595.html  wind
   https://bigsoundbank.com/s0864.html  brooklet
   https://bigsoundbank.com/s0987.html  branch fire
+
+footsteps_water and splash are cut from brooklet and the water drops by tools/audio/water_steps.py.
 
 Hear the named sounds in demo.tscn (F6). Looping clips: waterwheel, crusher, furnace.
   https://bigsoundbank.com/s0135.html  church bell

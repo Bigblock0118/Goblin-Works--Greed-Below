@@ -7,10 +7,11 @@ const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const SIDE := 8.0  # Metres across a chunk.
 const PER_TICK := 4  # Chunks remade in one physics tick. A big dig takes a few.
-const USEC := 1500  # Time a tick for making land farther off. At least one chunk is made, if any is ready.
+const USEC := 1500  # Time a tick for making land farther off, and for what grows on it.
+const USEC_BEHIND := 3000  # The most of it, when a lot is waiting: about 25 for each chunk.
 const LOOK_AT := 16  # Of the chunks still to be made, those asked each tick whether they are ready.
 const PATIENCE := 30  # Ticks without one that is ready before one is made anyway.
-const REACH := 5  # Chunks made on every side of the player.
+const REACH := 6  # Chunks made on every side of the player.
 const AT_ONCE := 3  # Nearer than this many chunks nobody may see, or fall through, a gap.
 const DEEP_AT_ONCE := 1  # The same up and down. Layers beyond it are made in time in the background.
 const FREED_A_TICK := 2  # Chunks left behind that are freed each tick. Freeing a whole row holds up a frame.
@@ -29,6 +30,7 @@ var _littered: Dictionary = {}  # site -> true
 var _here := Vector3i.MAX  # The chunk the player is in.
 var _wanted: Array[Vector3i] = []  # Still to be made, nearest first.
 var _waited := 0
+var _growing: Dictionary = {}  # Vector3i -> what still has to grow there (Undergrowth.begin)
 var _left: Array[StaticBody3D] = []  # Chunks far behind, still to be freed.
 var _site := ""
 var _site_chunks: Dictionary = {}  # These stay as long as it is the player's site.
@@ -114,18 +116,22 @@ func follow(at: Vector3) -> void:
 					_left.append(_chunks[chunk])
 				_chunks.erase(chunk)
 				_waiting.erase(chunk)
+				_growing.erase(chunk)
 		_waited = 0
 		world.make_land_ahead(_wanted)
+	var from := Time.get_ticks_usec()
+	var usec := clampi(_wanted.size() * 25, USEC, USEC_BEHIND)
+	while not _growing.is_empty() and Time.get_ticks_usec() - from < usec:
+		_grow(_growing.keys()[0], usec - (Time.get_ticks_usec() - from))
 	if _wanted.is_empty():
 		_open_far()
 		return
 	# Working out new land is slow, so that is done in the background, and only what is ready is made.
 	var made := 0
 	var i := 0
-	var from := Time.get_ticks_usec()
-	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK and (made == 0 or Time.get_ticks_usec() - from < USEC):
+	while i < mini(_wanted.size(), LOOK_AT) and made < PER_TICK and Time.get_ticks_usec() - from < usec:
 		if world.land_is_ready(_wanted[i]):
-			_have(_wanted.pop_at(i))
+			_have(_wanted.pop_at(i), true)
 			made += 1
 		else:
 			i += 1
@@ -148,13 +154,15 @@ func _open_site() -> void:
 	_far.set_shader_parameter("near_site", Vector4(site.x, site.z, 32.0, 32.0))
 
 
-func _have(chunk: Vector3i) -> void:
+func _have(chunk: Vector3i, in_steps := false) -> void:
 	if not _chunks.has(chunk):
 		_chunks[chunk] = null
-		_make(chunk)
+		_make(chunk, in_steps)
 
 
-func _make(chunk: Vector3i) -> void:
+## Grass takes longer to place than the land under it. `in_steps` leaves it for the next ticks.
+func _make(chunk: Vector3i, in_steps := false) -> void:
+	_growing.erase(chunk)
 	var surface := world.land_surface(chunk)
 	var body: StaticBody3D = _chunks[chunk]
 	if surface.is_empty():
@@ -177,8 +185,16 @@ func _make(chunk: Vector3i) -> void:
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
-	Undergrowth.strew(body, surface[0], chunk, covered)
-	Cave.strew(body, surface[0], chunk, covered)
+	_growing[chunk] = Undergrowth.begin(body, surface[0], chunk, covered)
+	if not in_steps:
+		_grow(chunk)
+
+
+func _grow(chunk: Vector3i, usec := -1) -> void:
+	var job: Dictionary = _growing[chunk]
+	if Undergrowth.grow(job, usec):
+		_growing.erase(chunk)
+		Cave.strew(job.body, job.arrays, chunk, job.covered)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
@@ -194,9 +210,12 @@ func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.position = middle
-	node.visibility_range_end = far
-	node.visibility_range_end_margin = 4.0
-	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	var look := Undergrowth.growing(mesh.surface_get_material(0), far + 4.0)
+	if look != null:
+		node.material_override = look
+		node.visibility_range_end = far + 11.0  # From the middle of a square 10 m wide.
+	else:
+		Undergrowth.softly(node, far, 10.0)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	var bounds := AABB(middle, Vector3.ZERO)

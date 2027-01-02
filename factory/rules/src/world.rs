@@ -118,6 +118,22 @@ pub struct Stock {
     pub kegs: i64,
     pub unlocked: bool,
     pub gated: bool,
+    /// False in a save from before belts had a price.
+    pub belts_paid: bool,
+    /// Which changes to the groups of parts this save has been through. See unlocks.rs.
+    pub unlock_rules: i64,
+    /// Ingots taken out of smelters and chests by hand, ever.
+    pub picked_up: i64,
+    /// Ore that crushers worked with nobody cranking, ever.
+    pub crushed_alone: i64,
+    /// What selling brought in. See market.rs.
+    pub coin: i64,
+    /// Goblins hired for coin.
+    pub hired: i64,
+    /// One bit for each offer that empties the chests on the rim by itself.
+    pub selling: i64,
+    /// How many of each offer were sold lately, which wears its price down.
+    pub glut: [i64; crate::market::ROOM],
     pub power: bool,
 }
 
@@ -140,7 +156,7 @@ pub struct Save {
     pub tree_logs: BTreeSet<i64>,
     /// Authoritative axe hit counts: `tree * 8` (1..=3) for standing oaks, `tree * 8 + seg` (1) for fallen logs.
     pub tree_hits: BTreeMap<i64, i64>,
-    /// Unlocked Act 1 Camp Workbench machine kits (1..=5).
+    /// The machine groups that are unlocked. See unlocks.rs.
     pub kits: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
@@ -214,6 +230,14 @@ impl Default for Save {
                 kegs: 0,
                 unlocked: false,
                 gated: false,
+                belts_paid: true,
+                unlock_rules: crate::unlocks::RULES,
+                picked_up: 0,
+                crushed_alone: 0,
+                coin: 0,
+                hired: 0,
+                selling: 0,
+                glut: [0; crate::market::ROOM],
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -265,6 +289,8 @@ pub struct World {
     pub(crate) since_look: f64,
     /// Seconds since each ingot of the steady order came up. Not saved.
     pub(crate) load: std::collections::VecDeque<f64>,
+    /// Seconds since prices climbed, and since the buyers' carts loaded. Not saved.
+    pub(crate) market_wait: (f64, f64),
     /// What machines gave back to the stock as the last command took them away. Undo leaves it be.
     pub(crate) given_back: Vec<(&'static str, i64)>,
 }
@@ -300,6 +326,8 @@ impl World {
         } else {
             self.rewire();
         }
+        self.settle_old_belts();
+        self.split_old_kits();
         self.respin();
         !same
     }
@@ -465,12 +493,10 @@ impl World {
     pub fn timber_left(&self) -> i64 {
         if self.save.stock.gated {
             let built: i64 = self.save.machines.iter().map(|m| m.part.campaign_cost().timber).sum();
+            let built = built + self.wiring.belts_cost.timber;
             self.save.stock.wood - self.save.stock.timber_spent - built
         } else {
-            TIMBER
-                + self.save.stock.wood
-                - self.save.stock.timber_spent
-                - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+            TIMBER + self.save.stock.wood - self.save.stock.timber_spent
         }
     }
 
@@ -494,7 +520,8 @@ impl World {
 
     pub fn fittings_left(&self) -> i64 {
         let built: i64 = if self.save.stock.gated {
-            self.save.machines.iter().map(|m| m.part.campaign_cost().fittings).sum()
+            self.save.machines.iter().map(|m| m.part.campaign_cost().fittings).sum::<i64>()
+                + self.wiring.belts_cost.fittings
         } else {
             0
         };
@@ -520,30 +547,26 @@ impl World {
         }
     }
 
-    /// Checks whether the player can afford `extra` parts under current mode rules.
+    /// Checks whether the player can afford `extra` parts. In Free-Build, parts use nothing up.
     pub fn need_part_cost(&self, extra: PartCost) -> Result<(), String> {
         if !self.save.stock.gated {
-            return if extra.timber <= self.timber_left() {
-                Ok(())
-            } else {
-                Err("Not enough timber.".into())
-            };
+            return Ok(());
         }
         let mut missing: Vec<String> = Vec::new();
-        if extra.timber > self.timber_left() {
-            missing.push(format!("{} timber", extra.timber - self.timber_left()));
+        if extra.timber > self.timber_left().max(0) {
+            missing.push(format!("{} timber", extra.timber - self.timber_left().max(0)));
         }
-        if extra.flint > self.flint_left() {
-            missing.push(format!("{} flint/cobble", extra.flint - self.flint_left()));
+        if extra.flint > self.flint_left().max(0) {
+            missing.push(format!("{} flint/cobble", extra.flint - self.flint_left().max(0)));
         }
-        if extra.rope > self.rope_left() {
-            missing.push(format!("{} rope", extra.rope - self.rope_left()));
+        if extra.rope > self.rope_left().max(0) {
+            missing.push(format!("{} rope", extra.rope - self.rope_left().max(0)));
         }
-        if extra.fittings > self.fittings_left() {
-            missing.push(format!("{} iron fittings", extra.fittings - self.fittings_left()));
+        if extra.fittings > self.fittings_left().max(0) {
+            missing.push(format!("{} iron fittings", extra.fittings - self.fittings_left().max(0)));
         }
-        if extra.mechanisms > self.mechanisms_left() {
-            missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left()));
+        if extra.mechanisms > self.mechanisms_left().max(0) {
+            missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left().max(0)));
         }
         if missing.is_empty() { Ok(()) } else { Err(format!("Need {}.", missing.join(", "))) }
     }

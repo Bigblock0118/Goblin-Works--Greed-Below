@@ -2,7 +2,7 @@ Goblinworks - Greed Below: playtest copy
 =========================================
 
 Play:      double-click Goblinworks.exe
-Everything: double-click "Run all measurements.bat" (timing, pictures and benchmark, about 20 minutes)
+Everything: double-click "Run all measurements.bat" (lighting costs and benchmark, about 7 minutes)
 Benchmark: double-click "Run benchmark.bat"
 Pictures:  double-click "Take pictures.bat" (about a minute, no timing)
 
@@ -34,7 +34,7 @@ To run only some places:
   Goblinworks.exe -- --benchmark "--only=Busy quarry,Creature fight"
 
 To see what each part of the picture costs the graphics card, double-click "Measure costs.bat".
-It takes about five minutes and writes a file starting with "costs_" to the same folder.
+It takes about three minutes and writes a file starting with "costs_" to the same folder.
 
 Your saves are shared with the copy you update with goblinworks.ps1: both use the same
 save folder. To keep them safe while testing, start a new game rather than saving over one.

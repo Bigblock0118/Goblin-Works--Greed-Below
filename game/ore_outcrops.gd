@@ -43,6 +43,7 @@ static func build(parent: Node3D, height: Callable) -> void:
 					Basis(Vector3.UP, luck.randf() * TAU) * lie, 3)
 		var look := MeshInstance3D.new()
 		look.mesh = as_land(kit.build())
+		Undergrowth.softly(look, 260.0, 15.0)
 		body.add_child(look)
 		parent.add_child(body)
 

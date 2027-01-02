@@ -45,14 +45,17 @@ func _ready() -> void:
 	_steps.append(func() -> void: _tiny(SiteFx.flame(Vector3.ZERO)))
 	_steps.append(func() -> void: _shape(Water.strip([[Vector3.ZERO, 1.0, 0.2], [Vector3(0, -1, 1), 1.0, 0.9]], 1), Water.look()))
 	_steps.append(func() -> void: _shape(QuadMesh.new(), River.wake()))
+	_steps.append(func() -> void: _tiny(Wading.drops()))
 	_steps.append(func() -> void: add_child(Grime.mark(Grime.Kind.SOOT, Vector3.ZERO, 0.1)))
 	_steps.append(func() -> void: _tiny(SiteFx.dust(Vector3.ZERO)))
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))
 	_steps.append(func() -> void: _shape(CylinderMesh.new(), Art.material("rope")))
+	_steps.append(func() -> void: _shape(QuadMesh.new(), Trees._swapping(Art.material("pine_bark"), Trees.FAR, false)))
 	# What is built, and the travelling slats of a belt.
 	_steps.append(func() -> void: _shape(Models.part("crusher", Vector3.ONE)))
+	_steps.append(func() -> void: _shape(Models.tool("torch_item")))  # Flame and lantern glass.
 	_steps.append(func() -> void: BeltView.add_slats(self, Transform3D.IDENTITY, 1.0))
 	_steps.append(func() -> void: _shape(MarksView.cocoon(Vector3.ONE, 1)))
 	for sound in Library.DEEP:

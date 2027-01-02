@@ -40,20 +40,20 @@ static func run_all(suite: SceneTree) -> void:
 	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
 	window.add_child(craft)
 	craft._panel.show()
-	for tab in 3:
-		craft._select_tab(tab)
-		await _fits(suite, craft._panel, "crafting menu, tab %d" % (tab + 1))
+	for group in craft.GROUPS.size():
+		craft._choose_group(group)
+		await _fits(suite, craft._panel, "crafting menu, " + craft.GROUPS[group])
 	craft.queue_free()
 
 	var hud: CanvasLayer = HudScene.new()
 	window.add_child(hud)
 	hud.open({"lift": {}, "bridge": {}})
-	for page in 3:
-		hud._turn_to(page)
-		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
-	hud.cost_of_part = func(_kind: String) -> String: return "2 timber (have 12), 4 flint (have 20), 2 rope (have 1), 2 iron fittings (have 0), 2 iron mechanisms (have 0)"
-	hud._turn_to(0)
-	hud._point("trip_hammer")
+	for page: String in ["pack", "build", "book", "keys"]:
+		hud._inventory.turned.emit(page)
+		await _fits(suite, hud._inventory, "inventory, page " + page)
+	hud.cost_of_part = func(_kind: String) -> Array: return [["timber", 12, 2], ["flint", 20, 4], ["rope", 1, 2], ["fittings", 0, 2], ["mechanisms", 0, 2]]
+	hud._inventory.turned.emit("build")
+	hud._inventory.tell_part("trip_hammer")
 	await _fits(suite, hud._inventory, "inventory with a long parts list")
 	hud.close()
 	hud.show_part("beam", "4 m")
@@ -65,7 +65,13 @@ static func run_all(suite: SceneTree) -> void:
 	hud.show_stock({"gated": true, "power": true, "stone": 12500, "sticks": 4, "flint": 20, "fiber": 11, "raw_ore": 2, "iron": 1, "silk": 1, "ore": 60, "charcoal": 2, "rope": 1, "fittings": 2}, 12)
 	hud.show_subtitle("quartermaster", "Oi! Ten ingots up the rim!")
 	hud.show_prompts("Winch\nStalled: the load is too heavy.", "T: crank it", "")
+	hud.show_bill("Built around you", "Within 40 m: 142 parts. In a campaign:\n210 timber, 64 flint, 31 rope, 88 iron fittings, 19 iron mechanisms\nFrom scratch: 229 timber, 64 flint, 62 reeds, 49 iron ingots\nKits to unlock once: Water & Wind Power, Winch, Lift & Steam, Gears & Heavy Forge, Auto-Miner, Mechanical Controls (38 timber, 10 iron ingots)\nStrengthening and silk cable are not counted.")
 	await _fits(suite, hud._centre, "the HUD")
+	hud.show_pin("Trip-Hammer", "4 timber\n4 flint")
+	await suite.process_frame
+	hud.show_bill("Built around you", "2 parts")
+	suite.check(not hud._bill_box.get_global_rect().intersects(hud._pin_box.get_global_rect()), "a pinned recipe and the cost sheet stand clear of each other")
+	hud.show_bill("", "")
 	var jobs: Array = hud._sheet_jobs.get_children().map(func(line: Label) -> String: return line.text)
 	suite.check(jobs == ["Done: Craft a spade", "Now: Fill the ditch  (3 of 4)", "Next: Walk across"], "the objective panel shows the job done, the one in hand and the next")
 	var order: Rect2 = hud._quarry_box.get_global_rect()

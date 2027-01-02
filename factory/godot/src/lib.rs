@@ -6,7 +6,8 @@ mod convert;
 mod land;
 
 use convert::*;
-use factory_rules::{Command, Power, World, goods, meters::Doing, orders, parts::*, porters};
+use factory_rules::{belt_cost::belts_of, Command, Power, World, goods, market, meters::Doing, orders, parts::*, porters,
+    unlocks::{self, Deed, unlock}};
 use godot::prelude::*;
 use std::collections::HashMap;
 
@@ -22,6 +23,44 @@ unsafe impl ExtensionLibrary for Extension {
 }
 
 /// A way that is being looked for a bit at a time. See `GoblinFactory.look_for_way`.
+fn cost_dict(c: PartCost) -> VarDictionary {
+    vdict! {
+        "timber" => c.timber,
+        "flint" => c.flint,
+        "rope" => c.rope,
+        "fittings" => c.fittings,
+        "mechanisms" => c.mechanisms,
+    }
+}
+
+fn bill_dict<'a>(parts: impl Iterator<Item = &'a Part>, other: impl Fn(Id) -> Option<&'a Part>) -> VarDictionary {
+    let (mut cost, mut count, mut stronger) = (PartCost::default(), 0i64, 0i64);
+    let mut kits = std::collections::BTreeSet::new();
+    for part in parts {
+        cost = cost.add(part.campaign_cost()).add(belts_of(part, &other));
+        count += 1;
+        stronger += i64::from(part.tier > 0 || part.silk);
+        kits.insert(part.kind.kit());
+    }
+    kits.remove(&0);
+    let mut paid = VarDictionary::new();
+    for &(good, count) in kits.iter().filter_map(|&kit| unlock(kit)).flat_map(|unlock| unlock.goods) {
+        let so_far = paid.get(good).and_then(|n| n.try_to::<i64>().ok()).unwrap_or(0);
+        paid.set(good, so_far + count);
+    }
+    vdict! {
+        "parts" => count,
+        "timber" => cost.timber,
+        "flint" => cost.flint,
+        "rope" => cost.rope,
+        "fittings" => cost.fittings,
+        "mechanisms" => cost.mechanisms,
+        "kits" => &kits.into_iter().collect::<Array<i64>>(),
+        "kit_goods" => &paid,
+        "stronger" => stronger,
+    }
+}
+
 #[derive(GodotClass)]
 #[class(no_init, base = RefCounted)]
 pub struct WaySearch {
@@ -306,6 +345,54 @@ impl GoblinFactory {
         dict
     }
 
+    /// What can be sold and bought, or {} until buyers come: {coin, offers: [{offer, buyer, good, price, full,
+    /// have, always (or null if belts don't carry it)}], supplies: [{what, count, price}], hire (the
+    /// price of room for one more goblin, or 0 if nobody is left)}. See rules/src/market.rs.
+    #[func]
+    fn market(&self) -> VarDictionary {
+        let world = &self.world;
+        if !world.orders_open() {
+            return VarDictionary::new();
+        }
+        let offers = market::OFFERS.iter().enumerate().map(|(i, offer)| {
+            let always = if offer.cargo < 0 { Variant::nil() } else { world.sells_always(i).to_variant() };
+            vdict! { "offer" => i as i64, "buyer" => offer.buyer, "good" => offer.good, "price" => world.price(i),
+            "full" => offer.coin, "have" => world.good_left(offer.good), "always" => &always }
+        });
+        let supplies = market::SUPPLIES.iter().map(|&(what, count, price)| {
+            vdict! { "what" => what, "count" => count, "price" => price }
+        });
+        let hire = if world.save().stock.hired < market::HIRES { world.hire_price() } else { 0 };
+        vdict! { "coin" => world.save().stock.coin, "offers" => &offers.collect::<Array<VarDictionary>>(),
+        "supplies" => &supplies.collect::<Array<VarDictionary>>(), "hire" => hire }
+    }
+
+    /// What each group of machines asks for: {kit, open, goods: [[good, needed, had]], deed, done, needed}.
+    /// `deed` is "" if it only wants goods. See rules/src/unlocks.rs, and game/unlocks.gd for the words.
+    #[func]
+    fn unlocks(&self) -> Array<VarDictionary> {
+        let world = &self.world;
+        let tell = |unlock: &unlocks::Unlock| {
+            let goods: VarArray = unlock
+                .goods
+                .iter()
+                .map(|&(good, count)| varray![good, count, world.unlock_has(good)].to_variant())
+                .collect();
+            let (done, needed) = unlock.deed.map_or((0, 0), |deed| world.deed_done(deed));
+            let deed = match unlock.deed {
+                None => "",
+                Some(Deed::PickUp(_)) => "pick_up",
+                Some(Deed::CrushAlone(_)) => "crush_alone",
+                Some(Deed::Deliver(_)) => "deliver",
+                Some(Deed::Orders(_)) => "orders",
+                Some(Deed::Order(_)) => "order",
+            };
+            vdict! { "kit" => unlock.kit, "open" => world.kit_unlocked(unlock.kit), "goods" => &goods,
+            "deed" => deed, "done" => done, "needed" => needed }
+        };
+        unlocks::UNLOCKS.iter().map(tell).collect()
+    }
+
     /// Every order: {id, done, active, wants: [[cargo, count, had so far]], crew, cables, steel}.
     /// The steady one wants so many within a minute. Empty until the quarry's first order is filled.
     #[func]
@@ -568,22 +655,40 @@ impl GoblinFactory {
         Kind::named(&kind.to_string()).map_or(0, Kind::kit)
     }
 
+    /// What the parts of a copy would take in a campaign: each material, how many `parts`, the
+    /// `kits` that unlock them and their price, and how many are `stronger` than they were built.
+    #[func]
+    fn bill_of(copy: VarArray) -> VarDictionary {
+        let keys = Keys::default();
+        let parts = copy.iter_shared().map_while(|part| read_part(&part.try_to().ok()?, &keys));
+        let parts: Vec<Part> = parts.collect();
+        // A link in a copy is a place in its list, counted from 1.
+        bill_dict(parts.iter(), |at| parts.get(at as usize - 1))
+    }
+
+    /// The same for everything standing within `near` metres of `at`.
+    #[func]
+    fn bill_near(&self, at: Vector3, near: f64) -> VarDictionary {
+        let here = |part: &&Part| f64::from((vector(part.origin()) - at).length()) <= near;
+        bill_dict(self.world.save().machines.iter().map(|m| &m.part).filter(here), |id| self.world.part(id))
+    }
+
+    /// What joining two parts uses up in a campaign, or would. All zero if nothing, or if they can't be.
+    #[func]
+    fn link_cost(&self, from: i64, to: i64) -> VarDictionary {
+        cost_dict(self.world.link_cost(from, to))
+    }
+
+    /// What a part uses up when it is placed. Free-Build (not `gated`) charges nothing. Needs only
+    /// k, and len and wid if it is not the usual size.
     #[func]
     fn part_cost_of(spec: VarDictionary, gated: bool) -> VarDictionary {
-        let Some(place) = read_place(&spec) else { return VarDictionary::new() };
-        let part = place.part();
-        let c = if gated {
-            part.campaign_cost()
-        } else {
-            PartCost { timber: part.cost(), ..PartCost::default() }
-        };
-        vdict! {
-            "timber" => c.timber,
-            "flint" => c.flint,
-            "rope" => c.rope,
-            "fittings" => c.fittings,
-            "mechanisms" => c.mechanisms,
+        let mut spec = spec.duplicate_shallow();
+        if !spec.contains_key("p") {
+            spec.set("p", Vector3::ZERO);
         }
+        let Some(place) = read_place(&spec) else { return VarDictionary::new() };
+        cost_dict(if gated { place.part().campaign_cost() } else { PartCost::default() })
     }
 
     #[func]
@@ -685,10 +790,30 @@ impl GoblinFactory {
         vdict! { "problem" => look.problem.unwrap_or_default().as_str(), "parts" => &parts, "joins" => &joins }
     }
 
-    /// Why a new part cannot go here, or "".
+    /// What a new part would be joined to if it went here, each [from, to, drives, the other part].
+    /// Nothing is built.
+    #[func]
+    fn look_at_place(&mut self, command: VarDictionary) -> VarArray {
+        read_place(&command).map_or_else(VarArray::new, |place| joins_array(&self.world.look_at_place(&place)))
+    }
+
+    /// How many parts of a row can be built, from its first on, and why no more: [count, reason].
+    #[func]
+    fn row_fits(&self, places: VarArray) -> VarArray {
+        let wanted = places.iter_shared().map_while(|place| read_place(&place.try_to().ok()?)).collect::<Vec<_>>();
+        let (count, stop) = self.world.row_fits(&wanted);
+        varray![count as i64, stop.err().unwrap_or_default().as_str()]
+    }
+
+    /// Why a player cannot put a new part here, or "". A miner off the ore breaks no rule, and copies and
+    /// old saves may hold one, but it would never dig.
     #[func]
     fn place_problem(&self, command: VarDictionary) -> String {
         match read_place(&command) {
+            Some(place) if place.kind == Kind::Miner && self.world.place_problem(&place).is_ok() => {
+                let dry = !self.world.layout().has_ore(place.at);
+                if dry { "No ore here.".into() } else { String::new() }
+            }
             Some(place) => self.world.place_problem(&place).err().unwrap_or_default(),
             None => "Unknown part.".into(),
         }

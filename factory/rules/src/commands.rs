@@ -7,6 +7,7 @@ use crate::{
     parts::*,
     rails::solid_of,
     recipes,
+    unlocks::UNLOCKS,
     world::{Machine, World, iron_in},
 };
 use factory_land::Tool;
@@ -119,6 +120,12 @@ pub enum Command {
     DeliverMotherlode,
     /// Starts an order by its number, or puts it back with 0.
     TakeOrder(i64),
+    /// Sells this many from the shared stock, by the offer's number. See market.rs.
+    Sell { offer: i64, count: i64 },
+    /// Starts or stops selling all that comes up to the rim's chests.
+    SellAlways { offer: i64, on: bool },
+    /// Supplies by their name, or "crew" for room for one more goblin.
+    Buy(String),
     Collect(Id),
     Feed(Id),
     SafeReset(Id),
@@ -197,7 +204,6 @@ const MOVED: &str =
 const AIM: &str = "Aim at a part first.";
 /// How near a hinge must be to where it was built to lock there exactly, in radians.
 const LOCK_SNAP: f64 = 0.15;
-const NO_TIMBER: &str = "Not enough timber.";
 
 impl World {
     /// Applies one player command as the local/host actor (`1`).
@@ -449,29 +455,20 @@ impl World {
                 self.assign_worker(worker_id, role, src, dst)
             }
             Command::UnlockKit { kit } => {
-                let Some((timber_cost, iron_cost)) = kit_cost(kit) else {
-                    return refuse("Unknown machine kit.");
-                };
-                ensure(!self.save.kits.contains(&kit), "Already unlocked.")?;
-                if self.timber_left() < timber_cost || self.save.stock.iron < iron_cost {
-                    return refuse(format!("Need {timber_cost} timber and {iron_cost} iron ingots."));
-                }
-                self.save.stock.timber_spent += timber_cost;
-                self.save.stock.iron -= iron_cost;
-                self.save.stock.spent += iron_cost;
-                self.save.kits.insert(kit);
+                self.pay_unlock(kit)?;
                 self.push_delta(WorldDelta { kit_added: Some(kit), ..WorldDelta::default() });
                 Ok(())
             }
             Command::UnlockAllKits => {
                 ensure(!self.save.stock.gated, "Unlocking all kits is only available in Free-Build mode.")?;
                 self.save.stock.gated = false;
-                for kit in 1..=5 {
-                    self.save.kits.insert(kit);
-                }
+                self.save.kits.extend(UNLOCKS.iter().map(|unlock| unlock.kit));
                 Ok(())
             }
             Command::TakeOrder(id) => self.take_order(id),
+            Command::Sell { offer, count } => self.sell(offer, count),
+            Command::SellAlways { offer, on } => self.sell_always(offer, on),
+            Command::Buy(what) => self.buy(&what),
             Command::DeliverMotherlode => {
                 ensure(
                     self.save.stock.motherlode_tier == 0,
@@ -500,6 +497,7 @@ impl World {
                     let cargo = self.out_cargo(at);
                     let taken = std::mem::take(&mut self.state_mut(at).output);
                     ensure(taken > 0, "No finished ingots in the furnace yet.")?;
+                    self.note_picked_up(cargo, taken);
                     self.save.stock.store(cargo, taken);
                     return Ok(());
                 }
@@ -507,6 +505,7 @@ impl World {
                 let rim = self.on_rim(at);
                 let cargo = in_chest(self.state_at(at));
                 let taken = std::mem::take(&mut self.state_mut(at).input);
+                self.note_picked_up(cargo, taken);
                 let given = if rim { self.hand_over(cargo, taken) } else { 0 };
                 self.save.stock.store(cargo, taken - given);
                 if cargo == IRON && rim {
@@ -618,11 +617,7 @@ impl World {
         let place = &self.settle(place)?;
         let part = self.as_strong(place);
         self.may_build(place.kind, part.origin())?;
-        if self.save.stock.gated {
-            self.need_part_cost(part.campaign_cost())?;
-        } else {
-            ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(part.campaign_cost())?;
         self.need_space(&part, &[], "Blocked")?;
         self.can_strengthen(part.tier)?;
         self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
@@ -645,7 +640,7 @@ impl World {
         }
     }
 
-    fn place(&mut self, place: &Place) -> Outcome {
+    pub(crate) fn place(&mut self, place: &Place) -> Outcome {
         let place = &self.settle(place)?;
         self.place_problem(place)?;
         let mut part = self.as_strong(place);
@@ -748,12 +743,7 @@ impl World {
         } else {
             return refuse("Nothing to adjust on that.");
         }
-        if self.save.stock.gated {
-            let extra = after.campaign_cost().sub(before.campaign_cost());
-            self.need_part_cost(extra)?;
-        } else {
-            ensure(after.cost() - before.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(after.campaign_cost().sub(before.campaign_cost()))?;
         if after.size() != before.size() {
             self.need_space(&after, &[id], "Blocked")?;
         }
@@ -801,13 +791,18 @@ impl World {
         let busy = self.busy(&changes, Way::Forward);
         ensure(!busy, MOVED)?;
         self.holds_up(&changes)?;
+        self.can_pay(&changes, Way::Forward)?;
         self.apply(&changes, Way::Forward);
         self.push_entry(EntryKind::Build(changes));
         Ok(())
     }
 
-    /// Makes more edits as a piece of the last command, so that one undo takes back both.
+    /// Makes more edits as a piece of the last command, so that one undo takes back both. A belt
+    /// that can't be paid for is left out.
     pub(crate) fn extend_last(&mut self, changes: Vec<Change>) {
+        if self.can_pay(&changes, Way::Forward).is_err() {
+            return;
+        }
         self.apply(&changes, Way::Forward);
         let actor = self.current_actor;
         let Some(entry) = self.undo.iter_mut().rev().find(|e| e.actor == actor) else { return };
@@ -1207,7 +1202,8 @@ impl World {
             }
         }
         let max_recruits = (2 + (self.save.stock.quarry_iron / 5) + self.save.rescued.len() as i64).clamp(2, 12)
-            + self.crew_earned();
+            + self.crew_earned()
+            + self.save.stock.hired;
         if (self.save.workers.len() as i64) < max_recruits {
             let names = [
                 "Lugnut", "Sprocket", "Turnip", "Knuckle", "Gristle", "Bucket",
@@ -1297,34 +1293,60 @@ impl World {
         Ok(())
     }
 
-    fn zoop(&mut self, places: &[Place]) -> Outcome {
-        ensure((1..=8).contains(&places.len()), "Zoop places 1 to 8 parts at a time.")?;
-        let mut total_cost = PartCost::default();
-        let mut total_timber = 0;
-        let mut built: Vec<(Id, Part)> = Vec::new();
-        let first = self.save.stock.next;
-        for (i, pl) in places.iter().enumerate() {
-            ensure(self.kind_unlocked(pl.kind), "Reverse-engineer that at the Camp Workbench first.")?;
-            let part = pl.part();
-            self.need_space(&part, &[], "Zoop blocked")?;
-            // Reject overlap against earlier parts in the same zoop run.
-            let pose = part.base();
-            let half = part.size() * 0.5;
-            if built.iter().any(|(_, other)| crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)) {
-                return refuse("Zoop segments overlap.");
+    /// As much of a row as can be built, from its first part on, and why it stops short if it does.
+    fn row_of(&self, places: &[Place]) -> (Vec<Change>, Outcome) {
+        let mut changes: Vec<Change> = Vec::new();
+        let mut cost = PartCost::default();
+        // The first part stands on what it was pointed at, and the whole row belongs with that.
+        let on = places.first().map_or(0, |place| place.on);
+        let support = self.part(on);
+        if support.is_some() && self.moved(on) {
+            return (changes, refuse(MOVED));
+        }
+        for (id, place) in (self.save.stock.next..).zip(places) {
+            let mut part = place.part();
+            if let Some(support) = support {
+                part.on = if changes.is_empty() { on } else { 0 };
+                if !support.kind.drives() && !part.kind.drives() {
+                    part.group = support.group;
+                }
             }
-            total_cost = total_cost.add(part.campaign_cost());
-            total_timber += part.cost();
-            built.push((first + i as Id, part));
+            cost = cost.add(part.campaign_cost());
+            let (pose, half) = (part.base(), part.size() * 0.5);
+            let clear = !changes.iter().filter_map(|change| change.after.as_ref()).any(|other| {
+                crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)
+            });
+            let fits = (|| {
+                self.may_build(part.kind, part.origin())?;
+                self.need_space(&part, &[], "Blocked")?;
+                ensure(clear, "Parts in a row can't overlap.")?;
+                self.need_part_cost(cost)
+            })();
+            if let Err(why) = fits {
+                return (changes, Err(why));
+            }
+            changes.push(Change { id, before: None, after: Some(part) });
+            // Each part of a row holds up the next one.
+            if let Err(why) = self.holds_up(&changes) {
+                changes.pop();
+                return (changes, Err(why));
+            }
         }
-        if self.save.stock.gated {
-            self.need_part_cost(total_cost)?;
-        } else {
-            ensure(total_timber <= self.timber_left(), NO_TIMBER)?;
-        }
-        self.save.stock.next += built.len() as Id;
-        let ids: Vec<Id> = built.iter().map(|(id, _)| *id).collect();
-        let changes: Vec<Change> = built.into_iter().map(|(id, part)| Change { id, before: None, after: Some(part) }).collect();
+        (changes, Ok(()))
+    }
+
+    /// How many of a row's parts can be built, from the first one on, and why no more.
+    pub fn row_fits(&self, places: &[Place]) -> (usize, Outcome) {
+        let (changes, stop) = self.row_of(places);
+        (changes.len(), stop)
+    }
+
+    fn zoop(&mut self, places: &[Place]) -> Outcome {
+        ensure((1..=8).contains(&places.len()), "A row is 1 to 8 parts.")?;
+        let (changes, stop) = self.row_of(places);
+        stop?;
+        let ids: Vec<Id> = changes.iter().map(|change| change.id).collect();
+        self.save.stock.next += ids.len() as Id;
         self.last_id = *ids.last().unwrap_or(&0);
         self.commit(changes)?;
         for id in ids {

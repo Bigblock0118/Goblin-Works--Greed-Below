@@ -6,6 +6,7 @@ const PINES := 4  # How many different pines there are.
 const OAKS := 3
 ## Past this distance a pine is a few flat pictures of itself.
 const FAR := 62.0
+const SWAP := 6.0  # Metres of walking over which one turns into the other.
 const STUMP_HIGH := 0.52
 
 static var _made: Dictionary = {}
@@ -16,14 +17,46 @@ static func pine_node(variant: int, size := 1.0) -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = pine(variant)
 	node.scale = Vector3.ONE * size
-	node.visibility_range_end = FAR
-	node.visibility_range_end_margin = 3.0
+	swapped(node, FAR, false)
 	var far := MeshInstance3D.new()
 	far.mesh = far_pine(variant)
-	far.visibility_range_begin = FAR
-	far.visibility_range_begin_margin = 3.0
+	swapped(far, FAR, true)
+	far.visibility_range_begin = FAR - SWAP - 8.0
 	node.add_child(far)
 	return node
+
+
+## Lets a tree and its flat picture change places grain by grain, `far` from the eye, so that neither
+## snaps in.
+static func swapped(node: GeometryInstance3D, far: float, is_picture: bool) -> void:
+	if is_picture:
+		node.material_override = _swapping((node as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) if node is MultiMeshInstance3D else (node as MeshInstance3D).mesh.surface_get_material(0), far, true)
+		return
+	var tree: MeshInstance3D = node
+	for i in tree.mesh.get_surface_count():
+		tree.set_surface_override_material(i, _swapping(tree.mesh.surface_get_material(i), far, false))
+	tree.visibility_range_end = far + 8.0  # Measured from the middle of the tree, not from its foot.
+
+
+static func _swapping(look: Material, far: float, is_picture: bool) -> ShaderMaterial:
+	var key := "swap:%d:%d:%s" % [look.get_instance_id(), int(far), is_picture]
+	if not _made.has(key):
+		var own: ShaderMaterial
+		if look is ShaderMaterial:
+			own = look.duplicate()
+		else:
+			var bark: ORMMaterial3D = look
+			own = ShaderMaterial.new()
+			own.shader = load("res://art/bark.gdshader")
+			own.set_shader_parameter("tint", bark.albedo_color)
+			own.set_shader_parameter("scale", Vector2(bark.uv1_scale.x, bark.uv1_scale.y))
+			own.set_shader_parameter("albedo", bark.albedo_texture)
+			own.set_shader_parameter("bumps", bark.normal_texture)
+			own.set_shader_parameter("orm", bark.orm_texture)
+		own.set_shader_parameter("swap", Vector2(far - SWAP, far))
+		own.set_shader_parameter("is_picture", is_picture)
+		_made[key] = own
+	return _made[key]
 
 
 ## A mountain spruce: a straight tapering trunk, dead stubs low down, and boughs that sag and
@@ -187,6 +220,45 @@ static func log_piece(variant := 0) -> ArrayMesh:
 		var way := Vector3(0.3 - i * 0.6, 0.8, 0.5 - i * 1.1).normalized()
 		_limb(kit, "oak_bark", PackedVector3Array([from, from + way * 0.24]), PackedFloat32Array([0.085, 0.06]), 8, 0.0, 0)
 		_cut(kit, from + way * 0.24, way, 0.06, 8)
+	_made[key] = kit.build()
+	return _made[key]
+
+
+## A length of a great fallen oak, 2.25 m long: the root end, the middle, or where the boughs begin.
+static func great_log(seg: int) -> ArrayMesh:
+	var key := "great:%d" % seg
+	if _made.has(key):
+		return _made[key]
+	var kit := Shapes.new(4127 + seg * 31)
+	const WIDE := [0.86, 0.74, 0.67, 0.56]
+	const HIGH := [0.72, 0.66, 0.64, 0.58]
+	const SIDEWAYS := [0.06, -0.05, 0.05, -0.08]
+	var spine := PackedVector3Array()
+	var wide := PackedFloat32Array()
+	for i in 10:  # It bends a little between the cuts, and each cut meets the next length's.
+		var gone := i / 9.0
+		var bend := sin(gone * PI) * 0.05
+		spine.append(Vector3(lerpf(-1.125, 1.125, gone), lerpf(HIGH[seg - 1], HIGH[seg], gone) + bend, lerpf(SIDEWAYS[seg - 1], SIDEWAYS[seg], gone) - bend))
+		wide.append(lerpf(WIDE[seg - 1], WIDE[seg], gone) * (1.0 + kit._luck.randf_range(-0.07, 0.07) * sin(gone * PI)))
+	_limb(kit, "oak_bark", spine, wide, 22, 0.0, 0)
+	_cut(kit, spine[0], Vector3.LEFT, wide[0], 22)
+	_cut(kit, spine[9], Vector3.RIGHT, wide[9], 22)
+	# What grows out of each length: torn roots, a stub or two, or boughs that stand up and prop it.
+	var arms: Array = []  # [how far along, turn about the trunk, length, width, how far it leans along]
+	match seg:
+		1:
+			for i in 9:
+				arms.append([-0.98 + 0.05 * sin(i * 2.0), i * TAU / 9.0 + 0.2, 0.75 + 0.3 * absf(sin(i * 1.7)), 0.19, -0.35])
+		2: arms = [[-0.3, 0.5, 0.75, 0.13, 0.5], [0.55, -0.7, 0.5, 0.15, 0.6]]
+		3: arms = [[-0.4, -0.35, 1.25, 0.17, 0.7], [0.15, 0.75, 1.5, 0.2, 0.7], [0.6, -0.9, 1.0, 0.15, 0.9], [0.8, 0.1, 1.3, 0.16, 0.8]]
+	for arm: Array in arms:
+		var out := Vector3(0, cos(arm[1]), sin(arm[1]))
+		var from := Vector3(arm[0], 0.64, 0) + out * 0.45
+		var way: Vector3 = (out + Vector3.RIGHT * float(arm[4])).normalized()
+		var tip: Vector3 = from + way * (float(arm[2]) + 0.25) + Vector3(0, 0.14, 0)
+		var elbow := from.lerp(tip, 0.55) + Vector3(0.1, -0.06, 0.07) * kit._luck.randf_range(-1.0, 1.0)
+		_limb(kit, "oak_bark", PackedVector3Array([from, elbow, tip]), PackedFloat32Array([arm[3], arm[3] * 0.72, arm[3] * 0.3]), 9, 0.0, 0)
+		_cut(kit, tip, (tip - elbow).normalized(), arm[3] * 0.3, 9)
 	_made[key] = kit.build()
 	return _made[key]
 

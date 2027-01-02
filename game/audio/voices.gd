@@ -14,8 +14,10 @@ var _bark_player := AudioStreamPlayer.new()
 var _cooldowns: Dictionary = {}  # event -> next_allowed_msec
 var _npc_index: Dictionary = {}  # speaker -> int
 var _sub_until := 0
+var _quiet_from := 0  # When the last caption ends, in milliseconds.
 var _speaker: AudioStreamPlayer3D
 var _speaking: Goblin
+var _falls := 0
 
 
 func _ready() -> void:
@@ -48,6 +50,16 @@ func _process(_delta: float) -> void:
 	if _sub_until > 0 and Time.get_ticks_msec() >= _sub_until:
 		_sub_until = 0
 		subtitle_changed.emit("", "")
+
+
+## Whether somebody's recorded line is still going.
+func is_speaking() -> bool:
+	return _bark_player.playing or is_instance_valid(_speaker) and _speaker.playing
+
+
+## Whether nobody has had a caption for a few seconds, so that small talk doesn't crowd out what matters.
+func has_gone_quiet() -> bool:
+	return not is_speaking() and Time.get_ticks_msec() > _quiet_from + 4000
 
 
 func topic_count(speaker: String) -> int:
@@ -110,6 +122,21 @@ func trigger_bark(event_name: String) -> void:
 	_show_sub("You", str(_lines[line_id].get("text", "")), stream.get_length() if stream else 2.5)
 
 
+## A hard landing: the next of the lines about it, in turn, with no cooldown.
+func fall(pot_helmet: bool) -> void:
+	var list: Array = _by_event.get("on_fall_helmet" if pot_helmet else "on_fall", [])
+	if list.is_empty():
+		show_text("You", "OOF! My pot helmet rang like a dinner bell!" if pot_helmet else "WHUMP! Knees folded, nothing broken, nothing lost!")
+		return
+	play_2d(list[_falls % list.size()])
+	_falls += 1
+
+
+## A caption with no recording. It clears itself like a spoken one.
+func show_text(speaker: String, text: String) -> void:
+	_show_sub(speaker, text, 2.0 + text.length() * 0.05)
+
+
 func play_2d(line_id: String) -> void:
 	if not _lines.has(line_id):
 		return
@@ -119,11 +146,13 @@ func play_2d(line_id: String) -> void:
 		_bark_player.pitch_scale = 1.0
 		_bark_player.stream = stream
 		_bark_player.play()
-	_show_sub(str(entry.get("speaker", "")).capitalize(), str(_lines[line_id].get("text", "")), stream.get_length() if stream else 4.5)
+	var who := str(entry.get("speaker", ""))
+	_show_sub("You" if who == "player" else who.capitalize(), str(entry.get("text", "")), stream.get_length() if stream else 4.5)
 
 
 func _show_sub(speaker: String, text: String, duration: float) -> void:
 	_sub_until = Time.get_ticks_msec() + int(maxf(duration, 2.5) * 1000.0)
+	_quiet_from = _sub_until
 	subtitle_changed.emit(speaker, text)
 
 

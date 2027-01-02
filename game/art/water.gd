@@ -21,6 +21,7 @@ const KINDS := {
 }
 
 static var _look: ShaderMaterial
+static var _kinds: Dictionary = {}  # name -> its material
 static var _wet: ImageTexture
 static var _wet_shine: ImageTexture
 
@@ -37,21 +38,42 @@ static func look() -> ShaderMaterial:
 static func of(river: String) -> ShaderMaterial:
 	if not KINDS.has(river):
 		return look()
-	var out: ShaderMaterial = look().duplicate()
-	for what: String in KINDS[river]:
-		out.set_shader_parameter(what, KINDS[river][what])
-	return out
+	if not _kinds.has(river):
+		var out: ShaderMaterial = look().duplicate()
+		for what: String in KINDS[river]:
+			out.set_shader_parameter(what, KINDS[river][what])
+		_kinds[river] = out
+	return _kinds[river]
 
 
 ## Dark water that hardly moves, for a marsh.
 static func still() -> ShaderMaterial:
+	if _kinds.has("still"):
+		return _kinds["still"]
 	var out: ShaderMaterial = look().duplicate()
+	_kinds["still"] = out
 	out.set_shader_parameter("speed", 0.04)
 	out.set_shader_parameter("murk", 1.9)
 	out.set_shader_parameter("deep_color", Color(0.030, 0.042, 0.030))
 	out.set_shader_parameter("shallow_color", Color(0.085, 0.095, 0.055))
 	out.set_shader_parameter("foam_color", Color(0.16, 0.19, 0.11))
 	return out
+
+
+## Rings around those who stand in the water: x, z, seconds old and how strong.
+static func show_rings(rings: Array[Vector4], arms_reach := 0.0) -> void:
+	var all := PackedVector4Array(rings)
+	all.resize(10)
+	for one: ShaderMaterial in [look()] + _kinds.values():
+		one.set_shader_parameter("rings", all)
+		one.set_shader_parameter("ring_count", rings.size())
+		one.set_shader_parameter("arms_reach", arms_reach)
+
+
+## How far a quality setting looks for what the water mirrors. On low it mirrors only the sky.
+static func set_quality(quality: String) -> void:
+	for one: ShaderMaterial in [look()] + _kinds.values():
+		one.set_shader_parameter("mirror_steps", {"low": 0, "medium": 16}.get(quality, 22))
 
 
 static func node(mesh: Mesh, material: Material) -> MeshInstance3D:

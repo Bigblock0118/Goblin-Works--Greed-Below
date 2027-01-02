@@ -7,6 +7,7 @@ use factory_rules::{
     maths::{self, Pose, Vec3, vec3},
     parts::*,
     seams::Seam,
+    stamps::Join,
 };
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,6 +52,12 @@ pub fn from_transform(xf: Transform3D) -> Pose {
 }
 
 // ---------------------------------------------------------------- To Godot
+
+/// Links that something new would have, each [from, to, drives, the part that is there already].
+pub fn joins_array(joins: &[Join]) -> VarArray {
+    let list = |join: &Join| varray![vector(join.from), vector(join.to), join.drives, join.old].to_variant();
+    joins.iter().map(list).collect()
+}
 
 pub fn part_dict(part: &Part, keys: &Keys) -> VarDictionary {
     let values = [
@@ -172,6 +179,14 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("kegs", stock.kegs);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
+    dict.set("belts_paid", stock.belts_paid);
+    dict.set("unlock_rules", stock.unlock_rules);
+    dict.set("picked_up", stock.picked_up);
+    dict.set("crushed_alone", stock.crushed_alone);
+    dict.set("coin", stock.coin);
+    dict.set("hired", stock.hired);
+    dict.set("selling", stock.selling);
+    dict.set("glut", &stock.glut.iter().copied().collect::<Array<i64>>());
     dict.set("power", stock.power);
 }
 
@@ -451,6 +466,18 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         kegs: get_whole(dict, "kegs").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
+        belts_paid: get(dict, "belts_paid").unwrap_or(false),
+        unlock_rules: get_whole(dict, "unlock_rules").unwrap_or(0),
+        picked_up: get_whole(dict, "picked_up").unwrap_or(0),
+        crushed_alone: get_whole(dict, "crushed_alone").unwrap_or(0),
+        coin: get_whole(dict, "coin").unwrap_or(0),
+        hired: get_whole(dict, "hired").unwrap_or(0),
+        selling: get_whole(dict, "selling").unwrap_or(0),
+        glut: {
+            // Typed when it comes from here, untyped when it comes out of a file.
+            let old = get::<AnyArray>(dict, "glut");
+            std::array::from_fn(|i| old.as_ref().and_then(|old| whole(&old.get(i)?)).unwrap_or(0))
+        },
         power: get(dict, "power")?,
     })
 }
@@ -744,6 +771,9 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "porter_load" => Command::PorterLoad { worker_id: get_whole(c, "worker")?, want: get_whole(c, "want")? },
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
+        "sell" => Command::Sell { offer: get_whole(c, "offer")?, count: get_whole(c, "n")? },
+        "sell_always" => Command::SellAlways { offer: get_whole(c, "offer")?, on: get(c, "on")? },
+        "buy" => Command::Buy(text(&c.get("what")?)?),
         "take_order" => Command::TakeOrder(get_whole(c, "order")?),
         "deliver_motherlode" => Command::DeliverMotherlode,
         "collect" => Command::Collect(id()?),

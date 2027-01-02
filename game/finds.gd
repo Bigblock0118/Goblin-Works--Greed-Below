@@ -16,18 +16,6 @@ const World := preload("res://world.gd")
 const FIRST := 74  # Scrap numbers from here to 199 are for the valley. A save remembers the ones taken.
 const MODELS: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
 
-## More signs for where the outer roads part, as in view.gd: [where, facing, words].
-const SIGNS: Array[Array] = [
-	[Vector3(74.5, 0, 50.5), 90.0, "HOT SPRINGS, west\nQUARRY, east"],
-	[Vector3(29, 0, 69), 90.0, "BURNT WOOD, south\nNobody did it"],
-	[Vector3(-192, 0, 34.5), 90.0, "BLACK PINEWOOD\nStay on the road"],
-	[Vector3(-334, 0, -124), 45.0, "SNOWFIELDS, north\nBring two socks"],
-	[Vector3(-14.5, 0, 262), 0.0, "STEAMFIELDS, west\nIt is meant to smell"],
-	[Vector3(116.5, 0, 417), 0.0, "CHARCOAL WORKS, east\nClosed. Very closed"],
-	[Vector3(283, 0, -242), 0.0, "HIGH MOOR, north\nHold on to your hat"],
-	[Vector3(614.5, 0, -218), 90.0, "RUST CANYONS\nMind the scrap"],
-]
-
 var world: World
 var _piles: Array[StaticBody3D] = []
 var _wait: float = 0.0
@@ -45,6 +33,9 @@ func _ready() -> void:
 			var hold: Array = HOLDS[place.kind][i]
 			_crate(_free_spot(place, i), hold[0], range(number, number + hold[1]))
 			number += hold[1]
+	for find in Crossing.FINDS:
+		_crate(Crossing.stand(find[2], world.land_top) * (find[3] as Vector3), find[0], range(number, number + find[1]))
+		number += find[1]
 	_refresh()
 
 
@@ -74,6 +65,7 @@ func _free_spot(place: Dictionary, which: int) -> Vector3:
 			at.y = world.land_top(at.x, at.z)
 			var level := absf(at.y - floor_y) < 0.9 and absf(world.land_top(at.x + 0.7, at.z) - at.y) < 0.25 and absf(world.land_top(at.x, at.z + 0.7) - at.y) < 0.25
 			var apart := _piles.is_empty() or _piles[-1].global_position.distance_to(at) > 4.0
+			apart = apart and LeftBehind.laid.all(func(scene: Array) -> bool: return scene[1].distance_to(at) > 2.6)
 			if level and apart and _open(Ruins.look(place.kind).solid, out):
 				return at
 	return Vector3.INF
@@ -94,7 +86,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 	holder.rotation_degrees.y = float(sids[0] * 37)
 	var crate := MeshInstance3D.new()
 	crate.mesh = Ruins.look("crate").mesh
-	crate.visibility_range_end = 90.0
+	Undergrowth.softly(crate, 90.0, 6.0)
 	holder.add_child(crate)
 	var pile := StaticBody3D.new()
 	pile.collision_layer = 2  # Aimed at, but never walked into.
@@ -110,7 +102,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 		bit.mesh = Models.prop(MODELS[kind])
 		bit.position = [Vector3(-0.22, 0.1, 0), Vector3(0.24, 0.1, 0.06), Vector3(0.02, 0.2, -0.02)][i]
 		bit.rotation_degrees.y = i * 65.0
-		bit.visibility_range_end = 60.0
+		Undergrowth.softly(bit, 60.0, 5.0)
 		pile.add_child(bit)
 	holder.add_child(pile)
 	add_child(holder)

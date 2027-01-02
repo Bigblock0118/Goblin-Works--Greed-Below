@@ -10,7 +10,7 @@ const Music := preload("res://audio/music.gd")
 const SoundGuard := preload("res://audio/sound_guard.gd")
 
 const STEP_SPEED := 0.6
-const STEP_GAP := 0.36
+const STEP_GAP := 0.15
 const STEP_LEN := 0.40
 ## Where each take starts in its file. tools/audio/actions.py lays them out this way.
 const STEP_AT := [0.0, 0.45, 0.9, 1.35, 1.8, 2.25]
@@ -58,6 +58,9 @@ var _land := ""
 var _stone := 0
 var _epoch := -1
 var _clock := 0.0
+var _air_time := 0.0
+var _step_phase := 0
+var _chop_i := 0
 var _ready_world := false
 var _guest_synced := false
 var _pending_dig := false
@@ -216,7 +219,7 @@ func _physics_process(delta: float) -> void:
 		_stop_all_loops()
 		return
 	_watch_world()
-	_footsteps()
+	_footsteps(delta)
 	_machines()
 	_rides(delta)
 
@@ -314,19 +317,30 @@ func _remember(ids: Array, stone: int, land: String, epoch: int) -> void:
 	_ready_world = true
 
 
-func _footsteps() -> void:
-	if player == null or not is_instance_valid(player) or not player.is_inside_tree() or player.frozen or not player.is_on_floor():
+## One step each time a foot comes down in the head's bob, and one on landing from the air.
+func _footsteps(delta: float) -> void:
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree() or player.frozen:
 		return
-	var speed := Vector3(player.velocity.x, 0.0, player.velocity.z).length()
-	if speed < STEP_SPEED or _step_wait > 0.0:
+	if not player.is_on_floor():
+		_air_time += delta
 		return
-	if _play_step(_step_sound()):
+	var landed := _air_time > 0.2
+	_air_time = 0.0
+	var phase := int(floor(float(player.get("_walk_bob")) / PI))
+	var stepped := phase != _step_phase and Vector3(player.velocity.x, 0.0, player.velocity.z).length() >= STEP_SPEED
+	_step_phase = phase
+	if not (landed or stepped) or _step_wait > 0.0:
+		return
+	var level := -9.0 if bool(player.get("crouched")) else (2.0 if landed else 0.0)
+	if _play_step(_step_sound(), level):
 		_step_wait = STEP_GAP
 
 
 func _step_sound() -> String:
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return "footsteps_grass"
+	if player.water_deep > 0.05:
+		return "footsteps_water"
 	var space := player.get_world_3d().direct_space_state
 	if space == null:
 		return "footsteps_grass"
@@ -497,13 +511,31 @@ func _stop_all_loops() -> void:
 		_stop_loop(id)
 
 
-func _play_step(sound_name: String) -> bool:
-	# Any footfall but the one just heard.
+func _play_step(sound_name: String, level := 0.0) -> bool:
+	# Any footfall but the one just heard. It cuts off the last, so that none is ever dropped.
+	_stop_named(sound_name)
 	var take := (_step_i + randi_range(1, STEP_AT.size() - 1)) % STEP_AT.size()
 	if _play_once(sound_name, 0.0, float(STEP_AT[take]), STEP_LEN):
 		_step_i = take
+		for one in _oneshots:
+			if one.playing and one.stream == stream_for(sound_name):
+				one.volume_db += level
 		return true
 	return false
+
+
+## The ring of a pot helmet, or the thump of a body.
+func play_fall(pot_helmet: bool) -> void:
+	_play_once("lid_gong" if pot_helmet else "slam", 0.0)
+
+
+## An axe biting into wood, and the whole tree coming down on the last blow.
+func play_chop(at: Vector3, felled: bool) -> void:
+	_chop_i = (_chop_i + randi_range(1, Library.CHOPS.size() - 1)) % Library.CHOPS.size()
+	if _play_at(Library.CHOPS[_chop_i], at, randf_range(0.93, 1.07)):
+		_mark("chop")
+	if felled:
+		_play_at("tree_fall", at)
 
 
 func _play_dig(gap: float) -> bool:
@@ -563,6 +595,28 @@ func _play_at(sound_name: String, at: Vector3, pitch := 1.0) -> bool:
 	voice.play()
 	_mark(sound_name)
 	return true
+
+
+## The same sound from somebody else, a little way off.
+func play_far(sound_name: String, at: Vector3) -> bool:
+	var stream := stream_for(sound_name)
+	if stream == null or not sound_name.begins_with("footsteps"):
+		return _play_at(sound_name, at)
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = stream
+	voice.max_distance = 30.0
+	voice.volume_db = _db(master_volume * effects_volume) - 4.0
+	add_child(voice)
+	voice.global_position = at
+	voice.play(float(STEP_AT[randi() % STEP_AT.size()]))
+	get_tree().create_timer(STEP_LEN).timeout.connect(voice.queue_free)
+	_mark(sound_name)
+	return true
+
+
+## How loud a channel is now, in decibels.
+func db(channel: String) -> float:
+	return _db(master_volume * volume(channel))
 
 
 func _mark(sound_name: String) -> void:

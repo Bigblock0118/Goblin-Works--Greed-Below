@@ -34,7 +34,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Wind:** [`Wind`](../game/art/wind.gd) blows once for everything. Shaders include `wind.gdshaderinc`, and scripts read `Wind.direction` and `Wind.strength` (0.3 is a breeze, 1 a gust).
 - **Contact shadows:** Godot's are off. They speckle thin grass with black dots.
 - **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
-- **Water:** [`water.gd`](../game/art/water.gd) makes every stream, fall and pool, and [`water.gdshader`](../game/art/water.gdshader) colors it by how deep it is. Foam gathers by itself wherever water meets rock. Give a stream its points and width, and call `wet_banks()` to darken what stands at its edge. In the valley, [`valley_water.gd`](../game/valley_water.gd) runs slopes down in uneven steps and falls down the real cliff, and [`river.gd`](../game/art/river.gd) adds boulders, white wakes and mist. Each river has its own color and murk in `Water.KINDS`: name a new one there.
+- **Water:** [`water.gd`](../game/art/water.gd) makes every stream, fall and pool, and [`water.gdshader`](../game/art/water.gdshader) colors it by how deep it is, shows the bed through it and mirrors what stands around it (not on low). Foam gathers by itself wherever water meets rock. Hand its shape to [`water_map.gd`](../game/water_map.gd) as well: [`wading.gd`](../game/wading.gd) then makes it drag, splash, ring and carry a goblin, and water that nobody feels looks like a hologram. Judge it from a goblin's eyes while wading, by day, dusk and night. Give a stream its points and width, and call `wet_banks()` to darken what stands at its edge. In the valley, [`valley_water.gd`](../game/valley_water.gd) runs slopes down in uneven steps and falls down the real cliff, and [`river.gd`](../game/art/river.gd) adds boulders, white wakes and mist. Each river has its own color and murk in `Water.KINDS`: name a new one there.
 - **Underground:** [`cave.gd`](../game/art/cave.gd) finds the ground that has land over it. That ground loses its grass and turns wet and grey, and the natural caves get dripstone, rubble and dim fungus. Keep caves dark enough that lamps matter, and light enough to see the floor.
 - **Dirt:** [`grime.gd`](../game/art/grime.gd) lays mud, soot, oil and rock dust on the ground. Add a new machine to `Grime.UNDER`, and call `Grime.trodden()` where many feet go.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
@@ -85,21 +85,26 @@ The game's test fails if a part has no model or if the model doesn't fit its col
 
 ## Menus and the HUD
 
-Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/art/ui.gd). They are made from the same oak, iron, brass and canvas as the world. A new screen or entry uses them too, and never a `StyleBoxFlat`, a font or a color of its own.
+Everything on the screen is built from the pieces in [`game/art/ui.gd`](../game/art/ui.gd). They are made from the same leather, oak, iron, brass and canvas as the world. A new screen or entry uses them too, and never a `StyleBoxFlat`, a font or a color of its own.
 
 | Piece | Use it for |
 |---|---|
-| `UiKit.boxed(x, "board")` | A whole menu: planks in a frame of beams |
+| `Satchel` ([`game/menus/satchel.gd`](../game/menus/satchel.gd)) | The goblin's bag: the frame, the five tabs and the line of keys that Pack, Craft, Build, Handbook and Controls share |
+| `Satchel.rail(...)`, `Satchel.Pocket`, `Satchel.Sheet` | The three columns of a page in the bag: groups on the left, things in the middle, and on the right a sheet about the one pointed at or chosen |
+| `Satchel.need(...)` | One material something takes: how many you have, how many it takes, and where to get more |
+| `UiKit.boxed(x, "satchel")` | Any other whole menu: the same dark hide, without tabs |
+| `UiKit.boxed(x, "sheet")` | Waxed canvas sewn into a menu, behind more than a line or two of text |
 | `UiKit.boxed(x)` or `"tag"` | Short text over the world: stock, what is under the crosshair, key hints |
 | `UiKit.boxed(x, "tag_brass")` | A short notice that needs an eye now |
 | `UiKit.boxed(x, "paper")` | Words from someone: orders, speech, the tutorial |
-| `UiKit.boxed(x, "row")` | One line of a list on a board |
+| `UiKit.boxed(x, "row")` | One line of a list in a menu |
 | `"slot"` and `"slot_on"` | A tray with a picture. The one in use has a brass rim and a pointer |
 | `UiKit.button(text)`, `"button_on"` | A plank to press. Brass ends mean chosen |
 | `UiKit.slider_row(...)` | A setting with a range |
 | `UiKit.heading(text)` | Titles. Use `UiKit.label` for anything with numbers, because the heading typeface has no clear zero |
 
 - **Set the theme once.** Give the top control `theme = UiKit.theme()`, and its buttons, sliders, fields and scroll bars follow.
+- **Every page works alike.** Pointing tells, clicking chooses, and the main button is the one with brass ends. Q and E leaf through the pages, and Tab, C and Esc always lead back to the game. Going from page to page never moves the mouse pointer.
 - **Keep it dark.** The pieces are darker than the world behind them, and the text stands out by being pale. `LAMP` in the script below sets how bright they all are.
 - **Leave the view clear.** HUD pieces stay at the edges and are only as big as their text. The middle belongs to the world.
 - **Say it in words too.** `GOOD` and `BAD` only support what the text, a picture or a shape already says.
@@ -119,6 +124,7 @@ The graphics card sets the frame rate, and about three in four of its draw calls
 - **Give solid meshes a bare copy for shadows.** `Shapes.build()` does this by itself. For others, set `shadow_mesh = Shapes.shadow_of(mesh)` once every surface is in.
 - **Use few materials on one model.** Each is a draw call of its own, and up to four more in the shadows.
 - **No shadow for what is too small or too far to throw one you can see.**
+- **Let things come in softly.** Land is made `Ground.REACH` chunks around the player, so what stands on it has to be gone before that distance, or it snaps in. Strewn things grow in one by one with `Undergrowth.growing()`, trees swap with their picture through `Trees.swapped()`, and single objects fade with `Undergrowth.softly()`.
 - **Measure it.** Start the game with `-- --benchmark` for frame rates, or `-- --costs` for what each effect costs, on a computer with a real graphics card.
 
 ## Adding a new material

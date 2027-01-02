@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## First-person controller. The node origin is at the goblin's feet.
 
-signal fall_knockdown(wheeze_text: String)
+signal fall_knockdown(pot_helmet: bool)
 signal zipline_spark(at: Vector3)
 
 const SPEED := 4.0
@@ -18,6 +18,8 @@ const MOUSE_SENSITIVITY := 0.0025
 const GROUND_ACCEL := 18.0
 const GROUND_DECEL := 22.0
 const AIR_ACCEL := 5.5
+const FLOAT_AT := 0.92  # Deeper than this, a goblin floats, with the eyes above the water.
+const CURRENT := 0.55  # Metres a second that fast water carries whoever stands in it.
 const STEP_UP := 0.25  # How high an edge the player walks onto without a jump.
 
 var camera: Camera3D
@@ -34,6 +36,8 @@ var crouched := false
 var riding := false  # Driving.gd keeps the player in a seat.
 var gliding := false
 var knockdown_timer := 0.0
+var water_deep := 0.0  # How far the feet are under water. Wading.gd says so.
+var current := Vector3.ZERO  # Which way that water runs, at most 1 long.
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -200,9 +204,16 @@ func _physics_process(delta: float) -> void:
 		max_speed *= 0.85
 	if knockdown_timer > 0.0:
 		max_speed *= 0.25
+	# Water is heavy to walk in: knee deep a little, chest deep a lot.
+	var wade := clampf(water_deep / FLOAT_AT, 0.0, 1.0)
+	max_speed *= lerpf(1.0, 0.5, wade)
+	var floating := water_deep > FLOAT_AT and velocity.y <= 0.5
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
-	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)
-	velocity.z = move_toward(velocity.z, direction.z * max_speed, accel)
+	if floating:
+		accel = GROUND_ACCEL * 0.35 * delta
+	var drift := current * CURRENT * wade if not frozen and (floating or direction.length_squared() > 0.01) else Vector3.ZERO
+	velocity.x = move_toward(velocity.x, direction.x * max_speed + drift.x, accel)
+	velocity.z = move_toward(velocity.z, direction.z * max_speed + drift.z, accel)
 
 	# Check climbable ladders in scene.
 	on_ladder = false
@@ -231,14 +242,19 @@ func _physics_process(delta: float) -> void:
 			velocity.y = -CLIMB_SPEED
 		else:
 			velocity.y = 0.0
+	elif floating:
+		_air_time = 0.0
+		velocity.y = lerpf(velocity.y, clampf((water_deep - FLOAT_AT) * 5.0, 0.0, 1.6), 1.0 - exp(-9.0 * delta))
 	elif not is_on_floor():
 		_air_time += delta
+		if water_deep > 0.3 and velocity.y < -2.0:
+			velocity.y = lerpf(velocity.y, -2.0, 1.0 - exp(-14.0 * delta))  # The water breaks the fall.
 		velocity.y -= gravity * delta
 		if has_rag_chute and _air_time > 0.22 and velocity.y < -2.8 and Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 			gliding = true
 			velocity.y = maxf(velocity.y, -3.1)
 	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen and knockdown_timer <= 0.0:
-		velocity.y = HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED
+		velocity.y = (HEAVY_JUMP_SPEED if encumbered else JUMP_SPEED) * lerpf(1.0, 0.7, wade)
 		_air_time = 0.0
 	else:
 		_air_time = 0.0
@@ -267,7 +283,7 @@ func _physics_process(delta: float) -> void:
 		if not bounced and pre_land_vy < -12.5 and not on_moving_lift:
 			knockdown_timer = 0.55 if has_pot_helmet else 1.1
 			add_kick(-6.0, 0.04)
-			fall_knockdown.emit("OOF! My pot helmet rang like a dinner bell!" if has_pot_helmet else "WHUMP! Knees folded—nothing broken, nothing lost!")
+			fall_knockdown.emit(has_pot_helmet)
 		elif not bounced and pre_land_vy < -2.0 and not on_moving_lift:
 			land_dip = clampf(pre_land_vy * 0.025, -0.18, 0.0)
 			add_kick(-1.5, 0.015)
@@ -282,10 +298,12 @@ func _physics_process(delta: float) -> void:
 	if knockdown_timer > 0.0:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.22, 1.0 - exp(-12.0 * delta))
 	elif is_on_floor() and flat_speed > 0.4 and not frozen and not on_moving_lift:
-		var bob_mult := 1.25 if sprinting else (0.75 if crouched else 1.0)
+		# A footfall every PI of the bob: about 3 a second walking, 4 running, 1 sneaking.
+		var bob_mult := 0.8 if sprinting else (0.75 if crouched else 1.0)
 		var bob_amp := 0.042 if sprinting else (0.02 if crouched else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
-		bob_y = sin(_walk_bob * 2.0) * bob_amp
+		# Lowest as a foot comes down, which is when the step is heard.
+		bob_y = -cos(_walk_bob * 2.0) * bob_amp
 		var waddle: float = 0.016 if encumbered else 0.0
 		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * ((0.011 if sprinting else 0.008) + waddle), 1.0 - exp(-12.0 * delta))
 	else:

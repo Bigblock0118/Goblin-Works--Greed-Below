@@ -2,6 +2,7 @@
 //!
 //! A [`World`] is a list of machines with ids, and the links between them. Players change
 //! it only through [`World::execute`]; time passes only through [`World::step`].
+pub mod belt_cost;
 mod commands;
 mod crawl;
 mod docks;
@@ -12,6 +13,7 @@ mod haul;
 mod history;
 pub mod layout;
 mod links;
+pub mod market;
 pub mod maths;
 pub mod meters;
 pub mod orders;
@@ -26,6 +28,7 @@ mod simulate;
 mod span;
 mod spin;
 pub mod stamps;
+pub mod unlocks;
 mod walk;
 mod wiring;
 mod world;
