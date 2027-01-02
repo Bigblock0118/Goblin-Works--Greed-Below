@@ -126,6 +126,7 @@ pub enum Kind {
     RunicRelay,
     Rail,
     Cart,
+    Dock,
 }
 use Kind::*;
 
@@ -146,13 +147,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 52] = [
+    pub const ALL: [Kind; 53] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
-        RunicRelay, Rail, Cart,
+        RunicRelay, Rail, Cart, Dock,
     ];
 
     pub fn name(self) -> &'static str {
@@ -209,6 +210,7 @@ impl Kind {
             RunicRelay => "runic_relay",
             Rail => "rail",
             Cart => "cart",
+            Dock => "dock",
         }
     }
 
@@ -248,6 +250,7 @@ impl Kind {
             BlastFurnace => "blast furnace",
             RunicRelay => "runic relay",
             Cart => "mine cart",
+            Dock => "docking clamp",
             _ => self.name(),
         }
     }
@@ -307,6 +310,7 @@ impl Kind {
             RunicRelay => vec3(0.6, 0.9, 0.6),
             Rail => vec3(0.6, 0.2, 0.6),
             Cart => vec3(1.6, 0.6, 1.1),
+            Dock => vec3(0.5, 0.8, 0.4),
         }
     }
 
@@ -342,7 +346,7 @@ impl Kind {
             Ladder => (len / 2.5).ceil() as i64,
             Stairs => 2,
             SlimePad | Rail => 1,
-            CampBell | SoupCauldron | Pump | Bellows | RunicRelay | Cart => 2,
+            CampBell | SoupCauldron | Pump | Bellows | RunicRelay | Cart | Dock => 2,
             WaterPipe => (len / 2.0).ceil() as i64,
             CrushingRollers => 3,
             Windmill | SteamEngine | CamHammer | BlastFurnace => 4,
@@ -419,7 +423,7 @@ impl Kind {
                 PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
             }
             Rail => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
-            Cart => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
+            Cart | Dock => PartCost { timber: 2, fittings: 2, ..PartCost::default() },
         }
     }
 
@@ -430,7 +434,7 @@ impl Kind {
             | Chute | Workbench | Kiln | Anvil | Ladder | Stairs | Guardrail | SlimePad | CampBell
             | SoupCauldron => 0,
             Wheel | Pulley | Clutch | SlatBelt | Sawmill | Windmill => 1,
-            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart => 2,
+            Winch | Sheave | Ram | Tipper | Pump | WaterPipe | SteamEngine | Rail | Cart | Dock => 2,
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
             | BlastFurnace => 3,
             Miner => 4,
@@ -448,6 +452,7 @@ impl Kind {
             Governor => (1.0, 0.25, 8.0, 0.25),
             Linkage => (ANY, ANY, FLIP, 1.0),
             Timer => (3.0, 1.0, 60.0, 1.0),
+            Dock => (5.0, 1.0, 60.0, 1.0),
             RunicRelay => (1.0, 1.0, 8.0, 1.0),
             _ => return None,
         };
@@ -890,7 +895,9 @@ impl Status {
                 | "smelting steel"
                 | "turning"
                 | "carrying"
-                | "pulled",
+                | "pulled"
+                | "holding"
+                | "docked",
             ) => "Powered",
             Status::Saved(s) if s.starts_with("turning") || s.contains("rpm") => "Powered",
             _ => "Idle",

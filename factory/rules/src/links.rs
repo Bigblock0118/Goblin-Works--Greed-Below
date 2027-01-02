@@ -1,7 +1,7 @@
 //! How parts connect: what a link does, when it is refused, and the links made for you as you build.
 use crate::{
     commands::{Change, Outcome, ensure},
-    maths::{Pose, Vec3, overlap, segment_hits, vec3},
+    maths::{Vec3, overlap, segment_hits, vec3},
     parts::*,
     world::World,
 };
@@ -424,6 +424,7 @@ impl World {
         match part.kind {
             Kind::Rail => return self.connect_rail(id),
             Kind::Cart => return self.connect_cart(id),
+            Kind::Dock => return, // Standing on the rail is enough.
             _ => {}
         }
         if part.kind.is_gearing() {
@@ -624,12 +625,12 @@ impl World {
         }
     }
 
-    /// Is there a way from one machine to the other, at the end of the lift if there is one?
+    /// Is there a way from one machine to the other, at the end of the lift or at a clamp if it has one?
     fn will_reach(&self, from: usize, to: usize) -> bool {
-        let carried = self.part_at(from).kind == Kind::Bin;
-        let end = self.wiring.nodes[from].driver.filter(|_| carried);
-        let a: Pose = self.shift(from, end.map(|driver| (driver, 1.0))) * self.wiring.nodes[from].base;
-        self.route_between(from, a.origin, to, self.place_of(to)).is_ok()
+        let bin = |at: usize| self.part_at(at).kind == Kind::Bin;
+        let tips = if bin(from) { self.meeting_points(from, true) } else { vec![self.place_of(from)] };
+        let takes = if bin(to) { self.meeting_points(to, false) } else { vec![self.place_of(to)] };
+        tips.iter().any(|&a| takes.iter().any(|&b| self.route_between(from, a, to, b).is_ok()))
     }
 
     /// The nearest other part that passes the test.
