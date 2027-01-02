@@ -30,14 +30,14 @@ const TOOL_FEEL := {
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
 }
 # Tools in the first-person view, in camera space: where the right hand grips and where the head points.
-const HOLD_ONE: Array[Vector3] = [Vector3(0.31, -0.185, -0.64), Vector3(-0.16, 0.86, -0.46)]
-const HOLD_BOTH: Array[Vector3] = [Vector3(0.33, -0.16, -0.65), Vector3(0.72, 0.48, -0.50)]  # The long, heavy ones.
+const HOLD_ONE: Array[Vector3] = [Vector3(0.38, -0.18, -0.64), Vector3(-0.16, 0.86, -0.46)]
+const HOLD_BOTH: Array[Vector3] = [Vector3(0.43, -0.15, -0.65), Vector3(0.72, 0.48, -0.50)]  # The long, heavy ones.
 const TWO_HANDED := ["dig", "fill", "axe", "level", "ramp"]
 const TOOL_SIZE := 1.25
 const TOOL_GIRTH := 0.95  # Slimmer than long, so that fingers close round the handle.
 const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
 const GRIP_APART := 0.16  # The left hand is this far nearer the end.
-const SWING_ABOUT := Vector3(0.29, -0.30, -0.40)  # A swing turns tool and hands about here.
+const SWING_ABOUT := Vector3(0.36, -0.30, -0.40)  # A swing turns tool and hands about here.
 const TAKE_AFTER := 0.35  # Seconds to hold right click before a part comes away.
 const REST := 0.08  # Seconds the part in hand stays put before its links are worked out.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
@@ -538,7 +538,7 @@ func _joined(id: int) -> String:
 	if spec.k == "dock":
 		return "Carts stop here. Link a bin on the cart to a machine beside the clamp, or the other way around."
 	if spec.k == "cart" and driver != 0:
-		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it."
+		return "On the track, and the winch has hold of it." if world.motor_of(driver) != 0 else "On the track. Build a bin or deck on it, and hold T to push it, or press E to ride it."
 	if driver != 0 and world.load_of(driver) == id:
 		said.append("Connected to the %s." % _name(driver))
 		if world.part(driver).k == "hinge":
@@ -1335,6 +1335,8 @@ func aim_text() -> String:
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "hauler":
 		keys.append("E   drive")
+	elif spec.k == "cart" and world.part(mover).get("k") == "rail":
+		keys.append("E   %s" % ("get off" if player.riding else "ride"))
 	if spec.k == "chest":
 		keys.append("E   collect")
 	elif spec.k == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
@@ -1525,7 +1527,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		hud.show_tool(tool, unlocked_tools, "Hand tools: %s" % TOOL_NAMES.get(tool, Arms.TITLES.get(tool, "")),
 				Arms.HINTS[tool] if tool in Arms.ALL else "1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
-	hud.show_prompts(aim_text(), hint_text(), message_text())
+	hud.show_prompts(player.seat_hint if player.riding else aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
 	_update_thrown_torches(delta)
@@ -1659,7 +1661,8 @@ func _update_hand_tool(delta: float) -> void:
 			_hand_tool.transform = tool_at.scaled_local(Vector3(TOOL_GIRTH, TOOL_SIZE, TOOL_GIRTH))
 
 		var right := at
-		var spare := Vector3(-0.32, -0.42, -0.56) + Vector3(drift.x - across * 2.0, drift.y - pump * 2.0, 0)
+		var spare := Vector3(-0.38, -0.62, -0.5)  # Down by its side, out of sight.
+		spare += Vector3(drift.x - across * 2.0, drift.y - pump * 2.0, 0)
 		spare = spare.lerp(at - axis * GRIP_APART, _hold_both)
 		var spare_axis := Vector3(0.25, 0.75, -0.6).normalized().lerp(axis, _hold_both).normalized()
 		# The pot lid comes up in front, held by the bar across its back.
@@ -1698,7 +1701,9 @@ func _hold_with(side: String, at: Vector3, axis: Vector3, fingers: Vector3) -> v
 	var b := elbow_rest.origin.distance_to(wrist_rest.origin)
 	# The forearm leaves the picture by the nearest corner, and the rest of the arm stays out of it.
 	var side_way := signf(shoulder_rest.origin.x)
-	var elbow := wrist + (into.basis * Vector3(0.55 * side_way, -0.75, 0.36)).normalized() * b
+	# Two hands on one handle: the left forearm drops steeply, clear of the row of tools.
+	var out := 0.55 if side == "right" else lerpf(0.55, 0.15, _hold_both)
+	var elbow := wrist + (into.basis * Vector3(out * side_way, -0.75, 0.36)).normalized() * b
 	var shoulder := elbow + (into.basis * Vector3(0.2 * side_way, -0.75, 0.6)).normalized() * a
 
 	var upper := Quaternion((elbow_rest.origin - shoulder_rest.origin).normalized(), (elbow - shoulder).normalized())
