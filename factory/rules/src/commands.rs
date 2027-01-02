@@ -1,12 +1,12 @@
 //! Everything a player can do. Undo and co-op both depend on every change coming through here.
 use crate::{
+    history::{EntryKind, Way, WorldDelta},
     maths::{Basis, Vec3},
     parts::*,
     rails::solid_of,
     world::{Machine, World, iron_in},
 };
-use factory_land::{Cell, Land, Tool};
-use std::collections::BTreeSet;
+use factory_land::Tool;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -27,6 +27,8 @@ pub enum Command {
     Toggle(Id),
     /// Keeps cranking a winch or pushing a hinge, for as long as it is sent.
     Work(Id),
+    /// Pedals and steers a hauler, for as long as it is sent. Both go from -1 to 1.
+    Steer { id: Id, pedal: f64, turn: f64 },
     /// Locks a hinge where it is, or sets it free.
     Lock(Id),
     Power,
@@ -155,63 +157,8 @@ pub(crate) struct Change {
     pub after: Option<Part>,
 }
 
-/// Undoable terrain/stock/progression delta.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct WorldDelta {
-    pub land_before: Option<Land>,
-    pub land_after: Option<Land>,
-    pub chunks: Vec<Cell>,
-    pub loose_before: Option<BTreeSet<Id>>,
-    pub loose_after: Option<BTreeSet<Id>>,
-    pub d_ore: i64,
-    pub d_raw_ore: i64,
-    pub d_stone: i64,
-    pub d_wood: i64,
-    pub d_silk: i64,
-    pub d_iron: i64,
-    pub d_timber_spent: i64,
-    pub d_spent: i64,
-    pub d_sticks: i64,
-    pub d_flint: i64,
-    pub d_fiber: i64,
-    pub d_rope: i64,
-    pub d_fittings: i64,
-    pub d_mechanisms: i64,
-    pub d_pitch: i64,
-    pub d_torches: i64,
-    pub d_canvas: i64,
-    pub d_slime: i64,
-    pub web_added: Option<i64>,
-    pub scrap_added: Option<i64>,
-    pub tree_added: Option<i64>,
-    pub logs_added: Vec<i64>,
-    pub hit_before: Option<(i64, Option<i64>)>,
-    pub hit_after: Option<(i64, Option<i64>)>,
-    pub kit_added: Option<i64>,
-    pub tier_before: Option<(&'static str, i64)>,
-    pub tier_after: Option<(&'static str, i64)>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) enum EntryKind {
-    Build(Vec<Change>),
-    Action(WorldDelta),
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct HistoryEntry {
-    pub actor: i64,
-    pub kind: EntryKind,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Way {
-    Back,
-    Forward,
-}
-
 impl Change {
-    fn target(&self, way: Way) -> Option<&Part> {
+    pub(crate) fn target(&self, way: Way) -> Option<&Part> {
         match way {
             Way::Back => self.before.as_ref(),
             Way::Forward => self.after.as_ref(),
@@ -230,6 +177,8 @@ pub(crate) fn ensure(ok: bool, reason: &str) -> Outcome {
     if ok { Ok(()) } else { refuse(reason) }
 }
 
+const MOVED: &str =
+    "That has moved. Put it back where it was built first. Backspace sends an empty hauler home.";
 const AIM: &str = "Aim at a part first.";
 /// How near a hinge must be to where it was built to lock there exactly, in radians.
 const LOCK_SNAP: f64 = 0.15;
@@ -244,12 +193,12 @@ impl World {
     /// Applies one player command attributed to `actor` (for per-player Undo/Redo).
     pub fn execute_as(&mut self, command: Command, actor: i64) -> Outcome {
         self.current_actor = if actor <= 0 { 1 } else { actor };
-        let outcome = self.obey(command);
+        let outcome = self.obey_and_note(command);
         self.respin();
         outcome
     }
 
-    fn obey(&mut self, command: Command) -> Outcome {
+    pub(crate) fn obey(&mut self, command: Command) -> Outcome {
         match command {
             Command::Place(place) => self.place(&place),
             Command::Remove(ids) => self.remove(&ids),
@@ -292,6 +241,7 @@ impl World {
                 }
                 Ok(())
             }
+            Command::Steer { id, pedal, turn } => self.steer(id, pedal, turn),
             Command::Lock(id) => self.lock(id),
             Command::Power => {
                 self.save.stock.power = !self.save.stock.power;
@@ -313,7 +263,7 @@ impl World {
                 let new = (0..self.layout.webs).contains(&web) && self.save.webs.insert(web);
                 ensure(new, "Already harvested.")?;
                 self.save.stock.silk += 1;
-                self.push_delta(WorldDelta { d_silk: 1, web_added: Some(web), ..WorldDelta::default() });
+                self.push_delta(WorldDelta { web_added: Some(web), ..WorldDelta::default() });
                 Ok(())
             }
             Command::FellTree { tree } => {
@@ -338,13 +288,10 @@ impl World {
                 let prev_hit = self.save.tree_hits.remove(&key);
                 self.save.tree_logs.insert(key);
                 self.save.stock.wood += 4;
-                let mut tree_added = None;
-                if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) && self.save.trees.insert(tree) {
-                    tree_added = Some(tree);
+                if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) {
+                    self.save.trees.insert(tree);
                 }
                 self.push_delta(WorldDelta {
-                    d_wood: 4,
-                    tree_added,
                     logs_added: vec![key],
                     hit_before: Some((key, prev_hit)),
                     hit_after: Some((key, None)),
@@ -392,15 +339,10 @@ impl World {
                     self.save.tree_hits.remove(&key);
                     self.save.tree_logs.insert(key);
                     self.save.stock.wood += 4;
-                    let mut tree_added = None;
-                    if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s)))
-                        && self.save.trees.insert(tree)
-                    {
-                        tree_added = Some(tree);
+                    if (1..=3).all(|s| self.save.tree_logs.contains(&(tree * 8 + s))) {
+                        self.save.trees.insert(tree);
                     }
                     self.push_delta(WorldDelta {
-                        d_wood: 4,
-                        tree_added,
                         logs_added: vec![key],
                         hit_before: Some((key, prev_hit)),
                         hit_after: Some((key, None)),
@@ -420,7 +362,7 @@ impl World {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
-                self.push_delta(WorldDelta { d_ore: -1, d_raw_ore: 1, ..WorldDelta::default() });
+                self.push_delta(WorldDelta::default());
                 Ok(())
             }
             Command::MineVeinAt { at } => {
@@ -428,7 +370,7 @@ impl World {
                 ensure(self.save.stock.ore > 0, "Seam empty.")?;
                 self.save.stock.ore -= 1;
                 self.save.stock.raw_ore += 1;
-                self.push_delta(WorldDelta { d_ore: -1, d_raw_ore: 1, ..WorldDelta::default() });
+                self.push_delta(WorldDelta::default());
                 Ok(())
             }
             Command::StartCampaign => {
@@ -482,13 +424,7 @@ impl World {
                 self.save.stock.iron -= iron_cost;
                 self.save.stock.spent += iron_cost;
                 self.save.kits.insert(kit);
-                self.push_delta(WorldDelta {
-                    d_timber_spent: timber_cost,
-                    d_iron: -iron_cost,
-                    d_spent: iron_cost,
-                    kit_added: Some(kit),
-                    ..WorldDelta::default()
-                });
+                self.push_delta(WorldDelta { kit_added: Some(kit), ..WorldDelta::default() });
                 Ok(())
             }
             Command::UnlockAllKits => {
@@ -597,9 +533,12 @@ impl World {
                             self.save.stock.slime >= 1,
                             "Need 1 marsh slime to caulk this leaky pipe joint.",
                         )?;
+                    }
+                    self.edit(id, |part| part.tier = 1)?;
+                    if self.save.stock.gated {
                         self.save.stock.slime -= 1;
                     }
-                    return self.edit(id, |part| part.tier = 1);
+                    return Ok(());
                 }
                 if kind == Kind::SteamEngine {
                     ensure(self.state_at(at).input < 6, "That boiler firebox is full.")?;
@@ -636,7 +575,9 @@ impl World {
                     && state.cargo != 0;
                 ensure(!mixed, "That already holds another cargo.")?;
                 if kind == Kind::Bin
-                    && self.wiring.nodes[at].driver.is_some_and(|d| self.state_at(d).progress != 0.0)
+                    && self.wiring.nodes[at]
+                        .driver
+                        .is_some_and(|d| !self.is_hauler(d) && self.state_at(d).progress != 0.0)
                 {
                     return refuse("Wait for the bin to return to the bottom.");
                 }
@@ -693,10 +634,7 @@ impl World {
         let mut part = self.as_strong(place);
         let tier = part.tier;
         if let Some(support) = self.part(place.on) {
-            ensure(
-                !self.moved(place.on),
-                "That has moved. Put it back where it was built before building on it.",
-            )?;
+            ensure(!self.moved(place.on), MOVED)?;
             part.on = place.on;
             // What a driver moves stays separate from the group that the driver stands on.
             if !support.kind.drives() && !part.kind.drives() {
@@ -805,7 +743,7 @@ impl World {
     }
 
     /// Would any of this make something that has moved jump back to where it was built?
-    fn busy(&self, changes: &[Change], way: Way) -> bool {
+    pub(crate) fn busy(&self, changes: &[Change], way: Way) -> bool {
         let gone = |id: Id| changes.iter().any(|c| c.id == id && c.target(way).is_none());
         // Letting go is fine if everything that was held goes too.
         let holding = |id: Id| {
@@ -841,20 +779,12 @@ impl World {
         self.find(id).is_some_and(|at| away(at) || self.wiring.drivers(at).any(away))
     }
 
-    pub(crate) fn push_delta(&mut self, delta: WorldDelta) {
-        let actor = self.current_actor;
-        self.undo.push(HistoryEntry { actor, kind: EntryKind::Action(delta) });
-        self.redo.retain(|entry| entry.actor != actor);
-    }
-
     pub(crate) fn commit(&mut self, changes: Vec<Change>) -> Outcome {
         let busy = self.busy(&changes, Way::Forward);
-        ensure(!busy, "That has moved. Put it back where it was built before changing it.")?;
+        ensure(!busy, MOVED)?;
         self.holds_up(&changes)?;
         self.apply(&changes, Way::Forward);
-        let actor = self.current_actor;
-        self.undo.push(HistoryEntry { actor, kind: EntryKind::Build(changes) });
-        self.redo.retain(|entry| entry.actor != actor);
+        self.push_entry(EntryKind::Build(changes));
         Ok(())
     }
 
@@ -872,7 +802,7 @@ impl World {
         }
     }
 
-    fn apply(&mut self, changes: &[Change], way: Way) {
+    pub(crate) fn apply(&mut self, changes: &[Change], way: Way) {
         for change in changes {
             let id = change.id;
             let at = self.save.machines.iter().position(|machine| machine.id == id);
@@ -914,180 +844,6 @@ impl World {
         self.revision += 1;
         self.rewire();
         self.reset_empty_rails();
-    }
-
-    fn step_history(&mut self, way: Way) -> Outcome {
-        let actor = self.current_actor;
-        let (stack, word) = match way {
-            Way::Back => (&self.undo, "undo"),
-            Way::Forward => (&self.redo, "redo"),
-        };
-        let Some(idx) = stack.iter().rposition(|entry| entry.actor == actor) else {
-            return refuse(format!("Nothing to {word}."));
-        };
-        let entry = stack[idx].clone();
-        match &entry.kind {
-            EntryKind::Build(changes) => {
-                // Ensure another player hasn't mutated or removed the same part since this edit.
-                if changes.iter().any(|c| {
-                    let expected = match way {
-                        Way::Back => c.after.as_ref(),
-                        Way::Forward => c.before.as_ref(),
-                    };
-                    self.part(c.id) != expected
-                }) {
-                    return refuse("Another builder changed that part.");
-                }
-                if self.save.stock.gated {
-                    let cost = |part: Option<&Part>| part.map_or(PartCost::default(), Part::campaign_cost);
-                    let extra = changes.iter().fold(PartCost::default(), |acc, c| {
-                        acc.add(cost(c.target(way)).sub(cost(self.part(c.id))))
-                    });
-                    self.need_part_cost(extra)?;
-                } else {
-                    let cost = |part: Option<&Part>| part.map_or(0, Part::cost);
-                    let extra: i64 = changes.iter().map(|c| cost(c.target(way)) - cost(self.part(c.id))).sum();
-                    ensure(extra <= self.timber_left(), NO_TIMBER)?;
-                }
-                ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
-                let back = |c: &Change| Change { id: c.id, before: self.part(c.id).cloned(), after: c.target(way).cloned() };
-                self.holds_up(&changes.iter().map(back).collect::<Vec<_>>())?;
-                self.apply(changes, way);
-            }
-            EntryKind::Action(delta) => {
-                let sign = if way == Way::Back { -1 } else { 1 };
-                let stock = &self.save.stock;
-                if way == Way::Back {
-                    ensure(stock.stone - delta.d_stone >= 0, "Already used resources from that action.")?;
-                    ensure(stock.raw_ore - delta.d_raw_ore >= 0, "Already used resources from that action.")?;
-                    ensure(stock.silk - delta.d_silk >= 0, "Already used resources from that action.")?;
-                    ensure(stock.iron - delta.d_iron >= 0, "Already used resources from that action.")?;
-                    ensure(stock.sticks - delta.d_sticks >= 0, "Already used resources from that action.")?;
-                    ensure(self.flint_left() - delta.d_flint >= 0, "Already used resources from that action.")?;
-                    ensure(stock.fiber - delta.d_fiber >= 0, "Already used resources from that action.")?;
-                    ensure(self.rope_left() - delta.d_rope >= 0, "Already used resources from that action.")?;
-                    ensure(
-                        self.fittings_left() - delta.d_fittings >= 0,
-                        "Already used resources from that action.",
-                    )?;
-                    ensure(
-                        self.mechanisms_left() - delta.d_mechanisms >= 0,
-                        "Already used resources from that action.",
-                    )?;
-                    ensure(stock.pitch - delta.d_pitch >= 0, "Already used resources from that action.")?;
-                    ensure(stock.torches - delta.d_torches >= 0, "Already used resources from that action.")?;
-                    ensure(stock.canvas - delta.d_canvas >= 0, "Already used resources from that action.")?;
-                    ensure(stock.slime - delta.d_slime >= 0, "Already used resources from that action.")?;
-                    ensure(
-                        self.timber_left() - delta.d_wood + delta.d_timber_spent >= 0,
-                        "Already used resources from that action.",
-                    )?;
-                    if let Some(kit) = delta.kit_added
-                        && self.save.stock.gated
-                    {
-                        ensure(
-                            !self.save.machines.iter().any(|m| m.part.kind.kit() == kit),
-                            "Remove parts from that kit before undoing the unlock.",
-                        )?;
-                    }
-                }
-                self.save.stock.ore += sign * delta.d_ore;
-                self.save.stock.raw_ore += sign * delta.d_raw_ore;
-                self.save.stock.stone += sign * delta.d_stone;
-                self.save.stock.wood += sign * delta.d_wood;
-                self.save.stock.silk += sign * delta.d_silk;
-                self.save.stock.iron += sign * delta.d_iron;
-                self.save.stock.timber_spent += sign * delta.d_timber_spent;
-                self.save.stock.spent += sign * delta.d_spent;
-                self.save.stock.sticks += sign * delta.d_sticks;
-                self.save.stock.flint += sign * delta.d_flint;
-                self.save.stock.fiber += sign * delta.d_fiber;
-                self.save.stock.rope += sign * delta.d_rope;
-                self.save.stock.fittings += sign * delta.d_fittings;
-                self.save.stock.mechanisms += sign * delta.d_mechanisms;
-                self.save.stock.pitch += sign * delta.d_pitch;
-                self.save.stock.torches += sign * delta.d_torches;
-                self.save.stock.canvas += sign * delta.d_canvas;
-                self.save.stock.slime += sign * delta.d_slime;
-                if let Some(web) = delta.web_added {
-                    if way == Way::Back {
-                        self.save.webs.remove(&web);
-                    } else {
-                        self.save.webs.insert(web);
-                    }
-                }
-                if let Some(scrap) = delta.scrap_added {
-                    if way == Way::Back {
-                        self.save.scraps.remove(&scrap);
-                    } else {
-                        self.save.scraps.insert(scrap);
-                    }
-                }
-                let tier_state = if way == Way::Back { delta.tier_before } else { delta.tier_after };
-                if let Some((key, val)) = tier_state {
-                    self.set_tool_tier(key, val);
-                }
-                if let Some(tree) = delta.tree_added {
-                    if way == Way::Back {
-                        self.save.trees.remove(&tree);
-                    } else {
-                        self.save.trees.insert(tree);
-                    }
-                }
-                for &key in &delta.logs_added {
-                    if way == Way::Back {
-                        self.save.tree_logs.remove(&key);
-                    } else {
-                        self.save.tree_logs.insert(key);
-                    }
-                }
-                let hit_state = if way == Way::Back { &delta.hit_before } else { &delta.hit_after };
-                if let Some((key, val)) = hit_state {
-                    match val {
-                        Some(v) => {
-                            self.save.tree_hits.insert(*key, *v);
-                        }
-                        None => {
-                            self.save.tree_hits.remove(key);
-                        }
-                    }
-                }
-                if let Some(kit) = delta.kit_added {
-                    if way == Way::Back {
-                        self.save.kits.remove(&kit);
-                    } else {
-                        self.save.kits.insert(kit);
-                    }
-                }
-                let target_land = if way == Way::Back { &delta.land_before } else { &delta.land_after };
-                if let Some(land) = target_land {
-                    self.land = land.clone();
-                    for &chunk in &delta.chunks {
-                        for i in 0..27 {
-                            self.remake.insert([
-                                chunk[0] + i % 3 - 1,
-                                chunk[1] + i / 3 % 3 - 1,
-                                chunk[2] + i / 9 - 1,
-                            ]);
-                        }
-                    }
-                    self.land_rewound = true;
-                    self.ground_changed();
-                }
-                let target_loose = if way == Way::Back { &delta.loose_before } else { &delta.loose_after };
-                if let Some(loose) = target_loose {
-                    self.save.loose = loose.clone();
-                }
-                self.revision += 1;
-            }
-        }
-        let (from, to) = match way {
-            Way::Back => (&mut self.undo, &mut self.redo),
-            Way::Forward => (&mut self.redo, &mut self.undo),
-        };
-        from.remove(idx);
-        to.push(entry);
-        Ok(())
     }
 
     /// The hinge, winch or ram that a player works by pointing at this part.
@@ -1143,6 +899,7 @@ impl World {
         ensure(!rods, "Its rod works that. Pull the lever at the other end.")?;
         let hinge = self.part_at(at).kind == Kind::Hinge;
         let loose = hinge && self.motor_of(mover.unwrap_or(0)) == 0 && !self.wired(at);
+        ensure(!self.is_hauler(at), "Press E on a hauler to get on and drive it.")?;
         let docked = self.docked(at);
         let state = self.state_mut(at);
         if docked {
@@ -1196,6 +953,9 @@ impl World {
     fn safe_reset(&mut self, id: Id) -> Outcome {
         let target = self.mover_of(id).unwrap_or(id);
         let Some(at) = self.find(target) else { return refuse(AIM) };
+        if self.is_hauler(at) {
+            return self.call_home(at);
+        }
         let clear_home = self.wiring.nodes[at].drive.as_ref().is_some_and(|drive| {
             let cur = self.state_at(at).progress;
             [0.75, 0.5, 0.25, 0.0]
@@ -1306,39 +1066,24 @@ impl World {
         ensure((0..256).contains(&scrap), "Nothing to gather there.")?;
         ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
         ensure(!self.save.scraps.contains(&scrap), "Already gathered.")?;
-        let mut delta = WorldDelta { scrap_added: Some(scrap), ..WorldDelta::default() };
-        match kind {
-            0 => {
-                self.save.stock.sticks += 1;
-                delta.d_sticks = 1;
-            }
-            1 => {
-                self.save.stock.flint += 1;
-                delta.d_flint = 1;
-            }
-            2 => {
-                self.save.stock.fiber += 1;
-                delta.d_fiber = 1;
-            }
-            3 => {
-                self.save.stock.pitch += 1;
-                delta.d_pitch = 1;
-            }
-            4 => {
-                self.save.stock.slime += 1;
-                delta.d_slime = 1;
-            }
-            5 => self.save.stock.clay += 1,
-            6 => self.save.stock.copper_ore += 1,
-            7 => self.save.stock.rock_oil += 1,
-            8 => self.save.stock.coal += 1,
-            9 => self.save.stock.limestone += 1,
-            10 => self.save.stock.raw_crystal += 1,
-            11 => self.save.stock.silver_ore += 1,
+        let what = match kind {
+            0 => "sticks",
+            1 => "flint",
+            2 => "fiber",
+            3 => "pitch",
+            4 => "slime",
+            5 => "clay",
+            6 => "copper_ore",
+            7 => "rock_oil",
+            8 => "coal",
+            9 => "limestone",
+            10 => "raw_crystal",
+            11 => "silver_ore",
             _ => return refuse("Unknown scrap type."),
-        }
+        };
+        self.add_stock_mat(what, 1);
         self.save.scraps.insert(scrap);
-        self.push_delta(delta);
+        self.push_delta(WorldDelta { scrap_added: Some(scrap), ..WorldDelta::default() });
         Ok(())
     }
 
@@ -1399,7 +1144,7 @@ impl World {
         self.save.stock.pitch -= rec.pitch;
         self.save.stock.timber_spent += rec.timber;
         self.save.stock.rope -= rec.rope;
-        let (iron_from_self, iron_pulled) = self.spend_iron_with_pull(rec.iron, at);
+        let chests = self.spend_iron_with_pull(rec.iron, at);
         self.save.stock.canvas -= rec.canvas;
         self.save.stock.rope += rec.out_rope;
         self.save.stock.fittings += rec.out_fittings;
@@ -1421,82 +1166,8 @@ impl World {
         } else {
             None
         };
-        if iron_pulled == 0 && rec.extra_in.is_empty() && rec.extra_out.is_empty() {
-            self.push_delta(WorldDelta {
-                d_sticks: -rec.sticks,
-                d_flint: -rec.flint,
-                d_fiber: -rec.fiber,
-                d_pitch: -rec.pitch,
-                d_timber_spent: rec.timber,
-                d_rope: rec.out_rope - rec.rope,
-                d_iron: -iron_from_self,
-                d_spent: rec.iron,
-                d_fittings: rec.out_fittings,
-                d_mechanisms: rec.out_mechanisms,
-                d_torches: rec.out_torches,
-                d_canvas: rec.out_canvas - rec.canvas,
-                tier_before,
-                tier_after,
-                ..WorldDelta::default()
-            });
-        }
+        self.push_delta(WorldDelta { chests, tier_before, tier_after, ..WorldDelta::default() });
         Ok(())
-    }
-
-    pub(crate) fn stock_mat(&self, key: &str) -> i64 {
-        let s = &self.save.stock;
-        match key {
-            "clay" => s.clay,
-            "slime" => s.slime,
-            "slime_jars" => s.slime_jars,
-            "kegs" => s.kegs,
-            "brick" => s.brick,
-            "cut_stone" => s.cut_stone,
-            "copper_ore" => s.copper_ore,
-            "copper" => s.copper,
-            "rock_oil" => s.rock_oil,
-            "brass" => s.brass,
-            "coal" => s.coal,
-            "limestone" => s.limestone,
-            "steel" => s.steel,
-            "slag" => s.slag,
-            "silk" => s.silk,
-            "braided_cable" => s.braided_cable,
-            "raw_crystal" => s.raw_crystal,
-            "crystal" => s.crystal,
-            "silver_ore" => s.silver_ore,
-            "silver" => s.silver,
-            "charcoal" => s.charcoal,
-            _ => 0,
-        }
-    }
-
-    pub(crate) fn add_stock_mat(&mut self, key: &str, delta: i64) {
-        let s = &mut self.save.stock;
-        match key {
-            "clay" => s.clay += delta,
-            "slime" => s.slime += delta,
-            "slime_jars" => s.slime_jars += delta,
-            "kegs" => s.kegs += delta,
-            "brick" => s.brick += delta,
-            "cut_stone" => s.cut_stone += delta,
-            "copper_ore" => s.copper_ore += delta,
-            "copper" => s.copper += delta,
-            "rock_oil" => s.rock_oil += delta,
-            "brass" => s.brass += delta,
-            "coal" => s.coal += delta,
-            "limestone" => s.limestone += delta,
-            "steel" => s.steel += delta,
-            "slag" => s.slag += delta,
-            "silk" => s.silk += delta,
-            "braided_cable" => s.braided_cable += delta,
-            "raw_crystal" => s.raw_crystal += delta,
-            "crystal" => s.crystal += delta,
-            "silver_ore" => s.silver_ore += delta,
-            "silver" => s.silver += delta,
-            "charcoal" => s.charcoal += delta,
-            _ => {}
-        }
     }
 
     /// Four in-place retrofit ladders + rotating machine oil lubrication.
@@ -1526,21 +1197,9 @@ impl World {
         ensure(part.tier < max_tier, "Already at maximum retrofit tier.")?;
         if gated {
             match mat_key {
-                "fittings" => {
-                    ensure(self.fittings_left() >= 1, "Need 1 iron fitting to retrofit.")?;
-                    self.save.stock.fittings -= 1;
-                }
-                "slime" => {
-                    ensure(self.save.stock.slime >= 1, "Need 1 marsh slime to caulk.")?;
-                    self.save.stock.slime -= 1;
-                }
-                k => {
-                    ensure(self.stock_mat(k) >= 1, &format!("Need 1 {k} to retrofit."))?;
-                    if k == "steel" {
-                        self.save.stock.spent += 1;
-                    }
-                    self.add_stock_mat(k, -1);
-                }
+                "fittings" => ensure(self.fittings_left() >= 1, "Need 1 iron fitting to retrofit.")?,
+                "slime" => ensure(self.save.stock.slime >= 1, "Need 1 marsh slime to caulk.")?,
+                k => ensure(self.stock_mat(k) >= 1, &format!("Need 1 {k} to retrofit."))?,
             }
         }
         let make_silk = part.kind == Kind::Winch;
@@ -1549,7 +1208,15 @@ impl World {
             if make_silk {
                 p.silk = true;
             }
-        })
+        })?;
+        // Paid for only once the change has been accepted.
+        if gated {
+            self.add_stock_mat(mat_key, -1);
+            if mat_key == "steel" {
+                self.save.stock.spent += 1;
+            }
+        }
+        Ok(())
     }
 
     fn ring_bell(&mut self, bell_id: Id) -> Outcome {
@@ -1630,6 +1297,11 @@ impl World {
                 0 => self.save.stock.raw_ore += carried,
                 1 => self.save.stock.salvage += carried,
                 2 => self.save.stock.iron += carried,
+                3 => self.save.stock.copper_ore += carried,
+                4 => self.save.stock.copper += carried,
+                5 => self.save.stock.steel += carried,
+                6 => self.save.stock.silver_ore += carried,
+                7 => self.save.stock.silver += carried,
                 _ => {}
             }
             self.save.workers[idx].carried = 0;

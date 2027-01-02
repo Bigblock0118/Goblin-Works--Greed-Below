@@ -416,6 +416,13 @@ impl GoblinFactory {
         Vector2::new(far as f32, climb as f32)
     }
 
+    /// How fast a hauler goes, in metres a second, and how far its front wheels are turned, in radians.
+    #[func]
+    fn hauler_ride(&self, id: i64) -> Vector2 {
+        let (speed, turn) = self.world.hauler_ride(id);
+        Vector2::new(speed as f32, turn as f32)
+    }
+
     /// Why a rail on its own could not join the nearest track, or "".
     #[func]
     fn rail_problem(&self, id: i64) -> String {

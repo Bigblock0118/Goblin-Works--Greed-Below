@@ -6,6 +6,8 @@ mod commands;
 mod crawl;
 mod docks;
 mod ground;
+mod haul;
+mod history;
 pub mod layout;
 mod links;
 pub mod maths;

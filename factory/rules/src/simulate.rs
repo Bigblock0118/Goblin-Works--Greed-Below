@@ -169,6 +169,10 @@ impl World {
     }
 
     fn drive(&mut self, at: usize, delta: f64) {
+        if self.is_hauler(at) {
+            self.roll_hauler(at, delta);
+            return;
+        }
         if self.ungrounded(at) || self.track_undermined(at) {
             self.state_mut(at).status = Status::Says(NO_GROUND);
             return;
@@ -560,6 +564,9 @@ impl World {
                 None => Status::Says("not on a track"),
             },
             Kind::Dock => Status::Says(self.dock_status(at)),
+            Kind::Bin if room == 0 && self.parked_out_of_reach(at) => {
+                Status::Says("full. Park it within 3 m of where it tips out")
+            }
             Kind::Bin => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
             Kind::Hopper => {
                 if input > 0 && output < room {
@@ -981,7 +988,7 @@ impl World {
                             let s = self.state_mut(target_at);
                             if s.input > 0 {
                                 s.input -= 1;
-                                Some(if skind == Kind::Chest { 2 } else { s.cargo })
+                                Some(if skind == Kind::Chest && s.cargo != 5 { 2 } else { s.cargo })
                             } else {
                                 None
                             }

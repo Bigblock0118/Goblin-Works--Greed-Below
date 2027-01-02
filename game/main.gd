@@ -17,6 +17,7 @@ const PauseMenu := preload("res://menus/pause_menu.gd")
 const MainMenu := preload("res://menus/main_menu.gd")
 const WorkbenchMenu := preload("res://menus/workbench_menu.gd")
 const Creatures := preload("res://creatures/creatures.gd")
+const Driving := preload("res://driving.gd")
 const Birds := preload("res://wildlife/birds.gd")
 const Benchmark := preload("res://benchmark.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
@@ -30,11 +31,13 @@ var net := Net.new()
 var sounds := GameSounds.new()
 var music_cues := MusicCues.new()
 var voices := Voices.new()
+var _daylight: Daylight
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var creatures := Creatures.new()
+var driving := Driving.new()
 var birds := Birds.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
 var days_without_incident := 0
@@ -63,7 +66,7 @@ var _reverb_idx := -1
 
 
 func _ready() -> void:
-	Art.light(self)
+	_daylight = Art.light(self, true)
 	player.position = Geo.SPAWNS[0]
 	player.fall_knockdown.connect(func(wheeze_text: String) -> void:
 		builder.hud.show_subtitle("You", wheeze_text)
@@ -114,6 +117,9 @@ func _ready() -> void:
 	creatures.name = "Creatures"
 	creatures.game = self
 	add_child(creatures)
+	driving.name = "Driving"
+	driving.game = self
+	add_child(driving)
 	birds.name = "Birds"
 	birds.game = self
 	add_child(birds)
@@ -468,6 +474,7 @@ func _apply_settings() -> void:
 	builder.dev_shortcuts = bool(s.input.get("dev_shortcuts", true))
 	if player.camera != null:
 		player.camera.fov = float(s.input.fov)
+	_daylight.set_quality(str(s.video.quality))
 	var vp := get_viewport()
 	if vp != null:
 		match str(s.video.quality):
@@ -538,6 +545,9 @@ func run(command: Dictionary, actor := 1) -> String:
 		music_cues.play_cue("dawn")
 		net.send_time(time_of_day)
 		return ""
+	if command.get("c") == "steer":
+		var taken: String = driving.refusal(command, actor)
+		return taken if taken != "" else world.execute(command, actor)
 	if net != null and not net.is_guest and net.online:
 		var lock_err: String = net.claim_edit_lock(actor, command)
 		if lock_err != "":
@@ -659,34 +669,7 @@ func _physics_process(delta: float) -> void:
 		_headlamp.light_energy = 1.45 * flick
 		_headlamp_fill.visible = candle_on and not _menu_active
 		_headlamp_fill.light_energy = 0.42 * flick
-	var day_f: float = 1.0
-	if time_of_day >= 0.82 or time_of_day <= 0.16:
-		if time_of_day >= 0.82 and time_of_day <= 0.90:
-			day_f = 1.0 - (time_of_day - 0.82) / 0.08
-		elif time_of_day >= 0.08 and time_of_day <= 0.16:
-			day_f = (time_of_day - 0.08) / 0.08
-		else:
-			day_f = 0.0
-	var dusk_f: float = exp(-pow((time_of_day - 0.82) / 0.06, 2.0)) + exp(-pow((time_of_day - 0.16) / 0.05, 2.0))
-	dusk_f = clampf(dusk_f, 0.0, 1.0)
-	Horizon.set_daylight(day_f)
-	var sun_col: Color = Color(0.62, 0.75, 0.96).lerp(Art.SUN_COLOR, day_f).lerp(Color(1.0, 0.60, 0.34), dusk_f * 0.70)
-	var sun_e: float = lerpf(0.55, Art.SUN_ENERGY, day_f) * (0.14 if in_cave else 1.0)
-	var amb_e: float = lerpf(0.52, 1.0, day_f) * (0.12 if in_cave else 1.0)
-	var sun := get_node_or_null("Sun") as DirectionalLight3D
-	if sun != null:
-		sun.rotation_degrees = Art.sun_angles((time_of_day - 0.16) / 0.66)
-		sun.light_color = sun_col
-		sun.light_energy = lerpf(sun.light_energy, sun_e, 1.0 - exp(-6.0 * delta))
-	var world_env := get_node_or_null("WorldEnv") as WorldEnvironment
-	if world_env != null and world_env.environment != null:
-		world_env.environment.ambient_light_energy = lerpf(world_env.environment.ambient_light_energy, amb_e, 1.0 - exp(-6.0 * delta))
-		world_env.environment.fog_light_color = Color(0.14, 0.19, 0.30).lerp(Art.HAZE_COLOR, day_f).lerp(Color(0.84, 0.56, 0.38), dusk_f * 0.50)
-		var sky_mat := world_env.environment.sky.sky_material as ProceduralSkyMaterial if world_env.environment.sky != null else null
-		if sky_mat != null:
-			sky_mat.sky_cover_modulate = Color(0.12, 0.15, 0.24).lerp(Color.WHITE, day_f).lerp(Color(1.0, 0.72, 0.55), dusk_f * 0.6)
-			sky_mat.sky_top_color = Color(0.09, 0.15, 0.28).lerp(Art.SKY_TOP, day_f)
-			sky_mat.sky_horizon_color = Color(0.19, 0.26, 0.39).lerp(Art.SKY_HORIZON, day_f).lerp(Color(0.92, 0.54, 0.34), dusk_f * 0.65)
+	_daylight.show_time(time_of_day, in_cave, delta)
 	player.sprint_blocked = builder.build_mode
 
 

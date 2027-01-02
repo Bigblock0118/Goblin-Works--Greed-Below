@@ -6,7 +6,7 @@
 
 [resource]
 resource_name = "earth"
-albedo_color = Color(0.72, 0.74, 0.74, 1)
+albedo_color = Color(0.47, 0.5, 0.53, 1)
 albedo_texture = ExtResource("1")
 orm_texture = ExtResource("3")
 normal_enabled = true
