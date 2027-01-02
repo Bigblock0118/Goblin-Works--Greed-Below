@@ -127,7 +127,12 @@ static func mesh(kind: String) -> Mesh:
 			"tent": _tent(kit)
 			"timber": _timber(kit)
 			"crane": _crane(kit)
+		var names := kit._tools.keys()
 		_made[kind] = kit.build()
+		if kind == "tent":  # Years of soot and rain. Clean canvas shows as a bright box across the valley.
+			var grey: BaseMaterial3D = Art.material("canvas").duplicate()
+			grey.albedo_color = Color(0.27, 0.27, 0.25)
+			_made[kind].surface_set_material(names.find("canvas"), grey)
 	return _made[kind]
 
 
@@ -253,25 +258,30 @@ static func _tent(kit: Shapes) -> void:
 	for z: float in [-1.7, 1.7]:
 		for x: float in [-1.0, 1.0]:
 			_beam(kit, Vector3(x * 1.75, -0.2, z), Vector3(-x * 0.25, 2.7, z), 0.11)
-	_beam(kit, Vector3(0, 2.38, -2.1), Vector3(0, 2.42, 2.1), 0.12)
+	# The ridge is a rope, and the canvas hangs in it.
+	for i in 6:
+		var high := func(k: int) -> Vector3: return Vector3(0, 2.44 - 0.34 * sin(k / 6.0 * PI), -2.1 + 0.7 * k)
+		kit.pipe(high.call(i), high.call(i + 1), 0.03, "rope", 6)
 	for side: float in [-1.0, 1.0]:
-		_cloth(kit, Vector3(0, 2.45, -1.9), Vector3(0, 0, 3.8), Vector3(side * 1.75, -2.25, 0), "canvas")
+		_cloth(kit, Vector3(0, 2.45, -1.9), Vector3(0, 0, 3.8), Vector3(side * 1.75, -2.25, 0), "canvas", 0.34)
+		# The back is laced shut, more or less.
+		_cloth(kit, Vector3(side * 0.03, 2.35, -1.8), Vector3(side * 1.55, -2.0, 0.05), Vector3(side * 0.06, -2.2, 0.1), "canvas", 0.0, 0.0)
 		for z: float in [-1.8, 1.8]:
 			kit.pipe(Vector3(side * 1.7, 0.3, z), Vector3(side * 2.5, 0.0, z * 1.15), 0.015, "rope", 5)
-	_cloth(kit, Vector3(0.45, 1.93, -0.9), Vector3(0, 0, 1.1), Vector3(0.62, -0.80, 0), "red_cloth")
+	_cloth(kit, Vector3(0.50, 1.62, -0.9), Vector3(0, 0, 1.1), Vector3(0.62, -0.80, 0), "red_cloth")
 	for i in 3:
 		kit.turned(Vector3(-0.55 + i * 0.5, 0, 2.3 + (i % 2) * 0.35), Vector3.UP, [Vector2(0, 0.17), Vector2(0.05, 0.2), Vector2(0.28, 0.24), Vector2(0.52, 0.2), Vector2(0.55, 0.0)], "oak_board", 12, 0.004)
 
 
 ## Hanging cloth between an edge and a drop, sagging in the middle. Drawn from both sides.
-static func _cloth(kit: Shapes, at: Vector3, run: Vector3, fall: Vector3, name: String) -> void:
+static func _cloth(kit: Shapes, at: Vector3, run: Vector3, fall: Vector3, name: String, slump := 0.0, far := 1.0) -> void:
 	var tool := kit._tool(name)
 	var out := run.cross(fall).normalized()
 	if out.y < 0.0:
 		out = -out
 	var place := func(u: float, v: float) -> Vector3:
 		var ragged := 0.05 * sin(u * 23.0) * v
-		return at + run * u + fall * (v + ragged) - out * (sin(v * PI) * 0.10 + sin(u * PI * 3.0) * 0.03 * v)
+		return at + run * u + fall * (v + ragged) * lerpf(1.0, far, u) - Vector3.UP * slump * sin(u * PI) * (1.0 - v) - out * (sin(v * PI) * 0.10 + sin(u * PI * 3.0) * 0.03 * v)
 	for i in 8:
 		for j in 5:
 			for face: float in [1.0, -1.0]:

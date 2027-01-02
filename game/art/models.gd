@@ -1476,9 +1476,7 @@ static func prop(kind: String) -> Mesh:
 					kit.hoop(Vector3(side * 1.15, 2.62, 0.0), Y, 0.16, 0.08, 0.02, "iron_bar", 8)
 				kit.bar(Vector3(-1.42, 2.75, 0.0), Vector3(1.42, 2.75, 0.0), 0.26, 0.24, Y, "oak_beam", 0.016, "oak_end")
 				kit.bar(Vector3(-0.92, 3.16, 0.08), Vector3(0.92, 3.16, 0.08), 0.07, 0.52, Y, "oak_planks", 0.008, "oak_end")
-				kit.pipe(Vector3(0.0, 2.38, 0.0), Vector3(0.0, 2.64, 0.0), 0.016, "iron_bar", 8)
-				kit.turned(Vector3(0.0, 2.18, 0.0), Y, [Vector2(0, 0.07), Vector2(0.05, 0.11), Vector2(0.16, 0.09), Vector2(0.20, 0.0)], "embers", 10)
-				kit.turned(Vector3(0.0, 2.36, 0.0), Y, [Vector2(0, 0.13), Vector2(0.06, 0.02)], "brass", 10)
+				Lanterns.candle(kit, Vector3(0, 2.63, 0), 1.2)
 			"rag_chute_canopy":
 				kit.bar(Vector3(-0.78, 0.0, 0.0), Vector3(0.78, 0.0, 0.0), 0.06, 0.06, Y, "oak_beam", 0.006, "oak_end")
 				kit.bar(Vector3(-0.82, 0.16, 0.0), Vector3(0.82, 0.16, 0.0), 1.05, 0.04, Y, "canvas", 0.008)
