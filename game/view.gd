@@ -250,18 +250,20 @@ func _place_props(site_name: String) -> void:
 			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
 			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0, true],
 			# Collapsed Chamber & Tutorial Canyon lights (well lit).
-			["lantern", Vector3(18.0, 0.0, 24.9), 120.0, true],
-			["lantern", Vector3(18.9, 0.0, 29.3), 20.0, true],
-			["lantern", Vector3(29.9, 0.0, 27.9), -75.0, true],
-			["lantern", Vector3(26.0, 0.0, 24.3), -30.0, true],
-			["lantern", Vector3(22.2, 0.0, 9.9), -120.0, true],
-			["lantern", Vector3(19.3, 0.0, 14.6), 200.0, true],
+			# Each is held by something: a beam, a spike in the rock, or what it was set down on.
+			["lantern_hung", Vector3(22.1, 2.93, 23.4), 40.0, true],
+			["lantern_spike", Vector3(17.2, 1.55, 26.6), 80.0, true],
+			["lantern_set", Vector3(19.8, 0.945, 29.3), 20.0, true],
+			["lantern_spike", Vector3(29.4, 1.55, 27.6), -80.0, true],
+			["lantern_set", Vector3(25.55, 0.72, 23.72), -30.0, true],
+			["lantern_set", Vector3(24.55, 0.52, 11.05), -120.0, true],
+			["lantern_spike", Vector3(16.8, 1.55, 12.2), 90.0, true],
 			["lantern", Vector3(20.6, 0.0, 7.9), -60.0, true],
 			["lantern", Vector3(21.9, 0.0, -1.0), -90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
 			["lantern", Vector3(21.8, 0.0, -6.7), -120.0, true],
-			["crate", Vector3(25.6, 0.0, 23.7), -15.0],
-			["barrel", Vector3(19.8, 0.0, 29.3), 0.0],
+			["crate", Vector3(25.6, 0.22, 23.7), -15.0],
+			["barrel", Vector3(19.8, 0.18, 29.3), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
 			["chop_stump", Vector3(24.6, 0.0, 11.0), 12.0],
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
@@ -379,9 +381,17 @@ func _place_props(site_name: String) -> void:
 			_scenery.add_child(Grime.mark(Grime.Kind.SOOT, body.position, 3.2, 2.8, body.rotation.y))
 			_scenery.add_child(body)
 			continue
+		if HeldLights.KINDS.has(kind):
+			var held := HeldLights.make(kind, o + item[1], item[2], bool(item[3]), world.land_distance if world != null else func(_at: Vector3) -> float: return 0.0)
+			_lantern_lights.append(held.get_node("Light"))
+			_scenery.add_child(held)
+			continue
 		var holder: Node3D = _make_prop_body(kind)
 		holder.position = o + item[1]
 		holder.rotation_degrees.y = item[2]
+		holder.set_meta("prop", kind)
+		if kind in ["stone_wall", "distant_castle"] or site_name != "yard":
+			holder.set_meta("rests", "")  # Not judged yet by HeldLights.fault().
 		if kind in ["barrel", "crate"]:
 			holder.add_child(SiteProps.model(kind))
 		else:

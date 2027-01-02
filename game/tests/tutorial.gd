@@ -70,6 +70,13 @@ static func _tidy_piles(suite: SceneTree) -> void:
 	suite.check(piles.size() == 10 and piles.all(func(n: Node3D) -> bool: return n.has_meta("source")), "the tutorial has ten places to gather from, and nothing lies about loose (%d)" % piles.size())
 	var in_chamber := piles.filter(func(n: Node3D) -> bool: return n.position.z > 13.8)
 	suite.check(in_chamber.size() == 3, "the cave has three")
+	var judged := 0
+	for thing: Node in game.view._scenery.get_children():
+		if thing is Node3D and (thing.has_meta("rests") or thing.has_meta("prop")):
+			judged += 1
+			var wrong := HeldLights.fault(thing, w.land_distance)
+			suite.check(wrong == "", "the %s at %s %s" % [thing.get_meta("prop", "lantern"), (thing as Node3D).position, wrong if wrong != "" else "rests on something"])
+	suite.check(judged > 15, "every lantern and prop of the yard is judged (%d)" % judged)
 	for group: Array in TutorialYard.LEFT:
 		for scene: Array in group:
 			suite.check(absf(w.land_distance(scene[1])) < 0.2, "the %s left behind stands on the ground (%.2f)" % [scene[0], w.land_distance(scene[1])])
