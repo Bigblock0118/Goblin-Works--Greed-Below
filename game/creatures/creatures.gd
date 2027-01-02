@@ -214,10 +214,11 @@ func raise_lid(up: bool, delta: float) -> void:
 		# Raised, it faces whatever the player faces.
 		var eye: Camera3D = game.player.camera
 		var hand: Node3D = _lid.get_parent()
-		var low := hand.global_transform * Transform3D(Basis.from_euler(Vector3(-1.22, 0, 0)), Vector3(-0.02, -0.10, 0.03))
+		var low := Transform3D(eye.global_basis * Basis.from_euler(Vector3(-0.5, 0.5, 0.3)),
+				hand.global_position + eye.global_basis * Vector3(-0.09, -0.09, -0.06))
 		var high := Transform3D(eye.global_basis * Basis.from_euler(Vector3(0.12, -0.2, 0.0)), eye.global_transform * Vector3(-0.27, -0.17, -0.58))
 		var at := low.orthonormalized().interpolate_with(high.orthonormalized(), raised)
-		_lid.global_transform = at.scaled_local(Vector3.ONE * 0.8)
+		_lid.global_transform = at.scaled_local(Vector3.ONE * lerpf(0.6, 0.8, raised))
 
 
 ## E: help a friend up, or free the machine in view. True if there was one.

@@ -17,7 +17,7 @@ func show_marks(world: World, webbed: Array, bodies: Dictionary) -> void:
 	for id: int in webbed:
 		if not _webs.has(id) and not world.part(id).is_empty():
 			var web := MeshInstance3D.new()
-			web.mesh = _cocoon(World.size_of(world.part(id)) + Vector3.ONE * 0.12, id)
+			web.mesh = cocoon(World.size_of(world.part(id)) + Vector3.ONE * 0.12, id)
 			web.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(web)
 			_webs[id] = web
@@ -66,7 +66,7 @@ func _knock(world: World, id: int, body: Node3D) -> void:
 
 
 ## A cobweb over each side of a box but the bottom one, joined round its edges.
-func _cocoon(size: Vector3, salt: int) -> ArrayMesh:
+static func cocoon(size: Vector3, salt: int) -> ArrayMesh:
 	var chance := RandomNumberGenerator.new()
 	chance.seed = salt * 7919
 	var tool := SurfaceTool.new()
@@ -109,7 +109,7 @@ func _cocoon(size: Vector3, salt: int) -> ArrayMesh:
 	return tool.commit()
 
 
-func _strand(tool: SurfaceTool, from: Vector3, to: Vector3, wide: float) -> void:
+static func _strand(tool: SurfaceTool, from: Vector3, to: Vector3, wide: float) -> void:
 	var way := (to - from).normalized()
 	var across := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 	for side: Vector3 in [across, way.cross(across)]:

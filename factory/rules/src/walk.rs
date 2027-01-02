@@ -5,7 +5,11 @@ use crate::{
     parts::{Id, Kind},
     world::World,
 };
-use std::collections::{BinaryHeap, HashMap};
+use factory_land::Gauge;
+use std::{
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap},
+};
 
 /// The grid a route is searched on, in metres.
 const CELL: f32 = 0.5;
@@ -17,6 +21,8 @@ const RADIUS: f32 = 0.22;
 const HEIGHT: f32 = 1.3;
 /// How far a search goes before it gives up, in places looked at.
 const LIMIT: usize = 6000;
+/// How much of that is done in one step of the rules.
+pub(crate) const PER_STEP: usize = 200;
 /// Things that are filed by where they are, this many metres to a side.
 const BUCKET: f32 = 4.0;
 
@@ -70,10 +76,71 @@ pub(crate) enum Gait {
     Climb,
 }
 
+/// A place that a search has reached.
+struct Node {
+    at: Vec3,
+    cost: f32,
+    came: usize,
+    /// The ladder's foot and head, if it was climbed to get here.
+    climbed: Option<[Vec3; 2]>,
+}
+
+/// A search for a route, which can be done a bit at a time. Finding out that there is no way means
+/// looking everywhere first, which is too much for one frame.
+pub(crate) struct Search {
+    from: Vec3,
+    toward: Vec3,
+    nodes: Vec<Node>,
+    best: HashMap<(i32, i32, i32), usize>,
+    /// Costs in millimetres, so that they sort, each with its node.
+    open: BinaryHeap<(Reverse<i64>, usize)>,
+    looked: usize,
+}
+
+fn key(at: Vec3) -> (i32, i32, i32) {
+    ((at.x / CELL).round() as i32, (at.z / CELL).round() as i32, (at.y / CELL).round() as i32)
+}
+
+fn rank(cost: f32) -> Reverse<i64> {
+    Reverse((cost * 1000.0) as i64)
+}
+
+impl Search {
+    /// `toward` steers it.
+    pub(crate) fn new(from: Vec3, toward: Vec3) -> Search {
+        let mut search = Search {
+            from,
+            toward,
+            nodes: vec![Node { at: from, cost: 0.0, came: 0, climbed: None }],
+            best: HashMap::from([(key(from), 0)]),
+            open: BinaryHeap::new(),
+            looked: 0,
+        };
+        search.open.push((rank(search.guess(from)), 0));
+        search
+    }
+
+    fn guess(&self, at: Vec3) -> f32 {
+        vec3(self.toward.x - at.x, 0.0, self.toward.z - at.z).length()
+    }
+}
+
+/// A search from outside the rules. See `World::look_for_way`.
+pub struct WaySearch {
+    to: Vec3,
+    near: f32,
+    revision: i64,
+    search: Search,
+}
+
 /// The way a worker is following, and when to think again.
 pub(crate) struct Trip {
     pub target: Id,
     pub revision: i64,
+    /// Still being looked for, and then `points` is empty.
+    pub search: Option<Search>,
+    /// The last search found no way.
+    pub lost: bool,
     pub points: Vec<(Vec3, Gait)>,
     pub next: usize,
     /// Seconds until it looks again, after finding no way.
@@ -90,7 +157,7 @@ struct Ladder {
 
 /// Everything a goblin can bump into or climb, as it stands now.
 pub(crate) struct Ground<'a> {
-    world: &'a World,
+    land: Gauge<'a>,
     shapes: Vec<Shape>,
     filed: HashMap<(i32, i32), Vec<usize>>,
     ladders: Vec<Ladder>,
@@ -102,7 +169,7 @@ fn bucket(x: f32, z: f32) -> (i32, i32) {
 
 impl<'a> Ground<'a> {
     pub(crate) fn new(world: &'a World) -> Ground<'a> {
-        let mut ground = Ground { world, shapes: Vec::new(), filed: HashMap::new(), ladders: Vec::new() };
+        let mut ground = Ground { land: world.land.gauge(), shapes: Vec::new(), filed: HashMap::new(), ladders: Vec::new() };
         for site in &world.layout.sites {
             for solid in &site.solids {
                 ground.add(solid.pose, solid.half, false);
@@ -151,7 +218,7 @@ impl<'a> Ground<'a> {
     }
 
     fn solid_land(&self, x: f32, y: f32, z: f32) -> f32 {
-        self.world.land.distance([x, y, z])
+        self.land.distance([x, y, z])
     }
 
     /// The height of what a goblin at `y` would stand on at (x, z): the highest surface no
@@ -216,32 +283,18 @@ impl<'a> Ground<'a> {
         Some(y)
     }
 
-    /// The places to walk through from `from` until `there` says the goblin has arrived.
-    /// `toward` steers the search. Two places one above the other are a climb.
-    pub(crate) fn route(
+    /// Looks at up to `most` more places for a way to where `there` says the goblin has arrived.
+    /// None if it has to go on looking. Otherwise the places to walk through, or nothing if there
+    /// is no way. Two places one above the other are a climb.
+    pub(crate) fn look(
         &self,
-        from: Vec3,
-        toward: Vec3,
+        search: &mut Search,
         there: impl Fn(Vec3) -> bool,
+        most: usize,
     ) -> Option<Vec<(Vec3, Gait)>> {
-        struct Node {
-            at: Vec3,
-            cost: f32,
-            came: usize,
-            /// The ladder's foot and head, if it was climbed to get here.
-            climbed: Option<[Vec3; 2]>,
-        }
-        let key = |at: Vec3| {
-            ((at.x / CELL).round() as i32, (at.z / CELL).round() as i32, (at.y / CELL).round() as i32)
-        };
-        let guess = |at: Vec3| vec3(toward.x - at.x, 0.0, toward.z - at.z).length();
-        let mut nodes = vec![Node { at: from, cost: 0.0, came: 0, climbed: None }];
-        let mut best = HashMap::from([(key(from), 0usize)]);
-        // Costs in millimetres, so that they sort.
-        let rank = |cost: f32| std::cmp::Reverse((cost * 1000.0) as i64);
-        let mut open = BinaryHeap::from([(rank(guess(from)), 0usize)]);
-        let mut looked = 0;
-        while let Some((_, at)) = open.pop() {
+        let stop = search.looked + most;
+        while let Some((_, at)) = search.open.pop() {
+            let (nodes, best) = (&search.nodes, &search.best);
             let here = nodes[at].at;
             let cost = nodes[at].cost;
             if best.get(&key(here)) != Some(&at) {
@@ -261,10 +314,10 @@ impl<'a> Ground<'a> {
                     back = node.came;
                 }
                 points.reverse();
-                return Some(self.straighten(from, &points));
+                return Some(self.straighten(search.from, &points));
             }
-            looked += 1;
-            if looked > LIMIT {
+            search.looked += 1;
+            if search.looked > LIMIT {
                 break;
             }
             let mut next: Vec<(Vec3, f32, Option<[Vec3; 2]>)> = Vec::with_capacity(10);
@@ -310,15 +363,18 @@ impl<'a> Ground<'a> {
             }
             for (to, step, climbed) in next {
                 let total = cost + step;
-                if best.get(&key(to)).is_some_and(|&old| nodes[old].cost <= total) {
+                if search.best.get(&key(to)).is_some_and(|&old| search.nodes[old].cost <= total) {
                     continue;
                 }
-                best.insert(key(to), nodes.len());
-                open.push((rank(total + guess(to)), nodes.len()));
-                nodes.push(Node { at: to, cost: total, came: at, climbed });
+                search.best.insert(key(to), search.nodes.len());
+                search.open.push((rank(total + search.guess(to)), search.nodes.len()));
+                search.nodes.push(Node { at: to, cost: total, came: at, climbed });
+            }
+            if search.looked >= stop {
+                return None;
             }
         }
-        None
+        Some(Vec::new())
     }
 
     /// Cuts the corners off a route wherever a goblin can walk straight there. Points on a
@@ -354,9 +410,23 @@ impl World {
     /// The places to walk through from one spot to within `near` metres of another. Empty
     /// if there is no way there.
     pub fn walk_route(&self, from: Vec3, to: Vec3, near: f32) -> Vec<Vec3> {
+        self.look_for_way(&mut self.start_walk(from, to, near), usize::MAX / 2).unwrap_or_default()
+    }
+
+    /// The same, for `look_for_way` to find a bit at a time.
+    pub fn start_walk(&self, from: Vec3, to: Vec3, near: f32) -> WaySearch {
+        WaySearch { to, near, revision: self.revision, search: Search::new(from, to) }
+    }
+
+    /// Looks at up to `most` more places. None if it has to go on looking.
+    pub fn look_for_way(&self, way: &mut WaySearch, most: usize) -> Option<Vec<Vec3>> {
+        if way.revision != self.revision {
+            *way = self.start_walk(way.search.from, way.to, way.near);
+        }
+        let (to, near) = (way.to, way.near);
         let arrived =
             |at: Vec3| vec3(to.x - at.x, 0.0, to.z - at.z).length() <= near && (to.y - at.y).abs() <= 1.0;
-        let route = Ground::new(self).route(from, to, arrived).unwrap_or_default();
-        route.into_iter().map(|(at, _)| at).collect()
+        let route = Ground::new(self).look(&mut way.search, arrived, most)?;
+        Some(route.into_iter().map(|(at, _)| at).collect())
     }
 }

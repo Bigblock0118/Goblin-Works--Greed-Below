@@ -17,6 +17,8 @@ recording tools first. Esc stops it. At the end it shows a table, and saves it i
 "benchmark-results" folder beside the game, with a picture of each place in a "pictures"
 folder there. Send back the newest .txt file, and the pictures if something looks wrong.
 
+Under the table it lists the longest frames and what the game was doing in them.
+
 It plays in a sandbox and saves nothing of yours.
 
 The first run on a computer can stutter more, while the graphics driver prepares its
@@ -26,6 +28,9 @@ The target is 60 frames a second at 1080p to 1440p on an RTX 2060-class PC.
 
 To compare settings, run from a command prompt in this folder:
   Goblinworks.exe -- --benchmark --quality=medium     (or low)
+
+To run only some places:
+  Goblinworks.exe -- --benchmark "--only=Busy quarry,Creature fight"
 
 To see what each part of the picture costs the graphics card, double-click "Measure costs.bat".
 It takes about five minutes and writes a file starting with "costs_" to the same folder.
