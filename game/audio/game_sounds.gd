@@ -5,13 +5,16 @@ extends Node
 
 const Geo := preload("res://geo.gd")
 const Library := preload("res://audio/library.gd")
+const Places := preload("res://audio/places.gd")
 
 const STEP_SPEED := 0.6
 const STEP_GAP := 0.36
-const STEP_LEN := 0.30
-const STEP_AT := [0.06, 0.42, 0.78]
+const STEP_LEN := 0.40
+## Where each take starts in its file. tools/audio/actions.py lays them out this way.
+const STEP_AT := [0.0, 0.45, 0.9, 1.35, 1.8, 2.25]
 const DIG_GAP := 0.25
-const DIG_LEN := 0.22
+const DIG_LEN := 0.85
+const DIG_AT := [0.0, 0.95, 1.9]
 const PLACE_GAP := 0.12
 const BLOCK_GAP := 2.4
 const MANY_PARTS := 3
@@ -22,6 +25,8 @@ const BLOCKED := ["output full", "full", "no belt", "ground dug away", "seam emp
 var world
 var player: CharacterBody3D
 var net
+## Whatever has a time_of_day, from 0.0 at midnight. Without one it is always day.
+var clock
 
 var master_volume := 1.0
 var effects_volume := 1.0
@@ -29,6 +34,7 @@ var machine_volume := 1.0
 var voices_volume := 1.0
 var music_volume := 0.5
 var _reverb_bus := "Master"
+var _bus_now := "Master"
 
 ## Last sound started, and how many times each name started. Tests read these.
 var last_played := ""
@@ -37,11 +43,7 @@ var play_counts: Dictionary = {}
 var _streams: Dictionary = {}
 var _oneshots: Array[AudioStreamPlayer] = []
 var _oneshot_until: Array[float] = []
-var _amb_a: AudioStreamPlayer
-var _amb_b: AudioStreamPlayer
-var _amb_name := ""
-var _amb_fade := 1.0
-var _amb_active := 0
+var places := Places.new()
 var _loops: Dictionary = {}  # part id -> AudioStreamPlayer3D
 var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
@@ -56,6 +58,7 @@ var _guest_synced := false
 var _pending_dig := false
 var _step_wait := 0.0
 var _step_i := 0
+var _dig_i := 0
 var _dig_wait := 0.0
 var _place_wait := 0.0
 
@@ -67,12 +70,8 @@ func _ready() -> void:
 		add_child(one)
 		_oneshots.append(one)
 		_oneshot_until.append(0.0)
-	_amb_a = AudioStreamPlayer.new()
-	_amb_a.name = "AmbientA"
-	add_child(_amb_a)
-	_amb_b = AudioStreamPlayer.new()
-	_amb_b.name = "AmbientB"
-	add_child(_amb_b)
+	places.name = "Places"
+	add_child(places)
 	_ensure_reverb_bus()
 	_apply_volumes()
 
@@ -93,10 +92,7 @@ func _ensure_reverb_bus() -> void:
 
 func _exit_tree() -> void:
 	_stop_all_loops()
-	if _amb_a != null:
-		_amb_a.stop()
-	if _amb_b != null:
-		_amb_b.stop()
+	places.stop()
 	for one in _oneshots:
 		one.stop()
 	for i in _oneshot_until.size():
@@ -191,7 +187,7 @@ func play_named(sound_name: String, gap := 0.0) -> bool:
 	if sound_name.begins_with("footsteps"):
 		return _play_step(sound_name)
 	if sound_name == "digging":
-		return _play_once(sound_name, gap, 0.0, DIG_LEN)
+		return _play_dig(gap)
 	if sound_name in Library.LOOPS:
 		return false
 	return _play_once(sound_name, gap)
@@ -217,11 +213,13 @@ func _update_reverb_bus() -> void:
 	if player == null or world == null:
 		return
 	var in_cave: bool = (Geo.site_at(player.position) == "yard" and player.position.z > 11.2) or world.land_distance(player.position + Vector3.UP * 3.2) < 0.4
-	var target_bus: String = _reverb_bus if in_cave else "Master"
+	_bus_now = _reverb_bus if in_cave else "Master"
 	for one: AudioStreamPlayer in _oneshots:
-		if one.bus != target_bus:
-			one.bus = target_bus
-
+		if one.bus != _bus_now:
+			one.bus = _bus_now
+	for child in get_children():
+		if child is AudioStreamPlayer3D and child.bus != _bus_now:
+			child.bus = _bus_now
 
 func _watch_world() -> void:
 	var ids: Array = world.ids()
@@ -257,7 +255,7 @@ func _watch_world() -> void:
 		_pending_dig = false
 	if dug and _dig_wait <= 0.0:
 		_stop_named("digging")
-		_play_once("digging", DIG_GAP, 0.0, DIG_LEN)
+		_play_dig(DIG_GAP)
 		_dig_wait = DIG_GAP
 	_remember(ids, stone, land, epoch)
 	_stop_missing(ids)
@@ -418,6 +416,7 @@ func _keep_loop(id: int, sound_name: String, at: Vector3) -> void:
 		voice.name = "Loop%d" % id
 		voice.max_distance = 42.0
 		voice.unit_size = 6.0
+		voice.bus = _bus_now
 		add_child(voice)
 		_loops[id] = voice
 	if voice.is_inside_tree():
@@ -457,12 +456,20 @@ func _stop_all_loops() -> void:
 
 
 func _play_step(sound_name: String) -> bool:
-	var from: float = float(STEP_AT[_step_i % STEP_AT.size()])
-	if _play_once(sound_name, 0.0, from, STEP_LEN):
-		_step_i += 1
+	# Any footfall but the one just heard.
+	var take := (_step_i + randi_range(1, STEP_AT.size() - 1)) % STEP_AT.size()
+	if _play_once(sound_name, 0.0, float(STEP_AT[take]), STEP_LEN):
+		_step_i = take
 		return true
 	return false
 
+
+func _play_dig(gap: float) -> bool:
+	var take := (_dig_i + randi_range(1, DIG_AT.size() - 1)) % DIG_AT.size()
+	if _play_once("digging", gap, float(DIG_AT[take]), DIG_LEN):
+		_dig_i = take
+		return true
+	return false
 
 func _cut_slices() -> void:
 	for i in _oneshots.size():
@@ -487,6 +494,7 @@ func _play_once(sound_name: String, gap: float, from := 0.0, hold := 0.0) -> boo
 		if not one.playing:
 			one.stream = stream
 			one.volume_db = _db(master_volume * effects_volume)
+			one.pitch_scale = randf_range(0.94, 1.06)
 			one.play(from)
 			var remain := maxf(stream.get_length() - from, 0.05)
 			_oneshot_until[i] = _clock + (hold if hold > 0.0 else remain)
@@ -520,37 +528,24 @@ func _mark(sound_name: String) -> void:
 	play_counts[sound_name] = heard(sound_name) + 1
 
 
-func _ambient_for_player() -> String:
-	if player == null or world == null:
+func _place_for_player() -> String:
+	if player == null or not is_instance_valid(player) or world == null:
 		return ""
 	var p := player.position
 	var site := Geo.site_at(p)
 	if p.y < world.land_top(p.x, p.z) - 2.0 or (site == "yard" and p.x >= 9.5 and p.x <= 22.5 and p.z >= 8.5 and p.z <= 22.0 and p.y < 3.5):
-		return "ambient_cave"
+		return "cave"
 	match site:
-		"quarry": return "ambient_quarry"
-		"grove": return "ambient_grove"
-		_: return "ambient_yard"
+		"cavern": return "cave"
+		"workshop": return "mountain"
+		_: return site
 
 
 func _update_ambient(delta: float) -> void:
-	if _amb_a == null or _amb_b == null:
-		return
-	var wanted := _ambient_for_player()
-	if wanted != _amb_name:
-		_amb_name = wanted
-		_amb_active = 1 - _amb_active
-		_amb_fade = 0.0
-		var active := _amb_a if _amb_active == 0 else _amb_b
-		var stream := stream_for(wanted)
-		active.stop()
-		if stream != null:
-			active.stream = stream
-			active.volume_db = -80.0
-			active.play()
-	_amb_fade = minf(1.0, _amb_fade + delta * 0.8)
-	_apply_volumes()
-
+	var tod: float = clock.time_of_day if clock != null else 0.5
+	var where := _place_for_player()
+	var ears: Vector3 = player.position if where != "" else Vector3.ZERO
+	places.update(delta, where, tod < 0.19 or tod > 0.82, ears, master_volume * effects_volume)
 
 func _apply_volumes() -> void:
 	var effects_db := _db(master_volume * effects_volume)
@@ -561,14 +556,6 @@ func _apply_volumes() -> void:
 		var voice: AudioStreamPlayer3D = _loops[id]
 		if voice != null and is_instance_valid(voice):
 			voice.volume_db = machine_db
-	if _amb_a != null and _amb_b != null:
-		var active := _amb_a if _amb_active == 0 else _amb_b
-		var fading := _amb_b if _amb_active == 0 else _amb_a
-		var amb_base := master_volume * 0.35
-		active.volume_db = _db(amb_base * _amb_fade)
-		fading.volume_db = _db(amb_base * (1.0 - _amb_fade))
-		if _amb_fade >= 1.0 and fading.playing:
-			fading.stop()
 
 
 func _db(linear: float) -> float:

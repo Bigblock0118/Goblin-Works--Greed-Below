@@ -40,6 +40,15 @@ const GAGS := {
 		[3.1, 0.0, {"right_arm": Vector3(1.6, 0, 0.1), "right_forearm": Vector3.ZERO, "right_hand": Vector3.ZERO}],
 		[3.5, 0.0, {}],
 	],
+	# Jumps at a bang.
+	"flinch": [
+		[0.0, 0.0, {}],
+		[0.1, 0.8, {"spine": Vector3(0.2, 0, 0), "head": Vector3(0.25, 0, 0),
+			"left_arm": Vector3(0.9, 0, -1.4), "right_arm": Vector3(0.9, 0, 1.4),
+			"left_leg": Vector3(0.5, 0, 0), "left_shin": Vector3(-0.9, 0, 0), "right_leg": Vector3(0.5, 0, 0), "right_shin": Vector3(-0.9, 0, 0)}],
+		[0.45, 0.4, {"spine": Vector3(-0.2, 0, 0), "left_arm": Vector3(0.4, 0, -0.9), "right_arm": Vector3(0.4, 0, 0.9)}],
+		[0.8, 0.0, {}],
+	],
 	# Bends over the edge with a hand above the eyes.
 	"lean": [
 		[0.0, 0.0, {}],
