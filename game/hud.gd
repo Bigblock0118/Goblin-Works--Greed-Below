@@ -823,10 +823,10 @@ func _make_items() -> HBoxContainer:
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
+	right.add_theme_constant_override("separation", 4)
 	columns.add_child(right)
 	var detail := HBoxContainer.new()
-	detail.custom_minimum_size.y = 190
+	detail.custom_minimum_size.y = 170
 	detail.add_theme_constant_override("separation", 14)
 	_part_picture.custom_minimum_size = Vector2(120, 120)
 	_part_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -926,7 +926,7 @@ func _describe(kind: String) -> void:
 	if cost_of_part.is_valid():
 		var full: String = cost_of_part.call(kind)
 		needed = "Free" if full == "" else "Needs " + full
-	_part_facts.text = "%s\nHotbar key: %s" % [needed, key]
+	_part_facts.text = "%s   •   Hotbar key: %s" % [needed, key]
 
 
 # ------------------------------------------------------------ Pieces
