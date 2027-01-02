@@ -253,9 +253,9 @@ func _build_ui() -> void:
 	_options_panel.add_child(UiKit.slider_row("Mouse Sensitivity", _sens_slider, _sens_val, 0.2, 3.0, 0.1))
 	_sens_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("input", "mouse_sensitivity", v))
-	_options_panel.add_child(UiKit.slider_row("Field of View", _fov_slider, _fov_val, 60.0, 110.0, 1.0))
+	_options_panel.add_child(UiKit.slider_row("Field of View (Up and Down)", _fov_slider, _fov_val, 50.0, 110.0, 1.0))
 	_fov_slider.value_changed.connect(func(v: float) -> void:
-		if settings_manager: settings_manager.update_setting("input", "fov", v))
+		if settings_manager: settings_manager.update_setting("input", "view", v))
 	_qual_btn = UiKit.button("Graphics Quality: High")
 	_qual_btn.pressed.connect(func() -> void:
 		if settings_manager == null:
@@ -325,6 +325,6 @@ func _sync_settings() -> void:
 	_vol_val.text = "%d%%" % roundi(float(s.audio.volume) * 100.0)
 	_sens_slider.set_value_no_signal(float(s.input.mouse_sensitivity))
 	_sens_val.text = "%.1fx" % float(s.input.mouse_sensitivity)
-	_fov_slider.set_value_no_signal(float(s.input.fov))
-	_fov_val.text = "%d°" % roundi(float(s.input.fov))
+	_fov_slider.set_value_no_signal(float(s.input.view))
+	_fov_val.text = "%d°" % roundi(float(s.input.view))
 	_qual_btn.text = "Graphics Quality: " + str(s.video.quality).capitalize()

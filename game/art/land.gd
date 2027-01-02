@@ -50,6 +50,8 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter("seam_depths", depths)
 		_material.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
 		show_roads(Vector3.ZERO)
+		for map: String in ["albedo", "normal", "orm"]:
+			_material.set_shader_parameter("crag_" + map, load("res://art/textures/crags_%s.jpg" % map))
 	return _material
 
 
@@ -100,7 +102,7 @@ static func far_material() -> ShaderMaterial:
 	far.set_shader_parameter("ore_zone", Vector4.ZERO)
 	far.set_shader_parameter("seam_count", 0)
 	far.set_shader_parameter("close_up", 0.0)
-	far.set_shader_parameter("crag_size", 15.0)
+	far.set_shader_parameter("crag_metres", 26.0)
 	return far
 
 
