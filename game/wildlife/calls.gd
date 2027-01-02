@@ -1,13 +1,24 @@
 extends RefCounted
-## Bird calls, synthesized for Goblinworks when first wanted. No recordings and no outside source.
+## Animal calls. Recordings where there are some (built by tools/audio/places.py), and otherwise
+## synthesized when first wanted.
 
 const RATE := 22050
+## The recording for each call; variants take them in turn.
+const RECORDED := {
+	"chirp": ["robin_0", "robin_1"],
+	"caw": ["crow_0", "crow_1"],
+	"hoot": ["owl_0", "owl_1"],
+	"cricket": ["cricket_0", "cricket_1", "cricket_2"],
+}
 
 static var _made: Dictionary = {}
 
 
 ## "chirp" (three songs), "caw", "cry" (a hawk), "hoot" (an owl) or "flutter" (wings taking off).
-static func stream(sound: String, variant := 0) -> AudioStreamWAV:
+static func stream(sound: String, variant := 0) -> AudioStream:
+	if RECORDED.has(sound):
+		var takes: Array = RECORDED[sound]
+		return load("res://audio/places/%s.ogg" % takes[variant % takes.size()])
 	var key := "%s%d" % [sound, variant]
 	if not _made.has(key):
 		var luck := RandomNumberGenerator.new()

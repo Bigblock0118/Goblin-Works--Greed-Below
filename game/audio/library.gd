@@ -17,7 +17,7 @@ const NAMES: PackedStringArray = [
 	"goblin_grunts",
 ]
 
-## Creatures and weapons. make_creature_sounds.py makes these.
+## Creatures and weapons. tools/audio/creature_sounds.py makes these.
 const DEEP: PackedStringArray = [
 	"deep_rumble",
 	"rock_burst",
@@ -43,21 +43,10 @@ const DEEP: PackedStringArray = [
 	"oak_crack",
 ]
 
-const AMBIENT: PackedStringArray = [
-	"ambient_cave",
-	"ambient_yard",
-	"ambient_quarry",
-	"ambient_grove",
-]
-
 const LOOPS: PackedStringArray = [
 	"waterwheel",
 	"crusher",
 	"furnace",
-	"ambient_cave",
-	"ambient_yard",
-	"ambient_quarry",
-	"ambient_grove",
 ]
 
 
