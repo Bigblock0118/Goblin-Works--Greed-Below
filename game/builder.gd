@@ -52,7 +52,7 @@ var hit_normal := Vector3.UP
 var selected: Array = []
 var link_from := 0
 var blueprint := ""
-var dig_size := 1.25  # Radius in metres.
+var dig_size := 0.75  # Radius in metres.
 var ramp_from := Vector3.INF
 var message := "":
 	set(value):
@@ -78,6 +78,8 @@ var _shirt_mat := StandardMaterial3D.new()
 var _hand_tool := MeshInstance3D.new()
 var _hand_kind := ""
 var _swing := 0.0
+var _pending_tool := ""
+var _pending_fired := false
 var _bob := 0.0
 var _quarry_time := 0.0
 var _debris_root := Node3D.new()
@@ -366,6 +368,94 @@ func _talk_npc(npc_name: String) -> void:
 			message = "Clank: \"Take me Builder's Wrench! Place a Deck (Left-click) before Grizzle looks!\""
 
 
+func _start_tool_swing(action: String) -> void:
+	if action == "" or _swing > 0.15:
+		return
+	if action == "fill_place":
+		if not ("fill" in unlocked_tools):
+			return
+	elif not (action in unlocked_tools):
+		return
+	_swing = 1.0
+	_pending_tool = action
+	_pending_fired = false
+	_next_dig = DIG_EVERY
+
+
+func _execute_tool_impact(action: String) -> void:
+	aim()
+	match action:
+		"dig":
+			if not _on_land():
+				return
+			var soil: int = world.land_soil(hit_point)
+			if soil != Geo.Soil.ROCK and Geo.site_at(hit_point) != "quarry":
+				message = "Soft dirt — use the Shovel (C / Wheel)!"
+				if player.has_method("add_kick"):
+					player.add_kick(-0.7, 0.005)
+				return
+			var feel: Dictionary = TOOL_FEEL.dig
+			if player.has_method("add_kick"):
+				player.add_kick(feel.kick, feel.shake)
+			_spawn_debris(hit_point, hit_normal, 8, true)
+			_do({"c": "dig", "p": hit_point, "size": dig_size})
+			if voices != null and Geo.site_at(hit_point) == "quarry":
+				voices.trigger_bark("on_ore_mined")
+			if tutorial_step == 1 and player.position.z < 9.5:
+				tutorial_step = 2
+		"fill":
+			if not _on_land():
+				return
+			var soil: int = world.land_soil(hit_point)
+			if soil == Geo.Soil.ROCK:
+				message = "Solid rock — use the Pickaxe (X / Wheel)!"
+				if player.has_method("add_kick"):
+					player.add_kick(-1.0, 0.01)
+				return
+			var feel: Dictionary = TOOL_FEEL.fill
+			if player.has_method("add_kick"):
+				player.add_kick(feel.kick, feel.shake)
+			_spawn_debris(hit_point, hit_normal, 6, false)
+			_do({"c": "dig", "p": hit_point, "size": dig_size})
+			if tutorial_step == 3:
+				tutorial_step = 4
+		"fill_place":
+			if not _on_land():
+				return
+			var feel: Dictionary = TOOL_FEEL.fill
+			if player.has_method("add_kick"):
+				player.add_kick(feel.kick, feel.shake)
+			_spawn_debris(hit_point, hit_normal, 6, false)
+			_do({"c": "fill", "p": hit_point, "size": dig_size})
+			if tutorial_step == 3:
+				tutorial_step = 4
+		"level":
+			if not _on_land():
+				return
+			var feel: Dictionary = TOOL_FEEL.level
+			if player.has_method("add_kick"):
+				player.add_kick(feel.kick, feel.shake)
+			_spawn_debris(hit_point, hit_normal, 6, false)
+			_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
+			if tutorial_step == 3:
+				tutorial_step = 4
+		"ramp":
+			if not _on_land():
+				return
+			var feel: Dictionary = TOOL_FEEL.ramp
+			if ramp_from == Vector3.INF:
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick * 0.6, feel.shake * 0.6)
+				ramp_from = hit_point
+				message = "Ramp starts here. Click its other end (right click cancels)."
+			else:
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick, feel.shake)
+				_spawn_debris(hit_point, hit_normal, 6, false)
+				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
+				ramp_from = Vector3.INF
+
+
 func _dig() -> void:
 	if not ("dig" in unlocked_tools):
 		message = "Pick up the Pickaxe first."
@@ -387,46 +477,7 @@ func _dig() -> void:
 func _use_tool() -> void:
 	if tool == "" or not (tool in unlocked_tools):
 		return
-	match tool:
-		"dig": _dig()
-		"fill":
-			if _on_land():
-				_swing = 1.0
-				var feel: Dictionary = TOOL_FEEL.fill
-				if player.has_method("add_kick"):
-					player.add_kick(feel.kick, feel.shake)
-				_spawn_debris(hit_point, hit_normal, 6, false)
-				_do({"c": "fill", "p": hit_point, "size": dig_size})
-				if tutorial_step == 3:
-					tutorial_step = 4
-		"level":
-			if _on_land():
-				_swing = 1.0
-				var feel: Dictionary = TOOL_FEEL.level
-				if player.has_method("add_kick"):
-					player.add_kick(feel.kick, feel.shake)
-				_spawn_debris(hit_point, hit_normal, 6, false)
-				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
-				if tutorial_step == 3:
-					tutorial_step = 4
-		"ramp":
-			if not _on_land():
-				pass
-			elif ramp_from == Vector3.INF:
-				_swing = 0.7
-				var feel: Dictionary = TOOL_FEEL.ramp
-				if player.has_method("add_kick"):
-					player.add_kick(feel.kick * 0.6, feel.shake * 0.6)
-				ramp_from = hit_point
-				message = "Ramp starts here. Click its other end (right click cancels)."
-			else:
-				_swing = 1.0
-				var feel: Dictionary = TOOL_FEEL.ramp
-				if player.has_method("add_kick"):
-					player.add_kick(feel.kick, feel.shake)
-				_spawn_debris(hit_point, hit_normal, 6, false)
-				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
-				ramp_from = Vector3.INF
+	_start_tool_swing(tool)
 
 
 func _spawn_debris(at: Vector3, normal: Vector3, count: int, is_rock: bool) -> void:
@@ -654,9 +705,11 @@ func _physics_process(delta: float) -> void:
 	aim()
 	_draw_preview()
 	_next_dig -= delta
-	var digging_held := Input.is_physical_key_pressed(KEY_X) or (not build_mode and tool == "dig" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
-	if _next_dig <= 0.0 and digging_held and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_dig()
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if Input.is_physical_key_pressed(KEY_X) and _next_dig <= 0.0:
+			_dig()
+		elif not build_mode and tool in ["dig", "fill"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and _swing <= 0.0:
+			_start_tool_swing(tool)
 	_message_left -= delta
 	_next_push -= delta
 	if _pushing != 0:
@@ -702,6 +755,12 @@ func _update_hand_tool(delta: float) -> void:
 			_hand_tool.mesh = Models.tool(wanted)
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
+	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
+		_pending_fired = true
+		_execute_tool_impact(_pending_tool)
+	if _swing <= 0.0:
+		_pending_tool = ""
+		_pending_fired = false
 	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
 	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
 
@@ -874,10 +933,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif ramp_from != Vector3.INF:
 					ramp_from = Vector3.INF
 					message = "Ramp cancelled."
+				elif tool == "fill":
+					_start_tool_swing("fill_place")
 				elif tool == "dig" and aimed_tag == "land":
-					aim()
-					_swing = 1.0
-					_do({"c": "fill", "p": hit_point, "size": dig_size})
+					_start_tool_swing("fill_place")
 			MOUSE_BUTTON_WHEEL_UP:
 				if build_mode:
 					yaw = posmod(yaw + turn_step, 360)

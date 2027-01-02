@@ -2,6 +2,10 @@ extends CharacterBody3D
 ## First-person controller. The node origin is at the goblin's feet.
 
 const SPEED := 4.0
+const SPRINT_SPEED := 6.4
+const CROUCH_SPEED := 2.2
+const STAND_EYE := 1.15
+const CROUCH_EYE := 0.72
 const JUMP_SPEED := 4.5
 const MOUSE_SENSITIVITY := 0.0025
 const GROUND_ACCEL := 18.0
@@ -65,9 +69,12 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
+	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL)
+	var sprinting := not frozen and not crouching and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
+	var max_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else SPEED)
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
-	velocity.x = move_toward(velocity.x, direction.x * SPEED, accel)
-	velocity.z = move_toward(velocity.z, direction.z * SPEED, accel)
+	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)
+	velocity.z = move_toward(velocity.z, direction.z * max_speed, accel)
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -88,13 +95,16 @@ func _physics_process(delta: float) -> void:
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var bob_y := 0.0
 	if is_on_floor() and flat_speed > 0.4 and not frozen:
-		_walk_bob += delta * (flat_speed * 2.4)
-		bob_y = sin(_walk_bob * 2.0) * 0.032
-		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * 0.008, 1.0 - exp(-12.0 * delta))
+		var bob_mult := 1.25 if sprinting else (0.75 if crouching else 1.0)
+		var bob_amp := 0.042 if sprinting else (0.02 if crouching else 0.032)
+		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
+		bob_y = sin(_walk_bob * 2.0) * bob_amp
+		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * (0.011 if sprinting else 0.008), 1.0 - exp(-12.0 * delta))
 	else:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
-	var target_y := 1.15 + bob_y + land_dip
+	var eye_base := CROUCH_EYE if crouching else STAND_EYE
+	var target_y := eye_base + bob_y + land_dip
 	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-16.0 * delta))
 	if _kick_shake > 0.0:
 		camera.position.x = randf_range(-_kick_shake, _kick_shake)

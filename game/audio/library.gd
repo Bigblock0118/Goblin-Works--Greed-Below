@@ -15,6 +15,9 @@ const NAMES: PackedStringArray = [
 	"furnace",
 	"blocked_machine",
 	"goblin_grunts",
+]
+
+const AMBIENT: PackedStringArray = [
 	"ambient_cave",
 	"ambient_yard",
 	"ambient_quarry",

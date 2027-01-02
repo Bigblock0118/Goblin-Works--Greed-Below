@@ -57,6 +57,19 @@ impl Land {
         &self.map
     }
 
+    /// Dominant soil kind at `at`: `GRASS` (0), `ROCK` (1), `GRAVEL` (2), or `EARTH` (3).
+    pub fn soil_at(&self, at: Point) -> usize {
+        let before = f32::from(self.map.raw(at.map(|v| (v / STEP).floor() as i32))) / FINE;
+        let kinds = self.map.kinds(at, before);
+        let mut best = 0;
+        for i in 1..4 {
+            if kinds[i] > kinds[best] {
+                best = i;
+            }
+        }
+        best
+    }
+
     fn chunk(&self, chunk: Cell) -> Option<&Samples> {
         self.changed.get(&chunk).or_else(|| self.map.chunk(chunk))
     }

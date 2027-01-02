@@ -94,6 +94,11 @@ impl GoblinFactory {
         self.world.land().distance([at.x, at.y, at.z])
     }
 
+    #[func]
+    fn land_soil(&self, at: Vector3) -> i64 {
+        self.world.land().soil_at([at.x, at.y, at.z]) as i64
+    }
+
     /// 1 for each place that is at the surface of the land, otherwise 0.
     #[func]
     fn on_ground(&self, places: PackedVector3Array) -> PackedByteArray {
