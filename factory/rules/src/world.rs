@@ -667,7 +667,8 @@ impl World {
                 continue;
             }
             if self.save.jammed.contains(&m.id) {
-                pick_hint(&mut bottleneck, 94, &mut best_rank, &format!("{} jammed by a grub", k.title()));
+                let what = if m.part.is_plain_oak() { "knocked loose" } else { "jammed by a creature" };
+                pick_hint(&mut bottleneck, 94, &mut best_rank, &format!("{} {what}", k.title()));
                 continue;
             }
             match &s.status {

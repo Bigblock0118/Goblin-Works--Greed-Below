@@ -115,7 +115,7 @@ func _clang(by: int, eye: Vector3, way: Vector3) -> void:
 	var beast: Dictionary = den.in_front(eye, way, SKILLET_REACH + den.lag(by))
 	den._say("clang", eye, by, {"hit": not beast.is_empty()})
 	if not beast.is_empty():
-		den.hurt(beast, 1, SKILLET_HOLD if beast.stun <= 0.0 else 0.0, by)
+		den.hurt(beast, 0 if den.habits.plated(beast, eye) else 1, SKILLET_HOLD if beast.stun <= 0.0 else 0.0, by)
 
 
 func _kick(by: int, eye: Vector3, way: Vector3) -> void:
@@ -137,6 +137,7 @@ func _puff(by: int, eye: Vector3, way: Vector3) -> void:
 	_steam[by] = steam_of(by) - 1
 	_boil[by] = STEAM_BACK * 1.5
 	den._say("steam", eye, by, {"way": way})
+	den.habits.scour(eye, way, STEAM_REACH, by)
 	for beast: Dictionary in den.beasts:
 		var to: Vector3 = beast.at - eye
 		if not den.fights(beast) or to.length() > STEAM_REACH or to.normalized().dot(way) < 0.8 or not clear(eye, beast.at):
@@ -144,6 +145,8 @@ func _puff(by: int, eye: Vector3, way: Vector3) -> void:
 		beast.scald += 1
 		den.shove(beast, way, 0.5)
 		den.hurt(beast, 1 if beast.scald % 3 == 0 else 0, 0.5, by)
+		if beast.kind == "stalker":
+			den.habits.panic(beast, eye)
 
 
 func _throw(what: String, by: int, eye: Vector3, vel: Vector3) -> void:
