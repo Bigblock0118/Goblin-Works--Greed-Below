@@ -18,6 +18,7 @@ const PARTS := {
 	"winch": ["Winch", "Lifts what hangs below it or below a rope pulley, or pulls a hinge open. Crank it by holding T, or give it a belt. Slower lifts more."],
 	"rail": ["Rail", "Lay these up to 10 m apart. Each joins the last, and the track bends and climbs between them."],
 	"dock": ["Docking clamp", "Goes on a rail partway along a track. It holds the cart there while a bin fills or tips, then sends it on."],
+	"hauler": ["Hauler", "A wagon that goes anywhere with a gentle enough slope. Build bins on its bed, then press E to drive it."],
 	"cart": ["Mine cart", "Goes on the first or last rail of a track. Build a bin or deck on it, then hold T to push it, or put a winch near one end."],
 	"wheel": ["Waterwheel", "Turns at %d rpm and gives %d power, through belts of up to 15 m. Put wheels side by side, or join them with L, to add up their power." % [World.WHEEL_RPM, World.WHEEL_POWER]],
 	"pulley": ["Pulley", "Takes a belt further, or around a corner. Each belt reaches 15 m."],
@@ -69,7 +70,7 @@ const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "ladder", "stairs", "guardrail", "slime_pad", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
 	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
-	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock"]],
+	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper", "rail", "cart", "dock", "hauler"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],
 	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],

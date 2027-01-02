@@ -8,6 +8,7 @@ const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
+const HaulerView := preload("res://hauler_view.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -104,11 +105,11 @@ func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticl
 	if _mist_mat == null:
 		_mist_mat = StandardMaterial3D.new()
 		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mist_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.28)
+		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
 		_smoke_mat = StandardMaterial3D.new()
 		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
 	var p := CPUParticles3D.new()
 	p.mesh = Models.smoke_puff()
@@ -270,7 +271,7 @@ func _add_brook_rocks(o: Vector3) -> void:
 		bnode.scale = Vector3.ONE * float(spot[2])
 		_scenery.add_child(bnode)
 	var kit := Shapes.new(43)
-	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "quarry_rock", 0.35, 0.2, Basis.IDENTITY, 5)
+	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.45), "loose_rock", 0.35, 0.2, Basis.IDENTITY, 5)
 	var stone := kit.build()
 	var spots: Array[Transform3D] = []
 	var turned := func(at: Vector3, size: Vector3) -> void:
@@ -489,7 +490,8 @@ func _place_props(site_name: String) -> void:
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
-		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
+		_lantern_lights.append_array(Works.raise(_scenery, "quarry", world.land_top))
+		for spot: Vector3 in [Vector3(-4.5, 0.02, -4.5), Vector3(1.5, 0.02, -6.0), Vector3(5.2, 0.02, -3.5), Vector3(-2.0, 0.02, -2.2)]:
 			var ore := MeshInstance3D.new()
 			ore.mesh = Models.cargo("iron_ore")
 			ore.position = o + spot
@@ -635,7 +637,7 @@ func _add_camp_ore(at: Vector3) -> void:
 	shape.position.y = 0.67
 	body.add_child(shape)
 	var kit := Shapes.new(88)
-	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "quarry_rock", 0.35, 0.22, Basis.IDENTITY, 4)
+	kit.stone(Vector3(0, 0.48, 0), Vector3(0.76, 0.58, 0.68), "loose_rock", 0.35, 0.22, Basis.IDENTITY, 4)
 	var rock := MeshInstance3D.new()
 	rock.mesh = kit.build()
 	body.add_child(rock)
@@ -1439,6 +1441,7 @@ func _show_ground() -> void:
 		_ground = Ground.new(world)
 		add_child(_ground)
 		_place_waysigns(_ground)
+		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
 	_ground.enter(site, player.position)
@@ -1449,7 +1452,7 @@ func _sync_parts() -> void:
 	for id in world.ids():
 		var spec := world.part(id)
 		# A cart and its load leave the area they were built in.
-		var hauled: bool = spec.k == "rail" or world.part(world.driver_of(id)).get("k") == "rail"
+		var hauled: bool = spec.k in ["rail", "hauler"] or world.part(world.driver_of(id)).get("k") in ["rail", "hauler"]
 		if hauled or Geo.site_at(World.base_of(spec).origin) == site:
 			wanted[id] = "%s %s %s %s" % [spec.k, World.size_of(spec), spec.p, spec.silk]
 	for id: int in nodes.keys():
@@ -1492,6 +1495,8 @@ func _sync_parts() -> void:
 				_fill_body(body, sz, vis_mesh)
 			if spec.k == "cart":
 				RailsView.add_wheels(body)
+			elif spec.k == "hauler":
+				HaulerView.add_wheels(body)
 			elif not halves.is_empty():
 				var moving := MeshInstance3D.new()
 				moving.name = "Moving"
@@ -1810,6 +1815,8 @@ func _process(delta: float) -> void:
 			jaws.position.z = move_toward(jaws.position.z, -0.2 if holding else 0.0, delta * 0.8)
 		elif spec.k == "cart":
 			RailsView.roll(id, nodes[id], world)
+		elif spec.k == "hauler":
+			HaulerView.roll(id, nodes[id], world, delta)
 		if spec.k in ["winch", "ram", "sheave"]:
 			_rope(id, spec)
 		elif spec.k in World.FEEDS and not world.part(spec.to).is_empty():

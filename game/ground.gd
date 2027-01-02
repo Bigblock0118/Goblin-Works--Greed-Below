@@ -136,6 +136,7 @@ func _make(chunk: Vector3i) -> void:
 	mesh.surface_set_material(0, Land.material())
 	body.get_child(1).mesh = mesh
 	body.get_child(0).shape.set_faces(surface[1])
+	Undergrowth.strew(body, surface[0], chunk)
 
 
 func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:

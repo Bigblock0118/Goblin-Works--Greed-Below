@@ -147,7 +147,7 @@ fn top_of(base: &Pose, half: Vec3) -> Vec3 {
 /// sloping ground, so only what is above counts.
 pub(crate) fn solid_of(kind: Kind, base: Pose, half: Vec3) -> (Pose, Vec3) {
     let (sunk, half) = match kind {
-        Kind::Cart => (WHEELS, half),
+        Kind::Cart | Kind::Hauler => (WHEELS, half),
         Kind::Rail => (half.y * 2.0 - 0.06, vec3(0.2, half.y, 0.2)),
         Kind::Dock => (0.25, half),
         _ => return (base, half),

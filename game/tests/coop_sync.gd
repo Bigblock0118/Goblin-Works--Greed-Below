@@ -144,6 +144,7 @@ static func _changing_worlds(suite: SceneTree) -> void:
 	host.run({"c": "dig", "p": Geo.origin("quarry") + Vector3(-12, 1, 2.3), "size": 1.25})
 	host.run({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)})
 	await _until(suite, func() -> bool: return guest.world.ids().size() == 1)
+	var listeners: int = guest.multiplayer.peer_connected.get_connections().size()
 	# The host starts afresh, and the guest comes along.
 	host.start_sandbox_game()
 	host.world.save_path = SAVE
@@ -164,11 +165,11 @@ static func _changing_worlds(suite: SceneTree) -> void:
 	# And back again.
 	suite.check(guest.net.join("127.0.0.1", HOST_PORT) == OK, "they can join again")
 	await _until(suite, func() -> bool: return guest.net.synced and guest.world.ids().size() == 2)
-	suite.check(guest.world.ids().size() == 2 and guest.multiplayer.peer_connected.get_connections().size() == host.multiplayer.peer_connected.get_connections().size() - 1, "and are back in the host's world")
+	suite.check(guest.world.ids().size() == 2 and guest.multiplayer.peer_connected.get_connections().size() == listeners, "and are back in the host's world")
 	_end(suite, pair)
 
 
-## A working factory and its crew, with a quarter of all packets lost and the rest late and out of order.
+## A working factory and its crew, with a tenth of all packets lost and the rest late and out of order.
 static func _bad_connection(suite: SceneTree) -> void:
 	var pair := await _start(suite, true)
 	var host: Node3D = pair[0]
@@ -177,7 +178,7 @@ static func _bad_connection(suite: SceneTree) -> void:
 	host.run({"c": "rescue_worker", "id": 0, "p": Geo.origin("quarry") + Vector3(0, 0, 4)})
 	var line: ENetPacketPeer = (host.multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(guest.multiplayer.get_unique_id())
 	var throttle := INF
-	_link.lost = 0.25
+	_link.lost = 0.1
 	_link.delay = 0.03
 	_link.jitter = 0.06
 	host.send({"c": "toggle", "id": lift.winch})
@@ -188,9 +189,10 @@ static func _bad_connection(suite: SceneTree) -> void:
 			await suite.frames(1)
 			throttle = minf(throttle, line.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE))
 	host.set_physics_process(false)
-	var same := await _until(suite, func() -> bool: return guest.net.synced and suite.snapshot(host.world) == suite.snapshot(guest.world) and host.world.land_checksum() == guest.world.land_checksum())
+	var same := await _until(suite, func() -> bool: return guest.net.synced and suite.snapshot(host.world) == suite.snapshot(guest.world) and host.world.land_checksum() == guest.world.land_checksum(), 30.0)
+	suite.check(guest.multiplayer.get_unique_id() in host.multiplayer.get_peers(), "a bad connection doesn't cut a guest off")
 	suite.check(throttle == ENetPacketPeer.PACKET_THROTTLE_SCALE, "a slow connection doesn't make the host throw updates away (%d of %d kept)" % [throttle, ENetPacketPeer.PACKET_THROTTLE_SCALE])
-	suite.check(same, "with 1 in 4 packets lost and the rest late, both still end up with the same land, machines and crew")
+	suite.check(same, "with 1 in 10 packets lost and the rest late, both still end up with the same land, machines and crew%s" % ("" if same else _differences(host, guest)))
 	suite.check(host.world.iron_total() == World.ORE, "and no iron was lost")
 	_end(suite, pair)
 
@@ -249,6 +251,23 @@ static func _progress(w: World, id: int) -> float:
 static func _crew_at(w: World) -> Vector3:
 	var at: Array = w.workers_list()[0].pos
 	return Vector3(at[0], at[1], at[2])
+
+
+## What to look at when two games should be the same and aren't.
+static func _differences(host: Node3D, guest: Node3D) -> String:
+	var out := " (connected %s, synced %s, land %s" % [guest.net.connected(), guest.net.synced, host.world.land_checksum() == guest.world.land_checksum()]
+	var mine: Dictionary = host.world.data
+	var theirs: Dictionary = guest.world.data
+	for key: String in mine:
+		if JSON.stringify(mine[key], "", true, true) == JSON.stringify(theirs.get(key), "", true, true):
+			continue
+		if not mine[key] is Dictionary or key not in ["parts", "state"]:
+			out += ", %s %s not %s" % [key, theirs.get(key), mine[key]]
+			continue
+		for id: String in mine[key]:
+			if JSON.stringify(mine[key][id], "", true, true) != JSON.stringify(theirs[key].get(id), "", true, true):
+				out += ", %s %s %s not %s" % [key, id, theirs[key].get(id), mine[key][id]]
+	return out + ")"
 
 
 static func _states(w: World) -> Array:

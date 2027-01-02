@@ -87,18 +87,23 @@ func join(address: String, port := PORT) -> Error:
 	_land_ok = false
 	_state_ok = false
 	_serial = 0
-	_listen({"peer_connected": [_send_look], "peer_disconnected": [_on_peer_disconnected], "connection_failed": [_on_join_failed], "server_disconnected": [_on_host_lost]})
+	_listen({"peer_connected": [_send_look, _on_host_found], "peer_disconnected": [_on_peer_disconnected], "connection_failed": [_on_join_failed], "server_disconnected": [_on_host_lost]})
 	return OK
 
 
 ## Connects these and nothing else, however often somebody hosts, joins and leaves.
 func _listen(wanted: Dictionary) -> void:
 	for event: String in ["peer_connected", "peer_disconnected", "connection_failed", "server_disconnected"]:
-		for call: Callable in [_send_look, _welcome, _on_peer_disconnected, _on_join_failed, _on_host_lost]:
+		for call: Callable in [_send_look, _welcome, _on_host_found, _on_peer_disconnected, _on_join_failed, _on_host_lost]:
 			if multiplayer.is_connected(event, call):
 				multiplayer.disconnect(event, call)
 		for call: Callable in wanted.get(event, []):
 			multiplayer.connect(event, call)
+
+
+func _on_host_found(id: int) -> void:
+	if id == 1:
+		_be_patient(id)
 
 
 func _on_join_failed() -> void:
@@ -288,6 +293,10 @@ func _check_guest_reach(sender: int, command: Dictionary) -> String:
 			var web_pos: Vector3 = Geo.origin("grove") + Vector3(-11.0 + (widx % 6) * 4.4, 0.6, -6.0 - int(widx / 6) * 5.0)
 			if (_peer_pos[sender] as Vector3).distance_to(web_pos) > GUEST_REACH:
 				return "Move closer to the silk web."
+	elif cmd_name == "steer":
+		var hid: int = int(command.get("id", 0))
+		if _peer_pos.has(sender) and not main.world.part(hid).is_empty() and (_peer_pos[sender] as Vector3).distance_to(main.world.pose(hid).origin) > 6.0:
+			return "Get on it first."
 	elif bool(main.world.stock().get("gated", false)) and _peer_pos.has(sender):
 		var gpos2: Vector3 = _peer_pos[sender]
 		if cmd_name in ["dig", "fill", "level", "place", "stamp"] and command.get("p") is Vector3:
@@ -481,8 +490,7 @@ func _take_rested(unsure: Dictionary, sent: Dictionary) -> Dictionary:
 
 ## Guests get the whole land and state once on join. Existing peers keep receiving deltas.
 func _welcome(id: int) -> void:
-	# By default ENet drops more and more unreliable packets, even good ones, whenever replies slow down.
-	(multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).throttle_configure(5000, 32, 0)
+	_be_patient(id)
 	_share_digs(id)
 	var full: Dictionary = main.world.data
 	if _sent_rev < 0 or multiplayer.get_peers().size() <= 1:
@@ -490,6 +498,14 @@ func _welcome(id: int) -> void:
 	_send_everything(id, full, _host_campaign_meta())
 	if "time_of_day" in main:
 		_time.rpc_id(id, float(main.time_of_day))
+
+
+## ENet's own settings suit a good connection. By default it drops more and more unreliable packets, even
+## good ones, whenever replies slow down, and it gives a player up after as little as 5 seconds.
+func _be_patient(id: int) -> void:
+	var line := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id)
+	line.throttle_configure(5000, 32, 0)
+	line.set_timeout(32, 15000, 30000)
 
 
 func _send_everything(id: int, full: Dictionary, meta: Variant) -> void:

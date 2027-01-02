@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
 // Grass blades. Red is how far up the blade, green tells blades apart.
 
 uniform vec3 root : source_color = vec3(0.17, 0.165, 0.09);
@@ -13,9 +13,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(mix(root, tip, COLOR.r), dry, smoothstep(0.65, 1.0, COLOR.g) * 0.7) * mix(0.8, 1.1, COLOR.g);
+	ALBEDO = mix(mix(root, tip, COLOR.r), dry, smoothstep(0.75, 1.0, COLOR.g) * 0.45) * mix(0.8, 1.1, COLOR.g);
 	ROUGHNESS = 0.85;
-	BACKLIGHT = vec3(0.09, 0.09, 0.035);
+	BACKLIGHT = vec3(0.07, 0.08, 0.025);
 	// Light both faces alike, as if leaning to the sky.
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 }
