@@ -6,6 +6,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const GoblinNpc := preload("res://npc.gd")
+const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const TURN_SPEED := 2.5  # Radians a second at the speed of a waterwheel.
 const BELT_WHEEL := 0.14
 const DRUM := 0.155  # Radius of the rope on a winch, and of a rope pulley's groove.
@@ -23,6 +24,9 @@ var _lantern_lights: Array[OmniLight3D] = []
 var _incident_labels: Array[Label3D] = []
 var _worker_nodes: Dictionary = {}  # worker_id -> StaticBody3D
 var _yard_grizzle: GoblinNpc = null
+var _npcs: Dictionary = {}  # npc id -> GoblinNpc, for the site on show
+var _seen_step := -1  # The tutorial step last frame.
+var _seen_delivered := -1
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
 var _delta := 0.0
@@ -895,6 +899,7 @@ func _place_npcs(site_name: String) -> void:
 		npc.setup(entry[0], o + entry[2], entry[3], entry[4], player, patrol, entry[1], voice_sys)
 		if site_name == "yard" and entry[0] == "grizzle":
 			_yard_grizzle = npc
+		_npcs[entry[0]] = npc
 		_scenery.add_child(npc)
 
 
@@ -1033,6 +1038,7 @@ func refresh() -> void:
 		_incident_labels.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
+		_npcs.clear()
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
@@ -1098,7 +1104,51 @@ func refresh() -> void:
 			child.get_child(0).disabled = saved
 	_sync_workers()
 	if site == "yard" and _yard_grizzle != null and is_instance_valid(_yard_grizzle) and builder != null and builder.tutorial_step >= 2:
+		# He trips on the way out only as the player breaks through, not on later visits.
+		if _seen_step == 1 and builder.tutorial_step == 2:
+			_yard_grizzle.trip_after(1.6)
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
+	_seen_step = builder.tutorial_step if builder != null else -1
+	var delivered: int = int(world.quarry_report().get("delivered", 0))
+	if _seen_delivered == 0 and delivered > 0:
+		_grizzle_sees_ingot()
+	_seen_delivered = delivered
+
+
+## Clank can't look when a yard machine jams, then points at what jammed it. The machine
+## stops, sparks and says why first, so he only ever repeats it.
+func _clank_sees_jam(id: int, why: String) -> void:
+	var clank: GoblinNpc = _npcs.get("clank")
+	if site != "yard" or clank == null or clank.performing():
+		return
+	var at: Vector3 = world.pose(id).origin
+	if clank.global_position.distance_to(at) > JAM_SEEN_FROM:
+		return
+	# Point at the culprit only if there is no doubt which part it is.
+	var culprits: Array[Vector3] = []
+	for other: int in world.ids():
+		if other != id and str(world.part(other).k) == why.trim_prefix("jammed by ") and world.pose(other).origin.distance_to(at) < 5.0:
+			culprits.append(world.pose(other).origin)
+	if culprits.size() == 1:
+		at = culprits[0]
+	clank.perform([{"secs": 0.9}, {"secs": GoblinGags.length("cover_and_point"), "look": at, "gag": "cover_and_point"}])
+
+
+## The foreman leans over the rim at the first ingot, checks the chest, then eyes the pit again.
+func _grizzle_sees_ingot() -> void:
+	var grizzle: GoblinNpc = _npcs.get("grizzle")
+	if site != "quarry" or grizzle == null:
+		return
+	var pit := Geo.origin("quarry") + Vector3(0.0, 0.0, 4.0)
+	var chest := Vector3.INF
+	for id: int in world.ids():
+		var at: Vector3 = world.pose(id).origin
+		# Only chests up on the rim count, as in the scoreboard.
+		if world.part(id).k == "chest" and at.y >= 6.0 and grizzle.global_position.distance_to(at) < grizzle.global_position.distance_to(chest):
+			chest = at
+	if not chest.is_finite():
+		chest = pit
+	grizzle.perform([{"secs": GoblinGags.length("lean"), "look": pit, "gag": "lean"}, {"secs": 1.6, "look": chest}, {"secs": 1.6, "look": pit}])
 
 
 func _add_rescue_goblin(rid: int, at: Vector3, gname: String, look: Dictionary) -> void:
@@ -1392,6 +1442,7 @@ func _physics_process(_delta: float) -> void:
 		var is_jammed: bool = canon == "Blocked" and st_txt.begins_with("jammed")
 		if is_jammed and not bool(_was_blocked.get(id, false)):
 			_spawn_jam_sparks(target.origin + Vector3.UP * 0.25)
+			_clank_sees_jam(id, st_txt)
 		_was_blocked[id] = is_jammed
 		var label := body.get_node_or_null("Status") as Label3D
 		if label != null:

@@ -41,6 +41,8 @@ var _pos := Vector3.ZERO
 var _yaw := 0.0
 var _lead_target := Vector3.INF
 var _led_arrived := false
+var _trip_in := -1.0  # Metres left to walk before it trips, or -1 for no trip.
+var _beats: Array[Dictionary] = []  # What it is acting out. See `perform`.
 
 
 func setup(id: String, home: Vector3, yaw: float, look: Dictionary, target_player: Node3D, patrol: Array[Vector3] = [], role := "", voice_sys: Node = null) -> void:
@@ -96,8 +98,41 @@ func lead_to(local_offset: Vector3) -> void:
 		_led_arrived = false
 
 
+## Trips once, this far into its next walk to where it leads the player.
+func trip_after(metres: float) -> void:
+	_trip_in = metres
+
+
+## Acts out a few beats in a row: {"secs": how long, "look": world point to face, "gag": pose}.
+## Talking to the goblin stops them.
+func perform(beats: Array[Dictionary]) -> void:
+	_beats = beats.duplicate(true)
+
+
+func performing() -> bool:
+	return not _beats.is_empty()
+
+
+func _perform(delta: float) -> void:
+	var beat := _beats[0]
+	if beat.has("look"):
+		var way: Vector3 = beat.look - to_global(_pos)
+		if Vector2(way.x, way.z).length() > 0.1:
+			_yaw = atan2(-way.x, -way.z)
+	if beat.has("gag"):
+		goblin.act(beat.gag)
+		beat.erase("gag")
+	goblin.go(_pos, _yaw)
+	beat.secs -= delta
+	if beat.secs <= 0.0:
+		_beats.pop_front()
+
+
 func speak(line_id := "") -> void:
 	_talk_pause = 4.0
+	if performing():
+		_beats.clear()
+		goblin.act("")
 	_bubble.text = ""
 	if voices == null:
 		return
@@ -121,6 +156,8 @@ func _process(delta: float) -> void:
 	if _talk_pause > 0.0 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)
 		goblin.go(_pos, _yaw)
+	elif performing():
+		_perform(delta)
 	elif _lead_target != Vector3.INF:
 		var step := _lead_target - _pos
 		step.y = 0.0
@@ -129,9 +166,13 @@ func _process(delta: float) -> void:
 			if dist > 0.1:
 				_yaw = atan2(-to_player.x, -to_player.z)
 			goblin.go(_pos, _yaw)
-		else:
+		elif goblin.acting() == "":
 			_yaw = atan2(-step.x, -step.z)
 			_pos = _pos.move_toward(_lead_target, delta * 1.9)
+			if _trip_in >= 0.0:
+				_trip_in -= delta * 1.9
+				if _trip_in < 0.0:
+					goblin.act("stumble")
 			goblin.go(_pos, _yaw)
 	elif dist < 1.8 and dist > 0.1:
 		_yaw = atan2(-to_player.x, -to_player.z)

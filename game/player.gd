@@ -38,7 +38,7 @@ var _last_vy := 0.0
 var _air_time := 0.0
 var _kick_pitch := 0.0
 var _kick_shake := 0.0
-var _base_pitch := 0.0
+var _kick_shown := 0.0  # How much of the kick is in the camera now. The rest is where the player looks.
 var _zip_from := Vector3.ZERO
 var _zip_to := Vector3.ZERO
 var _zip_len := 1.0
@@ -90,15 +90,19 @@ func add_kick(pitch_deg: float, shake := 0.0) -> void:
 	_kick_shake = maxf(_kick_shake, shake)
 
 
+## Looks up or down to `pitch`, with the current kick on top.
+func _look_pitch(pitch: float) -> void:
+	var look := clampf(pitch, -1.5, 1.5)
+	camera.rotation.x = clampf(look + _kick_pitch, -1.5, 1.5)
+	_kick_shown = camera.rotation.x - look
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look_delta = (look_delta + motion.relative).limit_length(80.0)
 		rotate_y(-motion.relative.x * MOUSE_SENSITIVITY * sensitivity_scale)
-		if absf(camera.rotation.x - (_base_pitch + _kick_pitch)) > 0.01:
-			_base_pitch = camera.rotation.x - _kick_pitch
-		_base_pitch = clampf(_base_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity_scale, -1.5, 1.5)
-		camera.rotation.x = clampf(_base_pitch + _kick_pitch, -1.5, 1.5)
+		_look_pitch(camera.rotation.x - _kick_shown - motion.relative.y * MOUSE_SENSITIVITY * sensitivity_scale)
 	elif event is InputEventMouseButton and event.is_pressed():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("ui_cancel"):
@@ -239,10 +243,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		camera.position.x = lerpf(camera.position.x, 0.0, 1.0 - exp(-20.0 * delta))
 
-	if absf(_kick_pitch) > 0.0001:
-		if absf(camera.rotation.x - (_base_pitch + _kick_pitch)) > 0.01:
-			_base_pitch = camera.rotation.x - _kick_pitch
+	if _kick_pitch != 0.0 or _kick_shown != 0.0:
+		var look := camera.rotation.x - _kick_shown
 		_kick_pitch = lerpf(_kick_pitch, 0.0, 1.0 - exp(-16.0 * delta))
-		camera.rotation.x = clampf(_base_pitch + _kick_pitch, -1.5, 1.5)
-	else:
-		_kick_pitch = 0.0
+		if absf(_kick_pitch) <= 0.0001:
+			_kick_pitch = 0.0
+		_look_pitch(look)
