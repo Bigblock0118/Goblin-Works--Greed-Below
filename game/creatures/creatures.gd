@@ -13,6 +13,7 @@ const PRACTICE_SAVE := "user://goblinworks_creatures.json"
 ## The test burrow, from the middle of the grove: a ramp down, a passage, a room and a far tunnel.
 const PRACTICE_START := Vector3(11.5, 0.2, 18.0)
 const PRACTICE_ROOM := Vector3(-6.0, -9.0, 1.0)
+const GATE := 6.1  # How far along the passage its gate hangs.
 const PRACTICE_SPACE := AABB(Vector3(-13.0, -13.0, -10.0), Vector3(24.0, 7.5, 25.0))
 
 var game: Node  # main.gd
@@ -195,6 +196,12 @@ func _show(event: Dictionary) -> void:
 			if not mine:
 				_view.flinch()
 				_sound("digging", event.at)
+		"crushed", "pounded":
+			_view.flinch()
+			_view.dust(event.at)
+			_sound("crusher" if event.e == "pounded" else "placing_part", event.at)
+			if near:
+				game.builder.message = "The hammer came down on it!" if event.e == "pounded" else "Flattened! Your trap caught it."
 		"won":
 			if near:
 				game.builder.message = "The grub curls up and burrows off. The deep is quiet for now."
@@ -273,6 +280,7 @@ func build_practice() -> void:
 	w.execute({"c": "place", "k": "crusher", "p": room + Vector3(-0.5, 0.5, -2.0)})
 	var crusher: int = w.last_id
 	w.execute({"c": "link", "from": wheel, "to": crusher})
+	_practice_traps(w, o)
 	w.execute({"c": "place", "k": "post_lantern", "p": room + Vector3(2.6, 0.7, 2.0)})
 	w.execute({"c": "place", "k": "post_lantern", "p": room + Vector3(-3.0, 0.7, 2.2)})
 	# Ore to feed the crusher, out of the ground's own count so that the iron still adds up.
@@ -285,3 +293,41 @@ func build_practice() -> void:
 	den.practice = AABB(o + PRACTICE_SPACE.position, PRACTICE_SPACE.size)
 	den.pressure = Den.TELLS_AT
 	den.focus = room
+
+
+## Two traps to copy, both from the normal parts. A gate over the way in drops when the grub treads
+## on the plate before it. A drop hammer, started with a lever, calls the grub over and hits it.
+func _practice_traps(w: RefCounted, o: Vector3) -> void:
+	for side: float in [-0.85, 0.85]:
+		w.execute({"c": "dig", "p": o + Vector3(-6.0 + side, -6.4, GATE), "size": 0.4})
+	var hinge := _put(w, "hinge", o + Vector3(-6, -6.4, GATE), {"yaw": 90})
+	var gate := _put(w, "deck", o + Vector3(-6, -6.4, GATE + 1.23), {"yaw": 90, "on": hinge, "len": 2.3, "wid": 1.2})
+	_put(w, "beam", o + Vector3(-6, -6.95, GATE - 0.18), {"len": 1.2})  # Stops it upright.
+	var plate := _put(w, "trip", o + Vector3(-6.4, -8.9, GATE - 1.0))  # To one side, to walk past.
+	_join(w, hinge, gate)
+	_join(w, plate, hinge)
+	var room := o + PRACTICE_ROOM
+	var lever := _put(w, "lever", room + Vector3(1.0, 0.35, -0.4))
+	var hammer := _put(w, "cam_hammer", room + Vector3(2.9, 0.75, 0.2))
+	var wheel := _put(w, "wheel", room + Vector3(1.8, 0.75, -2.9))
+	var clutch := _put(w, "clutch", room + Vector3(2.9, 0.3, -1.6))
+	_join(w, wheel, clutch)
+	_join(w, clutch, hammer)
+	_join(w, lever, clutch)
+	w.execute({"c": "toggle", "id": lever})  # Lets the clutch out, so it starts still.
+
+
+func _put(w: RefCounted, kind: String, at: Vector3, more := {}) -> int:
+	var command := {"c": "place", "k": kind, "p": at}
+	command.merge(more)
+	var problem: String = w.execute(command)
+	if problem != "":
+		push_error("Could not place a %s in the test burrow: %s" % [kind, problem])
+		return 0
+	return w.last_id
+
+
+func _join(w: RefCounted, from: int, to: int) -> void:
+	var problem: String = w.execute({"c": "link", "from": from, "to": to})
+	if problem != "":
+		push_error("Could not join parts in the test burrow: " + problem)
