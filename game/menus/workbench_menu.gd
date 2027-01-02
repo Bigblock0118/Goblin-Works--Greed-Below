@@ -11,7 +11,7 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 
 ## Stock id, name for more than one, and the picture the HUD has of it.
-const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "fiber", "fiber"], ["pitch", "pitch", ""], ["timber", "timber", "timber"],
+const GOODS := [["sticks", "sticks", "sticks"], ["flint", "flint", "flint"], ["fiber", "fiber", "fiber"], ["pitch", "pitch", "pitch"], ["timber", "timber", "timber"],
 	["rope", "rope", "rope"], ["iron", "ingots", "iron"], ["fittings", "fittings", "fittings"], ["mechanisms", "mechanisms", "mechanisms"], ["torches", "torches", "torches"]]
 
 const KITS := [
