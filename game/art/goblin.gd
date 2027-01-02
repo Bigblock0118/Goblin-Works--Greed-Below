@@ -8,6 +8,8 @@ const HARD_LANDING := 1.1  # Metres it has to drop to land badly. A plain jump i
 const HARD_SPEED := 3.8  # And how fast. Ladders and lifts are slower.
 const SEAT_TOP := 0.335  # The top of a hauler's bench, above where its driver's feet go.
 const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
+const DUCK_DROP := 0.17  # How far the hips sink in a crouch, in metres.
+const DUCK_LEAN := 0.6
 const BLEND := 0.28  # Seconds to ease from one thing it is doing into the next.
 
 var body: MeshInstance3D
@@ -38,6 +40,9 @@ var _drop := 0.0
 var _drop_speed := 0.0
 var climbing := false  # On a ladder: it reaches hand over hand instead of falling.
 var driving := false  # Sitting on a hauler, pedalling.
+var crouched := false  # Ducking: bent knees and head down.
+var airborne := false  # Known to be off the ground, as for another player's jump.
+var _duck := 0.0  # Eases towards `crouched`.
 var job := ""  # A pose from `GoblinJobs`, held while it stands. "haul" holds on the move too.
 var glance := Vector3.INF  # Somewhere in the world to turn its head to.
 var _neck := 0.0
@@ -108,7 +113,8 @@ func _process(delta: float) -> void:
 	_lean = lerpf(_lean, clampf((_speed - was) / delta * 0.016, -0.16, 0.2), 1.0 - exp(-7.0 * delta))
 	_bank = lerpf(_bank, clampf(turned * _speed * 0.012, -0.14, 0.14), 1.0 - exp(-6.0 * delta))
 	# Stairs and ramps also lift it, but never this fast for how far it goes along.
-	var falls := not climbing and absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2
+	var falls := not climbing and (airborne or (absf(moved.y) > 1.2 and absf(moved.y) > flat.length() * 1.2))
+	_duck = lerpf(_duck, float(crouched), 1.0 - exp(-12.0 * delta))
 	_air = lerpf(_air, float(falls), 1.0 - exp(-12.0 * delta))
 	_rising = lerpf(_rising, clampf(moved.y / 3.0, -1.0, 1.0) if falls else 0.0, 1.0 - exp(-10.0 * delta))
 	# Up a ladder, one turn of the hands is two rungs, about 0.7 m.
@@ -240,7 +246,9 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 	# Its weight goes over the foot that is down, and drifts from one to the other at rest.
 	var shift := -sin(step) * going * (1.0 - run * 0.6) + sin(time * 0.43) * 0.7 * still
 	var give := _squat + (0.02 + run * 0.045) * going + bob * lerpf(0.012, 0.03, run) * going
-	var lean := 0.09 * going + 0.2 * run + _lean * (1.0 - air)
+	var duck := _duck * (1.0 - air)
+	give += DUCK_DROP * duck
+	var lean := 0.09 * going + 0.2 * run + _lean * (1.0 - air) + DUCK_LEAN * _duck * (1.0 - air)
 	_turn("hips", -lean * 0.3, swing * 0.16 * going, shift * -0.045 + _bank)
 	_turn("spine", -lean * 0.5 + breath * 0.012 * still - _squat * 1.6, swing * -0.12 * going, shift * 0.03)
 	_turn("chest", -lean * 0.3 + breath * 0.022 * still - _squat * 0.8, swing * (-0.16 - run * 0.08) * going, shift * 0.018)
