@@ -65,7 +65,7 @@ const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
 ## Parts with nothing to say for themselves while building.
 const PLAIN := ["beam", "deck", "guardrail", "stairs", "ladder", "torch", "post_lantern", "work_lamp", "slime_pad"]
-const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
+const SCRAP_NAMES := ["Dry Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
 
 var world: World
 var player: CharacterBody3D
@@ -1250,7 +1250,8 @@ func aim_text() -> String:
 			var skind: int = int(aimed_tag.get_slice(":", 1))
 			var left: int = (aimed_node.get_meta("sids", [0]) as Array).filter(func(one: int) -> bool: return not world.scrap_gathered(one)).size() if is_instance_valid(aimed_node) else 1
 			lines.append(str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
-			lines.append("E   gather" if left <= 1 else "E   gather all %d" % left)
+			var verb: String = ["snap off", "pry out", "cut", "scrape off"][skind] if skind < 4 and is_instance_valid(aimed_node) and aimed_node.has_meta("source") else "gather"
+			lines.append("E   " + verb if left <= 1 else "E   %s all %d" % [verb, left])
 		elif aimed_tag.begins_with("worker:"):
 			var wid_t: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("Goblin Worker #%d" % wid_t)

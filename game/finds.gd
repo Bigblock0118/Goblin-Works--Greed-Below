@@ -85,7 +85,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 	holder.rotation_degrees.y = float(sids[0] * 37)
 	var crate := MeshInstance3D.new()
 	crate.mesh = Ruins.look("crate").mesh
-	crate.visibility_range_end = 90.0
+	Undergrowth.softly(crate, 90.0, 6.0)
 	holder.add_child(crate)
 	var pile := StaticBody3D.new()
 	pile.collision_layer = 2  # Aimed at, but never walked into.
@@ -101,7 +101,7 @@ func _crate(at: Vector3, kind: int, sids: Array) -> void:
 		bit.mesh = Models.prop(MODELS[kind])
 		bit.position = [Vector3(-0.22, 0.1, 0), Vector3(0.24, 0.1, 0.06), Vector3(0.02, 0.2, -0.02)][i]
 		bit.rotation_degrees.y = i * 65.0
-		bit.visibility_range_end = 60.0
+		Undergrowth.softly(bit, 60.0, 5.0)
 		pile.add_child(bit)
 	holder.add_child(pile)
 	add_child(holder)
