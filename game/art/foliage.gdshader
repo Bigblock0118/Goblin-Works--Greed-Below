@@ -5,25 +5,20 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // how deep inside the crown it lies.
 #include "res://art/wind.gdshaderinc"
 #include "res://art/grow_in.gdshaderinc"
+#include "res://art/swap_in.gdshaderinc"
 
 uniform sampler2D spray : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 1.0;
 uniform float frost = 0.0;  // Snow lying on the sprays.
-// A tree and its flat picture change places between these two distances from the eye, grain by grain.
-uniform vec2 swap = vec2(0.0);
-uniform bool is_picture = false;
 
 varying flat float left;  // Share of the real tree that shows.
 
 void vertex() {
-	left = 1.0;
-	if (swap.y > 0.0) {
-		left = 1.0 - smoothstep(swap.x, swap.y, distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz));
-		if (is_picture ? left >= 1.0 : left <= 0.0) {
-			VERTEX = vec3(0.0);
-		}
+	left = share_left(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
+	if (swapped_out(left)) {
+		VERTEX = vec3(0.0);
 	}
 	VERTEX *= grown(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -31,11 +26,8 @@ void vertex() {
 }
 
 void fragment() {
-	if (swap.y > 0.0) {
-		float grain = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-		if ((grain < left) == is_picture) {
-			discard;
-		}
+	if (swapped_grain(FRAGCOORD.xy, left)) {
+		discard;
 	}
 	vec4 leaf = texture(spray, UV);
 	// Far off, the small mips fade thin needles away, so give them their weight back.

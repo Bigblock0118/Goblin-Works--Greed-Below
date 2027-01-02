@@ -27,22 +27,36 @@ static func pine_node(variant: int, size := 1.0) -> Node3D:
 
 
 ## Lets a tree and its flat picture change places grain by grain, `far` from the eye, so that neither
-## snaps in. The trunk just comes and goes, hidden by the picture.
+## snaps in.
 static func swapped(node: GeometryInstance3D, far: float, is_picture: bool) -> void:
-	var mesh: Mesh = (node as MultiMeshInstance3D).multimesh.mesh if node is MultiMeshInstance3D else (node as MeshInstance3D).mesh
-	var last := mesh.get_surface_count() - 1
-	var look := mesh.surface_get_material(last)
+	if is_picture:
+		node.material_override = _swapping((node as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) if node is MultiMeshInstance3D else (node as MeshInstance3D).mesh.surface_get_material(0), far, true)
+		return
+	var tree: MeshInstance3D = node
+	for i in tree.mesh.get_surface_count():
+		tree.set_surface_override_material(i, _swapping(tree.mesh.surface_get_material(i), far, false))
+	tree.visibility_range_end = far + 8.0  # Measured from the middle of the tree, not from its foot.
+
+
+static func _swapping(look: Material, far: float, is_picture: bool) -> ShaderMaterial:
 	var key := "swap:%d:%d:%s" % [look.get_instance_id(), int(far), is_picture]
 	if not _made.has(key):
-		var own: ShaderMaterial = look.duplicate()
+		var own: ShaderMaterial
+		if look is ShaderMaterial:
+			own = look.duplicate()
+		else:
+			var bark: ORMMaterial3D = look
+			own = ShaderMaterial.new()
+			own.shader = load("res://art/bark.gdshader")
+			own.set_shader_parameter("tint", bark.albedo_color)
+			own.set_shader_parameter("scale", Vector2(bark.uv1_scale.x, bark.uv1_scale.y))
+			own.set_shader_parameter("albedo", bark.albedo_texture)
+			own.set_shader_parameter("bumps", bark.normal_texture)
+			own.set_shader_parameter("orm", bark.orm_texture)
 		own.set_shader_parameter("swap", Vector2(far - SWAP, far))
 		own.set_shader_parameter("is_picture", is_picture)
 		_made[key] = own
-	if is_picture:
-		node.material_override = _made[key]
-	else:
-		(node as MeshInstance3D).set_surface_override_material(last, _made[key])
-		node.visibility_range_end = far + 8.0  # Measured from the middle of the tree, not from its foot.
+	return _made[key]
 
 
 ## A mountain spruce: a straight tapering trunk, dead stubs low down, and boughs that sag and
