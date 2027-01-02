@@ -837,7 +837,7 @@ func _place_waysigns(holder: Node3D) -> void:
 		[Vector3(376.5, 16, -106.5), -90.0, "RUINED WORKSHOP\nThe bridge is out"],
 		[Vector3(393.5, 18, -148.8), -90.0, "BRIDGE OUT. Oak holds 6 m,\nstrapped 14, steel 30"],
 		[Vector3(304, 12, -226.5), 60.0, "GORGE BOTTOM, down\nMOUNTAIN ROAD, up"],
-	]:
+	] + Finds.SIGNS:
 		var at: Vector3 = entry[0]
 		var post := Node3D.new()
 		post.position = Vector3(at.x, world.land_top(at.x, at.z) - 0.05, at.z)
@@ -1309,6 +1309,7 @@ func _show_ground() -> void:
 		HotPools.build(_ground, _get_water_mat())
 		Ruins.build(_ground, world.land_top)
 		OreOutcrops.build(_ground, world.land_top)
+		_ground.add_child(Finds.new(world))
 		for foot in Wilds.plunges():
 			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
 			spray.visibility_range_end = 160.0

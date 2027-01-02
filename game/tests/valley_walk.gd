@@ -140,6 +140,20 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 			uneven = maxf(uneven, absf(world.land_top(foot.x, foot.y) - world.land_top(spot.x, spot.y)))
 		suite.check(near > ruin.clear - 1.0 and (uneven < 1.3 or ruin.has("level")), "the ruined %s stands on firm ground, %.0f m off the road" % [ruin.kind, near])
 		suite.check(Ruins.look(ruin.kind).solid.size() > 4, "and can be walked into")
+	var finds: Finds = game.view._ground.get_node("Finds")
+	var lost := 0
+	for pile in finds._piles:
+		lost += int(not pile.global_position.is_finite() or absf(world.land_top(pile.global_position.x, pile.global_position.z) - pile.global_position.y) > 0.3)
+	suite.check(finds._piles.size() == Ruins.PLACES.size() * 2 and lost == 0, "two crates lie open on the ground by every ruin (%d out of place)" % lost)
+	for i in range(1, finds._piles.size()):
+		if finds._piles[i].global_position.distance_to(finds._piles[i - 1].global_position) < 4.0:
+			suite.check(false, "crates %d and %d stand in each other" % [i - 1, i])
+	suite.check((finds._piles[-1].get_meta("sids") as Array)[-1] < 200, "their numbers stay clear of the camp's")
+	var pile: StaticBody3D = finds._piles[0]
+	for sid: int in pile.get_meta("sids"):
+		suite.check(world.execute({"c": "gather", "scrap": sid, "kind": 0, "p": pile.global_position}) == "", "its sticks can be taken")
+	finds._refresh()
+	suite.check(not pile.visible, "and then that crate is empty")
 	var id := Forest._ids[0]
 	var at := Forest._places[0]
 	forest.follow(at)

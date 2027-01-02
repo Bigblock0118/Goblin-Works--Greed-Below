@@ -13,6 +13,7 @@ static func make(kind: String, kit: Shapes, fine: Shapes, made: Dictionary) -> v
 		"piers": _piers(kit, made)
 		"cave_in": _cave_in(kit, made)
 		"scrapyard": _scrapyard(kit, fine, made)
+		"crate": _crate(kit)
 		"kilns": _kilns(kit, made)
 		"bathhouse": _bathhouse(kit, fine, made)
 		"vault": _vault(kit, fine, made)
@@ -185,6 +186,22 @@ static func _cave_in(kit: Shapes, made: Dictionary) -> void:
 		var at := Vector3(2.6 + i * 0.7, 0, 3.4 + (i % 2) * 0.5)
 		Works._beam(kit, at - Y * 0.2, at + Vector3(0.06 * i, 1.05, 0), 0.06)
 		kit.turned(at + Vector3(0.06 * i, 0.98, 0), Y, [Vector2(0, 0.17), Vector2(0.02, 0.13), Vector2(0.12, 0.10), Vector2(0.17, 0.0)], "iron_plate", 12)
+
+
+## A goblin's packing crate, burst along one side. What is left in it is for whoever finds it.
+static func _crate(kit: Shapes) -> void:
+	for x: float in [-0.44, -0.15, 0.14, 0.43]:
+		kit.bar(Vector3(x, 0.05, -0.4), Vector3(x + 0.02, 0.05, 0.4), 0.27, 0.035, Vector3.UP, "oak_planks", 0.01, "oak_end")
+	for row in 2:
+		for z: float in [-0.42, 0.42]:
+			if row == 0 or z < 0:
+				kit.bar(Vector3(-0.62, 0.15 + row * 0.2, z), Vector3(0.6, 0.16 + row * 0.19, z), 0.035, 0.17, Vector3.UP, "oak_board", 0.01, "oak_end")
+		kit.bar(Vector3(-0.6, 0.15 + row * 0.2, -0.42), Vector3(-0.6, 0.15 + row * 0.2, 0.42), 0.035, 0.17, Vector3.UP, "oak_board", 0.01, "oak_end")
+	# The other end has dropped off, and a board has sprung loose.
+	kit.bar(Vector3(0.78, 0.04, -0.5), Vector3(0.84, 0.06, 0.36), 0.18, 0.035, Vector3.UP, "oak_board", 0.01, "oak_end")
+	kit.bar(Vector3(0.5, 0.05, 0.62), Vector3(-0.35, 0.03, 0.78), 0.17, 0.035, Vector3.UP, "oak_board", 0.01, "oak_end")
+	for x: float in [-0.56, 0.54]:
+		kit.bar(Vector3(x, 0.02, -0.38), Vector3(x, 0.46, -0.38), 0.06, 0.06, Vector3.BACK, "oak_beam", 0.01)
 
 
 ## Where every owner threw the last owner's machines.
