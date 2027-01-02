@@ -85,7 +85,7 @@ func _go_on(world: World, id: int, state: Dictionary, home: Transform3D, delta: 
 		_survey(world, id, home)
 	var many := _spots.size()
 	var felled := int(state.get("made", 0)) / TREE
-	var job := clampf(float(state.get("job", 0.0)) / FELLING, 0.0, 1.0)
+	var job := clampf(float(state.get("t", 0.0)) / FELLING, 0.0, 1.0)
 	var order := _order()
 	var works: bool = str(state.get("status", "")) == "felling timber"
 	if many > 0 and felled != _last:

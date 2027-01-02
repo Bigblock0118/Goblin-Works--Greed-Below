@@ -137,6 +137,7 @@ func checks() -> void:
 	await ReviewGates.run_all(self)
 	Seams.run_all(self)
 	Miners.run_all(self)
+	load("res://tests/lumber.gd").run_all(self)
 	Meters.run_all(self)
 	await OrderTests.run_all(self)
 	CheapShadows.run_all(self)
