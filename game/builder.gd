@@ -67,6 +67,7 @@ var send_ping: Callable
 var open_workbench: Callable
 var open_orders: Callable
 var open_crafting: Callable
+var turn_to_recipes: Callable  # Shows only the recipes that use something, in the crafting menu.
 var strike: Callable  # A swing at a creature. True if it took the swing.
 var fire: Callable  # Uses the weapon in hand. True if it did something.
 var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
@@ -208,12 +209,15 @@ func _ready() -> void:
 	add_child(hud)
 	hud.is_unlocked = func(k: String) -> bool:
 		return world == null or bool(world.kind_unlocked(k))
-	hud.cost_of_part = func(k: String) -> String:
+	hud.cost_of_part = func(k: String) -> Array:
 		if world == null:
-			return ""
+			return []
 		var size: Vector3 = World.KINDS[k].size
-		var spec := {"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}
-		return Guide.cost_text(GoblinFactory.part_cost_of(spec, bool(world.stock().get("gated", false))), world.components_left())
+		var cost := GoblinFactory.part_cost_of({"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}, true)
+		var have := world.components_left()
+		return Guide.COSTS.filter(func(id: String) -> bool: return int(cost.get(id, 0)) > 0).map(
+				func(id: String) -> Array: return [id, int(have.get(id, 0)), int(cost[id])])
+	hud.look_of_player = func() -> Dictionary: return _current_look if not _current_look.is_empty() else GoblinLook.plain()
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
 		player.camera.add_child(_arms)
@@ -223,6 +227,16 @@ func _ready() -> void:
 	hud.copy_picked.connect(func(title: String) -> void:
 		_take_design(title)
 		show_inventory(false))
+	hud.tool_picked.connect(func(picked: String) -> void:
+		build_mode = false
+		tool = picked)
+	hud.leave_wanted.connect(show_inventory.bind(false))
+	hud.craft_wanted.connect(func(about: String) -> void:
+		hud.close()  # The mouse stays free and where it is.
+		if open_crafting.is_valid():
+			open_crafting.call("pocket")
+			if about != "" and turn_to_recipes.is_valid():
+				turn_to_recipes.call(about))
 
 
 func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> void:
@@ -1762,9 +1776,9 @@ func _draw_design() -> void:
 
 
 ## While the inventory is open the mouse is free and the goblin stands still.
-func show_inventory(opened: bool) -> void:
+func show_inventory(opened: bool, page := "") -> void:
 	if opened:
-		hud.open(designs.all(world))
+		hud.open(designs.all(world), page if page != "" else "build" if build_mode else "pack")
 	else:
 		hud.close()
 	player.frozen = opened

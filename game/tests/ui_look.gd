@@ -40,20 +40,20 @@ static func run_all(suite: SceneTree) -> void:
 	var craft: CanvasLayer = preload("res://menus/workbench_menu.gd").new()
 	window.add_child(craft)
 	craft._panel.show()
-	for tab in 3:
-		craft._select_tab(tab)
-		await _fits(suite, craft._panel, "crafting menu, tab %d" % (tab + 1))
+	for group in craft.GROUPS.size():
+		craft._choose_group(group)
+		await _fits(suite, craft._panel, "crafting menu, " + craft.GROUPS[group])
 	craft.queue_free()
 
 	var hud: CanvasLayer = HudScene.new()
 	window.add_child(hud)
 	hud.open({"lift": {}, "bridge": {}})
-	for page in 3:
-		hud._turn_to(page)
-		await _fits(suite, hud._inventory, "inventory, page %d" % (page + 1))
-	hud.cost_of_part = func(_kind: String) -> String: return "2 timber (have 12), 4 flint (have 20), 2 rope (have 1), 2 iron fittings (have 0), 2 iron mechanisms (have 0)"
-	hud._turn_to(0)
-	hud._point("trip_hammer")
+	for page: String in ["pack", "build", "book", "keys"]:
+		hud._inventory.turned.emit(page)
+		await _fits(suite, hud._inventory, "inventory, page " + page)
+	hud.cost_of_part = func(_kind: String) -> Array: return [["timber", 12, 2], ["flint", 20, 4], ["rope", 1, 2], ["fittings", 0, 2], ["mechanisms", 0, 2]]
+	hud._inventory.turned.emit("build")
+	hud._inventory.tell_part("trip_hammer")
 	await _fits(suite, hud._inventory, "inventory with a long parts list")
 	hud.close()
 	hud.show_part("beam", "4 m")

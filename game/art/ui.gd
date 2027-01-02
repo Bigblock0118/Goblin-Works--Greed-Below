@@ -1,6 +1,6 @@
 class_name UiKit
-## The pieces every menu and the HUD are built from: oak boards, iron and brass fittings, canvas and the
-## fonts. Use these instead of a StyleBoxFlat or a color of your own, and a new screen matches the rest.
+## The pieces every menu and the HUD are built from: stitched leather, oak planks, iron and brass
+## fittings, canvas and the fonts. Use these instead of a StyleBoxFlat or a color of your own, and a new screen matches the rest.
 ## docs/art-style.md says which piece is for what. art/ui/make_ui.py draws the pictures.
 
 ## Text on wood, iron and canvas.
@@ -15,7 +15,6 @@ const FOLDER := "res://art/ui/%s.png"
 ## Name -> corner (width, height), space inside (left and right, top and bottom), all in pixels on a 720p
 ## screen. The pictures are twice that size.
 const PIECES := {
-	"board": [Vector2(48, 48), Vector2(34, 30)],
 	"button": [Vector2(32, 10), Vector2(22, 5)],
 	"button_hover": [Vector2(32, 10), Vector2(22, 5)],
 	"button_pressed": [Vector2(32, 10), Vector2(22, 5)],
@@ -33,6 +32,17 @@ const PIECES := {
 	"bar": [Vector2(6, 10), Vector2(6, 10)],
 	"bar_hover": [Vector2(6, 10), Vector2(6, 10)],
 	"key": [Vector2(12, 10), Vector2(9, 2)],
+	"satchel": [Vector2(48, 48), Vector2(38, 34)],
+	"pocket": [Vector2(20, 20), Vector2(9, 8)],
+	"pocket_hover": [Vector2(20, 20), Vector2(9, 8)],
+	"pocket_on": [Vector2(20, 20), Vector2(9, 8)],
+	"pocket_empty": [Vector2(20, 20), Vector2(9, 8)],
+	"tab": [Vector2(24, 24), Vector2(20, 8)],
+	"tab_hover": [Vector2(24, 24), Vector2(20, 8)],
+	"tab_on": [Vector2(24, 24), Vector2(20, 8)],
+	"sheet": [Vector2(28, 28), Vector2(24, 22)],
+	"chip": [Vector2(10, 10), Vector2(9, 4)],
+	"chip_short": [Vector2(10, 10), Vector2(9, 4)],
 }
 
 static var _font: Font
@@ -134,7 +144,7 @@ static func theme() -> Theme:
 		_theme.default_font_size = 16
 		_theme.set_color("font_color", "Label", TEXT)
 		_theme.set_constant("line_spacing", "Label", -5)  # The typeface is tall.
-		_theme.set_stylebox("panel", "PanelContainer", box("board"))
+		_theme.set_stylebox("panel", "PanelContainer", box("satchel"))
 		_theme.set_stylebox("panel", "TooltipPanel", box("tag"))
 		for state: Array in [["normal", "button"], ["hover", "button_hover"], ["pressed", "button_on"], ["hover_pressed", "button_on"], ["disabled", "button_disabled"]]:
 			_theme.set_stylebox(state[0], "Button", box(state[1]))

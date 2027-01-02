@@ -112,6 +112,7 @@ func _ready() -> void:
 	builder.open_workbench = open_workbench
 	builder.open_orders = open_orders
 	builder.open_crafting = open_crafting
+	builder.turn_to_recipes = workbench_menu.show_uses
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -190,6 +191,9 @@ func _ready() -> void:
 	workbench_menu.on_pick_station = func(station_kind: String) -> void:
 		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
+	workbench_menu.turned_away.connect(func(page: String) -> void:
+		_pause_player(false, true)
+		builder.show_inventory(true, page))
 	add_child(workbench_menu)
 	order_board.world = world
 	order_board.on_take = func(id: int) -> String: return send.call({"c": "take_order", "order": id})
@@ -608,11 +612,13 @@ func _wear(look: Dictionary) -> void:
 	net.wear(look)
 
 
-func _pause_player(paused: bool) -> void:
+## `keep_mouse` leaves the pointer free and where it is, for going from one menu to the next.
+func _pause_player(paused: bool, keep_mouse := false) -> void:
 	player.frozen = paused
 	player.set_process_unhandled_input(not paused)
 	builder.set_process_unhandled_input(not paused)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+	if not keep_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 
 
 ## Used by the local player's tools.
