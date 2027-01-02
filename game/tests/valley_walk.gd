@@ -157,6 +157,22 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 		for road: Dictionary in roads:
 			if Geometry2D.get_closest_point_to_segment(Vector2(foot[i].x, foot[i].z), Vector2(road.from.x, road.from.z), Vector2(road.to.x, road.to.z)).distance_to(Vector2(foot[i].x, foot[i].z)) < road.width / 2.0 + 1.0:
 				suite.check(false, "a leg of the tramway stands in the road at %s" % foot[i])
+	var left := LeftBehind.spots(world.land_top)
+	var wanted := LeftBehind.OUTSIDE.size()
+	for kind: String in LeftBehind.RUINS:
+		wanted += LeftBehind.RUINS[kind].size()
+	suite.check(left.size() == wanted, "everything left behind found a level place (%d of %d)" % [left.size(), wanted])
+	var ball := PhysicsShapeQueryParameters3D.new()
+	ball.shape = SphereShape3D.new()
+	ball.shape.radius = 0.5
+	for scene in left:
+		for tree in Forest._places:
+			if Vector2(tree.x - scene[1].x, tree.z - scene[1].z).length() < 1.6:
+				suite.check(false, "a tree stands in the %s at %s" % [scene[0], scene[1]])
+		ball.transform.origin = scene[1] + Vector3.UP * 0.9
+		for hit: Dictionary in game.get_world_3d().direct_space_state.intersect_shape(ball):
+			if hit.collider.name != "LeftoversBody":
+				suite.check(false, "the %s at %s stands in %s" % [scene[0], scene[1], hit.collider])
 	await _village(suite, game)
 	var blank := ""
 	for place in Signs.PLACES:

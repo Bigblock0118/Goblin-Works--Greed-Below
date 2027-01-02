@@ -4,6 +4,8 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // COLOR.r is how far a point bends, COLOR.g varies the tone from spray to spray, and COLOR.b is
 // how deep inside the crown it lies.
 #include "res://art/wind.gdshaderinc"
+#include "res://art/grow_in.gdshaderinc"
+#include "res://art/swap_in.gdshaderinc"
 
 uniform sampler2D spray : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -11,12 +13,22 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float sway = 1.0;
 uniform float frost = 0.0;  // Snow lying on the sprays.
 
+varying flat float left;  // Share of the real tree that shows.
+
 void vertex() {
+	left = share_left(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
+	if (swapped_out(left)) {
+		VERTEX = vec3(0.0);
+	}
+	VERTEX *= grown(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX += blown(MODEL_MATRIX, at, 0.10 * COLOR.r * COLOR.r * sway, COLOR.g);
 }
 
 void fragment() {
+	if (swapped_grain(FRAGCOORD.xy, left)) {
+		discard;
+	}
 	vec4 leaf = texture(spray, UV);
 	// Far off, the small mips fade thin needles away, so give them their weight back.
 	vec2 spread = fwidth(UV * vec2(textureSize(spray, 0)));

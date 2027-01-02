@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // Grass blades. Red is how far up the blade, green tells blades apart, and blue is how dry it is.
 #include "res://art/wind.gdshaderinc"
+#include "res://art/grow_in.gdshaderinc"
 
 uniform vec3 root : source_color = vec3(0.085, 0.100, 0.045);
 uniform vec3 tip : source_color = vec3(0.245, 0.265, 0.120);
@@ -12,6 +13,7 @@ uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
 varying vec2 soil;
 
 void vertex() {
+	VERTEX *= grown(MODEL_MATRIX, MAIN_CAM_INV_VIEW_MATRIX);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX += blown(MODEL_MATRIX, at, bend * COLOR.r * COLOR.r, COLOR.g);
 	// The same two patterns that tint the turf below, so that blades and ground change together.

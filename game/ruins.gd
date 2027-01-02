@@ -64,13 +64,13 @@ static func build(parent: Node3D, height: Callable) -> void:
 			if part[0] != null:
 				var mesh := MeshInstance3D.new()
 				mesh.mesh = part[0]
-				mesh.visibility_range_end = part[1]
+				Undergrowth.softly(mesh, part[1], 10.0)
 				body.add_child(mesh)
 		for part: Array in made.extra:
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = part[0]
 			mesh.transform = part[1]
-			mesh.visibility_range_end = 300.0
+			Undergrowth.softly(mesh, 300.0, 15.0)
 			body.add_child(mesh)
 		for box: Array in made.solid:
 			var shape := CollisionShape3D.new()

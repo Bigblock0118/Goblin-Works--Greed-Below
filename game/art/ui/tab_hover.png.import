@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://umm8xd7hrfq5"
-path="res://.godot/imported/board.png-b44daf42a0731595cc7e19df1315a395.ctex"
+uid="uid://c33qns6da6s5b"
+path="res://.godot/imported/tab_hover.png-cc43c3fe337f7777d1fae47cbae6f345.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/board.png"
-dest_files=["res://.godot/imported/board.png-b44daf42a0731595cc7e19df1315a395.ctex"]
+source_file="res://art/ui/tab_hover.png"
+dest_files=["res://.godot/imported/tab_hover.png-cc43c3fe337f7777d1fae47cbae6f345.ctex"]
 
 [params]
 

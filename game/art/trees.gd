@@ -6,6 +6,7 @@ const PINES := 4  # How many different pines there are.
 const OAKS := 3
 ## Past this distance a pine is a few flat pictures of itself.
 const FAR := 62.0
+const SWAP := 6.0  # Metres of walking over which one turns into the other.
 const STUMP_HIGH := 0.52
 
 static var _made: Dictionary = {}
@@ -16,14 +17,46 @@ static func pine_node(variant: int, size := 1.0) -> Node3D:
 	var node := MeshInstance3D.new()
 	node.mesh = pine(variant)
 	node.scale = Vector3.ONE * size
-	node.visibility_range_end = FAR
-	node.visibility_range_end_margin = 3.0
+	swapped(node, FAR, false)
 	var far := MeshInstance3D.new()
 	far.mesh = far_pine(variant)
-	far.visibility_range_begin = FAR
-	far.visibility_range_begin_margin = 3.0
+	swapped(far, FAR, true)
+	far.visibility_range_begin = FAR - SWAP - 8.0
 	node.add_child(far)
 	return node
+
+
+## Lets a tree and its flat picture change places grain by grain, `far` from the eye, so that neither
+## snaps in.
+static func swapped(node: GeometryInstance3D, far: float, is_picture: bool) -> void:
+	if is_picture:
+		node.material_override = _swapping((node as MultiMeshInstance3D).multimesh.mesh.surface_get_material(0) if node is MultiMeshInstance3D else (node as MeshInstance3D).mesh.surface_get_material(0), far, true)
+		return
+	var tree: MeshInstance3D = node
+	for i in tree.mesh.get_surface_count():
+		tree.set_surface_override_material(i, _swapping(tree.mesh.surface_get_material(i), far, false))
+	tree.visibility_range_end = far + 8.0  # Measured from the middle of the tree, not from its foot.
+
+
+static func _swapping(look: Material, far: float, is_picture: bool) -> ShaderMaterial:
+	var key := "swap:%d:%d:%s" % [look.get_instance_id(), int(far), is_picture]
+	if not _made.has(key):
+		var own: ShaderMaterial
+		if look is ShaderMaterial:
+			own = look.duplicate()
+		else:
+			var bark: ORMMaterial3D = look
+			own = ShaderMaterial.new()
+			own.shader = load("res://art/bark.gdshader")
+			own.set_shader_parameter("tint", bark.albedo_color)
+			own.set_shader_parameter("scale", Vector2(bark.uv1_scale.x, bark.uv1_scale.y))
+			own.set_shader_parameter("albedo", bark.albedo_texture)
+			own.set_shader_parameter("bumps", bark.normal_texture)
+			own.set_shader_parameter("orm", bark.orm_texture)
+		own.set_shader_parameter("swap", Vector2(far - SWAP, far))
+		own.set_shader_parameter("is_picture", is_picture)
+		_made[key] = own
+	return _made[key]
 
 
 ## A mountain spruce: a straight tapering trunk, dead stubs low down, and boughs that sag and

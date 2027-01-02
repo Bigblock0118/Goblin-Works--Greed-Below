@@ -72,6 +72,8 @@ static func _undergrowth(suite: SceneTree) -> void:
 				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(70, 45), Vector2(205, 50))
 				on_road += 1 if near.distance_to(Vector2(at.x, at.z)) < 1.9 else 0
 		body.free()
+	var made := Ground.REACH * Ground.SIDE
+	suite.check(Undergrowth.SEEN.max() < made and Cave.SEEN.max() + 7.0 <= made + 1.0 and Forest.SHOWN + 4.0 <= Forest.REACH, "nothing is seen so far off that it snaps in with the land it stands on")
 	suite.check(grown > 500 and on_road == 0, "turf and stones grow beside the road, not on it (%d, %d on it)" % [grown, on_road])
 
 
@@ -108,7 +110,7 @@ static func _trees(suite: SceneTree) -> void:
 	suite.check(rooted, "trees stand on the ground or on their stump")
 	var node := Trees.pine_node(1)
 	var far: GeometryInstance3D = node.get_child(0)
-	suite.check(node.visibility_range_end == far.visibility_range_begin and far.mesh.surface_get_array_len(0) <= 18, "far pines turn into flat pictures")
+	suite.check(node.visibility_range_end > Trees.FAR and far.visibility_range_begin < Trees.FAR - Trees.SWAP and far.mesh.surface_get_array_len(0) <= 18, "far pines turn into flat pictures")
 	node.free()
 
 

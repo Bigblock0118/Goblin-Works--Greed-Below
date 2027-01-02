@@ -5,11 +5,13 @@ class_name Undergrowth
 
 const Geo := preload("res://geo.gd")
 enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES, HEATHER, REEDS, THORN, TOADSTOOL, FAR_HEATHER }
-## How far off each kind is still drawn, in metres.
-const SEEN := [34.0, 42.0, 42.0, 46.0, 34.0, 26.0, 46.0, 60.0, 60.0, 60.0, 24.0, 20.0, 60.0, 46.0, 22.0, 64.0]
+## Metres at which the last of each kind is gone. Land is only made `Ground.REACH` chunks off, so
+## nothing may be seen farther than that, or it would appear together with the land it stands on.
+const SEEN := [36.0, 43.0, 43.0, 43.0, 36.0, 28.0, 43.0, 43.0, 43.0, 43.0, 27.0, 23.0, 43.0, 43.0, 25.0, 43.0]
 
 static var thick := 1.0  # Share of it that is drawn. The graphics setting changes this.
 static var _meshes: Array[Mesh] = []
+static var _looks: Array[ShaderMaterial] = []  # For each kind, or null where its patch fades as a whole.
 
 
 ## Strews a chunk from its own surface. `arrays` is what the chunk's mesh was made from.
@@ -129,12 +131,11 @@ static func grow(job: Dictionary, usec := -1) -> bool:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = many
 		node.position = middle
-		node.visibility_range_end = SEEN[kind]
-		node.visibility_range_end_margin = 7.0
-		if kind == Kind.FAR_HEATHER:  # Takes over where the detailed one fades.
-			node.visibility_range_begin = SEEN[Kind.HEATHER]
-			node.visibility_range_begin_margin = 7.0
-		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if _looks[kind] != null:
+			node.material_override = _looks[kind]
+			node.visibility_range_end = SEEN[kind] + 5.0  # From the middle of the patch.
+		else:
+			softly(node, SEEN[kind] - 7.0, 7.0)
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in [Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK, Kind.SCRUB, Kind.FERN, Kind.SMALL_FERN] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(node)
@@ -207,7 +208,26 @@ static func _mesh(kind: int) -> Mesh:
 				_blades(4, 15, 0.20, 0.34, 0.62, 0.0060, 0.20, Color(0.105, 0.118, 0.055), Color(0.315, 0.325, 0.165)),
 				_seeds(), _plant("fern_0", "fern"), _plant("fern_1", "fern"), _plant("dock", "dock"), _scrub(), Rocks.stone(0), Rocks.stone(1), Rocks.stone(2), _pebbles(),
 				BiomePlants.heather(), BiomePlants.reeds(), BiomePlants.thorn(), BiomePlants.toadstool(), BiomePlants.heather(true)]
+		for each in _meshes.size():
+			_looks.append(growing(_meshes[each].surface_get_material(0), SEEN[each], SEEN[Kind.HEATHER] if each == Kind.FAR_HEATHER else 0.0))
 	return _meshes[kind]
+
+
+## The same look for things that grow in one by one as the player nears. Null if its shader can't.
+static func growing(look: Material, to: float, from := 0.0) -> ShaderMaterial:
+	if not look is ShaderMaterial:
+		return null
+	var out: ShaderMaterial = look.duplicate()
+	out.set_shader_parameter("seen_to", to)
+	out.set_shader_parameter("seen_from", from)
+	return out
+
+
+## Lets something fade out around `far` metres, over as much on either side as `margin`. Without it, it snaps.
+static func softly(node: GeometryInstance3D, far: float, margin: float) -> void:
+	node.visibility_range_end = far
+	node.visibility_range_end_margin = margin
+	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 
 static func _look(root: Color, tip: Color, bend: float) -> ShaderMaterial:

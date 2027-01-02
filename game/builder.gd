@@ -62,7 +62,7 @@ const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
 ## Parts with nothing to say for themselves while building.
 const PLAIN := ["beam", "deck", "guardrail", "stairs", "ladder", "torch", "post_lantern", "work_lamp", "slime_pad"]
-const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
+const SCRAP_NAMES := ["Dry Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
 
 var world: World
 var player: CharacterBody3D
@@ -74,6 +74,7 @@ var send_ping: Callable
 var open_workbench: Callable
 var open_orders: Callable
 var open_crafting: Callable
+var turn_to_recipes: Callable  # Shows only the recipes that use something, in the crafting menu.
 var strike: Callable  # A swing at a creature. True if it took the swing.
 var fire: Callable  # Uses the weapon in hand. True if it did something.
 var lid_up := 0.0  # How far the left arm holds the pot lid up, from 0 to 1.
@@ -229,12 +230,16 @@ func _ready() -> void:
 	add_child(hud)
 	hud.is_unlocked = func(k: String) -> bool:
 		return world == null or bool(world.kind_unlocked(k))
-	hud.cost_of_part = func(k: String) -> String:
+	hud.cost_of_part = func(k: String) -> Array:
 		if world == null:
-			return ""
+			return []
 		var size: Vector3 = World.KINDS[k].size
-		var spec := {"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}
-		return _price(GoblinFactory.part_cost_of(spec, true))
+		var cost := GoblinFactory.part_cost_of({"k": k, "p": Vector3.ZERO, "len": size.x, "wid": size.z}, true)
+		var have := world.components_left()
+		return Guide.COSTS.filter(func(id: String) -> bool: return int(cost.get(id, 0)) > 0).map(
+				func(id: String) -> Array: return [id, int(have.get(id, 0)), int(cost[id])])
+	hud.bill_nearby = func() -> Dictionary: return world.bill_near(player.position, Bill.NEAR) if world != null and player != null else {}
+	hud.look_of_player = func() -> Dictionary: return _current_look if not _current_look.is_empty() else GoblinLook.plain()
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
 		player.camera.add_child(_arms)
@@ -244,6 +249,16 @@ func _ready() -> void:
 	hud.copy_picked.connect(func(title: String) -> void:
 		_take_design(title)
 		show_inventory(false))
+	hud.tool_picked.connect(func(picked: String) -> void:
+		build_mode = false
+		tool = picked)
+	hud.leave_wanted.connect(show_inventory.bind(false))
+	hud.craft_wanted.connect(func(about: String) -> void:
+		hud.close()  # The mouse stays free and where it is.
+		if open_crafting.is_valid():
+			open_crafting.call("pocket")
+			if about != "" and turn_to_recipes.is_valid():
+				turn_to_recipes.call(about))
 
 
 func _ghost(xf: Transform3D, spec: Dictionary, look: Material, grow := 1.0) -> void:
@@ -1171,7 +1186,8 @@ func aim_text() -> String:
 			var skind: int = int(aimed_tag.get_slice(":", 1))
 			var left: int = (aimed_node.get_meta("sids", [0]) as Array).filter(func(one: int) -> bool: return not world.scrap_gathered(one)).size() if is_instance_valid(aimed_node) else 1
 			lines.append(str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
-			lines.append("E   gather" if left <= 1 else "E   gather all %d" % left)
+			var verb: String = ["snap off", "pry out", "cut", "scrape off"][skind] if skind < 4 and is_instance_valid(aimed_node) and aimed_node.has_meta("source") else "gather"
+			lines.append("E   " + verb if left <= 1 else "E   %s all %d" % [verb, left])
 		elif aimed_tag.begins_with("worker:"):
 			var wid_t: int = int(aimed_tag.get_slice(":", 1))
 			lines.append("Goblin Worker #%d" % wid_t)
@@ -1830,9 +1846,9 @@ func _draw_lines(lines: ImmediateMesh) -> void:
 
 
 ## While the inventory is open the mouse is free and the goblin stands still.
-func show_inventory(opened: bool) -> void:
+func show_inventory(opened: bool, page := "") -> void:
 	if opened:
-		hud.open(designs.all(world))
+		hud.open(designs.all(world), page if page != "" else "build" if build_mode else "pack")
 	else:
 		hud.close()
 	player.frozen = opened
