@@ -71,7 +71,7 @@ func enter(site: String, at: Vector3) -> void:
 	if not _littered.has(site) and site in ["yard", "quarry", "grove"]:
 		_littered[site] = true
 		for entry in Land.litter(site):
-			_strew(entry[0], entry[1], Geo.origin(site) + entry[2], entry[3])
+			_strew(entry[0], entry[1], Geo.origin(site) + entry[2], entry[3], entry[4])
 	var inside := Vector3(at - Geo.origin(site)).abs()
 	if maxf(inside.x, inside.z) < 36.0:
 		# They were put down in the middle of it, so it has to be there now.
@@ -197,7 +197,7 @@ func _grow(chunk: Vector3i, usec := -1) -> void:
 		Cave.strew(job.body, job.arrays, chunk, job.covered)
 
 
-func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
+func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float, from := 0.0) -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = mesh
@@ -210,7 +210,7 @@ func _strew(mesh: Mesh, places: Array, middle: Vector3, far: float) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.position = middle
-	var look := Undergrowth.growing(mesh.surface_get_material(0), far + 4.0)
+	var look := Undergrowth.growing(mesh.surface_get_material(0), far + 4.0, from + 4.0 if from > 0.0 else 0.0)
 	if look != null:
 		node.material_override = look
 		node.visibility_range_end = far + 11.0  # From the middle of a square 10 m wide.

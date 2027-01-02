@@ -33,7 +33,7 @@ static func file_name(kind: String, size: Vector3, silk := false) -> String:
 ## The baked mesh of this name, or a plainer one made on the spot.
 static func baked(title: String, make: Callable) -> Mesh:
 	if not ResourceLoader.exists(BAKED % title):
-		return make.call()
+		return Shapes.simpler(make.call())
 	Worn.material()
 	return load(BAKED % title)
 
@@ -758,7 +758,7 @@ static func place(tag: String, size: Vector3) -> Mesh:
 			_:
 				push_error("No model for '%s'. Add one in res://art/models.gd." % name)
 				kit.stone(Vector3.ZERO, size / 2, "missing")
-		_made[key] = kit.build()
+		_made[key] = Shapes.simpler(kit.build())
 	return _made[key]
 
 

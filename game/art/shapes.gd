@@ -42,6 +42,42 @@ static func shadow_of(mesh: ArrayMesh) -> ArrayMesh:
 	return out
 
 
+## The same mesh with simpler shapes to draw far away, as art/bake_models.gd gives the baked ones. The
+## engine picks one when nobody could tell them apart, to a pixel. For shapes that are made during play.
+static func simpler(mesh: ArrayMesh) -> ArrayMesh:
+	var made := ImporterMesh.new()
+	for i in mesh.get_surface_count():
+		made.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+	made.generate_lods(25.0, 60.0, [])
+	var out := ArrayMesh.new()
+	var bare := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		var lods := {}
+		for k in made.get_surface_lod_count(i):
+			lods[made.get_surface_lod_size(i, k)] = made.get_surface_lod_indices(i, k)
+		var custom: int = mesh.surface_get_format(i) & (Mesh.ARRAY_FORMAT_CUSTOM_MASK << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods, custom)
+		out.surface_set_material(i, mesh.surface_get_material(i))
+		# The engine picks one shape for both, so the shadow's copy needs the same ones.
+		var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var shadow := mesh.shadow_mesh.surface_get_arrays(i)
+		var shadow_corners: PackedInt32Array = shadow[Mesh.ARRAY_INDEX]
+		var moved := PackedInt32Array()
+		moved.resize(arrays[Mesh.ARRAY_VERTEX].size())
+		for k in corners.size():
+			moved[corners[k]] = shadow_corners[k]
+		var shadow_lods := {}
+		for far: float in lods:
+			var few: PackedInt32Array = lods[far].duplicate()
+			for k in few.size():
+				few[k] = moved[few[k]]
+			shadow_lods[far] = few
+		bare.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shadow, [], shadow_lods)
+	out.shadow_mesh = bare
+	return out
+
+
 func _tool(name: String) -> SurfaceTool:
 	if not _tools.has(name):
 		_tools[name] = SurfaceTool.new()

@@ -4,10 +4,11 @@ class_name Undergrowth
 ## Only for looks, with nothing to bump into.
 
 const Geo := preload("res://geo.gd")
-enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES, HEATHER, REEDS, THORN, TOADSTOOL, FAR_HEATHER }
+enum Kind { TURF, TALL, SEEDS, FERN, SMALL_FERN, DOCK, SCRUB, ROCK, FLAT_ROCK, BLOCK, PEBBLES, HEATHER, REEDS, THORN, TOADSTOOL, FAR_HEATHER, FAR_TURF, FAR_TALL }
 ## Metres at which the last of each kind is gone. Land is only made `Ground.REACH` chunks off, so
 ## nothing may be seen farther than that, or it would appear together with the land it stands on.
-const SEEN := [36.0, 43.0, 43.0, 43.0, 36.0, 28.0, 43.0, 43.0, 43.0, 43.0, 27.0, 23.0, 43.0, 43.0, 25.0, 43.0]
+const SEEN := [28.0, 28.0, 43.0, 43.0, 36.0, 28.0, 43.0, 43.0, 43.0, 43.0, 27.0, 23.0, 43.0, 43.0, 25.0, 43.0, 36.0, 43.0]
+const STANDS_IN := {Kind.FAR_HEATHER: Kind.HEATHER, Kind.FAR_TURF: Kind.TURF, Kind.FAR_TALL: Kind.TALL}  # Plainer ones for farther off, and what they take over from.
 
 static var thick := 1.0  # Share of it that is drawn. The graphics setting changes this.
 static var _meshes: Array[Mesh] = []
@@ -119,7 +120,8 @@ static func grow(job: Dictionary, usec := -1) -> bool:
 	job.next = points.size()
 	if usec >= 0 and first < points.size() and Time.get_ticks_usec() - from > usec / 2:
 		return false  # What follows takes a while too.
-	spots[Kind.FAR_HEATHER] = spots[Kind.HEATHER]
+	for far: int in STANDS_IN:
+		spots[far] = spots[STANDS_IN[far]]
 	for kind in Kind.size():
 		if spots[kind].is_empty():
 			continue
@@ -192,9 +194,11 @@ static func _mesh(kind: int) -> Mesh:
 				_blades(1, 20, 0.24, 0.10, 0.26, 0.0055, 0.07, Color(0.110, 0.125, 0.060), Color(0.290, 0.315, 0.150)),
 				_blades(4, 15, 0.20, 0.34, 0.62, 0.0060, 0.20, Color(0.105, 0.118, 0.055), Color(0.315, 0.325, 0.165)),
 				_seeds(), _plant("fern_0", "fern"), _plant("fern_1", "fern"), _plant("dock", "dock"), _scrub(), Rocks.stone(0), Rocks.stone(1), Rocks.stone(2), _pebbles(),
-				BiomePlants.heather(), BiomePlants.reeds(), BiomePlants.thorn(), BiomePlants.toadstool(), BiomePlants.heather(true)]
+				BiomePlants.heather(), BiomePlants.reeds(), BiomePlants.thorn(), BiomePlants.toadstool(), BiomePlants.heather(true),
+				_blades(1, 20, 0.24, 0.10, 0.26, 0.0055, 0.07, Color(0.110, 0.125, 0.060), Color(0.290, 0.315, 0.150), true),
+				_blades(4, 15, 0.20, 0.34, 0.62, 0.0060, 0.20, Color(0.105, 0.118, 0.055), Color(0.315, 0.325, 0.165), true)]
 		for each in _meshes.size():
-			_looks.append(growing(_meshes[each].surface_get_material(0), SEEN[each], SEEN[Kind.HEATHER] if each == Kind.FAR_HEATHER else 0.0))
+			_looks.append(growing(_meshes[each].surface_get_material(0), SEEN[each], SEEN[STANDS_IN[each]] if STANDS_IN.has(each) else 0.0))
 	return _meshes[kind]
 
 
@@ -225,27 +229,29 @@ static func _look(root: Color, tip: Color, bend: float) -> ShaderMaterial:
 	return look
 
 
-## A tuft of curved, tapering blades that fan out from its middle.
-static func _blades(seed_by: int, count: int, spread: float, low: float, high: float, wide: float, bend: float, root: Color, tip: Color) -> Mesh:
+## A tuft of curved, tapering blades that fan out from its middle. Seen from `far_off` a blade is thinner
+## than a pixel, so half as many that are twice as wide look the same.
+static func _blades(seed_by: int, count: int, spread: float, low: float, high: float, wide: float, bend: float, root: Color, tip: Color, far_off := false) -> Mesh:
 	var luck := RandomNumberGenerator.new()
 	luck.seed = seed_by
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in count:
+	for i in ceili(count / 2.0) if far_off else count:
 		var out := Vector3.RIGHT.rotated(Vector3.UP, luck.randf() * TAU)
 		var far := sqrt(luck.randf())
 		var tall := lerpf(low, high, luck.randf()) * (1.15 - far * 0.4)
 		var lean := out.rotated(Vector3.UP, luck.randf_range(-0.9, 0.9)) * tall * luck.randf_range(0.12, 0.35 + far * 0.45)
-		_blade(tool, out * far * spread, lean, tall, wide * luck.randf_range(0.7, 1.35), luck.randf(), 0.0)
+		_blade(tool, out * far * spread, lean, tall, wide * luck.randf_range(0.7, 1.35) * (2.0 if far_off else 1.0), luck.randf(), 0.0, far_off)
 	tool.index()
 	var mesh := tool.commit()
 	mesh.surface_set_material(0, _look(root, tip, bend))
 	return mesh
 
 
-static func _blade(tool: SurfaceTool, foot: Vector3, lean: Vector3, tall: float, wide: float, shade: float, dead: float) -> void:
+static func _blade(tool: SurfaceTool, foot: Vector3, lean: Vector3, tall: float, wide: float, shade: float, dead: float, plain := false) -> void:
 	var side := lean.cross(Vector3.UP).normalized()
-	var steps := [0.0, 0.38, 0.74, 1.0]
+	var steps := [0.0, 0.6, 1.0] if plain else [0.0, 0.38, 0.74, 1.0]
+	var last := steps.size() - 2
 	var left: Array[Vector3] = []
 	var right: Array[Vector3] = []
 	for f: float in steps:
@@ -253,9 +259,9 @@ static func _blade(tool: SurfaceTool, foot: Vector3, lean: Vector3, tall: float,
 		var half := side * wide * (1.0 - pow(f, 2.2))
 		left.append(at - half)
 		right.append(at + half)
-	for i in 3:
+	for i in last + 1:
 		var corners := [[left[i], i, -1], [left[i + 1], i + 1, -1], [right[i], i, 1]]
-		if i < 2:
+		if i < last:
 			corners.append_array([[right[i], i, 1], [left[i + 1], i + 1, -1], [right[i + 1], i + 1, 1]])
 		for corner: Array in corners:
 			# Mostly toward the sky, so that a field is lit as one, with a little of the blade's own curve.

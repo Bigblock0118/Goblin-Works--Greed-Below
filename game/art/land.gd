@@ -11,6 +11,8 @@ const CART_TRACKS: Array[Dictionary] = [
 	{"from": Vector3(199, 0, 18), "to": Vector3(213, 0, 11), "width": 3.5},
 ]
 
+const NEAR_TUFT := 22.0  # Farther off than this, the grass of a site has fewer and wider blades.
+
 static var _made: Dictionary = {}
 static var _roads: Array[Dictionary] = []
 static var _material: ShaderMaterial
@@ -123,7 +125,8 @@ static func far_material() -> ShaderMaterial:
 	return far
 
 
-## Grass and loose stones around the site's origin, as [mesh, places, middle, how far it shows].
+## Grass and loose stones around the site's origin, as [mesh, places, middle, how far it shows, and for
+## a plainer stand-in how far what it takes over from shows].
 static func litter(name: String) -> Array[Array]:
 	var origin := Geo.origin(name)
 	var boxes := Geo.static_boxes(name)
@@ -148,15 +151,16 @@ static func litter(name: String) -> Array[Array]:
 	for gx in 6:
 		for gz in 6:
 			var spots: Array[Transform3D] = []
+			var middle := Vector3(gx * 10 - 25, 0, gz * 10 - 25)
 			for i in 950:
 				var at := Vector3(luck.randf_range(-5, 5), 0, luck.randf_range(-5, 5))
-				var middle := Vector3(gx * 10 - 25, 0, gz * 10 - 25)
 				var patchy := noise_at(at + middle + origin)
 				if patchy > -0.25 and luck.randf() < _sward(name, at + middle) and clear.call(at + middle, 0.05):
 					var size := luck.randf_range(0.5, 0.85) * (0.8 + patchy)
 					spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3(1, size, 1)), at - Vector3.UP * 0.06))
 			if not spots.is_empty():
-				out.append([_tuft(), spots, Vector3(gx * 10 - 25, 0, gz * 10 - 25), 32.0])
+				out.append([_tuft(), spots, middle, NEAR_TUFT, 0.0])
+				out.append([_tuft(true), spots, middle, 32.0, NEAR_TUFT])
 	var stones: Array[Transform3D] = []
 	for i in 260 if name == "quarry" else 90:
 		var at := Vector3(luck.randf_range(-29, 29), 0, luck.randf_range(-29, 29))
@@ -173,7 +177,7 @@ static func litter(name: String) -> Array[Array]:
 			stones.append(Transform3D(turn.scaled(Vector3(size, size * 0.7, size)), at - Vector3.UP * 0.06))
 	var kit := Shapes.new(5)
 	kit.stone(Vector3.ZERO, Vector3(0.5, 0.5, 0.42), "loose_rock", 0.35, 0.18, Basis.IDENTITY, 5)
-	out.append([kit.build(), stones, Vector3.ZERO, 70.0])
+	out.append([kit.build(), stones, Vector3.ZERO, 70.0, 0.0])
 	return out
 
 
@@ -189,9 +193,10 @@ static func noise_at(at: Vector3) -> float:
 	return sin(at.x * 0.31 + sin(at.z * 0.23) * 2.0) * 0.3 + sin(at.z * 0.47 + at.x * 0.19) * 0.25 + sin(at.x * 1.1 - at.z * 0.9) * 0.12
 
 
-static func _tuft() -> Mesh:
-	if _made.has("tuft"):
-		return _made["tuft"]
+static func _tuft(far_off := false) -> Mesh:
+	var key := "far_tuft" if far_off else "tuft"
+	if _made.has(key):
+		return _made[key]
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 11
 	var tool := SurfaceTool.new()
@@ -204,13 +209,21 @@ static func _tuft() -> Mesh:
 		var middle := root + lean * 0.35 + Vector3.UP * tall * 0.6
 		var tip := root + lean + Vector3.UP * tall
 		var shade := luck.randf()
+		if far_off:  # Half the blades, each a single triangle.
+			if i % 2 == 0:
+				for corner: Array in [[root - side * 2.8, 0.0], [tip, 1.0], [root + side * 2.8, 0.0]]:
+					tool.set_normal((Vector3.UP * 2.0 + lean * 4.0).normalized())
+					tool.set_color(Color(corner[1], shade, 0))
+					tool.add_vertex(corner[0])
+			continue
 		for corner: Array in [[root - side, 0.0], [middle - side * 0.7, 0.6], [root + side, 0.0], [root + side, 0.0], [middle - side * 0.7, 0.6], [middle + side * 0.7, 0.6], [middle - side * 0.7, 0.6], [tip, 1.0], [middle + side * 0.7, 0.6]]:
 			tool.set_normal((Vector3.UP * 2.0 + lean * 4.0).normalized())
 			tool.set_color(Color(corner[1], shade, 0))
 			tool.add_vertex(corner[0])
+	tool.index()
 	var mesh := tool.commit()
 	var look := ShaderMaterial.new()
 	look.shader = load("res://art/grass.gdshader")
 	mesh.surface_set_material(0, look)
-	_made["tuft"] = mesh
+	_made[key] = mesh
 	return mesh
