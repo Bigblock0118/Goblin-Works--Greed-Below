@@ -194,6 +194,7 @@ func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -
 		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r * _local.r, mist.g * _local.g, mist.b * _local.b, MIST_THICK * _shade * (1.0 + part.y * 0.5) * (1.0 + rain * 0.5 + fog * 8.0 - clear * 0.7)))
 		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.03, 0.10, part.z) * (1.0 - rain * 0.8)))
 		RenderingServer.global_shader_parameter_set("haze_sun_from", from)
+		(_mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("even", fog * 0.85 + rain * 0.5)
 		(_mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("drift", Vector2(time * 2.0, time * 1.1))
 		var cold := Biomes.at(here.x, here.z) == Biomes.NAMES.size() - 1  # It snows in the Snowfields.
 		_wet = move_toward(_wet, 0.0 if cold else Weather.soaked(), delta * 0.1)
