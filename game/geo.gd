@@ -152,7 +152,7 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -18.5), Soil.EARTH, 0.85, 1.8))
 		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0))
 	elif site == "quarry":
-		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10.7), Soil.ROCK, 1.0, 0.25))
 		# Shoulders on either side of the face, split around the upper river notch (X = -22.2 .. -18.2).
 		out.append(_block(Vector3(13, -10, -31.5), Vector3(31.5, 9, -14), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(20, -10, -17), Vector3(30, 4, -7), Soil.ROCK, 1.0, 0.25))
@@ -160,6 +160,20 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(-22.2, -10, -36.0), Vector3(-18.2, 10.9, -11.5), Soil.ROCK, 0.85, 0.25))
 		out.append(_block(Vector3(-36.0, -10, -36.0), Vector3(-22.2, 13.5, -11.8), Soil.ROCK, 1.0, 0.45))
 		out.append(_block(Vector3(-30, -10, -15), Vector3(-23.0, 5.5, -5), Soil.ROCK, 1.0, 0.35))
+		# The face is uneven columns of rock that run into one another. Players build lifts
+		# against it and on its rim, so nothing stands out past z = -10 or above y = 12.
+		for column: Array in [
+				[-16.0, -13.6, 9.5, -10.1], [-14.4, -12.5, 12.0, -10.4], [-11.6, -9.4, 12.0, -10.0], [-10.2, -6.6, 8.6, -10.05],
+				[-7.4, -5.9, 12.0, -10.35], [-5.0, -2.8, 6.4, -10.0], [-3.6, -1.9, 12.0, -10.25], [-0.7, 0.9, 9.8, -10.0],
+				[0.2, 3.4, 5.2, -10.2], [2.6, 4.1, 12.0, -10.35], [4.8, 7.7, 10.2, -10.05], [7.0, 8.4, 5.6, -10.0],
+				[9.3, 11.0, 12.0, -10.15], [10.4, 13.9, 7.4, -10.0], [13.2, 16.0, 11.2, -10.3]]:
+			out.append(_block(Vector3(column[0], -2, -13), Vector3(column[1], column[2], column[3]), Soil.ROCK, 1.0, 1.1))
+		# The top bed, which overhangs by a different amount along its length.
+		for cap: Array in [[-16.0, -11.0, 10.2, -10.2], [-12.0, -6.0, 11.0, -10.0], [-7.0, -1.0, 10.5, -10.15], [-2.0, 4.0, 11.2, -10.0], [3.0, 9.0, 10.4, -10.25], [8.0, 16.0, 11.0, -10.05]]:
+			out.append(_block(Vector3(cap[0], cap[2], -13), Vector3(cap[1], 12, cap[3]), Soil.ROCK, 1.0, 0.6))
+		# Rock steps under the falls, in the river notch.
+		out.append(_block(Vector3(-21.6, -10, -14), Vector3(-19.0, 5.6, -11.1), Soil.ROCK, 1.0, 0.5))
+		out.append(_block(Vector3(-21.2, -10, -14), Vector3(-19.4, 2.6, -10.6), Soil.ROCK, 1.0, 0.6))
 		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
 		# Ruined camp terrace (Foreman's Apron) and stepped eastern valley rim (clear of X=18, Z=14 test).

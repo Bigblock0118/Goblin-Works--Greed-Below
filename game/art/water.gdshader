@@ -1,12 +1,12 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled;
-// Animated turquoise rushing river & foaming waterfall shader.
+// A brisk, silty hill brook and its falls.
 // COLOR.r carries foam intensity (high at waterfall crest, cascade, and plunge pool).
 
 uniform sampler2D patches : filter_linear_mipmap, repeat_enable;
-uniform vec3 deep_color : source_color = vec3(0.08, 0.33, 0.36);
-uniform vec3 shallow_color : source_color = vec3(0.18, 0.56, 0.58);
-uniform vec3 foam_color : source_color = vec3(0.90, 0.95, 0.96);
+uniform vec3 deep_color : source_color = vec3(0.065, 0.125, 0.115);
+uniform vec3 shallow_color : source_color = vec3(0.19, 0.29, 0.26);
+uniform vec3 foam_color : source_color = vec3(0.80, 0.84, 0.83);
 uniform float flow_speed = 0.65;
 
 void vertex() {
@@ -23,16 +23,22 @@ void fragment() {
 	float n2 = texture(patches, uv2).g;
 	float churn = clamp((n1 * 0.58 + n2 * 0.52), 0.0, 1.0);
 
-	float edge_foam = smoothstep(0.22, 0.0, min(UV.x, 1.0 - UV.x));
-	float rapid_foam = smoothstep(0.76, 0.96, churn) * 0.75;
-	float cascade_foam = COLOR.r * (0.68 + churn * 0.38);
-	float foam = clamp(max(max(edge_foam * 0.85, rapid_foam), cascade_foam), 0.0, 1.0);
+	float edge_foam = smoothstep(0.08, 0.0, min(UV.x, 1.0 - UV.x)) * smoothstep(0.55, 0.85, churn);
+	float rapid_foam = smoothstep(0.84, 0.98, churn) * 0.6;
+	// White water only where it falls, broken into strands.
+	float strand = texture(patches, vec2(UV.x * 5.0, UV.y * 0.35 - t * 1.3)).g;
+	float cascade_foam = smoothstep(0.25, 0.9, COLOR.r) * (0.35 + smoothstep(0.74, 0.95, strand) * 0.65);
+	float foam = clamp(max(max(edge_foam * 0.6, rapid_foam), cascade_foam), 0.0, 1.0);
 
 	vec3 water_col = mix(deep_color, shallow_color, smoothstep(0.35, 0.88, churn));
 	ALBEDO = mix(water_col, foam_color, foam);
-	ALPHA = mix(0.84, 0.95, foam);
-	ROUGHNESS = mix(0.08, 0.55, foam);
-	SPECULAR = 0.75;
+	ALPHA = mix(0.76, 0.92, foam);
+	// The falls are ragged, with rock showing between the strands.
+	float falling = smoothstep(0.7, 0.95, COLOR.r);
+	float ragged = smoothstep(0.0, 0.3, min(UV.x, 1.0 - UV.x) + (strand - 0.85) * 1.2);
+	ALPHA *= mix(1.0, ragged * mix(0.45, 1.0, smoothstep(0.74, 0.92, strand)), falling);
+	ROUGHNESS = mix(0.16, 0.6, foam);
+	SPECULAR = 0.35;
 	// Subtle animated ripple perturbation for afternoon sun glints.
 	vec2 grad = vec2(
 		texture(patches, uv1 + vec2(0.03, 0.0)).g - n1,
