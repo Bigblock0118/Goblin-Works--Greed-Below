@@ -1,16 +1,20 @@
 extends Node3D
-## Draws a Rock-Borer Grub, and the dust that warns of it. A stand-in until it has its own model.
+## Draws a Rock-Borer Grub, and the dust that warns of it. The model lies straight, and is bent
+## along the way the grub came by bones that are added here.
 
 const World := preload("res://world.gd")
-const Shapes := preload("res://art/shapes.gd")
+const MODEL := "res://art/models/grub.glb"
 
 const SEGMENTS := 7
 const GAP := 0.24  # Metres between segments.
+const MIDDLE := 0.25  # How high the middle of the model is over its belly.
 const CATCH_UP := 12.0
+
+static var _bent: ArrayMesh
 
 var world: World
 
-var _parts: Array[MeshInstance3D] = []
+var _body := Skeleton3D.new()
 var _trail: Array[Vector3] = []
 var _at := Vector3.INF
 var _face := Vector3.FORWARD
@@ -20,32 +24,53 @@ var _time := 0.0
 
 
 func _ready() -> void:
+	add_child(_body)
+	var skin := Skin.new()
 	for i in SEGMENTS:
-		var part := MeshInstance3D.new()
-		part.mesh = _head() if i == 0 else _ring(i)
-		part.visible = false
-		add_child(part)
-		_parts.append(part)
+		_body.add_bone("ring_%d" % i)
+		var rest := Transform3D(Basis.IDENTITY, Vector3(0, MIDDLE, i * GAP))
+		_body.set_bone_rest(i, rest)
+		skin.add_bind(i, rest.affine_inverse())
+	var shown := MeshInstance3D.new()
+	shown.mesh = _bendable()
+	shown.skin = skin
+	_body.add_child(shown)
+	shown.skeleton = NodePath("..")
+	_body.visible = false
 
 
-static func _ring(i: int) -> Mesh:
-	var kit := Shapes.new(40 + i)
-	var thick := lerpf(0.27, 0.13, float(i) / SEGMENTS)
-	kit.stone(Vector3.ZERO, Vector3(thick, thick * 0.9, 0.19), "limestone", 0.0, 0.05)
-	# Plates of the rock it lives in, down its back.
-	kit.stone(Vector3(0, thick * 0.62, 0), Vector3(thick * 0.72, thick * 0.4, 0.15), "quarry_rock", 0.1, 0.12)
-	return kit.build()
-
-
-static func _head() -> Mesh:
-	var kit := Shapes.new(39)
-	kit.stone(Vector3.ZERO, Vector3(0.29, 0.26, 0.26), "limestone", 0.0, 0.05)
-	kit.stone(Vector3(0, 0.15, 0.04), Vector3(0.27, 0.15, 0.22), "quarry_rock", 0.1, 0.12)
-	for side: float in [-1.0, 1.0]:
-		for tooth in 3:
-			var from := Vector3(side * (0.2 - tooth * 0.05), -0.08 + tooth * 0.02, -0.16)
-			kit.bar(from, from + Vector3(-side * 0.09, -0.03, -0.24 + tooth * 0.05), 0.05, 0.05, Vector3.UP, "iron_bar")
-	return kit.build()
+## The model, with each point held by the two bones nearest to it along its length.
+static func _bendable() -> ArrayMesh:
+	if _bent != null:
+		return _bent
+	var scene: Node3D = load(MODEL).instantiate()
+	var from: MeshInstance3D = scene.find_children("*", "MeshInstance3D", true, false)[0]
+	var place := Transform3D.IDENTITY
+	var node: Node = from
+	while node is Node3D:
+		place = node.transform * place
+		node = node.get_parent()
+	_bent = ArrayMesh.new()
+	for surface in from.mesh.get_surface_count():
+		var arrays: Array = from.mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		var normals: PackedVector3Array = Transform3D(place.basis.inverse().transposed(), Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		for i in points.size():
+			normals[i] = normals[i].normalized()
+			var along := clampf(points[i].z / GAP, 0.0, SEGMENTS - 1.0)
+			var first := mini(int(along), SEGMENTS - 2)
+			bones.append_array([first, first + 1, 0, 0])
+			weights.append_array([1.0 - (along - first), along - first, 0.0, 0.0])
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		_bent.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_bent.surface_set_material(surface, from.get_active_material(surface))
+	scene.free()
+	return _bent
 
 
 func grub_at() -> Vector3:
@@ -59,8 +84,7 @@ func flinch() -> void:
 func show_grub(grub: Dictionary, delta: float) -> void:
 	_time += delta
 	_flinch = move_toward(_flinch, 0.0, delta * 4.0)
-	for part in _parts:
-		part.visible = not grub.is_empty()
+	_body.visible = not grub.is_empty()
 	if grub.is_empty():
 		_at = Vector3.INF
 		_trail.clear()
@@ -87,10 +111,10 @@ func show_grub(grub: Dictionary, delta: float) -> void:
 		"recover": rear = -0.1
 		"emerge": size = 0.6
 		"beaten", "leave": size = 0.35
+	var last := _at
 	for i in SEGMENTS:
-		var part := _parts[i]
 		var at: Vector3 = _trail[mini(i * 4, _trail.size() - 1)] if i > 0 else _at
-		var ahead: Vector3 = _face if i == 0 else (_parts[i - 1].position - at)
+		var ahead: Vector3 = _face if i == 0 else (last - at)
 		var lift := rear * maxf(0.0, 1.0 - i / 3.0)
 		var wave := sin(_time * 9.0 - i * 1.1) * 0.03
 		at += _up * (lift + wave)
@@ -98,7 +122,8 @@ func show_grub(grub: Dictionary, delta: float) -> void:
 			ahead = _up.cross(Vector3.RIGHT if absf(_up.x) < 0.9 else Vector3.FORWARD)
 		var wide := size * (1.0 + _flinch * 0.25)
 		var wanted := Basis.looking_at(ahead, _up).scaled_local(Vector3(wide, size * (1.0 - _flinch * 0.3), size))
-		part.transform = Transform3D(wanted, at)
+		_body.set_bone_global_pose(i, Transform3D(wanted, at))
+		last = at
 
 
 ## The way out of the rock that it holds on to.
