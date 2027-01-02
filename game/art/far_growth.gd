@@ -226,13 +226,13 @@ static func _bushes(tile: Vector2i) -> Array[PackedFloat32Array]:
 			var biome := Biomes.quick(x, z, salt)
 			# They stand in thickets, with open land between, and a few alone.
 			var thicket := Forest._lumps(x, z, 46.0, 43) * 0.6 + Forest._lumps(x, z, 15.0, 44) * 0.4
-			var share := 0.09 + 0.76 * smoothstep(0.45, 0.58, thicket + (BUSHY[biome] - 0.5) * 0.35)
+			var share := 0.17 + 0.68 * smoothstep(0.45, 0.58, thicket + (BUSHY[biome] - 0.5) * 0.35)
 			if Wilds.chance(salt, 45) > share * minf(BUSHY[biome] * 1.6, 1.0) or _kept_open(x, z):
 				continue
 			var ground := _ground(x, z)
 			if ground[1] < 0.80 or ground[2] < 0.22 or _on_road(x, z):
 				continue
-			var big := 0.65 + 1.0 * Wilds.chance(salt, 46) * (0.5 + 0.5 * smoothstep(0.50, 0.70, thicket)) + 0.55 * pow(Wilds.chance(salt, 47), 5.0)
+			var big := 0.65 + 1.0 * Wilds.chance(salt, 46) * (0.5 + 0.5 * smoothstep(0.50, 0.70, thicket)) + 1.0 * pow(Wilds.chance(salt, 47), 4.0)
 			out.append(PackedFloat32Array([x, z, big, Wilds.chance(salt, 48) * TAU, 0.75 + 0.5 * Wilds.chance(salt, 49), biome]))
 	return out
 
