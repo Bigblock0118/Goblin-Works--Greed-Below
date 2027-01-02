@@ -47,6 +47,8 @@ uniform vec4 near_site = vec4(0.0);
 const int ROADS = 48;
 uniform vec4 roads[ROADS];
 uniform float road_wide[ROADS];
+// How far along its road each stretch starts.
+uniform float road_start[ROADS];
 uniform int road_count = 0;
 // 1 up close. The coarse far land has no use for ruts and pools.
 uniform float close_up = 1.0;
@@ -161,7 +163,7 @@ vec3 on_road(vec2 at) {
 		float past = max(max(-along, along - long), 0.0);
 		float away = length(vec2(side, past));
 		if (away < abs(best.x)) {
-			best = vec3(away * (side < 0.0 ? -1.0 : 1.0), along + float(i) * 37.0, road_wide[i]);
+			best = vec3(away * (side < 0.0 ? -1.0 : 1.0), along + road_start[i], road_wide[i]);
 		}
 	}
 	return best;

@@ -24,6 +24,7 @@ fn yard(boxes: &[(Vec3, Vec3)]) -> World {
             kind: 0,
             rough: 0.0,
             round: 0.2,
+            wander: 0.0,
         }],
         ore_site: 0,
         ore_from: [-8.0, -9.6],

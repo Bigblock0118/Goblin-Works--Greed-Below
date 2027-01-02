@@ -1,6 +1,6 @@
 extends Node3D
 ## Small life on the ground and in the air: frogs on the marsh banks, lizards on the high rocks,
-## and leaves that drift down and skitter when a gust comes through. Decoration only, like the
+## rats round the camp and the ruins, and leaves that drift down and skitter when a gust comes through. Decoration only, like the
 ## birds. Their sounds, and the wind's, are in audio/places.gd.
 
 const Geo := preload("res://geo.gd")
@@ -9,18 +9,20 @@ const BirdMesh := preload("res://wildlife/bird_mesh.gd")
 const MAX_FROGS := 8
 const MAX_LIZARDS := 5
 const MAX_LEAVES := 60
+const MAX_RATS := 4
+const RAT_SPEED := 1.7  # Metres a second.
 const NEAR := 2.6  # A goblin this close sends them off.
 const AROUND := 16.0
 
-## For each site: frogs, lizards and leaves. The quarry has leaves only.
+## For each site: frogs, lizards, leaves and rats. The quarry has leaves only.
 const AREAS := {
-	"yard": [0, 0, 35],
-	"quarry": [0, 0, 15],
-	"grove": [0, 0, 60],
-	"marsh": [8, 0, 25],
-	"mountain": [0, 5, 0],
-	"cavern": [0, 0, 0],
-	"workshop": [0, 4, 25],
+	"yard": [0, 0, 35, 3],
+	"quarry": [0, 0, 15, 0],
+	"grove": [0, 0, 60, 0],
+	"marsh": [8, 0, 25, 0],
+	"mountain": [0, 5, 0, 0],
+	"cavern": [0, 0, 0, 0],
+	"workshop": [0, 4, 25, 4],
 }
 const LEAF_COLORS := [Color(0.55, 0.45, 0.12), Color(0.62, 0.34, 0.09), Color(0.38, 0.45, 0.14), Color(0.46, 0.28, 0.11)]
 
@@ -28,6 +30,7 @@ var game: Node3D
 var frogs: Array[Dictionary] = []
 var lizards: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
+var rats: Array[Dictionary] = []
 var site := ""
 var gust := 0.0  # 0 is still air, 1 the height of a gust.
 
@@ -80,6 +83,7 @@ func _process(delta: float) -> void:
 		site = here
 		_clear(frogs)
 		_clear(lizards)
+		_clear(rats)
 		leaves.clear()
 		_fill_wait = 0.0
 	var spec: Array = AREAS.get(site, AREAS.cavern)
@@ -90,11 +94,12 @@ func _process(delta: float) -> void:
 	_blow(delta)
 	_move_frogs(delta)
 	_move_lizards(delta)
+	_move_rats(delta)
 	_move_leaves(delta, eye)
 
 
 func _fill(spec: Array, eye: Vector3) -> void:
-	for list: Array[Dictionary] in [frogs, lizards]:
+	for list: Array[Dictionary] in [frogs, lizards, rats]:
 		for critter: Dictionary in list.duplicate():
 			if (critter.node as Node3D).position.distance_to(eye) > AROUND * 2.0:
 				(critter.node as Node3D).queue_free()
@@ -107,6 +112,10 @@ func _fill(spec: Array, eye: Vector3) -> void:
 		var at: Variant = _spot(eye, eye.y)
 		if at != null:
 			_add(lizards, _lizard(), at, eye)
+	for i in mini(1, spec[3] - rats.size()):
+		var at: Variant = _spot(eye, eye.y)
+		if at != null:
+			_add(rats, _rat(), at, eye)
 	for i in mini(8, spec[2] - leaves.size()):
 		var at: Variant = _spot(eye, eye.y)
 		if at != null:
@@ -208,6 +217,57 @@ func _move_lizards(delta: float) -> void:
 		var to: Variant = game.birds.floor_at(node.position + way.normalized() * (1.6 if scared else 0.6), node.position.y)
 		if to != null and absf(to.y - node.position.y) < 0.4:
 			_leap(lizard, to, 0.4)
+
+
+## Rats go in quick runs, with a stop to sniff between them. They are bolder after dark.
+func _move_rats(delta: float) -> void:
+	var goblin: Vector3 = game.player.global_position
+	var dark: bool = game.time_of_day > 0.78 or game.time_of_day < 0.18
+	for rat in rats:
+		var node: Node3D = rat.node
+		var skin: ShaderMaterial = node.get_meta("skin")
+		var gait := 0.0
+		var scared := node.position.distance_to(goblin) < NEAR
+		if rat.move > 0.0:
+			rat.move -= delta
+			node.position = rat.to.lerp(rat.from, clampf(rat.move / rat.long, 0.0, 1.0))
+			gait = 1.0
+		else:
+			rat.wait -= delta
+			if scared or rat.wait <= 0.0:
+				rat.wait = _luck.randf_range(0.4, 2.0) if dark else _luck.randf_range(1.5, 6.0)
+				var way := node.position - goblin if scared else Vector3(_luck.randf_range(-1, 1), 0, _luck.randf_range(-1, 1))
+				way.y = 0.0
+				way = way.normalized().rotated(Vector3.UP, _luck.randf_range(-0.5, 0.5))
+				var to: Variant = game.birds.floor_at(node.position + way * (2.5 if scared else _luck.randf_range(0.4, 1.6)), node.position.y)
+				if to != null and absf(to.y - node.position.y) < 0.35:
+					_leap(rat, to, node.position.distance_to(to) / (RAT_SPEED * (1.6 if scared else 1.0)))
+					rat.long = maxf(rat.move, 0.01)
+		skin.set_shader_parameter("gait", gait)
+		skin.set_shader_parameter("phase", fmod(float(skin.get_shader_parameter("phase")) + delta * 26.0 * gait, TAU))
+
+
+func _rat() -> Node3D:
+	var node: Node3D = Node3D.new()
+	var model: Node3D = load("res://wildlife/rat/rat.glb").instantiate()
+	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	var body: MeshInstance3D = meshes[0]
+	var plain: BaseMaterial3D = body.mesh.surface_get_material(0)
+	var skin := ShaderMaterial.new()
+	skin.shader = load("res://wildlife/rat/rat.gdshader")
+	skin.set_shader_parameter("albedo", plain.albedo_texture)
+	skin.set_shader_parameter("normals", plain.normal_texture)
+	skin.set_shader_parameter("phase", 0.0)
+	for part: MeshInstance3D in meshes:
+		part.material_override = skin
+		part.visibility_range_end = 35.0
+	# The model faces +Z and is small: a goblin's rats are a good size.
+	model.rotation.y = PI
+	model.scale = Vector3.ONE * 2.7
+	node.add_child(model)
+	node.set_meta("skin", skin)
+	add_child(node)
+	return node
 
 
 func _leap(critter: Dictionary, to: Vector3, long: float) -> void:
