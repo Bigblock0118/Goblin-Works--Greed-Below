@@ -1,5 +1,6 @@
 //! What belts, bins, carts and porters carry, and the fuel that furnaces keep beside their ore.
 //! Every item is in one place: on a belt, in a machine, in a porter's hands, or in the shared stock.
+use crate::flap;
 use crate::parts::{Id, Kind, State};
 use crate::recipes;
 use crate::wiring::Node;
@@ -120,6 +121,7 @@ impl World {
             Kind::Sawmill => PLANKS,
             Kind::TripHammer => if state.goal == 1 { MECHANISMS } else { FITTINGS },
             Kind::Chest => in_chest(state),
+            kind if flap::mixes(kind) => state.kind_of(0),
             _ => state.cargo,
         }
     }
@@ -142,6 +144,9 @@ impl World {
             return cargo == recipe.input_cargo && held < recipe.max_input;
         }
         match part.kind {
+            // These take a mixture.
+            Kind::Chute | Kind::SlatBelt => held + state.output < 4,
+            Kind::FlapGate => held < flap::HOLDS,
             Kind::Chest => {
                 cargo >= IRON && (held == 0 || in_chest(state) == cargo) && held < part.set as i64
             }
@@ -152,7 +157,7 @@ impl World {
             Kind::SteamEngine => matches!(cargo, CHARCOAL | COAL) && held < 4,
             Kind::Bin => same_or_empty && held < part.set as i64 && self.can_load(at),
             Kind::Hopper => same_or_empty && held < part.set as i64,
-            Kind::Chute | Kind::SlatBelt | Kind::Tipper => same_or_empty && held + state.output < 4,
+            Kind::Tipper => same_or_empty && held + state.output < 4,
             _ => false,
         }
     }
@@ -170,7 +175,9 @@ impl World {
             state.input += if cargo == COAL { 2 } else { 1 };
             return;
         }
-        if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
+        if flap::mixes(kind) {
+            state.line_up(cargo);
+        } else if state.input == 0 && state.output == 0 && state.belt.is_empty() || kind == Kind::Chest {
             state.cargo = cargo;
         }
         state.input += 1;
@@ -269,7 +276,7 @@ impl World {
                 Kind::Smelter | Kind::BlastFurnace | Kind::SteamEngine => {
                     return if self.save.stock.charcoal > 0 { CHARCOAL } else { COAL };
                 }
-                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => next = to,
+                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper | Kind::FlapGate => next = to,
                 _ => break,
             }
         }
@@ -298,6 +305,7 @@ impl World {
         let out = self.out_cargo(at);
         let mut goods = vec![(out, state.belt.len() as i64)];
         match kind {
+            _ if flap::mixes(kind) => goods = state.mixture().map(|cargo| (cargo, 1)).collect(),
             Kind::Kiln | Kind::Sawmill => goods.extend([(TIMBER, state.input), (out, state.output)]),
             Kind::TripHammer => goods.push((out, state.output)),
             Kind::SteamEngine => goods = vec![(CHARCOAL, state.input)],
