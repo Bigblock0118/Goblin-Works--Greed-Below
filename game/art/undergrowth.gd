@@ -179,9 +179,10 @@ static func _scrub() -> Mesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 22:
 		var out := Vector3(luck.randf_range(-1, 1), luck.randf_range(0.0, 1.0), luck.randf_range(-1, 1)).normalized()
-		Models._add_leaf_card(tool, out * Vector3(0.42, 0.45, 0.42) + Vector3.UP * 0.12, out + Vector3.UP * 0.4, 0.5, 0.5, 0.2 + out.y * 0.5, luck.randf(), luck)
+		Trees._leaf_card(tool, out * Vector3(0.42, 0.45, 0.42) + Vector3.UP * 0.12, Vector3.ZERO, 0.28, 0.6, luck)
+	tool.generate_tangents()
 	var mesh := tool.commit()
-	mesh.surface_set_material(0, Models._foliage_material("oak"))
+	mesh.surface_set_material(0, Trees.leaves("oak"))
 	return mesh
 
 

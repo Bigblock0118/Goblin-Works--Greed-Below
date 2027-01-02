@@ -75,7 +75,7 @@ static func _mountains() -> ArrayMesh:
 	return mesh
 
 
-## Small plain pines on the high slopes, where nobody gets close enough to see how plain.
+## Pictures of pines on the high slopes, where nobody gets close enough to see that they are flat.
 static func _woods(land: ArrayMesh) -> MultiMesh:
 	var arrays := land.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -96,7 +96,7 @@ static func _woods(land: ArrayMesh) -> MultiMesh:
 		spots.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * size), at + shift))
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.mesh = _far_pine()
+	many.mesh = Trees.far_pine(1)
 	many.instance_count = spots.size()
 	for i in spots.size():
 		many.set_instance_transform(i, spots[i])
@@ -109,23 +109,3 @@ static func _near_road(at: Vector3) -> bool:
 		if near.distance_squared_to(Vector2(at.x, at.z)) < 70.0 * 70.0:
 			return true
 	return false
-
-
-static func _far_pine() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for tier: Array in [[1.0, 2.1, 3.6], [2.8, 1.6, 3.2], [4.6, 1.05, 3.0]]:  # Base, radius, height.
-		for i in 7:
-			var a := TAU * i / 7.0
-			var b := TAU * (i + 1) / 7.0
-			var low := float(tier[0]) + (0.35 if i % 2 == 0 else 0.0)
-			for corner: Vector3 in [Vector3(cos(a) * tier[1], low, sin(a) * tier[1]), Vector3(0, float(tier[0]) + float(tier[2]), 0), Vector3(cos(b) * tier[1], low, sin(b) * tier[1])]:
-				tool.add_vertex(corner)
-	tool.generate_normals()
-	var mesh := tool.commit()
-	var look := StandardMaterial3D.new()
-	look.albedo_color = Color(0.050, 0.068, 0.046)
-	look.roughness = 1.0
-	look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, look)
-	return mesh

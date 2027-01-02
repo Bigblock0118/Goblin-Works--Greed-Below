@@ -161,11 +161,15 @@ static func _changing_worlds(suite: SceneTree) -> void:
 	await _until(suite, func() -> bool: return not (guest_id in host.multiplayer.get_peers()))
 	suite.check(not guest.net.connected() and not (guest_id in host.multiplayer.get_peers()) and guest.world.ids().is_empty(), "a guest who starts their own world leaves the host's, and nothing from it follows")
 	suite.check(guest.send({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and guest.world.ids().size() == 1, "and can play on alone")
+	guest.world.save_game()
 	suite.check(host.world.ids().size() == 2, "without touching the host's")
 	# And back again.
 	suite.check(guest.net.join("127.0.0.1", HOST_PORT) == OK, "they can join again")
 	await _until(suite, func() -> bool: return guest.net.synced and guest.world.ids().size() == 2)
 	suite.check(guest.world.ids().size() == 2 and guest.multiplayer.peer_connected.get_connections().size() == listeners, "and are back in the host's world")
+	guest._load_slot(SAVE)
+	await suite.frames(30)
+	suite.check(not guest.net.connected() and not guest.net.is_guest and guest.world.ids().size() == 1, "loading a save of their own leaves it as well")
 	_end(suite, pair)
 
 
