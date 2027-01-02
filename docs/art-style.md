@@ -38,6 +38,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Underground:** [`cave.gd`](../game/art/cave.gd) finds the ground that has land over it. That ground loses its grass and turns wet and grey, and the natural caves get dripstone, rubble and dim fungus. Keep caves dark enough that lamps matter, and light enough to see the floor.
 - **Dirt:** [`grime.gd`](../game/art/grime.gd) lays mud, soot, oil and rock dust on the ground. Add a new machine to `Grime.UNDER`, and call `Grime.trodden()` where many feet go.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
+- **Great works:** [`great_works.gd`](../game/art/great_works.gd) is the tall works across the quarry brook. The whole frame is one baked mesh, and only its wheel and cogs turn, while somebody is near. Build another the same way. Timbers that big have `crooked` at 0 (32 triangles each), and `kit.reach` is in metres so that whole decks shade what is under them. Time one on a real graphics card before adding the next.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds reflections, sharper shadows and thicker grass. Keep SDFGI off: it replaces `FILL` and turns shade black.
 
 ## What each material is for

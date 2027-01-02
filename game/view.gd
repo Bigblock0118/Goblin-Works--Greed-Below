@@ -668,7 +668,7 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 	if base_idx == 0:
 		spots = [Vector3(-16.0, 0.0, -2.5), Vector3(-13.0, 0.0, 9.5), Vector3(11.0, 0.0, -10.5), Vector3(10.8, 0.0, 12.2)]
 	else:
-		spots = [Vector3(-15.5, 0.0, 18.0), Vector3(-13.8, 0.0, 21.0), Vector3(-24.8, 0.6, 17.5), Vector3(22.5, 4.5, 13.5)]
+		spots = [Vector3(-14.8, 0.0, 9.5), Vector3(20.5, 0.0, 21.5), Vector3(-24.6, 0.6, 10.5), Vector3(22.5, 4.5, 13.5)]
 	for i in spots.size():
 		var idx: int = base_idx + i
 		var gpos: Variant = _find_tree_ground(o + spots[i])

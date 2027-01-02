@@ -26,6 +26,8 @@ static func all() -> Dictionary:
 			list[kind + "_" + each[0]] = Models._piece.bind(kind + "_" + each[0])
 	for kind: String in Models.FITTINGS:
 		list["fitting_" + kind] = Models._fitting.bind(kind)
+	for part: String in GreatWorks.PARTS:
+		list["great_works_" + part] = GreatWorks.make.bind(part)
 	for kind: String in Models.TOOLS:
 		list["tool_" + kind] = Models._tool.bind(kind)
 	return list

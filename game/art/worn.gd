@@ -28,6 +28,7 @@ static var _scales: PackedVector2Array = []
 
 var soot := 0.0  # What the next pieces are covered with, 0 to 1.
 var grease := 0.0
+var reach := FAR  # For something as big as a house, set this to metres.
 var here := Transform3D.IDENTITY  # Moves, turns or stretches the next pieces.
 var _layers: Dictionary = {}  # SurfaceTool -> index in LAYERS
 var _at: PackedVector3Array = []
@@ -179,14 +180,14 @@ func _shade(arrays: Array, floor_at: float, rays: int) -> void:
 			var lost := 0.0
 			for way in ways:
 				var out := turn * way
-				var near := FAR
+				var near := reach
 				var hit := solid.intersect_ray(from, out)
 				if not hit.is_empty():
 					near = from.distance_to(hit.position)
 				if out.y < 0.0 and floor_at > -INF:
 					near = minf(near, maxf(0.0, from.y - floor_at) / -out.y)
-				if near < FAR:
-					lost += 1.0 - near / FAR * 0.8
+				if near < reach:
+					lost += 1.0 - near / reach * 0.8
 			known[key] = 1.0 - lost / rays
 		colors[i].r = known[key]
 	arrays[Mesh.ARRAY_COLOR] = colors
