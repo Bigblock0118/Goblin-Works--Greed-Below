@@ -18,6 +18,7 @@ fn yard() -> World {
         ore_site: 0,
         ore_from: [-8.0, -9.6],
         ore_to: [8.0, 8.0],
+        seams: Vec::new(),
         carves: Vec::new(),
         trails: Vec::new(),
         footprints: Vec::new(),

@@ -1,6 +1,7 @@
 //! The fixed map: sites, cliffs, land and where ore is found.
 //! The game supplies it, so a new map needs no change to the rules.
 use crate::maths::{Bounds, Pose, Vec3, vec3};
+use crate::seams::Seam;
 pub use factory_land::{Block, Footprint, Trail, Way};
 use std::sync::Arc;
 
@@ -51,6 +52,8 @@ pub struct Layout {
     pub ore_site: usize,
     pub ore_from: [f32; 2],
     pub ore_to: [f32; 2],
+    /// Seams that never run out.
+    pub seams: Vec<Seam>,
     pub webs: i64,
 }
 
@@ -75,6 +78,9 @@ impl Layout {
     }
 
     pub fn has_ore(&self, at: Vec3) -> bool {
+        if self.seam_at(at).is_some() {
+            return true;
+        }
         let local = at - self.sites[self.ore_site].origin;
         local.x >= self.ore_from[0]
             && local.z >= self.ore_from[1]

@@ -41,6 +41,8 @@ pub struct Stock {
     /// The id the next part gets.
     pub next: Id,
     pub ore: i64,
+    /// Ore taken from seams that never run out.
+    pub drawn: i64,
     pub raw_ore: i64,
     pub charcoal: i64,
     pub salvage: i64,
@@ -132,6 +134,7 @@ impl Default for Save {
             stock: Stock {
                 next: 1,
                 ore: ORE,
+                drawn: 0,
                 raw_ore: 0,
                 charcoal: CHARCOAL,
                 salvage: 0,
@@ -776,6 +779,7 @@ impl World {
     }
 
     /// Iron in the whole world, counted in ore units (an ingot or steel ingot is two). Should stay at ORE.
+    /// Ore from endless seams is left out, so this never changes however much is mined.
     pub fn iron_total(&self) -> i64 {
         let stock = &self.save.stock;
         let held: i64 = self.save.machines.iter().map(|m| iron_in(m.part.kind, &m.state)).sum();
@@ -791,6 +795,7 @@ impl World {
             + 2 * (stock.iron + stock.steel + stock.spent)
             + held
             + worker_held
+            - stock.drawn
     }
 
     /// Relative underground tremor noise emitted by a running machine (used by Phase 7 M5b).
