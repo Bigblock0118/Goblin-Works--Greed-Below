@@ -596,5 +596,7 @@ static func _audio_bank_sanity(suite: SceneTree) -> void:
 	var v: Node = Voices.new()
 	suite.root.add_child(v)
 	suite.check(v._lines.size() >= 20, "L5: voice bank loaded >= 20 lines (%d)" % v._lines.size())
+	var silent: Array = v._lines.keys().filter(func(id: String) -> bool: return v._stream(id) == null)
+	suite.check(silent.is_empty(), "every voice line has a recording (missing: %s)" % [silent])
 	suite.root.remove_child(v)
 	v.free()

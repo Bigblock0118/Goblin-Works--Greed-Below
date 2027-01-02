@@ -1,39 +1,40 @@
 {
+  "model": "eleven_v4",
   "speakers": {
-    "quartermaster": { "voice": "bm_george", "speed": 1.02, "semitones": 3.2, "tempo": 1.03, "nasal_hz": 1480, "grit": 0.28 },
-    "scout":         { "voice": "bm_fable",  "speed": 1.08, "semitones": 5.8, "tempo": 1.12, "nasal_hz": 2250, "grit": 0.16 },
-    "tinker":        { "voice": "am_puck",   "speed": 1.06, "semitones": 4.6, "tempo": 1.10, "nasal_hz": 1920, "grit": 0.20 },
-    "player":        { "voice": "bm_lewis",  "speed": 1.05, "semitones": 4.2, "tempo": 1.07, "nasal_hz": 1750, "grit": 0.18 }
+    "quartermaster": { "voice_id": "0T4Fz7RaPBIGAHc78gmH" },
+    "scout": { "voice_id": "8rytiuRNICvwMDFj32ig" },
+    "tinker": { "voice_id": "GRRp4MExs6JBg1LcR3by" },
+    "player": { "voice_id": "KeDetlKyqxgygAlQbvHt" }
   },
   "lines": [
-    { "id": "tut_grizzle_start",  "speaker": "quartermaster", "context": "tutorial", "text": "Oi! Quit nappin'! The roof just caved in on us! Grab me pickaxe out of the rubble and bash us a hole north to daylight!" },
-    { "id": "tut_grizzle_dig",    "speaker": "quartermaster", "context": "tutorial", "text": "Don't stare at me warts, rookie! Whack that rock pile—pointy iron end goes into the boulder!" },
-    { "id": "tut_grizzle_out",    "speaker": "quartermaster", "context": "tutorial", "text": "Ha! Daylight! Just like I planned! A big oak fell across the canyon—grab the axe from the stump and chop them three log chunks out of our way!" },
-    { "id": "tut_splinter_tools", "speaker": "scout",         "context": "tutorial", "text": "Ooh, you made it past the oak! Ditch washed right out—grab the shovel, rake, and grader! Scoop dirt from the mound and fill or ramp across to Clank!" },
-    { "id": "tut_splinter_next",  "speaker": "scout",         "context": "tutorial", "text": "Tidy enough for goblin work! Go see Clank across the ditch—he's got the Builder's Wrench, and he hasn't blown anything up since lunch!" },
-    { "id": "tut_clank_wrench",   "speaker": "tinker",        "context": "tutorial", "text": "Aha, catch! One genuine Builder's Wrench! Bridge that gap with a deck, mine two iron ore from the camp vein, feed and hand-crank the crusher for one ingot, then unlock a machine at the workbench!" },
+    { "id": "tut_grizzle_start",  "speaker": "quartermaster", "context": "tutorial", "text": "Oi! Quit nappin'! The roof just caved in on us! Grab me pickaxe out of the rubble and bash us a hole north to daylight!", "say": "[shouting] Oi! Quit nappin'! The roof just caved in on us! [urgently] Grab me pickaxe out of the rubble and bash us a hole north to daylight!" },
+    { "id": "tut_grizzle_dig",    "speaker": "quartermaster", "context": "tutorial", "text": "Don't stare at me warts, rookie! Whack that rock pile—pointy iron end goes into the boulder!", "say": "[exasperated] Don't stare at me warts, rookie! Whack that rock pile—pointy iron end goes into the boulder!" },
+    { "id": "tut_grizzle_out",    "speaker": "quartermaster", "context": "tutorial", "text": "Ha! Daylight! Just like I planned! A big oak fell across the canyon—grab the axe from the stump and chop them three log chunks out of our way!", "say": "[laughs] Ha! Daylight! Just like I planned! [gruffly] A big oak fell across the canyon—grab the axe from the stump and chop them three log chunks out of our way!" },
+    { "id": "tut_splinter_tools", "speaker": "scout",         "context": "tutorial", "text": "Ooh, you made it past the oak! Ditch washed right out—grab the shovel, rake, and grader! Scoop dirt from the mound and fill or ramp across to Clank!", "say": "[excited] Ooh, you made it past the oak! Ditch washed right out—grab the shovel, rake, and grader! Scoop dirt from the mound and fill or ramp across to Clank!" },
+    { "id": "tut_splinter_next",  "speaker": "scout",         "context": "tutorial", "text": "Tidy enough for goblin work! Go see Clank across the ditch—he's got the Builder's Wrench, and he hasn't blown anything up since lunch!", "say": "[playfully] Tidy enough for goblin work! Go see Clank across the ditch—he's got the Builder's Wrench, [mischievously] and he hasn't blown anything up since lunch!" },
+    { "id": "tut_clank_wrench",   "speaker": "tinker",        "context": "tutorial", "text": "Aha, catch! One genuine Builder's Wrench! Bridge that gap with a deck, mine two iron ore from the camp vein, feed and hand-crank the crusher for one ingot, then unlock a machine at the workbench!", "say": "[excited] Aha, catch! One genuine Builder's Wrench! Bridge that gap with a deck, mine two iron ore from the camp vein, feed and hand-crank the crusher for one ingot, then unlock a machine at the workbench!" },
 
-    { "id": "qm_intro",     "speaker": "quartermaster", "text": "Alright, grease-hands! Welcome to the big hole! Drag twenty iron ingots up to me rim chest before I run out of soup—move it!" },
-    { "id": "qm_steam",     "speaker": "quartermaster", "text": "Steam engines run anywhere, even down in the dark! Just bodge some pipes from the creek, and try not to cry when they squirt ya!" },
-    { "id": "qm_complete",  "speaker": "quartermaster", "text": "Twenty ingots! Well butter me boots, ya didn't even flatten yerself! Now pack yer socks—we're diggin' south into the flooded galleries!" },
+    { "id": "qm_intro",     "speaker": "quartermaster", "text": "Alright, grease-hands! Welcome to the big hole! Drag twenty iron ingots up to me rim chest before I run out of soup—move it!", "say": "[gruffly] Alright, grease-hands! Welcome to the big hole! Drag twenty iron ingots up to me rim chest before I run out of soup—[shouting] move it!" },
+    { "id": "qm_steam",     "speaker": "quartermaster", "text": "Steam engines run anywhere, even down in the dark! Just bodge some pipes from the creek, and try not to cry when they squirt ya!", "say": "[gruffly] Steam engines run anywhere, even down in the dark! Just bodge some pipes from the creek, [chuckles] and try not to cry when they squirt ya!" },
+    { "id": "qm_complete",  "speaker": "quartermaster", "text": "Twenty ingots! Well butter me boots, ya didn't even flatten yerself! Now pack yer socks—we're diggin' south into the flooded galleries!", "say": "[impressed] Twenty ingots! Well butter me boots, ya didn't even flatten yerself! [excited] Now pack yer socks—we're diggin' south into the flooded galleries!" },
 
-    { "id": "scout_camp",   "speaker": "scout",         "text": "Whoever camped here bolted real fast! Half the gears are snapped, there's soup in the toolbox, and they nailed the sinkhole shut from the outside!" },
-    { "id": "scout_marsh",  "speaker": "scout",         "text": "Follow the creek south and you'll hit the flooded marsh! Loads of shiny copper down there, plus mud that eats boots right off yer feet!" },
-    { "id": "scout_deep",   "speaker": "scout",         "text": "Hey, keep yer pickaxe shallow till we're ready! Last bloke who dug too deep woke up somethin' big and toothy!" },
+    { "id": "scout_camp",   "speaker": "scout",         "text": "Whoever camped here bolted real fast! Half the gears are snapped, there's soup in the toolbox, and they nailed the sinkhole shut from the outside!", "say": "[nervously] Whoever camped here bolted real fast! Half the gears are snapped, there's soup in the toolbox, [whispers] and they nailed the sinkhole shut from the outside!" },
+    { "id": "scout_marsh",  "speaker": "scout",         "text": "Follow the creek south and you'll hit the flooded marsh! Loads of shiny copper down there, plus mud that eats boots right off yer feet!", "say": "[excited] Follow the creek south and you'll hit the flooded marsh! Loads of shiny copper down there, [laughs] plus mud that eats boots right off yer feet!" },
+    { "id": "scout_deep",   "speaker": "scout",         "text": "Hey, keep yer pickaxe shallow till we're ready! Last bloke who dug too deep woke up somethin' big and toothy!", "say": "[nervously] Hey, keep yer pickaxe shallow till we're ready! [whispers] Last bloke who dug too deep woke up somethin' big and toothy!" },
 
-    { "id": "tinker_tools", "speaker": "tinker",        "text": "Simple rules, rookie! Pickaxe smashes rock, shovel moves dirt, and axe drops good oak! Try usin' a shovel on stone and it'll just bounce into yer nose!" },
-    { "id": "tinker_water", "speaker": "tinker",        "text": "Don't plonk a waterwheel in dry grass and stare at it! Dunk it in the rushin' stream on the west cliff so it actually spins!" },
-    { "id": "tinker_lift",  "speaker": "tinker",        "text": "Winch lift or sloped belt ramp—I don't care how ya heave ore up that twelve meter cliff, just stop flingin' goblins into the crusher!" },
+    { "id": "tinker_tools", "speaker": "tinker",        "text": "Simple rules, rookie! Pickaxe smashes rock, shovel moves dirt, and axe drops good oak! Try usin' a shovel on stone and it'll just bounce into yer nose!", "say": "[enthusiastically] Simple rules, rookie! Pickaxe smashes rock, shovel moves dirt, and axe drops good oak! [chuckles] Try usin' a shovel on stone and it'll just bounce into yer nose!" },
+    { "id": "tinker_water", "speaker": "tinker",        "text": "Don't plonk a waterwheel in dry grass and stare at it! Dunk it in the rushin' stream on the west cliff so it actually spins!", "say": "[exasperated] Don't plonk a waterwheel in dry grass and stare at it! [sighs] Dunk it in the rushin' stream on the west cliff so it actually spins!" },
+    { "id": "tinker_lift",  "speaker": "tinker",        "text": "Winch lift or sloped belt ramp—I don't care how ya heave ore up that twelve meter cliff, just stop flingin' goblins into the crusher!", "say": "[exasperated] Winch lift or sloped belt ramp—I don't care how ya heave ore up that twelve meter cliff, [pleading] just stop flingin' goblins into the crusher!" },
 
-    { "id": "bark_ore",     "speaker": "player", "event": "on_ore_mined",       "text": "Ooh, shiny lump! Into the sack!" },
-    { "id": "bark_ore_2",   "speaker": "player", "event": "on_ore_mined",       "text": "Come to papa, chunky iron!" },
-    { "id": "bark_wood",    "speaker": "player", "event": "on_tree_chopped",    "text": "Timber! Watch yer ears!" },
-    { "id": "bark_wood_2",  "speaker": "player", "event": "on_tree_chopped",    "text": "Down ya go, big twig!" },
-    { "id": "bark_ingot",   "speaker": "player", "event": "on_ingot_delivered", "text": "Ha! Hot shiny rectangle! Proper goblin work!" },
-    { "id": "bark_ingot_2", "speaker": "player", "event": "on_ingot_delivered", "text": "Clink! Smells like profit!" },
-    { "id": "bark_jam",     "speaker": "player", "event": "on_machine_jammed",  "text": "Oi! Who jammed the spinny bit?!" },
-    { "id": "bark_jam_2",   "speaker": "player", "event": "on_machine_jammed",  "text": "Gah! Something's stuck solid!" },
-    { "id": "bark_leak",    "speaker": "player", "event": "on_pipe_leaking",    "text": "Ack! The pipe's squirtin' everywhere again!" },
-    { "id": "bark_leak_2",  "speaker": "player", "event": "on_pipe_leaking",    "text": "Oi! Free shower wasn't on the blueprint!" }
+    { "id": "bark_ore",     "speaker": "player", "event": "on_ore_mined",       "text": "Ooh, shiny lump! Into the sack!", "say": "[delighted] Ooh, shiny lump! Into the sack!" },
+    { "id": "bark_ore_2",   "speaker": "player", "event": "on_ore_mined",       "text": "Come to papa, chunky iron!", "say": "[chuckles] Come to papa, chunky iron!" },
+    { "id": "bark_wood",    "speaker": "player", "event": "on_tree_chopped",    "text": "Timber! Watch yer ears!", "say": "[shouting] Timber! Watch yer ears!" },
+    { "id": "bark_wood_2",  "speaker": "player", "event": "on_tree_chopped",    "text": "Down ya go, big twig!", "say": "[grunts] Down ya go, big twig!" },
+    { "id": "bark_ingot",   "speaker": "player", "event": "on_ingot_delivered", "text": "Ha! Hot shiny rectangle! Proper goblin work!", "say": "[laughs] Ha! Hot shiny rectangle! Proper goblin work!" },
+    { "id": "bark_ingot_2", "speaker": "player", "event": "on_ingot_delivered", "text": "Clink! Smells like profit!", "say": "[satisfied] Clink! Smells like profit!" },
+    { "id": "bark_jam",     "speaker": "player", "event": "on_machine_jammed",  "text": "Oi! Who jammed the spinny bit?!", "say": "[annoyed] Oi! Who jammed the spinny bit?!" },
+    { "id": "bark_jam_2",   "speaker": "player", "event": "on_machine_jammed",  "text": "Gah! Something's stuck solid!", "say": "[frustrated] Gah! Something's stuck solid!" },
+    { "id": "bark_leak",    "speaker": "player", "event": "on_pipe_leaking",    "text": "Ack! The pipe's squirtin' everywhere again!", "say": "[yelps] Ack! The pipe's squirtin' everywhere again!" },
+    { "id": "bark_leak_2",  "speaker": "player", "event": "on_pipe_leaking",    "text": "Oi! Free shower wasn't on the blueprint!", "say": "[annoyed] Oi! Free shower wasn't on the blueprint!" }
   ]
 }
