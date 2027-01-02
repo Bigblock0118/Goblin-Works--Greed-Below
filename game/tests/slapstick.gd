@@ -144,12 +144,9 @@ static func _jam_and_digging(suite: SceneTree) -> void:
 	suite.check(builder._overshoot == 0.0 and builder.message != "", "hands do not slip when a fill is refused")
 	builder._execute_tool_impact("dig")
 	suite.check(builder._overshoot == 1.0 and int(w.data.stone) > 0, "they do when a dig works")
-	# The dig's own kick moves the view. Let that settle, then slip again without one.
 	await suite.frames(90)
-	var view_turn: float = game.player.camera.rotation.x
-	builder._overshoot = 1.0
-	await suite.frames(40)
-	suite.check(builder._overshoot == 0.0 and is_equal_approx(game.player.camera.rotation.x, view_turn), "the hands come back and the view stays put")
+	suite.check(builder._overshoot == 0.0, "the hands come back")
+	await _kicks_wear_off(suite, game.player)
 	_close(suite, game)
 
 
@@ -179,3 +176,21 @@ static func _first_ingot(suite: SceneTree) -> void:
 		await suite.physics_frame
 	suite.check(not grizzle.performing() and int(w.quarry_report().delivered) == score, "and never adds to the score")
 	_close(suite, game)
+
+
+## However often a tool kicks the view, the player ends up looking where they chose to look.
+static func _kicks_wear_off(suite: SceneTree, player: CharacterBody3D) -> void:
+	for pitch: float in [-0.6, -1.5]:
+		player.camera.rotation.x = pitch
+		for i in 5:
+			player.add_kick(-2.4)
+			await suite.frames(12)
+		await suite.frames(60)
+		suite.check(absf(player.camera.rotation.x - pitch) < 0.001, "five kicks leave the view where it was (%.3f, was %.3f)" % [player.camera.rotation.x, pitch])
+	# Looking around during a kick counts in full, and nothing else does.
+	player.camera.rotation.x = -0.6
+	player.add_kick(-2.4)
+	await suite.frames(2)
+	player._look_pitch(player.camera.rotation.x - player._kick_shown - 0.1)  # As the mouse does. A test run can't capture it.
+	await suite.frames(60)
+	suite.check(absf(player.camera.rotation.x + 0.7) < 0.001, "turning the view during a kick still counts")
