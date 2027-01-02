@@ -140,6 +140,8 @@ func set_quality(quality: String) -> void:
 	sun.directional_shadow_max_distance = 90.0 if low else 110.0
 	Undergrowth.thick = 0.45 if low else (2.0 if high else 1.0)
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
+	Land.material().set_shader_parameter("litter_on", not low)
+	Land.material().set_shader_parameter("mud_on", not low)
 
 
 ## Which share of night, dusk and day a time has. Times run from 0 to 1 and noon is 0.5.
