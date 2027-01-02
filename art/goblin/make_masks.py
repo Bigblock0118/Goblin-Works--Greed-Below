@@ -21,8 +21,8 @@ TYPES = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 
-def load_goblin():
-    data = (GAME / "art/models/goblin.glb").read_bytes()
+def load_goblin(path=GAME / "art/models/goblin.glb"):
+    data = path.read_bytes()
     length = struct.unpack("<I", data[12:16])[0]
     doc = json.loads(data[20:20 + length])
     binary = data[28 + length:]

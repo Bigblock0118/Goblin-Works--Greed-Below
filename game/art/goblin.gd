@@ -10,6 +10,7 @@ const CATCH_UP := 14.0  # How quickly it closes the gap to its latest position.
 
 var body: MeshInstance3D
 var skeleton: Skeleton3D
+var kind := GoblinBody.PLAIN
 var _bones: Dictionary = {}
 var _hips: Vector3
 var _goal: Vector3
@@ -34,6 +35,20 @@ func _init() -> void:
 	for i in skeleton.get_bone_count():
 		_bones[skeleton.get_bone_name(i)] = i
 	_hips = skeleton.get_bone_rest(_bones.hips).origin
+
+
+## Changes to another body from GoblinBody.KINDS. The skeleton stays and only its joints move,
+## so anything attached to it or posing it carries on. GoblinLook.dress puts the new mesh on.
+func become(new_kind: String) -> void:
+	kind = new_kind
+	var model: Node3D = load(Models.FILE % kind).instantiate()
+	var joints: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for bone: String in _bones:
+		skeleton.set_bone_rest(_bones[bone], joints.get_bone_rest(joints.find_bone(bone)))
+		skeleton.reset_bone_pose(_bones[bone])
+	body.skin = model.find_children("*", "MeshInstance3D", true, false)[0].skin
+	_hips = skeleton.get_bone_rest(_bones.hips).origin
+	model.free()
 
 
 func go(at: Vector3, yaw: float) -> void:
@@ -123,9 +138,10 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 ## Height of the lowest heel or toe above the goblin's origin.
 func sole() -> float:
 	var low := INF
+	var about: Dictionary = GoblinBody.ABOUT[kind]
 	for side: String in ["left", "right"]:
 		var foot := skeleton.get_bone_global_pose(_bones[side + "_foot"])
-		for point: Vector3 in [Vector3(0, -0.13, -0.25), Vector3(0, -0.13, 0.1)]:
+		for point: Vector3 in [about.toe, about.heel]:
 			low = minf(low, (foot * point).y)
 	return low
 

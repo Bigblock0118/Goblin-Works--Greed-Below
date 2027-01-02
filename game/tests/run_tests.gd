@@ -116,21 +116,23 @@ func art() -> void:
 				bare.append(name)
 	for kind: String in World.KINDS:
 		look_over.call(kind, Models.part(kind, World.KINDS[kind].size), World.KINDS[kind].size, 0.06)
-	var goblin := Models.goblin().get_aabb() if Models.goblin() != null else AABB()
-	check(absf(goblin.position.y) < 0.02 and absf(goblin.size.y - 1.3) < 0.05, "the goblin stands on the ground at goblin height")
-	var walker := Goblin.new()
-	root.add_child(walker)
-	walker.go(Vector3.ZERO, 0.0)
-	var knee := walker.skeleton.find_bone("left_shin")
-	var bends := 0.0
-	var gap := 0.0
-	for i in 60:
-		walker.go(Vector3(0, 0, -i / 15.0), 0.0)
-		walker._process(1.0 / 60.0)
-		bends = maxf(bends, walker.skeleton.get_bone_pose_rotation(knee).get_angle())
-		gap = maxf(gap, absf(walker.sole()))
-	check(bends > 0.6 and gap < 0.01, "a moving goblin walks with its boots on the ground")
-	walker.free()
+	for kind: String in GoblinBody.KINDS:
+		var goblin := Models.goblin(kind).get_aabb() if Models.goblin(kind) != null else AABB()
+		check(absf(goblin.position.y) < 0.02 and absf(goblin.size.y - 1.3) < 0.05, "the %s stands on the ground at goblin height" % kind)
+		var walker := Goblin.new()
+		root.add_child(walker)
+		GoblinLook.dress(walker, GoblinLook.plain().merged({"body": kind}, true))
+		walker.go(Vector3.ZERO, 0.0)
+		var knee := walker.skeleton.find_bone("left_shin")
+		var bends := 0.0
+		var gap := 0.0
+		for i in 60:
+			walker.go(Vector3(0, 0, -i / 15.0), 0.0)
+			walker._process(1.0 / 60.0)
+			bends = maxf(bends, walker.skeleton.get_bone_pose_rotation(knee).get_angle())
+			gap = maxf(gap, absf(walker.sole()))
+		check(bends > 0.6 and gap < 0.01, "a moving %s walks with its boots on the ground" % kind)
+		walker.free()
 	look_over.call("long beam", Models.part("beam", Vector3(6, 0.2, 0.2)), Vector3(6, 0.2, 0.2), 0.06)
 	for site: String in Geo.SITES:
 		for box in Geo.static_boxes(site):
@@ -145,7 +147,7 @@ func art() -> void:
 
 func goblin_looks() -> void:
 	print("-- Goblin looks")
-	var odd := GoblinLook.checked({"skin": 999, "hair": "red", "shirt": NAN, "ears": INF, "nose": 50.0, "hat": "crown", "extra": 1})
+	var odd := GoblinLook.checked({"skin": 999, "hair": "red", "shirt": NAN, "ears": INF, "nose": 50.0, "hat": "crown", "body": "dragon", "extra": 1})
 	check(odd == GoblinLook.plain().merged({"nose": 1.0}, true) and GoblinLook.checked("nonsense") == GoblinLook.plain(), "a broken look becomes a plain goblin")
 	var fancy := GoblinLook.random()
 	check(GoblinLook.save(fancy, LOOK_PATH) and GoblinLook.load_saved(LOOK_PATH) == fancy, "a saved goblin comes back the same")
@@ -162,14 +164,20 @@ func goblin_looks() -> void:
 	var goblin := Goblin.new()
 	root.add_child(goblin)
 	var still := true
-	for amount: float in [-1.0, 1.0]:
-		var look := GoblinLook.plain()
-		for shape in GoblinLook.SHAPES:
-			look[shape] = amount
-		GoblinLook.dress(goblin, look)
-		goblin.pose(0, 0, 0, 0)
-		still = still and absf(goblin.sole()) < 0.01 and is_equal_approx(goblin.body.get_blend_shape_value(0), amount)
+	var bones := goblin.skeleton
+	for kind: String in GoblinBody.KINDS:
+		for amount: float in [-1.0, 1.0]:
+			var look := GoblinLook.plain()
+			look.body = kind
+			for shape in GoblinLook.SHAPES:
+				look[shape] = amount
+			GoblinLook.dress(goblin, look)
+			goblin.pose(0, 0, 0, 0)
+			still = still and absf(goblin.sole()) < 0.01 and is_equal_approx(goblin.body.get_blend_shape_value(0), amount)
 	check(still, "the smallest and biggest goblins stand on the ground")
+	check(goblin.kind == GoblinBody.KINDS.keys()[-1] and goblin.skeleton == bones and goblin.body.skin.get_bind_count() == bones.get_bone_count(), "a goblin changes body and keeps its skeleton")
+	GoblinLook.dress(goblin, GoblinLook.plain())
+	check(goblin.kind == GoblinBody.PLAIN and goblin.body.mesh.get_aabb().is_equal_approx(GoblinLook._shaped(GoblinBody.PLAIN).get_aabb()), "a goblin changes back")
 	goblin.free()
 
 
