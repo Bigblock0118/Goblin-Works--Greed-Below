@@ -112,6 +112,17 @@ static func _woods(suite: SceneTree, game: Node3D) -> void:
 		var bed: float = world.land_top(pool.x, pool.z)
 		var bank: float = world.land_top(pool.x + pool.w + 1.5, pool.z)
 		suite.check(bed < pool.y - 0.6 and bank > pool.y - 0.35, "the hot pool at (%d, %d) is a bowl (%.1f in %.1f)" % [pool.x, pool.z, bed, bank])
+	for field in Geo.fields():
+		var lowest := INF
+		var highest := -INF
+		for i in 35:
+			var high: float = world.land_top(field.x - 12.0 + (i % 7) * 4.0, field.z - 6.0 + int(i / 7.0) * 3.0)
+			lowest = minf(lowest, high)
+			highest = maxf(highest, high)
+		suite.check(highest - lowest < 1.0 and absf(highest - field.y) < 1.0, "the seam at (%d, %d) has level ground to build on (%.1f to %.1f)" % [field.x, field.z, lowest, highest])
+		for at in Forest._places:
+			if Vector2(at.x, at.z).distance_to(Vector2(field.x, field.z)) < 12.0:
+				suite.check(false, "a tree stands on that ground (%s)" % at)
 	var heather := 0
 	for i in 400:
 		var spot := Vector3(260 + (i % 20) * 5.3, 36, -470 + int(i / 20.0) * 5.3)
