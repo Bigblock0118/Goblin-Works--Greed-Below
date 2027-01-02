@@ -3,11 +3,12 @@ extends RefCounted
 ## themselves for it. Call run_all() with the test runner, which has check() and new_world().
 
 const Examples := preload("res://examples.gd")
+const World := preload("res://world.gd")
 const RailsView := preload("res://rails_view.gd")
 
 
 static func run_all(t: SceneTree) -> void:
-	for made: Array in [["a gear", Models.part("gear", Vector3(1, 1, 0.3))], ["a pine", Trees.pine(1)], ["an oak", Trees.oak(1)]]:
+	for made: Array in [["a stump", Trees.stump()], ["a long beam", Models.part("beam", Vector3(3.3, 0.2, 0.2))], ["a kiln", Models._model("kiln", World.KINDS.kiln.size, false)], ["a pine", Trees.pine(1)], ["an oak", Trees.oak(1)]]:
 		var mesh: ArrayMesh = made[1]
 		var bare: ArrayMesh = mesh.shadow_mesh
 		var alike := bare != null and bare.get_surface_count() == mesh.get_surface_count()
