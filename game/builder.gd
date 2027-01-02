@@ -712,10 +712,7 @@ func restore_session(meta: Dictionary, is_gated: bool) -> void:
 func _any_kit_unlocked() -> bool:
 	if world == null:
 		return false
-	for kid: int in [1, 2, 3, 4, 5]:
-		if bool(world.kit_unlocked(kid)):
-			return true
-	return false
+	return world.unlocks().any(func(group: Dictionary) -> bool: return group.open)
 
 
 func _talk_npc(npc_name: String) -> void:

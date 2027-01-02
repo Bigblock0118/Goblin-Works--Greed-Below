@@ -441,6 +441,7 @@ impl World {
                         let state = self.state_mut(at);
                         state.input -= recipe.input_count;
                         state.output += recipe.output_count;
+                        self.save.stock.crushed_alone += recipe.input_count;
                     }
                     Status::Says("crushing")
                 }

@@ -1029,7 +1029,7 @@ func _describe(kind: String) -> void:
 	var locked_note := ""
 	if is_unlocked.is_valid() and not bool(is_unlocked.call(kind)):
 		var kit := GoblinFactory.part_kit(kind)
-		locked_note = "\nLocked. Unlock the %s on the Camp Workbench." % Guide.KITS[kit]
+		locked_note = "\nLocked. Unlock the %s on the Camp Workbench." % Unlocks.title(kit)
 	_part_title.text = PARTS[kind][0]
 	_part_picture.texture = _pictures[kind]
 	_part_text.text = PARTS[kind][1] + ("" if needs(kind) == "" else "\n" + needs(kind)) + locked_note

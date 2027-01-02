@@ -120,6 +120,12 @@ pub struct Stock {
     pub gated: bool,
     /// False in a save from before belts had a price.
     pub belts_paid: bool,
+    /// False in a save from before the machine groups were split. See unlocks.rs.
+    pub kits_split: bool,
+    /// Ingots taken out of smelters and chests by hand, ever.
+    pub picked_up: i64,
+    /// Ore that crushers worked with nobody cranking, ever.
+    pub crushed_alone: i64,
     pub power: bool,
 }
 
@@ -142,7 +148,7 @@ pub struct Save {
     pub tree_logs: BTreeSet<i64>,
     /// Authoritative axe hit counts: `tree * 8` (1..=3) for standing oaks, `tree * 8 + seg` (1) for fallen logs.
     pub tree_hits: BTreeMap<i64, i64>,
-    /// Unlocked Act 1 Camp Workbench machine kits (1..=5).
+    /// The machine groups that are unlocked. See unlocks.rs.
     pub kits: BTreeSet<i64>,
     /// Inside a blueprint, `to` and `on` are positions in its list, counted from 1.
     pub blueprints: Vec<(String, Vec<Part>)>,
@@ -217,6 +223,9 @@ impl Default for Save {
                 unlocked: false,
                 gated: false,
                 belts_paid: true,
+                kits_split: true,
+                picked_up: 0,
+                crushed_alone: 0,
                 power: true,
             },
             loose: BTreeSet::new(),
@@ -304,6 +313,7 @@ impl World {
             self.rewire();
         }
         self.settle_old_belts();
+        self.split_old_kits();
         self.respin();
         !same
     }
