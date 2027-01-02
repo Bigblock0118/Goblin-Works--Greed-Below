@@ -1,0 +1,15 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/textures/earth_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://art/textures/earth_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://art/textures/earth_orm.jpg" id="3"]
+
+[resource]
+resource_name = "clay_ground"
+albedo_color = Color(0.78, 0.56, 0.44, 1)
+albedo_texture = ExtResource("1")
+orm_texture = ExtResource("3")
+normal_enabled = true
+normal_texture = ExtResource("2")
+uv1_scale = Vector3(0.7692308, 0.7692308, 1)
+texture_filter = 5

@@ -25,6 +25,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _phase1_traversal_zipline_bounce_and_knockdown(suite)
 	await _phase2_workforce_stockpile_pull_and_soup_buff(suite)
 	await _phase3_power_pipes_and_modular_processors(suite)
+	await _phase4_materials_retrofits_relay_and_mirror(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -553,6 +554,27 @@ static func _phase3_power_pipes_and_modular_processors(suite: SceneTree) -> void
 	var bpw: Dictionary = w.power(boiler_id)
 	suite.check(is_equal_approx(float(bpw.get("gives", 0.0)), 300.0) and is_equal_approx(float(bpw.get("rpm", 0.0)), 30.0), "P3: caulked steam boiler yields 300 power @ 30 rpm")
 	suite.check(w.iron_total() == World.ORE, "P3: iron conserved == 60")
+
+
+static func _phase4_materials_retrofits_relay_and_mirror(suite: SceneTree) -> void:
+	var w := World.new()
+	suite.check(w.execute({"c": "gather", "scrap": 0, "kind": 5, "p": Vector3.ZERO}) == "" and w.execute({"c": "gather", "scrap": 1, "kind": 5, "p": Vector3.ZERO}) == "", "P4: gather clay")
+	suite.check(w.execute({"c": "craft", "recipe": "furnace_brick", "workbench": true}) == "" and int(w.stock().get("brick", 0)) == 2, "P4: craft furnace bricks")
+	suite.check(w.execute({"c": "place", "k": "beam", "p": Vector3(0.0, 0.2, 0.0)}) == "", "P4: place beam")
+	var beam_id: int = w.last_id
+	suite.check(w.execute({"c": "retrofit", "id": beam_id}) == "" and w.execute({"c": "retrofit", "id": beam_id}) == "" and int(w.part(beam_id).get("tier", 0)) == 2, "P4: retrofit beam 0->1->2")
+	suite.check(w.execute({"c": "place", "k": "runic_relay", "p": Geo.origin("quarry") + Vector3(-8.0, 0.45, 5.0)}) == "", "P4: place relay TX")
+	var tx_id: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "runic_relay", "p": Geo.origin("quarry") + Vector3(14.0, 0.45, 5.0)}) == "", "P4: place relay RX")
+	var rx_id: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "lever", "p": Geo.origin("quarry") + Vector3(-9.5, 0.35, 5.0)}) == "", "P4: place lever")
+	var lev_id: int = w.last_id
+	w.execute({"c": "link", "from": lev_id, "to": tx_id})
+	w.execute({"c": "toggle", "id": lev_id})
+	_sim(w, 0.5)
+	suite.check(int(w.state(rx_id).get("goal", 0)) == 1, "P4: RunicRelay transmits wirelessly across >20 m")
+	suite.check(w.execute({"c": "blueprint", "name": "mp", "ids": [beam_id, rx_id]}) == "" and w.execute({"c": "stamp", "name": "mp", "p": Vector3(0.0, 0.2, 10.0), "yaw": 0, "mirror": true}) == "", "P4: blueprint mirror stamp")
+	suite.check(w.iron_total() == World.ORE, "P4: iron conserved == 60")
 
 
 static func _audio_bank_sanity(suite: SceneTree) -> void:

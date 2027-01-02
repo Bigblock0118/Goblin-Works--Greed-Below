@@ -27,7 +27,7 @@ const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled
 const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
-const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime"]
+const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch", "Marsh Slime", "Stream Clay", "Copper Ore", "Rock Oil", "Coal", "Limestone", "Raw Crystal", "Silver Ore"]
 
 var world: World
 var player: CharacterBody3D
@@ -72,6 +72,8 @@ var link_from := 0
 var assign_worker_id := 0
 var assign_src_id := 0
 var blueprint := ""
+var bp_mirror := false
+var inspector_mode := false
 var dig_size := 0.75  # Radius in metres.
 var ramp_from := Vector3.INF
 var message := "":
@@ -1484,7 +1486,8 @@ func _blueprint_summary(bp_name: String) -> String:
 	var extra := ""
 	if power_need > 0.0 or power_give > 0.0:
 		extra = " • power %s/%s" % [Hud.number(power_need), Hud.number(power_give)] if power_give > 0.0 else " • ~%s power load" % Hud.number(power_need)
-	return "Blueprint '%s': %d parts • %d timber (have %d)%s — J to stamp" % [bp_name, entries.size(), total_timber, world.timber_left(), extra]
+	var mir_s: String = " [MIRRORED]" if bp_mirror else ""
+	return "Blueprint '%s'%s: %d parts • %d timber (have %d)%s — J to stamp, M to mirror" % [bp_name, mir_s, entries.size(), total_timber, world.timber_left(), extra]
 
 
 ## What a click would do here, or why it can't.
@@ -1657,7 +1660,12 @@ func press(code: Key, ctrl := false) -> void:
 				_pushing = 0 if tk in ["lever", "clutch"] else world.mover_of(aimed_id)
 			_next_push = PUSH_EVERY
 		KEY_P: _do({"c": "power"})
-		KEY_I: _do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
+		KEY_I:
+			var ik: String = str(world.part(aimed_id).get("k", ""))
+			if ik == "winch" and bool(world.stock().get("unlocked", false)) and not bool(world.part(aimed_id).get("silk", false)):
+				_do({"c": "silk", "id": aimed_id}, "Silk cable fitted.")
+			else:
+				_do({"c": "retrofit", "id": aimed_id}, "Retrofitted in place!")
 		KEY_F:
 			if aimed_id in selected:
 				selected.erase(aimed_id)
@@ -1690,7 +1698,7 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_J:
 			if not candidate.is_empty():
 				# The first copied part lands where the ghost is.
-				_do({"c": "stamp", "name": blueprint, "p": candidate.p, "yaw": yaw}, "Stamped.")
+				_do({"c": "stamp", "name": blueprint, "p": candidate.p, "yaw": yaw, "mirror": bp_mirror}, "Stamped%s." % (" (mirrored)" if bp_mirror else ""))
 		KEY_Z:
 			if ctrl:
 				_do({"c": "undo"})
@@ -1814,6 +1822,10 @@ func press(code: Key, ctrl := false) -> void:
 				if _on_land():
 					_do({"c": "fill", "p": hit_point, "size": dig_size})
 		KEY_M:
+			if build_mode and blueprint != "":
+				bp_mirror = not bp_mirror
+				message = "Blueprint mirror: %s" % ("ON" if bp_mirror else "OFF")
+				return
 			if not ("level" in unlocked_tools):
 				message = "Craft Iron Shovel/Rake first."
 				return
@@ -1856,6 +1868,9 @@ func press(code: Key, ctrl := false) -> void:
 				_quarry_time = 0.0
 				_quarry_running = false
 		KEY_F5: _do({"c": "save"}, "Saved.")
+		KEY_F8:
+			inspector_mode = not inspector_mode
+			message = "Load & Bottleneck Inspector: %s" % ("ON" if inspector_mode else "OFF")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6:
 			if not dev_shortcuts and bool(world.stock().get("gated", false)):

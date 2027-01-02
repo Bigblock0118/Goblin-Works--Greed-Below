@@ -428,7 +428,7 @@ fn rods_and_gears_are_copied_removed_and_undone_together() {
     link(&mut world, governor, linkage);
     let ids = vec![governor, linkage];
     world.execute(Command::Blueprint { name: "copy".into(), ids }).unwrap();
-    world.execute(Command::Stamp { name: "copy".into(), at: vec3(-6.0, 5.0, 2.0), yaw: 90 }).unwrap();
+    world.execute(Command::Stamp { name: "copy".into(), at: vec3(-6.0, 5.0, 2.0), yaw: 90, mirror: false }).unwrap();
     assert_eq!(world.part(world.last_id + 1).unwrap().rods, [world.last_id]);
     world.execute(Command::Undo).unwrap();
     world.execute(Command::Remove(vec![governor])).unwrap();

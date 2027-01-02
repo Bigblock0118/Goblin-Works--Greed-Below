@@ -146,6 +146,12 @@ func refresh() -> void:
 			and rope >= int(rec.get("rope", 0))
 			and avail_iron >= int(rec.get("iron", 0))
 		)
+		if can_afford and rec.has("extra_in") and rec["extra_in"] is Dictionary:
+			var ex_in: Dictionary = rec["extra_in"]
+			for ek: Variant in ex_in:
+				if int(st.get(str(ek), 0)) < int(ex_in[ek]):
+					can_afford = false
+					break
 		var cost_text: String = _recipe_cost_text(rec)
 		if not station_ok:
 			status_lbl.text = "Needs %s" % station.capitalize()
@@ -218,6 +224,12 @@ func _recipe_cost_text(rec: Dictionary) -> String:
 		var n: int = int(rec.get(pair[0], 0))
 		if n > 0:
 			out.append("%d %s" % [n, pair[1]])
+	if rec.has("extra_in") and rec["extra_in"] is Dictionary:
+		var ex_in: Dictionary = rec["extra_in"]
+		for ek: Variant in ex_in:
+			var en: int = int(ex_in[ek])
+			if en > 0:
+				out.append("%d %s" % [en, str(ek).replace("_", " ").capitalize()])
 	return ", ".join(out)
 
 

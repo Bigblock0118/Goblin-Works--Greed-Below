@@ -30,6 +30,7 @@ pub enum Command {
     Lock(Id),
     Power,
     Silk(Id),
+    Retrofit(Id),
     Undo,
     Redo,
     Blueprint {
@@ -40,6 +41,7 @@ pub enum Command {
         name: String,
         at: Vec3,
         yaw: i64,
+        mirror: bool,
     },
     /// Any change to the land: digging, filling, levelling or cutting a ramp.
     Dig(Tool),
@@ -294,10 +296,11 @@ impl World {
                 ensure(self.save.stock.unlocked, "Unlock the silk cable at the grove workbench first.")?;
                 self.edit(id, |part| part.silk = true)
             }
+            Command::Retrofit(id) => self.retrofit(id),
             Command::Undo => self.step_history(Way::Back),
             Command::Redo => self.step_history(Way::Forward),
             Command::Blueprint { name, ids } => self.save_blueprint(name, &ids),
-            Command::Stamp { name, at, yaw } => self.stamp(&name, at, yaw),
+            Command::Stamp { name, at, yaw, mirror } => self.stamp(&name, at, yaw, mirror),
             Command::Dig(tool) => self.dig(tool),
             Command::Harvest { web } => {
                 let new = (0..self.layout.webs).contains(&web) && self.save.webs.insert(web);
@@ -1185,7 +1188,7 @@ impl World {
         Ok(())
     }
 
-    fn stamp(&mut self, name: &str, at: Vec3, yaw: i64) -> Outcome {
+    fn stamp(&mut self, name: &str, at: Vec3, yaw: i64, mirror: bool) -> Outcome {
         let Some((_, parts)) = self.save.blueprints.iter().find(|(title, _)| title == name) else {
             return refuse("No blueprint saved yet (K).");
         };
@@ -1194,11 +1197,14 @@ impl World {
         let count = parts.len() as Id;
         let mut changes = Vec::new();
         for (i, part) in parts.iter().enumerate() {
-            let origin = at + turn * part.origin();
+            let local = part.origin();
+            let flipped = if mirror { crate::maths::vec3(-local.x, local.y, local.z) } else { local };
+            let origin = at + turn * flipped;
             let id_of = |position: Id| if position == 0 { 0 } else { first + position - 1 };
+            let new_yaw = if mirror { (yaw - part.yaw).rem_euclid(360) } else { (part.yaw + yaw).rem_euclid(360) };
             let copy = Part {
                 at: [origin.x.into(), origin.y.into(), origin.z.into()],
-                yaw: (part.yaw + yaw).rem_euclid(360),
+                yaw: new_yaw,
                 to: id_of(part.to),
                 from: id_of(part.from),
                 rods: part.rods.iter().map(|&at| id_of(at)).collect(),
@@ -1247,6 +1253,13 @@ impl World {
                 self.save.stock.slime += 1;
                 delta.d_slime = 1;
             }
+            5 => self.save.stock.clay += 1,
+            6 => self.save.stock.copper_ore += 1,
+            7 => self.save.stock.rock_oil += 1,
+            8 => self.save.stock.coal += 1,
+            9 => self.save.stock.limestone += 1,
+            10 => self.save.stock.raw_crystal += 1,
+            11 => self.save.stock.silver_ore += 1,
             _ => return refuse("Unknown scrap type."),
         }
         self.save.scraps.insert(scrap);
@@ -1297,6 +1310,11 @@ impl World {
         if self.save.stock.canvas < rec.canvas {
             missing.push(format!("{} canvas", rec.canvas - self.save.stock.canvas));
         }
+        for &(key, amt) in rec.extra_in {
+            if self.stock_mat(key) < amt {
+                missing.push(format!("{} {}", amt - self.stock_mat(key), key));
+            }
+        }
         if !missing.is_empty() {
             return refuse(format!("Need {}.", missing.join(", ")));
         }
@@ -1313,13 +1331,22 @@ impl World {
         self.save.stock.mechanisms += rec.out_mechanisms;
         self.save.stock.torches += rec.out_torches;
         self.save.stock.canvas += rec.out_canvas;
+        for &(key, amt) in rec.extra_in {
+            if key == "steel" {
+                self.save.stock.spent += amt;
+            }
+            self.add_stock_mat(key, -amt);
+        }
+        for &(key, amt) in rec.extra_out {
+            self.add_stock_mat(key, amt);
+        }
         let tier_after = if !rec.tool_key.is_empty() {
             self.set_tool_tier(rec.tool_key, rec.tool_tier);
             Some((rec.tool_key, rec.tool_tier))
         } else {
             None
         };
-        if iron_pulled == 0 {
+        if iron_pulled == 0 && rec.extra_in.is_empty() && rec.extra_out.is_empty() {
             self.push_delta(WorldDelta {
                 d_sticks: -rec.sticks,
                 d_flint: -rec.flint,
@@ -1339,6 +1366,109 @@ impl World {
             });
         }
         Ok(())
+    }
+
+    fn stock_mat(&self, key: &str) -> i64 {
+        let s = &self.save.stock;
+        match key {
+            "clay" => s.clay,
+            "brick" => s.brick,
+            "cut_stone" => s.cut_stone,
+            "copper_ore" => s.copper_ore,
+            "copper" => s.copper,
+            "rock_oil" => s.rock_oil,
+            "brass" => s.brass,
+            "coal" => s.coal,
+            "limestone" => s.limestone,
+            "steel" => s.steel,
+            "slag" => s.slag,
+            "silk" => s.silk,
+            "braided_cable" => s.braided_cable,
+            "raw_crystal" => s.raw_crystal,
+            "crystal" => s.crystal,
+            "silver_ore" => s.silver_ore,
+            "silver" => s.silver,
+            "charcoal" => s.charcoal,
+            _ => 0,
+        }
+    }
+
+    fn add_stock_mat(&mut self, key: &str, delta: i64) {
+        let s = &mut self.save.stock;
+        match key {
+            "clay" => s.clay += delta,
+            "brick" => s.brick += delta,
+            "cut_stone" => s.cut_stone += delta,
+            "copper_ore" => s.copper_ore += delta,
+            "copper" => s.copper += delta,
+            "rock_oil" => s.rock_oil += delta,
+            "brass" => s.brass += delta,
+            "coal" => s.coal += delta,
+            "limestone" => s.limestone += delta,
+            "steel" => s.steel += delta,
+            "slag" => s.slag += delta,
+            "silk" => s.silk += delta,
+            "braided_cable" => s.braided_cable += delta,
+            "raw_crystal" => s.raw_crystal += delta,
+            "crystal" => s.crystal += delta,
+            "silver_ore" => s.silver_ore += delta,
+            "silver" => s.silver += delta,
+            "charcoal" => s.charcoal += delta,
+            _ => {}
+        }
+    }
+
+    /// Four in-place retrofit ladders + rotating machine oil lubrication.
+    fn retrofit(&mut self, id: Id) -> Outcome {
+        let Some(part) = self.part(id).cloned() else { return refuse(AIM) };
+        let gated = self.save.stock.gated;
+        let next_tier = part.tier + 1;
+        let (max_tier, mat_key): (i64, &'static str) = match part.kind {
+            Kind::Beam | Kind::Deck | Kind::Stairs | Kind::Guardrail => {
+                (2, if part.tier == 0 { "fittings" } else { "steel" })
+            }
+            Kind::WaterPipe => {
+                (2, if part.tier == 0 { "slime" } else { "steel" })
+            }
+            Kind::Torch | Kind::PostLantern | Kind::WorkLamp => {
+                (2, if part.tier == 0 { "rock_oil" } else { "crystal" })
+            }
+            Kind::Winch | Kind::Pulley | Kind::SlatBelt => (1, "braided_cable"),
+            Kind::Crusher
+            | Kind::CamHammer
+            | Kind::CrushingRollers
+            | Kind::Sawmill
+            | Kind::TripHammer
+            | Kind::Miner => (1, "rock_oil"),
+            _ => return refuse("Nothing to retrofit on that part."),
+        };
+        ensure(part.tier < max_tier, "Already at maximum retrofit tier.")?;
+        if gated {
+            match mat_key {
+                "fittings" => {
+                    ensure(self.fittings_left() >= 1, "Need 1 iron fitting to retrofit.")?;
+                    self.save.stock.fittings -= 1;
+                }
+                "slime" => {
+                    ensure(self.save.stock.slime >= 1, "Need 1 marsh slime to caulk.")?;
+                    self.save.stock.slime -= 1;
+                }
+                k => {
+                    ensure(self.stock_mat(k) >= 1, &format!("Need 1 {k} to retrofit."))?;
+                    if k == "steel" {
+                        self.save.stock.spent += 1;
+                    }
+                    self.add_stock_mat(k, -1);
+                }
+            }
+        }
+        let make_silk = part.kind == Kind::Winch;
+        self.edit(id, |p| {
+            p.tier = next_tier;
+            if make_silk {
+                p.silk = true;
+            }
+        })
     }
 
     fn ring_bell(&mut self, bell_id: Id) -> Outcome {

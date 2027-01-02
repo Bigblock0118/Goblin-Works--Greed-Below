@@ -159,6 +159,8 @@ pub struct CraftRecipeSpec {
     pub out_canvas: i64,
     pub tool_key: &'static str,
     pub tool_tier: i64,
+    pub extra_in: &'static [(&'static str, i64)],
+    pub extra_out: &'static [(&'static str, i64)],
 }
 
 const BLANK_CRAFT: CraftRecipeSpec = CraftRecipeSpec {
@@ -181,6 +183,8 @@ const BLANK_CRAFT: CraftRecipeSpec = CraftRecipeSpec {
     out_canvas: 0,
     tool_key: "",
     tool_tier: 0,
+    extra_in: &[],
+    extra_out: &[],
 };
 
 pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
@@ -367,6 +371,112 @@ pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
         rope: 2,
         tool_key: "rag_chute",
         tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    // Acts 2–5 Material Refining & Dressing
+    CraftRecipeSpec {
+        id: "cut_stone",
+        title: "Cut-Stone Masonry Block",
+        category: "components",
+        station: "pocket",
+        flint: 2,
+        extra_out: &[("cut_stone", 1)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "furnace_brick",
+        title: "Furnace Bricks (x2)",
+        category: "components",
+        station: "workbench",
+        extra_in: &[("clay", 2), ("charcoal", 1)],
+        extra_out: &[("brick", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "smelt_copper",
+        title: "Copper Ingot",
+        category: "components",
+        station: "workbench",
+        extra_in: &[("copper_ore", 2), ("charcoal", 1)],
+        extra_out: &[("copper", 1)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "alloy_brass",
+        title: "Brass Alloy (x2)",
+        category: "components",
+        station: "workbench",
+        iron: 1,
+        extra_in: &[("copper", 1)],
+        extra_out: &[("brass", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "braided_cable",
+        title: "Braided Spider-Silk Cable",
+        category: "components",
+        station: "workbench",
+        extra_in: &[("silk", 2)],
+        extra_out: &[("braided_cable", 1)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "cut_runic_crystal",
+        title: "Cut Runic Crystal",
+        category: "components",
+        station: "anvil",
+        extra_in: &[("raw_crystal", 1)],
+        extra_out: &[("crystal", 1)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "smelt_silver",
+        title: "Silver Ingot",
+        category: "components",
+        station: "anvil",
+        extra_in: &[("silver_ore", 2), ("charcoal", 1)],
+        extra_out: &[("silver", 1)],
+        ..BLANK_CRAFT
+    },
+    // Act 3 Steel Hand Tools (Anvil)
+    CraftRecipeSpec {
+        id: "steel_pick",
+        title: "Forged Steel Pickaxe",
+        station: "anvil",
+        timber: 1,
+        tool_key: "pick",
+        tool_tier: 3,
+        extra_in: &[("steel", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "steel_axe",
+        title: "Forged Steel Felling Axe",
+        station: "anvil",
+        timber: 1,
+        tool_key: "axe",
+        tool_tier: 3,
+        extra_in: &[("steel", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "steel_shovel",
+        title: "Forged Steel Shovel Set",
+        station: "anvil",
+        timber: 1,
+        tool_key: "shovel",
+        tool_tier: 3,
+        extra_in: &[("steel", 2)],
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "steel_wrench",
+        title: "Forged Steel Builder's Wrench",
+        station: "anvil",
+        timber: 1,
+        tool_key: "wrench",
+        tool_tier: 3,
+        extra_in: &[("steel", 2)],
         ..BLANK_CRAFT
     },
 ];

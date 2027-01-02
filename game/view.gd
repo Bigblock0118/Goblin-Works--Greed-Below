@@ -1314,9 +1314,20 @@ func _physics_process(_delta: float) -> void:
 			label.modulate = state_info[1]
 			var wrench_out: bool = builder == null or bool(builder.build_mode)
 			var has_goggles: bool = int(world.stock().get("goggles_tier", 0)) >= 1 or (builder != null and str(builder._current_look.get("eyewear", "")) == "goggles")
+			var insp: bool = builder != null and bool(builder.get("inspector_mode"))
 			var urgent: bool = state_info[2]
-			label.visible = wrench_out or has_goggles or urgent or kind == "chest"
-			label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+			label.visible = insp or wrench_out or has_goggles or urgent or kind == "chest"
+			if insp:
+				var pw_i: Dictionary = world.power(id)
+				var rpm_s: String = (" %.0frpm" % float(pw_i.get("rpm", 0.0))) if not pw_i.is_empty() else ""
+				var psi_s: String = (" %dPSI" % int(world.state(id).get("out", 0))) if kind == "water_pipe" else ""
+				var noise_v: float = float(world.machine_noise(id)) if world.has_method("machine_noise") else 0.0
+				var noise_s: String = (" N:%.0f" % noise_v) if noise_v > 0.0 else ""
+				var tier_v: int = int(world.part(id).get("tier", 0))
+				var tier_s: String = (" T%d" % tier_v) if tier_v > 0 else ""
+				label.text = "%s [%s]%s%s%s%s %s" % [state_info[0], canon, tier_s, rpm_s, psi_s, noise_s, World.title(kind)]
+			else:
+				label.text = "%s [%s] %s" % [state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
 			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D

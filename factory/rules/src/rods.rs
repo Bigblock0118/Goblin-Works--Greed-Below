@@ -48,12 +48,32 @@ impl World {
             changes.push((*trip, State { goal, ..self.state_at(*trip).clone() }));
         }
         let mut hinges: Vec<(usize, bool)> = Vec::new();
+        // Wireless Act 5 RunicRelay channels: any pulled relay on channel C triggers all on C.
+        let mut runic_on = [false; 9];
+        for (at, machine) in self.save.machines.iter().enumerate() {
+            if machine.part.kind == Kind::RunicRelay {
+                let any_in = machine
+                    .part
+                    .rods
+                    .iter()
+                    .filter_map(|&id| self.find(id))
+                    .any(|rod| self.rod_pulled(rod, at));
+                let ch = (machine.part.set.round() as usize).clamp(1, 8);
+                if any_in {
+                    runic_on[ch] = true;
+                }
+            }
+        }
         for (at, machine) in self.save.machines.iter().enumerate() {
             let (part, state) = (&machine.part, &machine.state);
             let pulled =
                 || part.rods.iter().filter_map(|&id| self.find(id)).map(|rod| self.rod_pulled(rod, at));
             let any = || pulled().any(|pulled| pulled);
             match part.kind {
+                Kind::RunicRelay => {
+                    let ch = (part.set.round() as usize).clamp(1, 8);
+                    changes.push((at, State { goal: i64::from(runic_on[ch]), ..state.clone() }));
+                }
                 Kind::Governor => {
                     let goal = i64::from(self.spin_at(at).abs() >= part.set - 0.001);
                     changes.push((at, State { goal, ..state.clone() }));

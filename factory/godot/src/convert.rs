@@ -130,6 +130,18 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("limestone", stock.limestone);
     dict.set("steel", stock.steel);
     dict.set("slag", stock.slag);
+    dict.set("clay", stock.clay);
+    dict.set("brick", stock.brick);
+    dict.set("cut_stone", stock.cut_stone);
+    dict.set("copper_ore", stock.copper_ore);
+    dict.set("copper", stock.copper);
+    dict.set("rock_oil", stock.rock_oil);
+    dict.set("brass", stock.brass);
+    dict.set("braided_cable", stock.braided_cable);
+    dict.set("raw_crystal", stock.raw_crystal);
+    dict.set("crystal", stock.crystal);
+    dict.set("silver_ore", stock.silver_ore);
+    dict.set("silver", stock.silver);
     dict.set("pick_tier", stock.pick_tier);
     dict.set("axe_tier", stock.axe_tier);
     dict.set("shovel_tier", stock.shovel_tier);
@@ -370,6 +382,18 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         limestone: get_whole(dict, "limestone").unwrap_or(0),
         steel: get_whole(dict, "steel").unwrap_or(0),
         slag: get_whole(dict, "slag").unwrap_or(0),
+        clay: get_whole(dict, "clay").unwrap_or(0),
+        brick: get_whole(dict, "brick").unwrap_or(0),
+        cut_stone: get_whole(dict, "cut_stone").unwrap_or(0),
+        copper_ore: get_whole(dict, "copper_ore").unwrap_or(0),
+        copper: get_whole(dict, "copper").unwrap_or(0),
+        rock_oil: get_whole(dict, "rock_oil").unwrap_or(0),
+        brass: get_whole(dict, "brass").unwrap_or(0),
+        braided_cable: get_whole(dict, "braided_cable").unwrap_or(0),
+        raw_crystal: get_whole(dict, "raw_crystal").unwrap_or(0),
+        crystal: get_whole(dict, "crystal").unwrap_or(0),
+        silver_ore: get_whole(dict, "silver_ore").unwrap_or(0),
+        silver: get_whole(dict, "silver").unwrap_or(0),
         pick_tier: get_whole(dict, "pick_tier").unwrap_or(0),
         axe_tier: get_whole(dict, "axe_tier").unwrap_or(0),
         shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),
@@ -538,12 +562,16 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         "lock" => Command::Lock(id()?),
         "power" => Command::Power,
         "silk" => Command::Silk(id()?),
+        "retrofit" => Command::Retrofit(id()?),
         "undo" => Command::Undo,
         "redo" => Command::Redo,
         "blueprint" => Command::Blueprint { name: word("name")?, ids: ids()? },
-        "stamp" => {
-            Command::Stamp { name: word("name")?, at: from_vector(get(c, "p")?), yaw: get_whole(c, "yaw")? }
-        }
+        "stamp" => Command::Stamp {
+            name: word("name")?,
+            at: from_vector(get(c, "p")?),
+            yaw: get_whole(c, "yaw")?,
+            mirror: get(c, "mirror").unwrap_or(false),
+        },
         "dig" => Command::Dig(Tool::Carve { at: place("p")?, radius: size()? }),
         "fill" => Command::Dig(Tool::Fill { at: place("p")?, radius: size()? }),
         "level" => Command::Dig(Tool::Flatten { at: place("p")?, radius: size()? }),

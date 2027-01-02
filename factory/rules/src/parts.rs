@@ -123,6 +123,7 @@ pub enum Kind {
     CrushingRollers,
     Bellows,
     BlastFurnace,
+    RunicRelay,
 }
 use Kind::*;
 
@@ -143,12 +144,13 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 49] = [
+    pub const ALL: [Kind; 50] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
         Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
         Ladder, Stairs, Guardrail, SlimePad, CampBell, SoupCauldron,
         Windmill, Pump, WaterPipe, SteamEngine, CamHammer, CrushingRollers, Bellows, BlastFurnace,
+        RunicRelay,
     ];
 
     pub fn name(self) -> &'static str {
@@ -202,6 +204,7 @@ impl Kind {
             CrushingRollers => "crushing_rollers",
             Bellows => "bellows",
             BlastFurnace => "blast_furnace",
+            RunicRelay => "runic_relay",
         }
     }
 
@@ -239,6 +242,7 @@ impl Kind {
             CrushingRollers => "twin crushing rollers",
             Bellows => "mechanical bellows",
             BlastFurnace => "blast furnace",
+            RunicRelay => "runic relay",
             _ => self.name(),
         }
     }
@@ -295,6 +299,7 @@ impl Kind {
             CrushingRollers => vec3(1.3, 1.1, 1.2),
             Bellows => vec3(1.1, 0.95, 0.9),
             BlastFurnace => vec3(1.5, 1.9, 1.5),
+            RunicRelay => vec3(0.6, 0.9, 0.6),
         }
     }
 
@@ -330,7 +335,7 @@ impl Kind {
             Ladder => (len / 2.5).ceil() as i64,
             Stairs => 2,
             SlimePad => 1,
-            CampBell | SoupCauldron | Pump | Bellows => 2,
+            CampBell | SoupCauldron | Pump | Bellows | RunicRelay => 2,
             WaterPipe => (len / 2.0).ceil() as i64,
             CrushingRollers => 3,
             Windmill | SteamEngine | CamHammer | BlastFurnace => 4,
@@ -403,6 +408,9 @@ impl Kind {
             BlastFurnace => {
                 PartCost { timber: 2, flint: 8, fittings: 3, mechanisms: 1, ..PartCost::default() }
             }
+            RunicRelay => {
+                PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
+            }
         }
     }
 
@@ -417,7 +425,7 @@ impl Kind {
             Gear | Bevel | Shaft | Joint | TripHammer | CamHammer | CrushingRollers | Bellows
             | BlastFurnace => 3,
             Miner => 4,
-            Lever | Trip | Governor | Linkage | Timer => 5,
+            Lever | Trip | Governor | Linkage | Timer | RunicRelay => 5,
         }
     }
 
@@ -431,6 +439,7 @@ impl Kind {
             Governor => (1.0, 0.25, 8.0, 0.25),
             Linkage => (ANY, ANY, FLIP, 1.0),
             Timer => (3.0, 1.0, 60.0, 1.0),
+            RunicRelay => (1.0, 1.0, 8.0, 1.0),
             _ => return None,
         };
         Some(Setting { default, min, max, step })
@@ -595,12 +604,12 @@ impl Kind {
 
     /// These can pull a rod.
     pub fn pulls(self) -> bool {
-        matches!(self, Lever | Trip | Governor | Linkage | Timer | Bin | Hopper | Chest)
+        matches!(self, Lever | Trip | Governor | Linkage | Timer | RunicRelay | Bin | Hopper | Chest)
     }
 
     /// A rod can work these.
     pub fn is_pulled(self) -> bool {
-        matches!(self, Linkage | Timer | Clutch | Winch | Ram | Hinge)
+        matches!(self, Linkage | Timer | RunicRelay | Clutch | Winch | Ram | Hinge)
     }
 
     /// These can also move a hinge.

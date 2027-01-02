@@ -1,0 +1,16 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://art/textures/earth_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://art/textures/earth_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://art/textures/earth_orm.jpg" id="3"]
+
+[resource]
+resource_name = "marsh_slime"
+albedo_color = Color(0.42, 0.64, 0.34, 1)
+albedo_texture = ExtResource("1")
+orm_texture = ExtResource("3")
+normal_enabled = true
+normal_texture = ExtResource("2")
+roughness = 0.25
+uv1_scale = Vector3(0.85, 0.85, 1)
+texture_filter = 5

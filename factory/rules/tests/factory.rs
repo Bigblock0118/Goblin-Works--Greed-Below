@@ -697,3 +697,54 @@ fn phase3_power_expansion_leaky_pipes_and_modular_processors() {
     assert_eq!(mw.save().stock.slag, 1);
     assert_eq!(mw.iron_total(), ORE);
 }
+
+#[test]
+fn phase4_materials_retrofits_runic_relay_and_blueprint_mirror() {
+    let mut w = quarry();
+    // Gather Acts 2-5 resources & refine through recipes.
+    w.execute(Command::Gather { scrap: 0, kind: 5, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    w.execute(Command::Gather { scrap: 1, kind: 5, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    w.execute(Command::Craft { recipe: "furnace_brick".into(), near_workbench: true, near_anvil: false, at: None }).unwrap();
+    assert_eq!(w.save().stock.brick, 2);
+
+    w.execute(Command::Gather { scrap: 2, kind: 6, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    w.execute(Command::Gather { scrap: 3, kind: 6, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    w.execute(Command::Craft { recipe: "smelt_copper".into(), near_workbench: true, near_anvil: false, at: None }).unwrap();
+    assert_eq!(w.save().stock.copper, 1);
+
+    w.execute(Command::Gather { scrap: 4, kind: 10, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+    w.execute(Command::Craft { recipe: "cut_runic_crystal".into(), near_workbench: false, near_anvil: true, at: None }).unwrap();
+    assert_eq!(w.save().stock.crystal, 1);
+
+    // In-place Retrofit ladders (Structure 0->1->2, Pipes 0->1->2, Lighting 0->1->2).
+    let beam = place(&mut w, Kind::Beam, 0.0, 0.2, 0.0, 0);
+    w.execute(Command::Retrofit(beam)).unwrap();
+    w.execute(Command::Retrofit(beam)).unwrap();
+    assert_eq!(w.part(beam).unwrap().tier, 2);
+    let pipe = place(&mut w, Kind::WaterPipe, 4.0, 0.3, 0.0, 0);
+    w.execute(Command::Retrofit(pipe)).unwrap();
+    w.execute(Command::Retrofit(pipe)).unwrap();
+    assert_eq!(w.part(pipe).unwrap().tier, 2);
+    let lamp = place(&mut w, Kind::WorkLamp, 8.0, 0.5, 0.0, 0);
+    w.execute(Command::Retrofit(lamp)).unwrap();
+    w.execute(Command::Retrofit(lamp)).unwrap();
+    assert_eq!(w.part(lamp).unwrap().tier, 2);
+
+    // Act 5 RunicRelay wireless signal across > 20 m.
+    let lever = place(&mut w, Kind::Lever, -12.0, 0.35, 0.0, 0);
+    let tx = place(&mut w, Kind::RunicRelay, -10.0, 0.45, 0.0, 0);
+    let rx = place(&mut w, Kind::RunicRelay, 15.0, 0.45, 0.0, 0);
+    link(&mut w, lever, tx);
+    w.execute(Command::Toggle(lever)).unwrap();
+    run(&mut w, 1);
+    assert_eq!(w.save().machines[w.find(rx).unwrap()].state.goal, 1);
+
+    // Blueprint mirroring flips local X cleanly.
+    let b1 = place(&mut w, Kind::Beam, -6.0, 0.2, 6.0, 0);
+    let b2 = place(&mut w, Kind::Deck, -3.0, 0.2, 6.0, 0);
+    w.execute(Command::Blueprint { name: "pair".into(), ids: vec![b1, b2] }).unwrap();
+    w.execute(Command::Stamp { name: "pair".into(), at: vec3(0.0, 0.2, 12.0), yaw: 0, mirror: true }).unwrap();
+    let mirrored_deck = w.save().machines.iter().rev().find(|m| m.part.kind == Kind::Deck).unwrap();
+    assert!((mirrored_deck.part.at[0] - (-3.0)).abs() < 0.01, "mirrored x={}", mirrored_deck.part.at[0]);
+    assert_eq!(w.iron_total(), ORE);
+}

@@ -150,6 +150,10 @@ impl GoblinFactory {
         }
         let mut craft_recipes = VarArray::new();
         for cr in factory_rules::recipes::CRAFT_RECIPES {
+            let mut extra_in = VarDictionary::new();
+            for &(key, amt) in cr.extra_in {
+                extra_in.set(key, amt);
+            }
             let item = vdict! {
                 "id" => cr.id,
                 "title" => cr.title,
@@ -170,6 +174,7 @@ impl GoblinFactory {
                 "out_canvas" => cr.out_canvas,
                 "tool_key" => cr.tool_key,
                 "tool_tier" => cr.tool_tier,
+                "extra_in" => &extra_in,
             };
             craft_recipes.push(&item.to_variant());
         }

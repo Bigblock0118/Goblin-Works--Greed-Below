@@ -58,6 +58,7 @@ const PARTS := {
 	"crushing_rollers": ["Twin Crushing Rollers", "Fast (20-60 rpm) smooth, quiet continuous ore crusher for deep shafts."],
 	"bellows": ["Mechanical Bellows", "Connect (L) to a furnace for 2x iron smelt speed and Act 3 Steel smelting."],
 	"blast_furnace": ["Blast Furnace", "2x faster iron with Bellows. Press T when empty to toggle Act 3 Steel mode."],
+	"runic_relay": ["Runic Relay", "Wireless Act 5 rod transmitter/receiver on channel 1-8 ([ and ] to set channel)."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
@@ -65,7 +66,7 @@ const CATEGORIES := [
 	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer", "camp_bell", "soup_cauldron"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
 	["Power & Gears", ["wheel", "windmill", "pump", "water_pipe", "steam_engine", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
-	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
+	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer", "runic_relay"]],
 	["Quarry & Logistics", ["miner", "crusher", "cam_hammer", "crushing_rollers", "smelter", "bellows", "blast_furnace", "hopper", "chute", "slat_belt"]],
 ]
 ## Stock id, name, and where it comes from or what it is for.

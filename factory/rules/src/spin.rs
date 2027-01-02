@@ -492,13 +492,14 @@ impl World {
 
     pub(crate) fn out_of_range(&self, at: usize) -> Option<Status> {
         let Needs { min, max, .. } = self.part_at(at).kind.needs()?;
+        let lubed_max = if self.part_at(at).tier >= 1 { max * 1.5 } else { max };
         let rpm = self.spin_at(at).abs() * WHEEL_RPM;
         if rpm == 0.0 {
             None
         } else if rpm < min - 0.01 {
             Some(Status::TooSlow { rpm, min })
         } else {
-            (rpm > max + 0.01).then_some(Status::TooFast { rpm, max })
+            (rpm > lubed_max + 0.01).then_some(Status::TooFast { rpm, max: lubed_max })
         }
     }
 

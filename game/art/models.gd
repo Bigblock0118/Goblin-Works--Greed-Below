@@ -26,7 +26,7 @@ static func goblin() -> Mesh:
 
 
 static func has(kind: String) -> bool:
-	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace"]
+	return ResourceLoader.exists(FILE % kind) or kind in ["beam", "deck", "hinge", "ram", "winch", "wheel", "miner", "crusher", "smelter", "chest", "bin", "pulley", "clutch", "sheave", "gear", "bevel", "shaft", "joint", "lever", "trip", "governor", "linkage", "timer", "torch", "post_lantern", "work_lamp", "hopper", "chute", "slat_belt", "tipper", "workbench", "kiln", "anvil", "sawmill", "trip_hammer", "ladder", "stairs", "guardrail", "slime_pad", "camp_bell", "soup_cauldron", "windmill", "pump", "water_pipe", "steam_engine", "cam_hammer", "crushing_rollers", "bellows", "blast_furnace", "runic_relay"]
 
 
 static func _imported(kind: String) -> Mesh:
@@ -94,6 +94,7 @@ static func _model(kind: String, size: Vector3, silk: bool) -> Mesh:
 		"crushing_rollers": _crushing_rollers(kit, size)
 		"bellows": _bellows(kit, size)
 		"blast_furnace": _blast_furnace(kit, size)
+		"runic_relay": _runic_relay(kit, size)
 		_:
 			push_error("No model for '%s'. Add one in res://art/models.gd." % kind)
 			kit.stone(Vector3.ZERO, size / 2, "missing")
@@ -949,6 +950,14 @@ static func _blast_furnace(kit: Shapes, size: Vector3) -> void:
 		kit.hoop(Vector3(0.0, by, 0.0), Y, r, 0.06, 0.022, "iron_bar", 16)
 	kit.bar(Vector3(-0.18, -hy + 0.40, 0.56), Vector3(0.18, -hy + 0.40, 0.56), 0.10, 0.26, Y, "embers", 0.004)
 	kit.pipe(Vector3(0.0, -hy + 0.32, 0.54), Vector3(0.0, -hy + 0.24, 0.72), 0.07, "iron_plate", 10)
+
+
+static func _runic_relay(kit: Shapes, size: Vector3) -> void:
+	var hy: float = size.y * 0.5
+	kit.bar(Vector3(-0.24, -hy + 0.08, 0.0), Vector3(0.24, -hy + 0.08, 0.0), 0.48, 0.16, Y, "cut_stone", 0.008)
+	kit.turned(Vector3(0.0, -hy + 0.16, 0.0), Y, [Vector2(0.0, 0.12), Vector2(0.32, 0.09), Vector2(0.46, 0.13)], "rune_stone", 8, 0.004)
+	kit.turned(Vector3(0.0, 0.06, 0.0), Y, [Vector2(0.0, 0.06), Vector2(0.16, 0.14), Vector2(0.34, 0.02)], "crystal_raw", 6, 0.005)
+	kit.hoop(Vector3(0.0, 0.06, 0.0), Y, 0.18, 0.04, 0.018, "brass", 14)
 
 
 static func _bench(kit: Shapes, size: Vector3) -> void:
