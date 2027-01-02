@@ -55,6 +55,19 @@ func _run() -> void:
 	check(game.creatures.den.beasts.size() >= 3, "the creatures came")
 	check(saves.map(func(path: String) -> String: return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "") == before, "the player's saves and settings are left alone")
 	check(Benchmark.text_of(report).contains("Weakest place"), "the report names the weakest place")
+	await process_frame  # The report is sent from inside the benchmark, which this frees.
+	root.remove_child(game)
+	game.queue_free()
+	await process_frame
+	var second: Node3D = load("res://main.tscn").instantiate()
+	root.add_child(second)
+	var album := Benchmark.new()
+	album.game = second
+	album.pictures_only = true
+	album.settle = 0.1
+	second.add_child(album)
+	var pictures: Dictionary = await album.finished
+	check(pictures.results.is_empty() and album.views().size() == Benchmark.PLACES.size() + Benchmark.CLOSE_UPS.size(), "the picture run visits every place and close-up and times nothing")
 	check(script_errors.count == 0, "no script errors (%d)" % script_errors.count)
 	print("RESULT: %s" % ("PASS" if failures == 0 else "FAIL"))
 	quit(0 if failures == 0 else 1)

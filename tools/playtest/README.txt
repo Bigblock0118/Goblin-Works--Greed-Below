@@ -3,6 +3,7 @@ Goblinworks - Greed Below: playtest copy
 
 Play:      double-click Goblinworks.exe
 Benchmark: double-click "Run benchmark.bat"
+Pictures:  double-click "Take pictures.bat" (about a minute, no timing)
 
 Keep both files from the zip together: unzip the whole folder first.
 If Windows says it protected your PC, choose "More info", then "Run anyway".
@@ -13,7 +14,8 @@ The benchmark
 It takes about four minutes. It runs full screen, visits the heavy places by itself and
 measures every frame. Leave the mouse and keyboard alone, and close other games and
 recording tools first. Esc stops it. At the end it shows a table, and saves it in the
-"benchmark-results" folder beside the game. Send back the newest .txt file.
+"benchmark-results" folder beside the game, with a picture of each place in a "pictures"
+folder there. Send back the newest .txt file, and the pictures if something looks wrong.
 
 It plays in a sandbox and saves nothing of yours.
 
