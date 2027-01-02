@@ -19,3 +19,9 @@ static func run_all(suite: SceneTree) -> void:
 		suite.check(kit >= 0 and kit < Guide.KITS.size(), "there is a name for the kit of the " + kind)
 	for id: String in Guide.COSTS:
 		suite.check(Guide.SOURCES.has(id), "there is somewhere to get " + id)
+	for recipe: Dictionary in GoblinFactory.catalog().craft_recipes:
+		var used: Array = (recipe.extra_in as Dictionary).keys()
+		if int(recipe.canvas) > 0:
+			used.append("canvas")
+		for id: String in used:
+			suite.check(Guide.SOURCES.has(id), "there is somewhere to get " + id)

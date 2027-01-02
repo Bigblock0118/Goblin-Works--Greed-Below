@@ -13,6 +13,18 @@ const SOURCES := {
 	"iron": ["Iron ingots", "smelt ore, then collect the ingots from a chest"],
 	"fittings": ["Iron fittings", "forge 3 from 1 ingot at a Field Workbench"],
 	"mechanisms": ["Iron mechanisms", "forge 1 from 1 ingot and 1 timber at a Blacksmith Anvil"],
+	"canvas": ["Canvas", "craft it from fiber in the crafting menu"],
+	"charcoal": ["Charcoal", "bake timber in a Charcoal Kiln"],
+	"coal": ["Coal", "pick it up in the mountain"],
+	"clay": ["Clay", "pick it up in the marsh"],
+	"slime": ["Marsh slime", "pick it up in the marsh"],
+	"copper_ore": ["Copper ore", "pick it up in the marsh"],
+	"copper": ["Copper", "smelt copper ore with charcoal"],
+	"brass": ["Brass", "make it from copper"],
+	"silk": ["Silk", "gather it from webs in the grove with E"],
+	"steel": ["Steel", "smelt it in a Blast Furnace with Bellows"],
+	"raw_crystal": ["Raw crystal", "pick it up in the old workshop"],
+	"silver_ore": ["Silver ore", "pick it up in the old workshop"],
 }
 ## What a part can cost, in the order it is listed.
 const COSTS := ["timber", "flint", "rope", "fittings", "mechanisms"]
@@ -29,10 +41,10 @@ static func cost_text(cost: Dictionary, have: Dictionary) -> String:
 	return ", ".join(out)
 
 
-## One line for each material that is short, saying where to get it.
-static func shortfalls(cost: Dictionary, have: Dictionary) -> Array[String]:
+## One line for each material that is short, saying where to get it. A recipe passes its own `ids`.
+static func shortfalls(cost: Dictionary, have: Dictionary, ids: Array = COSTS) -> Array[String]:
 	var out: Array[String] = []
-	for id: String in COSTS:
+	for id: String in ids:
 		var need := int(cost.get(id, 0))
 		if need > int(have.get(id, 0)):
 			out.append("%s %d of %d: %s." % [SOURCES[id][0], maxi(0, int(have.get(id, 0))), need, SOURCES[id][1]])
