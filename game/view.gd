@@ -469,10 +469,9 @@ func _place_props(site_name: String) -> void:
 			_incident_labels.append(lbl)
 		_scenery.add_child(holder)
 	if site_name == "yard":
-		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
+		# Interactive Camp Workbench, and the exposed ore vein (in open basin!). The quarry is a walk away, by the east gate.
 		_add_interactive_bench(o + Geo.BENCHES.yard, -90.0)
 		_add_camp_ore(o + Vector3(19.6, 0.0, -9.5))
-		_add_travel_arch(o + Vector3(16.3, 0.0, -15.6), 0.0, "travel:quarry", "TO THE QUARRY")
 		# Timber mine-shaft frames inside the collapsed chamber.
 		for z: float in [14.2, 16.5, 18.8]:
 			for x: float in [14.2, 18.4]:
@@ -491,7 +490,6 @@ func _place_props(site_name: String) -> void:
 	_mark_seams(site_name)
 	if site_name == "quarry":
 		_add_interactive_bench(o + Geo.BENCHES.quarry, 90.0)
-		_add_travel_arch(o + Vector3(-16.2, 0.3, 19.2), 180.0, "travel:yard", "TO RUINED CAMP")
 		_add_mishap_log(o + Vector3(-7.4, 12.0, -11.6), 15.0, 1, "CREW #3 MISHAP LOG #2")
 		_build_quarry_water(o)
 		_place_conifers(o)
@@ -650,40 +648,6 @@ func _add_camp_ore(at: Vector3) -> void:
 		ore.scale = Vector3.ONE * 1.65
 		ore.rotation_degrees.y = off.x * 110.0
 		body.add_child(ore)
-	_scenery.add_child(body)
-
-
-func _add_travel_arch(at: Vector3, yaw_deg: float, tag: String, title_text: String) -> void:
-	var body := StaticBody3D.new()
-	body.set_meta("tag", tag)
-	body.position = at
-	body.rotation_degrees.y = yaw_deg
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.8, 3.0, 0.8)
-	shape.shape = box
-	shape.position.y = 1.5
-	body.add_child(shape)
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = Models.prop("travel_arch")
-	body.add_child(mesh)
-	var lbl := Label3D.new()
-	lbl.text = title_text
-	lbl.font = Art.ui_font()
-	lbl.position = Vector3(0, 3.16, 0.13)
-	lbl.pixel_size = 0.0044
-	lbl.modulate = Color(0.95, 0.87, 0.66)
-	lbl.outline_modulate = Color(0.14, 0.09, 0.04)
-	lbl.outline_size = 8
-	body.add_child(lbl)
-	var light := OmniLight3D.new()
-	light.position = Vector3(0.0, 2.2, 0.0)
-	light.light_color = Color(1.0, 0.76, 0.42)
-	light.light_energy = 1.4
-	light.omni_range = 7.5
-	light.set_meta("base_energy", 1.4)
-	body.add_child(light)
-	_lantern_lights.append(light)
 	_scenery.add_child(body)
 
 

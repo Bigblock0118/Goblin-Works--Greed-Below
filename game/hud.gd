@@ -98,7 +98,7 @@ const CONTROLS := [
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
-		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
+		["F1, F2, F3", "Travel to yard, quarry, grove (free-build)"], ["F4", "Restart the quarry test (free-build)"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
 ]
 
@@ -412,10 +412,11 @@ func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int
 	var crushed := int(report.get("crushed", 0))
 	var in_flight := int(report.get("in_flight", 0))
 	var bottleneck := str(report.get("bottleneck", ""))
+	var next := str(report.get("next", ""))
 	var extra := "\nCrushed: %d   •   In-flight iron: %d" % [crushed, in_flight]
 	if bottleneck != "":
 		extra += "\nLimiter: " + bottleneck
-	_quarry_stats.text = "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
+	_quarry_stats.text = ("Next: %s\n" % next if next != "" else "") + "Rate: %.1f / min   •   Time: %d:%02d\nOre in ground: %d   •   Charcoal: %d%s" % [rate, secs / 60, secs % 60, ore_left, charcoal, extra]
 
 
 ## `left` is what the parts that stand have not used up. A campaign only lists what the player has had.
@@ -439,7 +440,7 @@ func show_stock(stock: Dictionary, timber: int, left := {}) -> void:
 				"timber": label.text = str(timber)
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(left.get(id, stock[id]))
-	_power.get_parent().visible = not gated or bool(stock.get("unlocked", true))
+	_power.get_parent().visible = not gated or not stock.power  # Early on, only news if they stand still.
 	_power.text = "Wheels turning" if stock.power else "WHEELS STOPPED (P)"
 	_power.add_theme_color_override("font_color", TEXT if stock.power else BAD)
 

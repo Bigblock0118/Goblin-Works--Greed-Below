@@ -15,6 +15,7 @@ static func run_all(suite: SceneTree) -> void:
 	await _no_floating_text(suite)
 	await _played_through(suite)
 	await _no_way_round(suite)
+	await _out_of_timber(suite)
 	await _saved_halfway(suite)
 	await _with_a_friend(suite)
 	for path: String in [SAVE, SAVE + ".bak", LOOK]:
@@ -170,11 +171,12 @@ static func _played_through(suite: SceneTree) -> void:
 		else:
 			await bot.pour(Vector3(16.3, -2.5, 1.8))
 			shovelled += 1
-	await _step(suite, game, "rope", "%d shovelfuls fill the ditch" % shovelled)
+	await _step(suite, game, "over", "%d shovelfuls fill the ditch" % shovelled)
 	await suite.frames(150)
 	await bot.walk(Vector3(16.3, 0, -1.4), 0.5)
 	suite.check(game.player.position.z < -0.5 and game.player.position.y > -0.5, "the gate opens and the filling carries a goblin over")
 
+	await _step(suite, game, "rope", "the ditch counts once the player is across")
 	await bot.craft("hemp_rope")
 	await _step(suite, game, "mallet", "rope, then a mallet")
 	await bot.craft("wooden_mallet")
@@ -198,6 +200,7 @@ static func _played_through(suite: SceneTree) -> void:
 	await _step(suite, game, "kiln", "two lumps of ore, then the kiln")
 	await bot.walk(Vector3(18.5, 0, -9.6), 0.4)
 	await bot.build("kiln", Vector3(17.0, 0, -8.0))
+	suite.check(["kiln", "crusher", "smelter"].all(func(kind: String) -> bool: return kind in b.hud.slots), "the camp's machines are on the build bar")
 	await _step(suite, game, "charcoal", "a kiln, then charcoal")
 	await bot.use("kiln", KEY_E)
 	for i in 30:
@@ -255,6 +258,9 @@ static func _played_through(suite: SceneTree) -> void:
 	game.player.position = Geo.SPAWNS[Geo.SITES.find("quarry")]
 	await suite.frames(5)
 	suite.check(not t.active() and not b.hud._sheet_box.visible and b.message.contains("20 iron"), "the quarry ends the tutorial and hands over its order")
+	await suite.frames(40)
+	suite.check(b.quarry_goals.next() == "Drive a machine with the waterfall", "which starts with a smaller goal")
+	suite.check(game.view._scenery.get_children().all(func(n: Node) -> bool: return not str(n.get_meta("tag", "")).begins_with("travel:")), "and no arch to skip the road")
 	await _close(suite, game)
 
 
@@ -318,6 +324,20 @@ static func _no_way_round(suite: SceneTree) -> void:
 	game.world.save_path = SAVE
 	await suite.frames(3)
 	suite.check(not t.active() and t.gate_open("gap") and not refused.call({"c": "dig", "p": Vector3(2.0, 0.0, 2.0), "size": 0.75}), "free building has no tutorial, gates or limits")
+	await _close(suite, game)
+
+
+## Spending timber on the wrong things leaves a way on.
+static func _out_of_timber(suite: SceneTree) -> void:
+	var game: Node3D = await _game(suite)
+	var t: Tutorial = game.builder.tutorial
+	for sid in range(33, 39):
+		game.world.execute({"c": "gather", "scrap": sid, "kind": 1, "p": Vector3.ZERO})
+	t.at = Tutorial.STEPS.find_custom(func(step: Dictionary) -> bool: return step.id == "kiln")
+	game.player.position = Vector3(16.3, 0.1, -9.0)
+	await suite.frames(3)
+	var sheet := t.sheet()
+	suite.check(game.world.timber_left() == 0 and sheet.do.contains("Fell a tree") and sheet.toward.is_finite(), "with no timber left, the sheet leads to a tree")
 	await _close(suite, game)
 
 

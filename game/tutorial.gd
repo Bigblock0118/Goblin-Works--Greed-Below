@@ -13,41 +13,42 @@ const CAMP := 5  # The chapter that starts in the camp, where the limits end.
 ## id, chapter, what to do, and where the needle on the sheet points (from the yard's middle).
 ## "want" is what the crafting menu opens on. "line" is what a goblin says as the step starts.
 const STEPS := [
-	{"id": "gather", "ch": 1, "do": "Look at each pile and press E to take it: sticks, flint and reeds.", "line": ["grizzle", "tut_wake"]},
-	{"id": "pick", "ch": 1, "do": "Press C and craft the Crude Stone Pick.", "want": "crude_pick"},
-	{"id": "breakout", "ch": 1, "do": "Break through the rockfall. Look at it and hold the left mouse button.", "at": Vector3(16.3, 1.2, 11.5), "line": ["grizzle", "tut_grizzle_dig"]},
-	{"id": "hatchet", "ch": 2, "do": "A fallen oak blocks the way. Press C and craft the Crude Stone Hatchet.", "want": "crude_axe", "line": ["grizzle", "tut_oak"]},
-	{"id": "oak", "ch": 2, "do": "Chop the trunk apart. Look at a log and hold the left mouse button.", "at": Vector3(16.3, 0.6, 6.8)},
-	{"id": "gather2", "ch": 3, "do": "Take the three piles beside Splinter.", "line": ["splinter", "tut_ditch"]},
-	{"id": "spade", "ch": 3, "do": "Press C and craft the Wooden Spade.", "want": "wooden_spade"},
-	{"id": "ditch", "ch": 3, "do": "Fill a way across the ditch. Left click digs earth from the mound, right click drops it in the ditch.", "at": Vector3(16.3, -1.0, 2.1)},
-	{"id": "rope", "ch": 4, "do": "Press C and twist some Hemp Rope from reeds.", "want": "hemp_rope", "line": ["splinter", "tut_cross"]},
-	{"id": "mallet", "ch": 4, "do": "Press C and craft the Wooden Mallet. It lets you build.", "want": "wooden_mallet"},
-	{"id": "bridge", "ch": 4, "do": "Bridge the gap. Press B, look at the stone edge, and left click to lay a deck.", "at": Vector3(16.3, 0.0, -4.0), "line": ["clank", "tut_bridge"]},
-	{"id": "cross", "ch": 4, "do": "The gate is open. Walk over your bridge into the camp.", "at": Vector3(16.3, 0.5, -8.0)},
-	{"id": "stores", "ch": 5, "do": "Take the flint and the reeds from the camp's stores.", "line": ["clank", "tut_iron"]},
-	{"id": "ore", "ch": 5, "do": "Mine two lumps of ore from the iron vein. Press B to put the mallet away first.", "at": Vector3(19.6, 0.7, -9.5)},
-	{"id": "kiln", "ch": 5, "do": "Press C and build a Charcoal Kiln. Left click sets it down.", "want": "kiln"},
-	{"id": "charcoal", "ch": 5, "do": "Press E on the kiln to load a timber, then wait for the charcoal.", "part": "kiln"},
-	{"id": "rope2", "ch": 5, "do": "A crusher needs rope. Press C and twist some more.", "want": "hemp_rope"},
-	{"id": "crusher", "ch": 5, "do": "Press C and build a Crusher.", "want": "crusher"},
-	{"id": "smelter", "ch": 5, "do": "Press C and build a Smelter right beside the crusher. A belt joins them.", "want": "smelter"},
-	{"id": "crank", "ch": 5, "do": "Press E on the crusher to load both lumps of ore, then hold T to crank it.", "part": "crusher"},
-	{"id": "ingot", "ch": 5, "do": "The smelter needs a moment. Press E on it when the ingot is ready.", "part": "smelter"},
-	{"id": "tree", "ch": 6, "do": "You need more timber. Fell a tree west of the camp and chop up its logs."},
-	{"id": "kit", "ch": 6, "do": "Press E at the Camp Workbench and unlock the Water & Wind Power Kit.", "want": "kit:1", "at": Vector3(19.6, 0.6, -12.8), "line": ["clank", "tut_machine"]},
-	{"id": "again", "ch": 6, "do": "Make one more ingot by hand. Two lumps of ore, one crusher, one sore arm.", "at": Vector3(19.6, 0.7, -9.5)},
-	{"id": "fittings", "ch": 6, "do": "Press E at the Camp Workbench and forge the ingot into Iron Fittings.", "want": "iron_fittings", "at": Vector3(19.6, 0.6, -12.8)},
-	{"id": "wheel", "ch": 6, "do": "Press B, then 6 for the waterwheel. Set it under the water that falls from the flume.", "at": Vector3(20.4, 1.0, -16.0)},
-	{"id": "belt", "ch": 6, "do": "Press L on the crusher, then L on the waterwheel, to run a belt between them.", "part": "crusher"},
-	{"id": "watch", "ch": 6, "do": "Load ore into the crusher again. This time keep your hands in your pockets.", "part": "crusher"},
-	{"id": "road", "ch": 7, "do": "Leave by the camp's east gate and follow the road to the quarry.", "at": Vector3(22.0, 1.0, -7.0)},
+	{"id": "gather", "ch": 1, "name": "Gather scraps", "do": "Look at each pile and press E to take it: sticks, flint and reeds.", "line": ["grizzle", "tut_wake"]},
+	{"id": "pick", "ch": 1, "name": "Craft a pickaxe", "do": "Press C and craft the Crude Stone Pick.", "want": "crude_pick"},
+	{"id": "breakout", "ch": 1, "name": "Break out", "do": "Break through the rockfall. Look at it and hold the left mouse button.", "at": Vector3(16.3, 1.2, 11.5), "line": ["grizzle", "tut_grizzle_dig"]},
+	{"id": "hatchet", "ch": 2, "name": "Craft a hatchet", "do": "A fallen oak blocks the way. Press C and craft the Crude Stone Hatchet.", "want": "crude_axe", "line": ["grizzle", "tut_oak"]},
+	{"id": "oak", "ch": 2, "name": "Clear the oak", "do": "Chop the trunk apart. Look at a log and hold the left mouse button.", "at": Vector3(16.3, 0.6, 6.8)},
+	{"id": "gather2", "ch": 3, "name": "Gather scraps", "do": "Take the three piles beside Splinter.", "line": ["splinter", "tut_ditch"]},
+	{"id": "spade", "ch": 3, "name": "Craft a spade", "do": "Press C and craft the Wooden Spade.", "want": "wooden_spade"},
+	{"id": "ditch", "ch": 3, "name": "Fill the ditch", "do": "Fill a way across the ditch. Left click digs earth from the mound, right click drops it in the ditch.", "at": Vector3(16.3, -1.0, 2.1)},
+	{"id": "over", "ch": 3, "name": "Walk across", "do": "The gate is open. Walk across to Clank.", "at": Vector3(16.3, 0.5, -1.2)},
+	{"id": "rope", "ch": 4, "name": "Twist some rope", "do": "Press C and twist some Hemp Rope from reeds.", "want": "hemp_rope", "line": ["splinter", "tut_cross"]},
+	{"id": "mallet", "ch": 4, "name": "Craft a mallet", "do": "Press C and craft the Wooden Mallet. It lets you build.", "want": "wooden_mallet"},
+	{"id": "bridge", "ch": 4, "name": "Bridge the gap", "do": "Bridge the gap. Press B, look at the stone edge, and left click to lay a deck.", "at": Vector3(16.3, 0.0, -4.0), "line": ["clank", "tut_bridge"]},
+	{"id": "cross", "ch": 4, "name": "Walk into the camp", "do": "The gate is open. Walk over your bridge into the camp.", "at": Vector3(16.3, 0.5, -8.0)},
+	{"id": "stores", "ch": 5, "name": "Empty the stores", "do": "Take the flint and the reeds from the camp's stores.", "line": ["clank", "tut_iron"]},
+	{"id": "ore", "ch": 5, "name": "Mine ore", "do": "Mine two lumps of ore from the iron vein. Press B to put the mallet away first.", "at": Vector3(19.6, 0.7, -9.5)},
+	{"id": "kiln", "ch": 5, "name": "Build a kiln", "do": "Press C and build a Charcoal Kiln. Left click sets it down.", "want": "kiln"},
+	{"id": "charcoal", "ch": 5, "name": "Burn charcoal", "do": "Press E on the kiln to load a timber, then wait for the charcoal.", "part": "kiln"},
+	{"id": "rope2", "ch": 5, "name": "Twist some rope", "do": "A crusher needs rope. Press C and twist some more.", "want": "hemp_rope"},
+	{"id": "crusher", "ch": 5, "name": "Build a crusher", "do": "Press C and build a Crusher.", "want": "crusher"},
+	{"id": "smelter", "ch": 5, "name": "Build a smelter", "do": "Press C and build a Smelter right beside the crusher. A belt joins them.", "want": "smelter"},
+	{"id": "crank", "ch": 5, "name": "Crush the ore by hand", "do": "Press E on the crusher to load both lumps of ore, then hold T to crank it.", "part": "crusher"},
+	{"id": "ingot", "ch": 5, "name": "Collect the ingot", "do": "The smelter needs a moment. Press E on it when the ingot is ready.", "part": "smelter"},
+	{"id": "tree", "ch": 6, "name": "Fell a tree", "do": "You need more timber. Fell a tree west of the camp and chop up its logs."},
+	{"id": "kit", "ch": 6, "name": "Unlock water power", "do": "Press E at the Camp Workbench and unlock the Water & Wind Power Kit.", "want": "kit:1", "at": Vector3(19.6, 0.6, -12.8), "line": ["clank", "tut_machine"]},
+	{"id": "again", "ch": 6, "name": "Make another ingot", "do": "Make one more ingot by hand. Two lumps of ore, one crusher, one sore arm.", "at": Vector3(19.6, 0.7, -9.5)},
+	{"id": "fittings", "ch": 6, "name": "Forge iron fittings", "do": "Press E at the Camp Workbench and forge the ingot into Iron Fittings.", "want": "iron_fittings", "at": Vector3(19.6, 0.6, -12.8)},
+	{"id": "wheel", "ch": 6, "name": "Set a waterwheel", "do": "Press B, then 6 for the waterwheel. Set it under the water that falls from the flume.", "at": Vector3(20.4, 1.0, -16.0)},
+	{"id": "belt", "ch": 6, "name": "Join wheel and crusher", "do": "Press L on the crusher, then L on the waterwheel, to run a belt between them.", "part": "crusher"},
+	{"id": "watch", "ch": 6, "name": "Watch it crush", "do": "Load ore into the crusher again. This time keep your hands in your pockets.", "part": "crusher"},
+	{"id": "road", "ch": 7, "name": "Walk to the quarry", "do": "Leave by the camp's east gate and follow the road to the quarry.", "at": Vector3(22.0, 1.0, -7.0)},
 ]
 const TIMBER := {"kiln": 2, "crusher": 3, "smelter": 2, "wheel": 4}  # What each costs.
 const PILES := {"gather": [[0, 1, 2, 3], [4, 5, 6, 7, 8], [9, 10, 11]], "gather2": [[12, 13, 14, 15], [16, 17, 18, 19, 20], [21, 22, 23, 24, 25]],
 	"stores": [[33, 34, 35, 36, 37, 38, 200, 201, 202, 203], [39, 40, 41, 42, 43]]}
 ## Once true, these stay true, so they carry a player past everything before them.
-const LANDMARKS := ["oak", "ditch", "cross", "kit", "watch", "road"]
+const LANDMARKS := ["oak", "cross", "kit", "watch", "road"]
 ## Where the quarry road leads, for the needle.
 const ROAD := [Vector3(35, 1, -7), Vector3(50, 1, -7), Vector3(70, 1, 45), Vector3(200, 1, 48)]
 ## Where the ditch has to be filled, and how high, for a goblin to walk over it.
@@ -171,6 +172,7 @@ func done(id: String) -> bool:
 		"oak": return w.tree_chopped(8)
 		"spade": return int(st.shovel_tier) >= 1
 		"ditch": return ditch_filled() == DITCH.size() and w.tree_chopped(8)
+		"over": return here.z < -0.2 or not in_yard
 		"rope": return w.components_left().rope >= 1
 		"rope2": return w.components_left().rope >= 1 or _has("crusher") != 0
 		"mallet": return int(st.mallet_tier) >= 1 or int(st.wrench_tier) >= 2
@@ -244,6 +246,11 @@ func _skips(id: String) -> bool:
 
 
 func _begin(step: Dictionary) -> void:
+	# What the camp needs goes on the build bar, in place of parts that come later.
+	if step.id == "kiln":
+		for station: Array in [["kiln", 6], ["crusher", 7], ["smelter", 8]]:
+			if not station[0] in builder.hud.slots:
+				builder.hud.assign(station[0], station[1])
 	if step.id == "bridge":
 		builder.kind = "deck"
 		builder.length = 2.0
@@ -306,7 +313,8 @@ func refusal(command: Dictionary) -> String:
 func gate_open(which: String) -> bool:
 	if not active() or STEPS[at].ch >= CAMP:
 		return true
-	return STEPS[at].ch > 3 if which == "ditch" else at > STEPS.find_custom(func(step: Dictionary) -> bool: return step.id == "bridge")
+	var job := "ditch" if which == "ditch" else "bridge"
+	return at > STEPS.find_custom(func(step: Dictionary) -> bool: return step.id == job)
 
 
 ## What the crafting menu should open on: a recipe, a station or "kit:1".
@@ -314,12 +322,16 @@ func wanted() -> String:
 	return str(STEPS[at].get("want", "")) if active() else ""
 
 
-## The sheet at the top of the screen: {chapter, title, do, count, toward}. Empty when there is none.
+## The sheet at the top of the screen: {chapter, title, do, count, toward, steps, recipe}, or nothing.
+## "steps" are this part's jobs in order, each {text, done, now}.
 func sheet() -> Dictionary:
 	if not active():
 		return {}
 	var step: Dictionary = STEPS[at]
-	var out := {"chapter": "%d of %d" % [step.ch, CHAPTERS.size() - 1], "title": CHAPTERS[step.ch], "do": step.do, "count": _count(step.id), "toward": _toward(step)}
+	var out := {"chapter": "%d of %d" % [step.ch, CHAPTERS.size() - 1], "title": CHAPTERS[step.ch], "do": step.do, "count": _count(step.id), "toward": _toward(step), "recipe": wanted(), "steps": []}
+	for i in STEPS.size():
+		if STEPS[i].ch == step.ch:
+			out.steps.append({"text": STEPS[i].name, "done": i < at, "now": i == at})
 	if builder.build_mode and step.ch < CAMP and step.id == "bridge":
 		out.do = "Look at the stone edge across the gap. When the deck turns green, left click."
 	elif step.id in ["ore", "tree", "again"] and not builder.build_mode:

@@ -89,6 +89,7 @@ var tutorial_step: int:  # The tutorial's chapter, or -1 when it is over.
 		return tutorial.chapter()
 	set(value):
 		tutorial.go_to_chapter(value)
+var quarry_goals := QuarryGoals.new()
 var game_waits: Callable  # True while the goblin creator is open, so nobody talks over it.
 var kind := "deck"
 var yaw := 0
@@ -1131,12 +1132,6 @@ func aim_text() -> String:
 		elif aimed_tag == "motherlode_hoist":
 			lines.append("Grand Motherlode Hoist (Act 5)")
 			lines.append("E   Commission Hoist (2 Steel, 1 Crystal, 1 Silver)")
-		elif aimed_tag == "travel:quarry":
-			lines.append("Quarry Tunnel Cart")
-			lines.append("E   Travel to The Quarry")
-		elif aimed_tag == "travel:yard":
-			lines.append("Camp Return Cart")
-			lines.append("E   Travel to Ruined Camp")
 		elif aimed_tag.begins_with("log:"):
 			lines.append("Fallen Oak Log")
 			lines.append("Left-click with Axe to split for +4 Timber")
@@ -1343,7 +1338,7 @@ func _rod_lines(spec: Dictionary) -> Array[String]:
 func _glow_on_aimed() -> void:
 	var now: Node = null
 	if aimed_id == 0 and is_instance_valid(aimed_node):
-		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "mishap_log:", "brazier", "web:", "motherlode", "travel:"]:
+		for start: String in ["scrap:", "pickup:", "log:", "camp_ore", "camp_bench", "mishap_log:", "brazier", "web:", "motherlode"]:
 			if aimed_tag.begins_with(start):
 				now = aimed_node as Node
 	if now == _glowing:
@@ -1400,6 +1395,9 @@ func _physics_process(delta: float) -> void:
 		_quarry_running = true
 	if _quarry_running and delivered < 20 and bool(stock.get("power", false)):
 		_quarry_time += delta
+	if in_quarry:
+		quarry_goals.update(delta, world, delivered)
+		qrep["next"] = quarry_goals.next()
 	hud.show_quarry(in_quarry, delivered, int(stock.get("ore", 0)), int(stock.get("charcoal", 0)), _quarry_time, qrep)
 	tutorial.update(delta)
 	hud.show_tutorial(tutorial.sheet(), player)
@@ -1979,14 +1977,6 @@ func press(code: Key, ctrl := false) -> void:
 					open_workbench.call()
 			elif aimed_tag == "motherlode_hoist":
 				_do({"c": "deliver_motherlode"}, "GRAND MOTHERLODE HOIST COMMISSIONED! The valley belongs to the goblins!")
-			elif aimed_tag == "travel:quarry":
-				player.position = Geo.SPAWNS[1]
-				player.velocity = Vector3.ZERO
-				message = "Arrived at The Quarry."
-			elif aimed_tag == "travel:yard":
-				player.position = Vector3(16.3, 0.1, -13.8)
-				player.velocity = Vector3.ZERO
-				message = "Returned to the Ruined Camp."
 			elif aimed_tag.begins_with("web:"):
 				_do({"c": "harvest", "web": int(aimed_tag.get_slice(":", 1))}, "Silk gathered.")
 			elif aimed_tag == "bench":
