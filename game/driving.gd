@@ -71,7 +71,7 @@ func _ground_by(at: Vector3) -> Vector3:
 	body.transform.origin = at + Vector3.UP * 0.7
 	body.exclude = [game.player.get_rid()]
 	var space: PhysicsDirectSpaceState3D = game.player.get_world_3d().direct_space_state
-	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, 0xffffffff, [game.player.get_rid()])
+	var down := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 1.5, Solid.AIM, [game.player.get_rid()])
 	var hit := space.intersect_ray(down)
 	return Vector3.INF if hit.is_empty() or not space.intersect_shape(body, 1).is_empty() else hit.position + Vector3.UP * 0.02
 
