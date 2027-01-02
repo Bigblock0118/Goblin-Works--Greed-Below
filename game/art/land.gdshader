@@ -184,8 +184,8 @@ void fragment() {
 	float worn = k.r * smoothstep(0.84, 0.74, blotch);
 	k.r -= worn;
 	k.a += worn;
-	// On banks, sod and bare soil invade each other in tongues, so that no border runs straight.
-	float bank = smoothstep(0.93, 0.80, up.y) * smoothstep(0.12, 0.3, up.y);
+	// On banks, sod and bare soil invade each other in tongues, so that no border runs straight. Rock stays bare.
+	float bank = smoothstep(0.93, 0.80, up.y) * smoothstep(0.12, 0.3, up.y) * smoothstep(0.15, 0.02, max(k.g, kinds.g));
 	if (bank > 0.01) {
 		float run_by = spot.x + spot.z;
 		float tongue = texture(patches, vec2(run_by, spot.y * 1.4) / 11.0).g * 0.6 + texture(patches, vec2(run_by, spot.y * 1.2) / 3.7 + 0.4).b * 0.4;
