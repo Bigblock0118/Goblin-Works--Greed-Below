@@ -10,6 +10,7 @@ const Builder := preload("res://builder.gd")
 const Player := preload("res://player.gd")
 const Net := preload("res://net.gd")
 const GameSounds := preload("res://audio/game_sounds.gd")
+const MusicCues := preload("res://audio/music_cues.gd")
 const Voices := preload("res://audio/voices.gd")
 const SettingsManager := preload("res://menus/settings_manager.gd")
 const PauseMenu := preload("res://menus/pause_menu.gd")
@@ -23,12 +24,16 @@ var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
 var sounds := GameSounds.new()
+var music_cues := MusicCues.new()
 var voices := Voices.new()
 var settings_manager := SettingsManager.new()
 var pause_menu := PauseMenu.new()
 var main_menu := MainMenu.new()
 var workbench_menu := WorkbenchMenu.new()
 var time_of_day := 0.34  # 0.0 midnight, 0.25 dawn, 0.50 noon, 0.75 dusk.
+var days_without_incident := 0
+var _last_milestone := 0
+var _last_tod := 0.34
 var _time_sync_wait := 0.0
 var _menu_cam: Camera3D = null
 var _menu_active := false
@@ -53,6 +58,8 @@ func _ready() -> void:
 	sounds.world = world
 	sounds.player = player
 	add_child(sounds)
+	music_cues.name = "MusicCues"
+	add_child(music_cues)
 	view.world = world
 	view.player = player
 	view.builder = builder
@@ -64,6 +71,7 @@ func _ready() -> void:
 	builder.send = send
 	builder.send_ping = func(at: Vector3, label_text: String) -> void: net.send_ping(at, label_text)
 	builder.open_workbench = open_workbench
+	builder.open_crafting = open_crafting
 	add_child(builder)  # After the player, so it sees clicks before the mouse is recaptured.
 	voices.subtitle_changed.connect(builder.hud.show_subtitle)
 	add_child(voices)
@@ -108,7 +116,16 @@ func _ready() -> void:
 		var err: String = send.call({"c": "unlock_kit", "kit": kit_id})
 		if err == "":
 			sounds.play_named("placing_part")
+			music_cues.play_cue("milestone")
 		return err
+	workbench_menu.on_craft = func(recipe_id: String, has_bench: bool, has_anvil: bool) -> String:
+		var err: String = send.call({"c": "craft", "recipe": recipe_id, "workbench": has_bench, "anvil": has_anvil})
+		if err == "":
+			sounds.play_named("placing_part")
+			music_cues.play_cue("craft")
+		return err
+	workbench_menu.on_pick_station = func(station_kind: String) -> void:
+		builder.hold(station_kind)
 	workbench_menu.closed.connect(func() -> void: _pause_player(false))
 	add_child(workbench_menu)
 	main_menu.settings_manager = settings_manager
@@ -164,11 +181,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func open_workbench() -> void:
+	open_crafting("workbench")
+
+
+func open_crafting(mode := "pocket") -> void:
 	if workbench_menu.is_open():
+		workbench_menu.close()
 		return
+	var has_bench: bool = mode in ["workbench", "anvil"]
+	var has_anvil: bool = mode == "anvil"
+	for id: int in world.ids():
+		var pk: String = str(world.part(id).get("k", ""))
+		if pk in ["workbench", "anvil"] and world.pose(id).origin.distance_to(player.global_position) <= 6.5:
+			if pk == "workbench":
+				has_bench = true
+			elif pk == "anvil":
+				has_anvil = true
+				has_bench = true
 	workbench_menu.world = world
 	_pause_player(true)
-	workbench_menu.open()
+	workbench_menu.open_mode(mode, has_bench, has_anvil)
 
 
 func _ensure_menu_cam() -> Camera3D:
@@ -213,6 +245,7 @@ func _bind_world_session(w: World) -> void:
 		meta["yaw"] = player.rotation.y
 		meta["pitch"] = player.camera.rotation.x if player.camera != null else 0.0
 		meta["time_of_day"] = time_of_day
+		meta["days_without_incident"] = days_without_incident
 		return meta
 	w.apply_session = func(meta: Dictionary) -> void:
 		if meta.has("pos") and meta.pos is Array and (meta.pos as Array).size() == 3:
@@ -225,6 +258,10 @@ func _bind_world_session(w: World) -> void:
 			player.camera.rotation.x = float(meta.pitch)
 		if meta.has("time_of_day"):
 			time_of_day = clampf(float(meta.time_of_day), 0.0, 1.0)
+			_last_tod = time_of_day
+		if meta.has("days_without_incident"):
+			days_without_incident = maxi(0, int(meta.days_without_incident))
+			view.set_incident_days(days_without_incident)
 		builder.restore_session(meta, bool(w.stock().get("gated", false)))
 
 
@@ -280,18 +317,13 @@ func start_new_game() -> void:
 	_rebind_world(World.new())
 	world.save_path = "user://goblinworks.json"
 	world.execute({"c": "start_campaign"})
-	# Salvaged Camp starter smelting line (unlocked at kit 0).
-	world.execute({"c": "place", "k": "crusher", "p": Vector3(16.3, 0.5, -9.6)})
-	var crusher_id: int = world.last_id
-	world.execute({"c": "place", "k": "smelter", "p": Vector3(16.3, 0.5, -11.3)})
-	var smelter_id: int = world.last_id
-	world.execute({"c": "place", "k": "chest", "p": Vector3(16.3, 0.4, -13.0)})
-	var chest_id: int = world.last_id
-	world.execute({"c": "link", "from": crusher_id, "to": smelter_id})
-	world.execute({"c": "link", "from": smelter_id, "to": chest_id})
 	_last_iron = 0
 	_last_raw_ore = 0
+	_last_milestone = 0
+	days_without_incident = 0
+	view.set_incident_days(0)
 	time_of_day = 0.24
+	_last_tod = 0.24
 	player.position = Vector3(16.3, 0.1, 17.5)
 	player.velocity = Vector3.ZERO
 	_leave_menu_to_player()
@@ -322,8 +354,15 @@ func _apply_settings() -> void:
 	AudioServer.set_bus_mute(0, vol <= 0.001)
 	if vol > 0.001:
 		AudioServer.set_bus_volume_db(0, linear_to_db(vol))
+	sounds.set_volume("master", vol)
+	sounds.set_volume("effects", float(s.audio.get("effects_volume", 0.9)))
+	sounds.set_volume("machines", float(s.audio.get("machines_volume", 0.85)))
+	sounds.set_volume("voices", float(s.audio.get("voices_volume", 0.95)))
+	sounds.set_volume("music", float(s.audio.get("music_volume", 0.5)))
+	music_cues.set_volume(vol * float(s.audio.get("music_volume", 0.5)))
 	player.sensitivity_scale = float(s.input.mouse_sensitivity)
 	player.lift_comfort = bool(s.input.get("lift_comfort", true))
+	builder.dev_shortcuts = bool(s.input.get("dev_shortcuts", true))
 	if player.camera != null:
 		player.camera.fov = float(s.input.fov)
 	var vp := get_viewport()
@@ -377,6 +416,9 @@ func send(command: Dictionary) -> String:
 func run(command: Dictionary, actor := 1) -> String:
 	if command.get("c") == "morning":
 		time_of_day = 0.28
+		days_without_incident += 1
+		view.set_incident_days(days_without_incident)
+		music_cues.play_cue("dawn")
 		net.send_time(time_of_day)
 		return ""
 	if net != null and not net.is_guest and net.online:
@@ -406,6 +448,7 @@ func _physics_process(delta: float) -> void:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
 	net.send_position(player.position, player.rotation.y)
 	var st := world.stock()
+	player.encumbered = int(st.get("stone", 0)) >= 8000 or (int(st.get("raw_ore", 0)) + int(st.get("iron", 0))) >= 18
 	var raw_now := int(st.get("raw_ore", 0))
 	if raw_now > _last_raw_ore:
 		voices.trigger_bark("on_ore_mined")
@@ -417,6 +460,12 @@ func _physics_process(delta: float) -> void:
 	elif _last_iron >= 0 and iron_now > _last_iron:
 		voices.trigger_bark("on_ingot_delivered")
 	_last_iron = iron_now
+	var q_deliv: int = int(world.quarry_report().get("delivered", 0))
+	var milestone: int = int(q_deliv / 5) * 5
+	if milestone > _last_milestone and milestone > 0:
+		_last_milestone = milestone
+		music_cues.play_cue("milestone")
+		builder.hud.show_subtitle("quartermaster", "Oi! %d ingots up the rim! Keep the steam flying, rookie!" % milestone)
 	var jammed := false
 	if world.revision != _jam_checked_rev or _jam_check_wait <= 0.0:
 		_jam_checked_rev = world.revision
@@ -428,6 +477,8 @@ func _physics_process(delta: float) -> void:
 				break
 		if jammed and not _was_jammed:
 			voices.trigger_bark("on_machine_jammed")
+			days_without_incident = 0
+			view.set_incident_days(0)
 		_was_jammed = jammed
 	else:
 		_jam_check_wait -= delta
@@ -442,10 +493,17 @@ func _physics_process(delta: float) -> void:
 			player.position = Geo.SPAWNS[Geo.SITES.find(Geo.site_at(player.position))]
 		player.velocity = Vector3.ZERO
 	if not net.is_guest:
+		_last_tod = time_of_day
 		time_of_day = fposmod(time_of_day + delta / DAY_LENGTH, 1.0)
 		# Keep daylight steady while player completes the opening 5-step tutorial.
 		if builder.tutorial_step > 0:
 			time_of_day = minf(time_of_day, 0.55)
+		if _last_tod < 0.25 and time_of_day >= 0.25:
+			days_without_incident += 1
+			view.set_incident_days(days_without_incident)
+			music_cues.play_cue("dawn")
+		elif _last_tod < 0.75 and time_of_day >= 0.75:
+			music_cues.play_cue("dusk")
 		_time_sync_wait -= delta
 		if _time_sync_wait <= 0.0:
 			_time_sync_wait = 2.0

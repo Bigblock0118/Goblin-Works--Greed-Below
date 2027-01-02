@@ -98,11 +98,17 @@ impl World {
         let stone_before = self.save.stock.stone;
         let ore_before = self.save.stock.ore;
         let raw_before = self.save.stock.raw_ore;
+        let flint_before = self.save.stock.flint;
         self.save.stock.stone += done.spoil;
         if let Tool::Carve { .. } = tool {
-            if done.spoil > 0 && self.save.stock.ore > 0 && self.layout.has_ore(tool_pos) {
-                self.save.stock.ore -= 1;
-                self.save.stock.raw_ore += 1;
+            if done.spoil > 0 {
+                if self.save.stock.ore > 0 && self.layout.has_ore(tool_pos) {
+                    self.save.stock.ore -= 1;
+                    self.save.stock.raw_ore += 1;
+                }
+                if self.save.stock.gated {
+                    self.save.stock.flint += (done.spoil / 600).clamp(1, 2);
+                }
             }
         }
         // A load that hangs from a winch or a hinge needs no ground.
@@ -123,6 +129,7 @@ impl World {
             d_ore: self.save.stock.ore - ore_before,
             d_raw_ore: self.save.stock.raw_ore - raw_before,
             d_stone: self.save.stock.stone - stone_before,
+            d_flint: self.save.stock.flint - flint_before,
             ..WorldDelta::default()
         });
         self.remake.extend(done.chunks);

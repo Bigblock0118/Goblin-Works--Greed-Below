@@ -8,12 +8,16 @@ signal settings_changed
 var settings = {
 	"audio": {
 		"volume": 0.8,
+		"effects_volume": 0.9,
+		"machines_volume": 0.85,
+		"voices_volume": 0.95,
 		"music_volume": 0.5
 	},
 	"input": {
 		"mouse_sensitivity": 1.0,
 		"fov": 75.0,
-		"lift_comfort": true
+		"lift_comfort": true,
+		"dev_shortcuts": true
 	},
 	"video": {
 		"quality": "medium"

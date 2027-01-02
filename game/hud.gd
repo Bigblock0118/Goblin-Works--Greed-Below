@@ -39,10 +39,16 @@ const PARTS := {
 	"torch": ["Wall Torch", "Warm flickering torch for tunnels, walls and posts. Costs 1 timber."],
 	"post_lantern": ["Post Lantern", "Sturdy timber lantern post to light walkways and camp roads. Costs 1 timber."],
 	"work_lamp": ["Work-Lamp", "Bright copper-hooded hanging lamp for deep quarry pits, cranes and lifts. Costs 1 timber."],
+	"workbench": ["Field Workbench", "Unlocks Stage 2 crafting: Rope Bundles and Forged Iron Fittings."],
+	"kiln": ["Charcoal Kiln", "Bakes 1 Timber into 2 Charcoal in 8 s (E to load). Keeps smelting renewable."],
+	"anvil": ["Blacksmith Anvil", "Unlocks Stage 3 forging: Iron Tools and Precision Iron Mechanisms."],
+	"sawmill": ["Water Sawmill", "Water-powered saw that turns 1 Timber into 2 Timber planks (E to load)."],
+	"trip_hammer": ["Trip-Hammer Forge", "Water-powered forge that stamps Iron Ingots into Fittings (x3) or Mechanisms (T toggles mode)."],
 }
 const SLOT_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0]
 const CATEGORIES := [
 	["Structure & Light", ["beam", "deck", "chest", "bin", "torch", "post_lantern", "work_lamp"]],
+	["Camp & Workshop", ["workbench", "kiln", "anvil", "sawmill", "trip_hammer"]],
 	["Motion & Lifting", ["hinge", "ram", "winch", "sheave", "tipper"]],
 	["Power & Gears", ["wheel", "pulley", "clutch", "gear", "bevel", "shaft", "joint"]],
 	["Mechanical Logic", ["lever", "trip", "governor", "linkage", "timer"]],
@@ -57,16 +63,17 @@ const CARRIED := [
 	["iron", "Iron ingots", "Collect them from a chest with E."],
 ]
 const CONTROLS := [
-	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to =, and \\", "Choose a part (enters Build Mode)"],
+	["Build mode (B)", [["B", "Switch between Hand Tools and Build Mode"], ["1 to 0", "Choose build preset (parts or saved blueprints)"],
 		["Left click", "Place"], ["Right click", "Remove"], ["Wheel or R", "Turn (hold Shift for 5°)"],
+		["Z", "Zoop: drag-place up to 8 connected segments"], ["Hold Q", "Builder's radial wheel"],
 		["V", "Stand up or lay flat"], ["[  ]", "Length, gear size, or setting (Shift for fine)"],
 		[";  '", "Deck width"], ["G", "Snapping on or off (Shift for fine grid)"], ["Ctrl+Z, Ctrl+Y", "Undo, redo"]]],
 	["Connect and move", [["L", "Connect: press on one part, then the other"], ["O", "Disconnect"],
-		["T", "Move it, send it back or pull a lever. Hold to push or crank"],
-		["E", "Lock or unlock a hinge"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
+		["T", "Move it, send it back, toggle mode, or pull a lever. Hold to push or crank"],
+		["E", "Lock or unlock a hinge, load stations"], ["P", "All waterwheels on or off"], ["I", "Fit a silk cable"]]],
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
-	["Hand tools (B)", [["Left click", "Use active hand tool (hold to keep digging)"], ["Wheel", "Switch tool: Pickaxe, Shovel, Axe, Rake, Grader"],
-		["X, C, Z, M, Q", "Quick-use Pickaxe, Shovel, Axe, Rake, Grader"], [",  .", "Tool size"]]],
+	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["Left click", "Use active hand tool (hold to keep digging)"],
+		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again in the yard: a gearbox"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
@@ -105,6 +112,8 @@ var _tool_bar := HBoxContainer.new()
 var _part_bar := HBoxContainer.new()
 var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
+var _radial_box: PanelContainer
+var _radial_labels: Array[Label] = []
 var _tutorial := _label("", 17, GOLD)
 var _dialogue_box: PanelContainer
 var _dialogue_speaker := _label("", 16, GOLD)
@@ -135,10 +144,19 @@ func _ready() -> void:
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
 	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
 		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
+	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0)
+	_pictures.sticks = _picture(Models.prop("scrap_stick"), 1.6)
+	_pictures.flint = _picture(Models.prop("scrap_flint"), 1.6)
+	_pictures.fiber = _picture(Models.prop("scrap_fiber"), 1.6)
+	_pictures.rope = _pictures.fiber
+	_pictures.fittings = _picture(Models.fitting("rod_end"), 2.2)
+	_pictures.mechanisms = _picture(Models.part("gear", Vector3(0.7, 0.7, 0.2)), 1.6)
+	_pictures.torches = _pictures["tool_torch"]
 	_make_inventory()
 	_make_stock_bar()
 	_make_centre()
 	_make_hotbar()
+	_make_radial()
 	refresh_slots()
 
 
@@ -172,6 +190,10 @@ func open(copies: Dictionary) -> void:
 		child.queue_free()
 	for copy: String in copies:
 		var button := _button("%s (%d parts)" % [copy.capitalize(), copies[copy].size()])
+		button.mouse_entered.connect(func() -> void: pointed = "bp:" + copy)
+		button.mouse_exited.connect(func() -> void:
+			if pointed == "bp:" + copy:
+				pointed = "")
 		button.pressed.connect(func() -> void: copy_picked.emit(copy))
 		_copies.add_child(button)
 	if copies.is_empty():
@@ -201,13 +223,24 @@ func assign(kind: String, slot: int) -> void:
 
 func refresh_slots() -> void:
 	for i in slots.size():
-		_slot_pictures[i].texture = _pictures[slots[i]]
-		_slot_names[i].text = PARTS[slots[i]][0]
-		var chosen: bool = slots[i] == _chosen
-		_slot_names[i].add_theme_color_override("font_color", GOLD if chosen else TEXT)
-		_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
+		var slot_val: String = str(slots[i])
+		if slot_val.begins_with("bp:"):
+			var bp_name: String = slot_val.trim_prefix("bp:")
+			_slot_pictures[i].texture = _pictures.get("workbench", _pictures.beam)
+			_slot_names[i].text = bp_name.capitalize()
+			var chosen_bp: bool = slot_val == _chosen
+			_slot_names[i].add_theme_color_override("font_color", GOLD if chosen_bp else TEXT)
+			_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen_bp else Color.TRANSPARENT))
+		else:
+			_slot_pictures[i].texture = _pictures[slot_val]
+			_slot_names[i].text = PARTS[slot_val][0]
+			var chosen: bool = slot_val == _chosen
+			_slot_names[i].add_theme_color_override("font_color", GOLD if chosen else TEXT)
+			_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
 	if is_open():
-		_describe(pointed if pointed != "" else _chosen)
+		var target: String = pointed if pointed != "" else _chosen
+		if target != "" and not target.begins_with("bp:"):
+			_describe(target)
 
 
 func show_part(kind: String, shape: String) -> void:
@@ -219,18 +252,43 @@ func show_part(kind: String, shape: String) -> void:
 	_about.text = "\n".join(["BUILD MODE: " + PARTS[kind][0], PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 
 
-func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String) -> void:
+func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String, stock: Dictionary = {}) -> void:
 	_part_bar.hide()
 	if _chosen != "":
 		_chosen = ""
 		refresh_slots()
-	_tool_bar.visible = not is_open() and not unlocked.is_empty()
+	_tool_bar.visible = not is_open()
+	var is_gated: bool = bool(stock.get("gated", false))
+	var torch_n: int = int(stock.get("torches", 0))
+	var base_names := {"dig": "Pickaxe", "fill": "Shovel", "axe": "Axe", "level": "Rake", "ramp": "Grader", "torch": "Torch"}
 	for t: String in _tool_boxes:
-		_tool_boxes[t].visible = t in unlocked
-		var chosen := t == active_tool
+		var available: bool = (t in unlocked) or (t == "torch" and (not is_gated or torch_n > 0))
+		_tool_boxes[t].visible = true
+		_tool_boxes[t].modulate = Color(1, 1, 1, 1.0 if available else 0.42)
+		var label_text: String = str(base_names.get(t, t))
+		if t == "dig" and is_gated and int(stock.get("pick_tier", 0)) == 1:
+			label_text = "Stone Pick"
+		elif t == "fill" and is_gated and int(stock.get("shovel_tier", 0)) == 1:
+			label_text = "Spade"
+		elif t == "axe" and is_gated and int(stock.get("axe_tier", 0)) == 1:
+			label_text = "Hatchet"
+		elif t == "torch":
+			label_text = "Torch (%d)" % torch_n if is_gated else "Torch"
+		_tool_names[t].text = label_text
+		var chosen := t == active_tool and available
 		_tool_names[t].add_theme_color_override("font_color", GOLD if chosen else TEXT)
 		_tool_boxes[t].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
 	_about.text = "\n".join([title_text, hint_text_line].filter(func(line: String) -> bool: return line != ""))
+
+
+func show_radial(open_now: bool, active_idx: int) -> void:
+	if _radial_box == null:
+		return
+	_radial_box.visible = open_now and not is_open()
+	if not _radial_box.visible:
+		return
+	for i in _radial_labels.size():
+		_radial_labels[i].add_theme_color_override("font_color", GOLD if i == active_idx else TEXT)
 
 
 func show_tutorial(text: String) -> void:
@@ -404,10 +462,10 @@ func _make_hotbar() -> void:
 	_tool_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_tool_bar.add_theme_constant_override("separation", 6)
 	bottom.add_child(_tool_bar)
-	for entry: Array in [["dig", "X", "Pickaxe"], ["fill", "C", "Shovel"], ["axe", "Z", "Axe"], ["level", "M", "Rake"], ["ramp", "Q", "Grader"]]:
+	for entry: Array in [["dig", "1", "Pickaxe"], ["fill", "2", "Shovel"], ["axe", "3", "Axe"], ["level", "4", "Rake"], ["ramp", "5", "Grader"], ["torch", "6", "Torch"]]:
 		var stack := VBoxContainer.new()
 		stack.add_theme_constant_override("separation", 0)
-		stack.custom_minimum_size.x = 68
+		stack.custom_minimum_size.x = 72
 		stack.add_child(_label(entry[1], 14, SOFT))
 		stack.add_child(_image("tool_" + entry[0], 40))
 		var lbl := _label(entry[2], 14)
@@ -443,6 +501,34 @@ func _make_hotbar() -> void:
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_part_bar.add_child(_boxed(more, 8))
+
+
+func _make_radial() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 8)
+	var items: Array[String] = ["Group (N)", "Ungroup (U)", "Copy Blueprint (K)", "Next Blueprint", "Lock Ghost (H)", "Safe Reset"]
+	for txt: String in items:
+		var lbl := _label(txt, 15, TEXT)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.custom_minimum_size = Vector2(150, 28)
+		grid.add_child(_boxed(lbl, 8))
+		_radial_labels.append(lbl)
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 6)
+	var heading := _label("BUILDER RADIAL — RELEASE Q TO RUN", 15, GOLD)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wrap.add_child(heading)
+	wrap.add_child(grid)
+	_radial_box = _boxed(wrap, 14, GOLD)
+	_radial_box.theme = Art.theme()
+	_radial_box.set_anchors_preset(Control.PRESET_CENTER)
+	_radial_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_radial_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_radial_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_radial_box.hide()
+	add_child(_radial_box)
 
 
 func _make_inventory() -> void:
@@ -586,7 +672,10 @@ func _turn_to(page: int) -> void:
 
 func _point(kind: String) -> void:
 	pointed = kind
-	_describe(kind if kind != "" else _chosen)
+	if kind != "" and not kind.begins_with("bp:"):
+		_describe(kind)
+	elif _chosen != "" and not _chosen.begins_with("bp:"):
+		_describe(_chosen)
 
 
 func _describe(kind: String) -> void:

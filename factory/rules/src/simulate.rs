@@ -209,6 +209,7 @@ impl World {
         }
         match part.kind {
             Kind::Chest => cargo == 2 && held < part.set as i64,
+            Kind::TripHammer => cargo == 2 && held < 4,
             Kind::Bin => {
                 let driver = self.wiring.nodes[at].driver;
                 same_or_empty
@@ -302,6 +303,53 @@ impl World {
             }
             Kind::Chest if input >= room => Status::Says("full"),
             Kind::Chest => Status::Ingots(input),
+            Kind::Kiln => {
+                if input <= 0 {
+                    Status::Says("empty — press E to load timber")
+                } else {
+                    if self.job_done(at, delta, 8.0 - 0.001) {
+                        self.state_mut(at).input -= 1;
+                        self.save.stock.charcoal += 2;
+                    }
+                    Status::Says("baking charcoal")
+                }
+            }
+            Kind::Sawmill => {
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else if input <= 0 {
+                    Status::Says("waiting for timber (E)")
+                } else {
+                    if self.job_done(at, delta * self.runs_at(at).abs(), 5.0 - 0.001) {
+                        self.state_mut(at).input -= 1;
+                        self.save.stock.wood += 2;
+                    }
+                    Status::Says("sawing planks")
+                }
+            }
+            Kind::TripHammer => {
+                let make_mech = self.state_at(at).goal != 0;
+                if let Some(why) = self.stopped(at) {
+                    why
+                } else if input <= 0 {
+                    Status::Says(if make_mech {
+                        "waiting for iron (mechanism)"
+                    } else {
+                        "waiting for iron (fittings)"
+                    })
+                } else {
+                    if self.job_done(at, delta * self.runs_at(at).abs(), 6.0 - 0.001) {
+                        self.state_mut(at).input -= 1;
+                        self.save.stock.spent += 1;
+                        if make_mech {
+                            self.save.stock.mechanisms += 1;
+                        } else {
+                            self.save.stock.fittings += 3;
+                        }
+                    }
+                    Status::Says(if make_mech { "forging mechanism" } else { "forging fittings" })
+                }
+            }
             Kind::Bin => Status::Holding { ore: input, room, cargo: self.state_at(at).cargo },
             Kind::Hopper => {
                 if input > 0 && output < room {

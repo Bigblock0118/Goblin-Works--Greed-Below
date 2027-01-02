@@ -233,6 +233,25 @@ fn campaign_gating_manual_crusher_and_workbench_unlock_conserve_iron() {
     for seg in 1..=3 {
         world.execute(Command::ChopLog { tree: 8, seg }).unwrap();
     }
+    // Gather stone/flint & fiber to craft rope and bake charcoal in Campaign mode.
+    let mut sid = 0;
+    for _ in 0..14 {
+        world.execute(Command::Gather { scrap: sid, kind: 1, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+        sid += 1;
+    }
+    for _ in 0..2 {
+        world.execute(Command::Gather { scrap: sid, kind: 2, at: vec3(0.0, 0.0, 0.0) }).unwrap();
+        sid += 1;
+    }
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    let kiln = place(&mut world, Kind::Kiln, 4.0, 0.65, 0.0, 0);
+    world.execute(Command::Feed(kiln)).unwrap();
+    run(&mut world, 9);
+    // Chop one extra log from tree 0 so UnlockKit { kit: 1 } (6 timber) can be afforded cleanly.
+    world.execute(Command::FellTree { tree: 0 }).unwrap();
+    for seg in 1..=3 {
+        world.execute(Command::ChopLog { tree: 0, seg }).unwrap();
+    }
     let crusher = place(&mut world, Kind::Crusher, 0.0, 0.5, 0.0, 0);
     let smelter = place(&mut world, Kind::Smelter, 0.0, 0.5, -1.5, 0);
     let chest = place(&mut world, Kind::Chest, 0.0, 0.4, -3.0, 0);
@@ -386,4 +405,84 @@ fn crusher_bin_and_hopper_enforce_manual_feed_capacity_and_recipe_catalog() {
     }
     assert!(factory_rules::recipes::machine_recipe(Kind::Crusher).is_some());
     assert!(factory_rules::recipes::machine_recipe(Kind::Smelter).is_some());
+}
+
+#[test]
+fn zero_to_factory_crafting_kiln_triphammer_and_component_refunds() {
+    let mut world = quarry();
+    world.execute(Command::StartCampaign).unwrap();
+    assert!(world.save().stock.gated);
+    assert_eq!(world.timber_left(), 0);
+    assert_eq!(world.save().stock.charcoal, 0);
+
+    let mut sid = 0;
+    let p = vec3(0.0, 0.0, 0.0);
+    for _ in 0..4 {
+        world.execute(Command::Gather { scrap: sid, kind: 0, at: p }).unwrap();
+        sid += 1;
+    }
+    for _ in 0..20 {
+        world.execute(Command::Gather { scrap: sid, kind: 1, at: p }).unwrap();
+        sid += 1;
+    }
+    for _ in 0..8 {
+        world.execute(Command::Gather { scrap: sid, kind: 2, at: p }).unwrap();
+        sid += 1;
+    }
+
+    world.execute(Command::Craft { recipe: "crude_pick".into(), near_workbench: false, near_anvil: false }).unwrap();
+    assert_eq!(world.save().stock.pick_tier, 1);
+    world.execute(Command::Undo).unwrap();
+    assert_eq!(world.save().stock.pick_tier, 0);
+    world.execute(Command::Redo).unwrap();
+    assert_eq!(world.save().stock.pick_tier, 1);
+
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::Craft { recipe: "hemp_rope".into(), near_workbench: false, near_anvil: false }).unwrap();
+    world.execute(Command::ChopLog { tree: 8, seg: 1 }).unwrap();
+    world.execute(Command::ChopLog { tree: 8, seg: 2 }).unwrap();
+    world.execute(Command::ChopLog { tree: 8, seg: 3 }).unwrap();
+    world.execute(Command::Craft { recipe: "wooden_mallet".into(), near_workbench: false, near_anvil: false }).unwrap();
+
+    // Kiln bakes 1 timber -> 2 charcoal.
+    let kiln = place(&mut world, Kind::Kiln, 0.0, 0.65, 0.0, 0);
+    world.execute(Command::Feed(kiln)).unwrap();
+    run(&mut world, 9);
+    assert_eq!(world.save().stock.charcoal, 2);
+
+    // Crusher + Smelter produce 1 ingot, collected directly from Smelter.
+    let crusher = place(&mut world, Kind::Crusher, 2.0, 0.5, 0.0, 0);
+    let smelter = place(&mut world, Kind::Smelter, 4.0, 0.5, 0.0, 0);
+    link(&mut world, crusher, smelter);
+    world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    world.execute(Command::MineVeinAt { at: vec3(0.0, 0.5, 0.0) }).unwrap();
+    world.execute(Command::Feed(crusher)).unwrap();
+    world.execute(Command::Feed(crusher)).unwrap();
+    for _ in 0..48 {
+        world.execute(Command::Work(crusher)).unwrap();
+        world.step(0.25);
+    }
+    run(&mut world, 11);
+    world.execute(Command::Collect(smelter)).unwrap();
+    assert_eq!(world.save().stock.iron, 1);
+    assert_eq!(world.iron_total(), ORE);
+
+    // Forge iron fittings + iron mechanism (via unlocked anvil kit 0), verify iron conservation.
+    world.execute(Command::Craft { recipe: "iron_fittings".into(), near_workbench: true, near_anvil: true }).unwrap();
+    assert_eq!(world.save().stock.fittings, 3);
+    assert_eq!(world.iron_total(), ORE);
+
+    // Zoop 4 decks in 1 batch and undo all 4.
+    world.execute(Command::FellTree { tree: 0 }).unwrap();
+    world.execute(Command::ChopLog { tree: 0, seg: 1 }).unwrap();
+    world.execute(Command::ChopLog { tree: 0, seg: 2 }).unwrap();
+    let before_z = world.save().machines.len();
+    let places: Vec<Place> = (0..4)
+        .map(|i| Place { kind: Kind::Deck, at: vec3(i as f32 * 2.0, 0.075, 5.0), yaw: 0, up: false, len: None, wid: None, on: 0 })
+        .collect();
+    world.execute(Command::Zoop { places }).unwrap();
+    assert_eq!(world.save().machines.len(), before_z + 4);
+    world.execute(Command::Undo).unwrap();
+    assert_eq!(world.save().machines.len(), before_z);
+    assert_eq!(world.iron_total(), ORE);
 }

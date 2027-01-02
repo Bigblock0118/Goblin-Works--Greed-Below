@@ -20,6 +20,7 @@ var _signatures: Dictionary = {}
 var _grounds: Dictionary = {}  # site -> Ground. Sites you have been to stay made.
 var _scenery := Node3D.new()
 var _lantern_lights: Array[OmniLight3D] = []
+var _incident_labels: Array[Label3D] = []
 var _yard_grizzle: GoblinNpc = null
 var _moving := Node3D.new()  # Belts, their goods and cables, laid out again every frame.
 var _laid := 0
@@ -360,6 +361,7 @@ func _place_props(site_name: String) -> void:
 			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			lbl.width = 290.0
 			holder.add_child(lbl)
+			_incident_labels.append(lbl)
 		_scenery.add_child(holder)
 	if site_name == "yard":
 		# Interactive Camp Workbench, exposed ore vein (in open basin!), and Quarry travel arch.
@@ -735,7 +737,15 @@ func _place_conifers(o: Vector3) -> void:
 		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
+func set_incident_days(days: int) -> void:
+	for lbl: Label3D in _incident_labels:
+		if is_instance_valid(lbl):
+			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n%d" % maxi(0, days)
+
+
 func _place_pickups() -> void:
+	if world != null and bool(world.stock().get("gated", false)):
+		return
 	var o := Geo.origin("yard")
 	var pickups: Array = [
 		["dig", Vector3(17.0, 0.86, 15.2), Vector3(0, 20, 22), "[E] Pickaxe\nBreak cave-in rock"],
@@ -835,17 +845,96 @@ func shudder_log(idx: int, seg: int) -> void:
 	_log_shudder[idx * 8 + seg] = 1.0
 
 
+func _place_scraps(site_name: String) -> void:
+	var o := Geo.origin(site_name)
+	var mesh_names: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch"]
+	var label_names: Array[String] = ["[E] Pit-Prop Sticks", "[E] Flint & Cobbles", "[E] Creek Reeds", "[E] Pine Pitch"]
+	var spots: Array = []
+	if site_name == "yard":
+		spots = [
+			[0, 0, Vector3(15.2, 0.02, 16.8)], [1, 0, Vector3(17.2, 0.02, 16.9)],
+			[2, 0, Vector3(15.6, 0.02, 14.8)], [3, 0, Vector3(17.4, 0.02, 15.6)],
+			[4, 1, Vector3(15.1, 0.02, 15.6)], [5, 1, Vector3(16.9, 0.02, 14.6)],
+			[6, 1, Vector3(17.6, 0.02, 17.5)], [7, 1, Vector3(15.8, 0.02, 18.0)],
+			[8, 1, Vector3(16.4, 0.02, 15.4)],
+			[9, 2, Vector3(14.8, 0.02, 17.4)], [10, 2, Vector3(17.8, 0.02, 16.2)],
+			[11, 2, Vector3(16.2, 0.02, 14.5)],
+			[12, 0, Vector3(15.6, 0.02, 8.9)], [13, 0, Vector3(17.1, 0.02, 7.6)],
+			[14, 0, Vector3(15.4, 0.02, 3.8)], [15, 0, Vector3(17.2, 0.02, 1.9)],
+			[16, 1, Vector3(16.8, 0.02, 9.2)], [17, 1, Vector3(15.2, 0.02, 6.1)],
+			[18, 1, Vector3(17.3, 0.02, 4.1)], [19, 1, Vector3(15.8, 0.02, 1.2)],
+			[20, 1, Vector3(17.0, 0.02, 0.6)],
+			[21, 2, Vector3(15.2, 0.02, 8.2)], [22, 2, Vector3(17.4, 0.02, 5.7)],
+			[23, 2, Vector3(15.3, 0.02, 2.7)], [24, 2, Vector3(17.1, 0.02, 2.8)],
+			[25, 2, Vector3(16.1, 0.02, 0.7)],
+			[26, 3, Vector3(14.9, 0.02, 7.9)], [27, 3, Vector3(17.6, 0.02, 3.2)],
+			[28, 3, Vector3(15.0, 0.02, 0.9)],
+			[29, 0, Vector3(13.8, 0.02, -8.5)], [30, 0, Vector3(18.2, 0.02, -7.8)],
+			[31, 0, Vector3(14.8, 0.02, -13.2)], [32, 0, Vector3(18.5, 0.02, -13.5)],
+			[33, 1, Vector3(13.6, 0.02, -10.0)], [34, 1, Vector3(18.4, 0.02, -10.8)],
+			[35, 1, Vector3(14.2, 0.02, -11.9)], [36, 1, Vector3(17.6, 0.02, -12.6)],
+			[37, 1, Vector3(15.5, 0.02, -7.4)], [38, 1, Vector3(17.2, 0.02, -8.6)],
+			[39, 2, Vector3(13.4, 0.02, -7.6)], [40, 2, Vector3(18.8, 0.02, -9.2)],
+			[41, 2, Vector3(14.0, 0.02, -13.8)], [42, 2, Vector3(17.9, 0.02, -14.0)],
+			[43, 2, Vector3(15.9, 0.02, -14.2)],
+			[44, 3, Vector3(13.2, 0.02, -11.4)], [45, 3, Vector3(18.9, 0.02, -12.0)],
+			[46, 3, Vector3(16.6, 0.02, -13.8)],
+		]
+	elif site_name == "quarry":
+		spots = [
+			[47, 0, Vector3(-11.8, 0.02, 11.2)], [48, 0, Vector3(-14.2, 0.02, 12.8)],
+			[49, 1, Vector3(-9.6, 0.02, 11.8)], [50, 1, Vector3(-12.6, 0.02, 10.2)],
+			[51, 2, Vector3(-15.0, 0.02, 9.8)], [52, 2, Vector3(-10.8, 0.02, 13.5)],
+			[53, 3, Vector3(-13.4, 0.02, 14.0)],
+		]
+	else:
+		spots = [
+			[54, 0, Vector3(-3.2, 0.02, 1.8)], [55, 1, Vector3(2.4, 0.02, 2.2)],
+			[56, 2, Vector3(-1.4, 0.02, 3.0)], [57, 3, Vector3(1.2, 0.02, -1.8)],
+		]
+	for s: Array in spots:
+		var sid: int = int(s[0])
+		var skind: int = int(s[1])
+		var body := StaticBody3D.new()
+		body.set_meta("tag", "scrap:%d:%d" % [skind, sid])
+		body.position = o + (s[2] as Vector3)
+		body.rotation_degrees.y = float(sid * 37)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.1, 0.8, 1.1)
+		shape.shape = box
+		shape.position.y = 0.35
+		body.add_child(shape)
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = Models.prop(mesh_names[skind])
+		body.add_child(mesh)
+		var lbl := Label3D.new()
+		lbl.text = label_names[skind]
+		lbl.font = Art.ui_font()
+		lbl.position = Vector3(0.0, 0.65, 0.0)
+		lbl.pixel_size = 0.0032
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.modulate = Color(0.95, 0.86, 0.56)
+		lbl.outline_modulate = Color(0.14, 0.09, 0.04)
+		lbl.outline_size = 8
+		lbl.visibility_range_end = 5.5
+		body.add_child(lbl)
+		_scenery.add_child(body)
+
+
 func refresh() -> void:
 	var here := Geo.site_at(player.position)
 	if here != site:
 		site = here
 		_lantern_lights.clear()
+		_incident_labels.clear()
 		_log_nodes.clear()
 		_falling_trees.clear()
 		_clear(_scenery)
 		for box in Geo.static_boxes(site):
 			_static(_scenery, box)
 		_place_props(site)
+		_place_scraps(site)
 		if site == "yard":
 			_place_pickups()
 			_place_npcs("yard")
@@ -884,6 +973,11 @@ func refresh() -> void:
 			var taken: bool = builder.build_unlocked if item_key == "build" else (item_key in builder.unlocked_tools)
 			child.visible = not taken
 			child.get_child(0).disabled = taken
+		elif tag.begins_with("scrap:") and world != null:
+			var sid: int = int(tag.get_slice(":", 2))
+			var taken_s: bool = bool(world.scrap_gathered(sid))
+			child.visible = not taken_s
+			child.get_child(0).disabled = taken_s
 	if site == "yard" and _yard_grizzle != null and is_instance_valid(_yard_grizzle) and builder != null and builder.tutorial_step >= 2:
 		_yard_grizzle.lead_to(Vector3(0.4, 0.0, -7.2))
 

@@ -24,8 +24,10 @@ const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
 const PULLS := ["lever", "trip", "governor", "linkage", "timer"]
 const WHEN := ["", "any rod is pulled", "all rods are pulled", "no rod is pulled", "changes each time"]
-const TOOLS := ["dig", "fill", "axe", "level", "ramp"]
-const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)"}
+const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
+const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
+const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt"]
+const SCRAP_NAMES := ["Pit-Prop Sticks", "Flint & Cobbles", "Creek Reeds & Fiber", "Pine Pitch"]
 
 var world: World
 var player: CharacterBody3D
@@ -34,6 +36,8 @@ var voices
 var send: Callable  # Sends a command to the world (or to the co-op host).
 var send_ping: Callable
 var open_workbench: Callable
+var open_crafting: Callable
+var dev_shortcuts := true
 
 var build_mode := false
 var hologram_locked := false
@@ -94,6 +98,18 @@ var _quarry_running := false
 var _debris_root := Node3D.new()
 var _debris: Array[Dictionary] = []
 var _debris_meshes: Array[Mesh] = []
+var _torches_root := Node3D.new()
+var _thrown_torches: Array[Dictionary] = []
+var _zoop_active := false
+var _zoop_start := Vector3.ZERO
+var _zoop_places: Array[Dictionary] = []
+var _q_held := false
+var _q_hold_time := 0.0
+var _radial_open := false
+var _radial_idx := 0
+var _socket_amber := StandardMaterial3D.new()
+var _socket_green := StandardMaterial3D.new()
+var _socket_tan := StandardMaterial3D.new()
 var _rock_mat: Material
 var _dirt_mat: Material
 var _wood_mat: Material
@@ -109,10 +125,11 @@ func _ready() -> void:
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
 	add_child(_debris_root)
+	add_child(_torches_root)
 	_rock_mat = Art.material("quarry_rock")
 	_dirt_mat = Art.material("earth")
 	_wood_mat = Art.material("oak_board")
-	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)], [_wire_bad, Color(1.0, 0.3, 0.25, 0.9)]]:
+	for wp: Array in [[_wire_good, Color(0.35, 1.0, 0.5, 0.9)], [_wire_bad, Color(1.0, 0.3, 0.25, 0.9)], [_socket_amber, Color(1.0, 0.68, 0.18, 0.9)], [_socket_green, Color(0.35, 1.0, 0.45, 0.9)], [_socket_tan, Color(0.86, 0.72, 0.46, 0.9)]]:
 		wp[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		wp[0].albedo_color = wp[1]
 	add_child(hud)
@@ -298,7 +315,18 @@ func _sides() -> Dictionary:
 
 
 func try_place() -> void:
+	build_mode = true
 	aim(true)
+	if _zoop_active and not _zoop_places.is_empty():
+		var zerr: String = send.call({"c": "zoop", "places": _zoop_places})
+		if zerr != "":
+			message = zerr
+		else:
+			_zoop_active = false
+			_zoop_places.clear()
+			_swing = 1.0
+			message = "Zoop placed!"
+		return
 	if problem != "":
 		message = problem
 		return
@@ -309,11 +337,7 @@ func try_place() -> void:
 		_swing = 1.0
 		if player.has_method("add_kick"):
 			player.add_kick(-1.1, 0.008)
-		if tutorial_step == 5:
-			tutorial_step = -1
-			message = "IT DIDN'T FALL OVER! Head to The Quarry (F2) for 20 Iron Ingots!"
-		else:
-			message = _joined(world.last_id)
+		message = _joined(world.last_id)
 
 
 ## Says what a part just placed was connected to.
@@ -503,10 +527,10 @@ func tutorial_text() -> String:
 	var has_wrench: int = 1 if build_unlocked else 0
 	var iron_n: int = mini(1, int(world.stock().get("iron", 0))) if world != null else 0
 	match tutorial_step:
-		1: return "STEP 1/5 — COLLAPSED CHAMBER: Grab Pickaxe [%d/1] & break through the rockfall to daylight" % has_pick
-		2: return "STEP 2/5 — FALLEN OAK BARRIER: Grab Axe from stump [%d/1] & chop fallen oak logs [%d/3]" % [has_axe, _oak_barrier_cleared()]
-		3: return "STEP 3/5 — WASHED-OUT DITCH: Grab Shovel [%d/1], dig dirt mound & fill/ramp across the ditch" % has_shovel
-		4: return "STEP 4/5 — FIRST INGOT: Grab Wrench [%d/1], bridge gap (B), mine 2 ore, feed (E) & crank Crusher (Hold T) -> Collect 1 Ingot [%d/1]" % [has_wrench, iron_n]
+		1: return "STEP 1/5 — COLLAPSED CHAMBER: Gather scraps [E], press C to craft Crude Pick [%d/1] & break out!" % has_pick
+		2: return "STEP 2/5 — FALLEN OAK BARRIER: Craft Hatchet [%d/1] (press C) & chop fallen oak logs [%d/3]" % [has_axe, _oak_barrier_cleared()]
+		3: return "STEP 3/5 — WASHED-OUT DITCH: Craft Spade [%d/1] & cross the ditch to camp" % has_shovel
+		4: return "STEP 4/5 — FIRST INGOT: Craft Mallet [%d/1] (C), build Kiln + Crusher + Smelter (B), smelt 1 Ingot [%d/1]" % [has_wrench, iron_n]
 		5: return "STEP 5/5 — CAMP WORKBENCH: Press E on the Camp Workbench to unlock your first Machine Kit [%d/1]" % (1 if _any_kit_unlocked() else 0)
 		_: return ""
 
@@ -571,7 +595,14 @@ func _start_tool_swing(action: String) -> void:
 	_swing = 1.0
 	_pending_tool = action
 	_pending_fired = false
-	_next_dig = DIG_EVERY
+	var dig_cd: float = DIG_EVERY
+	if action == "dig" and world != null and bool(world.stock().get("gated", false)):
+		var ptier: int = int(world.stock().get("pick_tier", 0))
+		if ptier == 1:
+			dig_cd = 0.72
+		elif ptier >= 2:
+			dig_cd = 0.44
+	_next_dig = dig_cd
 
 
 func _execute_tool_impact(action: String) -> void:
@@ -714,7 +745,7 @@ func _check_pickup_assist(camera: Camera3D) -> void:
 		if not (ch is Node3D) or not (ch as Node3D).visible:
 			continue
 		var t: String = str(ch.get_meta("tag", ""))
-		if not t.begins_with("pickup:"):
+		if not t.begins_with("pickup:") and not t.begins_with("scrap:"):
 			continue
 		var to_p: Vector3 = (ch as Node3D).global_position - cam_pos
 		var dist: float = to_p.length()
@@ -732,8 +763,11 @@ func _check_pickup_assist(camera: Camera3D) -> void:
 
 
 func _use_tool() -> void:
+	if tool == "torch":
+		_toss_scouting_torch()
+		return
 	if unlocked_tools.is_empty():
-		message = "Hands are empty! Look at the supply crate and press E to grab the Pickaxe."
+		message = "Hands are empty! Gather scraps (E) and press C to craft a Crude Stone Pick."
 		return
 	# Smart contextual auto-switch among unlocked hand tools on Left-click.
 	if aimed_tag.begins_with("tree:") or aimed_tag.begins_with("log:"):
@@ -821,47 +855,77 @@ func _draw_preview() -> void:
 		_ghosts.remove_child(child)
 		child.queue_free()
 	if not candidate.is_empty():
-		var spec := _candidate_spec()
-		if problem == "" or not _just_told():
-			var xf := World.base_of(spec)
-			_ghost(xf, spec, _good if problem == "" else _bad)
-			# Grounding footprint so you can see where the part's base sits.
-			var foot := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			var sz := World.size_of(spec)
-			box.size = Vector3(sz.x, 0.02, sz.z)
-			foot.mesh = box
-			foot.material_override = _mark
-			foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			foot.transform = Transform3D(xf.basis, xf.origin - xf.basis.y * (sz.y * 0.5))
-			_ghosts.add_child(foot)
-			# Crisp wireframe outline + forward facing arrow.
-			var wire := ImmediateMesh.new()
-			wire.surface_begin(Mesh.PRIMITIVE_LINES)
-			var h := sz * 0.5
-			var corners: Array[Vector3] = [
-				Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z),
-				Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
-			]
-			for edge: Array in [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]:
-				wire.surface_add_vertex(corners[edge[0]])
-				wire.surface_add_vertex(corners[edge[1]])
-			# Forward facing arrow on top (-Z).
-			var top_y := h.y + 0.06
-			var arrow_len := maxf(h.z * 0.8, 0.35)
-			wire.surface_add_vertex(Vector3(0, top_y, 0))
-			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-			wire.surface_add_vertex(Vector3(-0.16, top_y, -arrow_len + 0.18))
-			wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
-			wire.surface_add_vertex(Vector3(0.16, top_y, -arrow_len + 0.18))
-			wire.surface_end()
-			var wnode := MeshInstance3D.new()
-			wnode.mesh = wire
-			wnode.material_override = _wire_good if problem == "" else _wire_bad
-			wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			wnode.transform = xf
-			_ghosts.add_child(wnode)
+		var zoop_list: Array[Dictionary] = []
+		if _zoop_active:
+			zoop_list = _compute_zoop_places()
+		if not zoop_list.is_empty():
+			for zp: Dictionary in zoop_list:
+				var zxf := World.base_of({"k": zp.k, "len": zp.len, "wid": zp.wid, "p": [zp.p.x, zp.p.y, zp.p.z], "yaw": zp.yaw, "up": zp.up})
+				var zok: bool = world.place_problem(zp) == ""
+				_ghost(zxf, {"k": zp.k, "len": zp.len, "wid": zp.wid}, _good if zok else _bad)
+		else:
+			var spec := _candidate_spec()
+			if problem == "" or not _just_told():
+				var xf := World.base_of(spec)
+				_ghost(xf, spec, _good if problem == "" else _bad)
+				# Grounding footprint so you can see where the part's base sits.
+				var foot := MeshInstance3D.new()
+				var box := BoxMesh.new()
+				var sz := World.size_of(spec)
+				box.size = Vector3(sz.x, 0.02, sz.z)
+				foot.mesh = box
+				foot.material_override = _mark
+				foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				foot.transform = Transform3D(xf.basis, xf.origin - xf.basis.y * (sz.y * 0.5))
+				_ghosts.add_child(foot)
+				# Crisp wireframe outline + forward facing arrow.
+				var wire := ImmediateMesh.new()
+				wire.surface_begin(Mesh.PRIMITIVE_LINES)
+				var h := sz * 0.5
+				var corners: Array[Vector3] = [
+					Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z),
+					Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
+				]
+				for edge: Array in [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]:
+					wire.surface_add_vertex(corners[edge[0]])
+					wire.surface_add_vertex(corners[edge[1]])
+				var top_y := h.y + 0.06
+				var arrow_len := maxf(h.z * 0.8, 0.35)
+				wire.surface_add_vertex(Vector3(0, top_y, 0))
+				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+				wire.surface_add_vertex(Vector3(-0.16, top_y, -arrow_len + 0.18))
+				wire.surface_add_vertex(Vector3(0, top_y, -arrow_len))
+				wire.surface_add_vertex(Vector3(0.16, top_y, -arrow_len + 0.18))
+				wire.surface_end()
+				var wnode := MeshInstance3D.new()
+				wnode.mesh = wire
+				wnode.material_override = _wire_good if problem == "" else _wire_bad
+				wnode.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				wnode.transform = xf
+				_ghosts.add_child(wnode)
+	# Wrench-only color-coded socket markers on nearby machines in Build Mode.
+	if build_mode and player != null and world != null:
+		var socket_mesh := Models.fitting("rod_end")
+		for sid: int in world.ids():
+			var sxf: Transform3D = world.pose(sid)
+			if sxf.origin.distance_to(player.global_position) > 8.0:
+				continue
+			var sk: String = str(world.part(sid).get("k", ""))
+			var smat: Material = null
+			if sk in ["wheel", "pulley", "clutch", "shaft", "sawmill", "trip_hammer"]:
+				smat = _socket_amber
+			elif sk in ["crusher", "smelter", "hopper", "chest", "bin", "chute", "slat_belt"]:
+				smat = _socket_green
+			elif sk in ["winch", "sheave", "ram", "hinge"]:
+				smat = _socket_tan
+			if smat != null:
+				var dot := MeshInstance3D.new()
+				dot.mesh = socket_mesh
+				dot.material_override = smat
+				dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				dot.position = sxf.origin + Vector3.UP * (World.size_of(world.part(sid)).y * 0.5 + 0.14)
+				_ghosts.add_child(dot)
 	for id: int in selected:
 		if not world.part(id).is_empty():
 			_ghost(world.pose(id), world.part(id), _mark, 1.05)
@@ -966,6 +1030,9 @@ func aim_text() -> String:
 			var item_key := aimed_tag.get_slice(":", 1)
 			var label: String = "Builder's Wrench (Build Mode)" if item_key == "build" else str(TOOL_NAMES.get(item_key, item_key))
 			lines.append("E   Pick up %s" % label)
+		elif aimed_tag.begins_with("scrap:"):
+			var skind: int = int(aimed_tag.get_slice(":", 1))
+			lines.append("E   Gather %s" % str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)]))
 		elif aimed_tag == "brazier":
 			lines.append("Camp Brazier")
 			lines.append("E   Wait until morning")
@@ -1067,6 +1134,19 @@ func aim_text() -> String:
 		keys.append("O   %s" % ("disconnect" if spec.to != 0 else "take off its rods" if not spec.rods.is_empty() else off))
 	if spec.k == "chest":
 		keys.append("E   collect")
+	elif spec.k == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
+		keys.append("E   collect %d ingot" % int(world.state(aimed_id).get("out", 0)))
+	elif spec.k == "kiln":
+		keys.append("E   load 1 timber (%d/4)" % int(world.state(aimed_id).get("in", 0)))
+	elif spec.k == "sawmill":
+		keys.append("E   load 1 timber (%d/6)" % int(world.state(aimed_id).get("in", 0)))
+	elif spec.k == "trip_hammer":
+		keys.append("E   load 1 ingot (%d/4)" % int(world.state(aimed_id).get("in", 0)))
+		keys.append("T   mode (%s)" % ("Mechanisms" if int(world.state(aimed_id).get("goal", 0)) != 0 else "Fittings x3"))
+	elif spec.k == "workbench":
+		keys.append("E   open Workbench crafting")
+	elif spec.k == "anvil":
+		keys.append("E   open Blacksmith Anvil forging")
 	elif spec.k in ["bin", "crusher", "hopper"] and world.stock().raw_ore > 0:
 		var cap: int = 8 if spec.k == "crusher" else int(spec.set)
 		var held_in: int = int(world.state(aimed_id).get("in", 0))
@@ -1133,6 +1213,17 @@ func _physics_process(delta: float) -> void:
 			_next_push = PUSH_EVERY
 			send.call({"c": "work", "id": _pushing})
 	var stock := world.stock()
+	if bool(stock.get("gated", false)):
+		_sync_tools_from_stock(stock)
+	if _q_held and build_mode and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_q_hold_time += delta
+		if _q_hold_time >= 0.18:
+			_radial_open = true
+			var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+			var mdir: Vector2 = get_viewport().get_mouse_position() - vp_sz * 0.5
+			if mdir.length() > 16.0:
+				_radial_idx = posmod(roundi((mdir.angle() + PI) / (TAU / 6.0)), 6)
+	hud.show_radial(_radial_open, _radial_idx)
 	hud.show_stock(stock, world.timber_left())
 	var in_quarry := Geo.site_at(player.position) == "quarry"
 	var qrep: Dictionary = world.quarry_report()
@@ -1161,25 +1252,39 @@ func _physics_process(delta: float) -> void:
 	if build_mode:
 		hud.show_part(kind, shape_text())
 	elif unlocked_tools.is_empty():
-		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Find your tools around the Yard (press E to pick up)")
+		hud.show_tool("", unlocked_tools, "EMPTY HANDS", "Gather scraps (E)  •  Press C to Craft  •  1-6: Hand Tools", stock)
 	else:
 		hud.show_tool(tool, unlocked_tools, "HAND TOOLS: %s" % TOOL_NAMES.get(tool, ""),
-				"Left click: use tool   •   Wheel: switch tool" + ("   •   B: Build Mode" if build_unlocked else ""))
+				"1-6: Switch Tool  •  C: Craft  •  G: Toss Torch" + ("  •  B: Build Mode" if build_unlocked else ""), stock)
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
 	_update_debris(delta)
+	_update_thrown_torches(delta)
 
 
 func _update_hand_tool(delta: float) -> void:
 	var wanted := "build" if build_mode else tool
 	var feel: Dictionary = TOOL_FEEL.get(wanted, TOOL_FEEL.build)
+	var mesh_key: String = wanted
+	if world != null and bool(world.stock().get("gated", false)):
+		var st: Dictionary = world.stock()
+		if wanted == "dig" and int(st.get("pick_tier", 0)) == 1:
+			mesh_key = "dig_crude"
+		elif wanted == "fill" and int(st.get("shovel_tier", 0)) == 1:
+			mesh_key = "fill_crude"
+		elif wanted == "axe" and int(st.get("axe_tier", 0)) == 1:
+			mesh_key = "axe_crude"
+		elif wanted == "build" and int(st.get("wrench_tier", 0)) < 2:
+			mesh_key = "mallet"
+	if wanted == "torch":
+		mesh_key = "torch_item"
 	if wanted == "":
 		_hand_tool.visible = false
 	else:
 		_hand_tool.visible = true
-		if _hand_kind != wanted:
-			_hand_kind = wanted
-			_hand_tool.mesh = Models.tool(wanted)
+		if _hand_kind != mesh_key:
+			_hand_kind = mesh_key
+			_hand_tool.mesh = Models.tool(mesh_key)
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
@@ -1311,7 +1416,8 @@ func shape_text() -> String:
 	if not candidate.is_empty() and player != null:
 		dist_text = "   •   %.1f m" % player.camera.global_position.distance_to(candidate.p)
 	var lock_text := "   •   LOCKED [H] (Arrows/PgUp/PgDn nudge)" if hologram_locked else "   •   H: Lock ghost"
-	return "%s%s%s   turned %d°   snapping %s%s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text]
+	var zoop_text: String = "   •   ZOOP x%d (Z off)" % _zoop_places.size() if _zoop_active else ("   •   Z: Zoop" if kind in ZOOP_KINDS else "")
+	return "%s%s%s   turned %d°   snapping %s%s%s%s" % [size, "" if cost == 0 else "%d timber   " % cost, "upright" if upright else "flat", yaw, snap_text, dist_text, lock_text, zoop_text]
 
 
 func _blueprint_summary(bp_name: String) -> String:
@@ -1404,10 +1510,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				aim()
 				_ping_aimed()
 	var key := event as InputEventKey
-	if key != null and key.pressed and not key.echo:
-		if hud.is_open():
-			get_viewport().set_input_as_handled()  # Or Esc would free the mouse again.
-		press(key.physical_keycode, key.ctrl_pressed)
+	if key != null and not key.echo:
+		if key.physical_keycode == KEY_Q and not key.pressed:
+			if _radial_open:
+				_radial_open = false
+				_execute_radial(_radial_idx)
+			_q_held = false
+			_q_hold_time = 0.0
+			return
+		if key.pressed:
+			if hud.is_open():
+				get_viewport().set_input_as_handled()  # Or Esc would free the mouse again.
+			press(key.physical_keycode, key.ctrl_pressed)
 
 
 func press(code: Key, ctrl := false) -> void:
@@ -1415,10 +1529,23 @@ func press(code: Key, ctrl := false) -> void:
 	message = ""
 	var slot := Hud.SLOT_KEYS.find(code)
 	if slot >= 0:
-		if hud.is_open() and hud.pointed != "":
-			hud.assign(hud.pointed, slot)
+		if hud.is_open():
+			if hud.pointed != "":
+				hud.assign(hud.pointed, slot)
+			else:
+				_select_build_preset(slot)
+		elif build_mode:
+			_select_build_preset(slot)
 		else:
-			hold(hud.slots[slot])
+			if slot < TOOLS.size():
+				var target_tool: String = TOOLS[slot]
+				var st_cur: Dictionary = world.stock() if world != null else {}
+				var has_torch: bool = target_tool == "torch" and (not bool(st_cur.get("gated", false)) or int(st_cur.get("torches", 0)) > 0)
+				if (target_tool in unlocked_tools) or has_torch:
+					tool = target_tool
+					message = "Equipped %s." % TOOL_NAMES.get(target_tool, target_tool)
+				else:
+					message = "%s not crafted yet — press C to open Pocket Crafting." % str(TOOL_NAMES.get(target_tool, target_tool)).get_slice(" ", 0)
 		return
 	if hud.is_open():
 		if code in [KEY_TAB, KEY_ESCAPE]:
@@ -1427,16 +1554,22 @@ func press(code: Key, ctrl := false) -> void:
 	match code:
 		KEY_B:
 			if not build_unlocked:
-				message = "Talk to Clank or grab the Builder's Wrench to unlock Build Mode."
+				message = "Craft a Wooden Mallet (press C) to unlock Build Mode."
 				return
 			build_mode = not build_mode
 			if not build_mode:
 				hologram_locked = false
 				_locked_candidate = {}
+				_zoop_active = false
+				_zoop_places.clear()
 			message = "Build Mode: %s" % Hud.PARTS[kind][0] if build_mode else "Hand Tools: %s" % TOOL_NAMES.get(tool, "")
 		KEY_R: yaw = posmod(yaw + (FINE_TURN if Input.is_physical_key_pressed(KEY_SHIFT) else TURN), 360)
 		KEY_V: upright = not upright
-		KEY_G: snap = not snap
+		KEY_G:
+			if build_mode:
+				snap = not snap
+			else:
+				_toss_scouting_torch()
 		KEY_TAB: show_inventory(true)
 		KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_SEMICOLON, KEY_APOSTROPHE:
 			var direction := -1 if code in [KEY_BRACKETLEFT, KEY_SEMICOLON] else 1
@@ -1514,6 +1647,8 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_Z:
 			if ctrl:
 				_do({"c": "undo"})
+			elif build_mode:
+				_toggle_zoop()
 			elif "axe" in unlocked_tools:
 				tool = "axe"
 				build_mode = false
@@ -1524,6 +1659,12 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_E:
 			if aimed_tag.begins_with("npc:"):
 				_talk_npc(aimed_tag.get_slice(":", 1))
+			elif aimed_tag.begins_with("scrap:"):
+				var sid: int = int(aimed_tag.get_slice(":", 2))
+				var skind: int = int(aimed_tag.get_slice(":", 1))
+				var sname: String = str(SCRAP_NAMES[clampi(skind, 0, SCRAP_NAMES.size() - 1)])
+				_swing = 0.65
+				_do({"c": "gather", "scrap": sid, "kind": skind, "p": player.global_position}, "+1 %s! (Press C to craft)" % sname)
 			elif aimed_tag.begins_with("pickup:"):
 				var item_key := aimed_tag.get_slice(":", 1)
 				_swing = 0.8
@@ -1566,6 +1707,15 @@ func press(code: Key, ctrl := false) -> void:
 			elif world.hinge_of(aimed_id) != 0 and world.part(aimed_id).k != "chest":
 				var free: bool = world.state(world.hinge_of(aimed_id)).free
 				_do({"c": "lock", "id": aimed_id}, "Hinge locked." if free else "Hinge unlocked.")
+			elif world.part(aimed_id).get("k", "") in ["workbench", "anvil"]:
+				if open_crafting.is_valid():
+					open_crafting.call(str(world.part(aimed_id).get("k", "workbench")))
+			elif world.part(aimed_id).get("k", "") == "smelter" and int(world.state(aimed_id).get("out", 0)) > 0:
+				_do({"c": "collect", "id": aimed_id}, "Collected iron ingot.")
+			elif world.part(aimed_id).get("k", "") in ["kiln", "sawmill"]:
+				_do({"c": "feed", "id": aimed_id}, "Loaded 1 timber.")
+			elif world.part(aimed_id).get("k", "") == "trip_hammer":
+				_do({"c": "feed", "id": aimed_id}, "Loaded 1 iron ingot.")
 			elif world.part(aimed_id).get("k", "") in ["bin", "crusher", "hopper"]:
 				_do({"c": "feed", "id": aimed_id}, "Fed 1 iron ore.")
 			else:
@@ -1574,23 +1724,27 @@ func press(code: Key, ctrl := false) -> void:
 			tool = "dig"
 			_dig()
 		KEY_C:
-			if not ("fill" in unlocked_tools):
-				message = "Pick up the Shovel first."
-				return
-			tool = "fill"
-			if _on_land():
-				_do({"c": "fill", "p": hit_point, "size": dig_size})
+			if open_crafting.is_valid():
+				open_crafting.call("pocket")
+			elif "fill" in unlocked_tools:
+				tool = "fill"
+				if _on_land():
+					_do({"c": "fill", "p": hit_point, "size": dig_size})
 		KEY_M:
 			if not ("level" in unlocked_tools):
-				message = "Pick up the Shovel & Grading Kit first."
+				message = "Craft Iron Shovel/Rake first."
 				return
 			tool = "level"
 			if _on_land():
 				# At the height you stand on, so it also cuts a level way into a slope.
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
 		KEY_Q:
+			if build_mode:
+				_q_held = true
+				_q_hold_time = 0.0
+				return
 			if not ("ramp" in unlocked_tools):
-				message = "Pick up the Shovel & Grading Kit first."
+				message = "Craft Iron Shovel/Grader first."
 				return
 			tool = "ramp"
 			if not _on_land():
@@ -1605,9 +1759,15 @@ func press(code: Key, ctrl := false) -> void:
 			dig_size = clampf(dig_size + (-0.25 if code == KEY_COMMA else 0.25), 0.5, 2.5)
 			message = "Digging %.1f m wide." % (dig_size * 2.0)
 		KEY_F1, KEY_F2, KEY_F3:
+			if not dev_shortcuts and bool(world.stock().get("gated", false)):
+				message = "Dev shortcuts disabled in Settings."
+				return
 			player.position = Geo.SPAWNS[code - KEY_F1]
 			player.velocity = Vector3.ZERO
 		KEY_F4:
+			if not dev_shortcuts and bool(world.stock().get("gated", false)):
+				message = "Dev shortcuts disabled in Settings."
+				return
 			_do({"c": "reset_test"}, "Quarry test stock reset.")
 			if message == "Quarry test stock reset.":
 				_quarry_time = 0.0
@@ -1615,10 +1775,152 @@ func press(code: Key, ctrl := false) -> void:
 		KEY_F5: _do({"c": "save"}, "Saved.")
 		KEY_F9: _do({"c": "load"}, "Loaded.")
 		KEY_F6:
+			if not dev_shortcuts and bool(world.stock().get("gated", false)):
+				message = "Dev shortcuts disabled in Settings."
+				return
 			if bool(world.stock().get("gated", false)):
 				message = "Examples (F6) are only available in Free-Build Sandbox mode."
 				return
 			_do({"c": "example", "site": Geo.site_at(player.position)}, "Example built.")
+
+
+func _sync_tools_from_stock(stock: Dictionary) -> void:
+	if int(stock.get("pick_tier", 0)) >= 1 and not ("dig" in unlocked_tools):
+		unlocked_tools.append("dig")
+	if int(stock.get("axe_tier", 0)) >= 1 and not ("axe" in unlocked_tools):
+		unlocked_tools.append("axe")
+	if int(stock.get("shovel_tier", 0)) >= 1 and not ("fill" in unlocked_tools):
+		unlocked_tools.append("fill")
+	if int(stock.get("shovel_tier", 0)) >= 2:
+		for t: String in ["level", "ramp"]:
+			if not (t in unlocked_tools):
+				unlocked_tools.append(t)
+	if int(stock.get("mallet_tier", 0)) >= 1 or int(stock.get("wrench_tier", 0)) >= 2:
+		build_unlocked = true
+	if tool == "" and not unlocked_tools.is_empty():
+		tool = unlocked_tools[0]
+
+
+func _select_build_preset(slot: int) -> void:
+	var val: String = str(hud.slots[slot])
+	if val.begins_with("bp:"):
+		blueprint = val.trim_prefix("bp:")
+		build_mode = true
+		message = "Blueprint preset: %s (J to stamp)" % blueprint
+	else:
+		hold(val)
+
+
+func _toggle_zoop() -> void:
+	if not (kind in ZOOP_KINDS):
+		message = "Zoop works with Deck, Beam, Chute, and Slat Belt."
+		return
+	if _zoop_active:
+		_zoop_active = false
+		_zoop_places.clear()
+		message = "Zoop cancelled."
+	elif not candidate.is_empty():
+		_zoop_active = true
+		_zoop_start = candidate.p
+		message = "Zoop started! Move along axis and Left-click to place (Z cancels)."
+
+
+func _compute_zoop_places() -> Array[Dictionary]:
+	_zoop_places.clear()
+	if not _zoop_active or candidate.is_empty():
+		return _zoop_places
+	var cur: Vector3 = candidate.p
+	var delta_v: Vector3 = cur - _zoop_start
+	var spec := {"k": kind, "len": length, "wid": width, "p": [0, 0, 0], "yaw": yaw, "up": upright}
+	var sz: Vector3 = World.size_of(spec)
+	var b: Basis = World.base_of(spec).basis
+	var dx: float = delta_v.dot(b.x)
+	var dz: float = delta_v.dot(b.z)
+	var axis: Vector3 = b.x if absf(dx) >= absf(dz) else b.z
+	var step_len: float = maxf(sz.x if absf(dx) >= absf(dz) else sz.z, 0.5)
+	var raw_dist: float = dx if absf(dx) >= absf(dz) else dz
+	var sgn: float = 1.0 if raw_dist >= 0.0 else -1.0
+	var count: int = clampi(int(floor(absf(raw_dist) / step_len)) + 1, 1, 8)
+	for i in count:
+		var pt: Vector3 = _zoop_start + axis * (sgn * step_len * float(i))
+		_zoop_places.append({"k": kind, "p": pt, "yaw": yaw, "up": upright, "len": length, "wid": width, "on": 0})
+	return _zoop_places
+
+
+func _toss_scouting_torch() -> void:
+	if player == null or world == null:
+		return
+	var err: String = send.call({"c": "use_torch"})
+	if err != "":
+		message = err
+		return
+	_swing = 0.75
+	var node := Node3D.new()
+	var m := MeshInstance3D.new()
+	m.mesh = Models.tool("torch_item")
+	m.scale = Vector3.ONE * 1.15
+	node.add_child(m)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 0.34, 0)
+	light.light_color = Color(1.0, 0.68, 0.28)
+	light.light_energy = 2.0
+	light.omni_range = 11.0
+	node.add_child(light)
+	var cam: Camera3D = player.camera
+	node.position = cam.global_position - cam.global_basis.z * 0.6
+	_torches_root.add_child(node)
+	var vel: Vector3 = -cam.global_basis.z * 9.5 + Vector3.UP * 2.4
+	_thrown_torches.append({"node": node, "vel": vel, "life": 60.0, "rest": false})
+	message = "Tossed scouting torch!"
+
+
+func _update_thrown_torches(delta: float) -> void:
+	var i: int = _thrown_torches.size() - 1
+	while i >= 0:
+		var t: Dictionary = _thrown_torches[i]
+		var life: float = float(t.life) - delta
+		var node: Node3D = t.node
+		if life <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_thrown_torches.remove_at(i)
+		else:
+			if not bool(t.rest):
+				var vel: Vector3 = (t.vel as Vector3) + Vector3.DOWN * (11.5 * delta)
+				var next_pos: Vector3 = node.position + vel * delta
+				if world != null and world.land_distance(next_pos) <= 0.08:
+					vel = Vector3(vel.x * 0.42, absf(vel.y) * 0.28, vel.z * 0.42)
+					if vel.length() < 0.8:
+						t.rest = true
+						vel = Vector3.ZERO
+						node.rotation = Vector3(0.4, node.rotation.y, 0.2)
+				else:
+					node.position = next_pos
+					node.rotation.x += delta * 5.0
+				t.vel = vel
+			t.life = life
+		i -= 1
+
+
+func _execute_radial(idx: int) -> void:
+	match idx:
+		0:
+			_do({"c": "group", "ids": selected.duplicate()}, "Grouped.")
+			selected.clear()
+		1: _do({"c": "ungroup", "ids": _targets()}, "Ungrouped.")
+		2:
+			blueprint = "design %d" % (world.data.blueprints.size() + 1)
+			_do({"c": "blueprint", "name": blueprint, "ids": _targets()}, "Saved " + blueprint + ".")
+			selected.clear()
+		3:
+			var titles: Array = world.data.blueprints.keys()
+			if not titles.is_empty():
+				blueprint = str(titles[(titles.find(blueprint) + 1) % titles.size()])
+				message = "Blueprint: " + blueprint
+		4: press(KEY_H)
+		5:
+			if aimed_id != 0:
+				_do({"c": "safe_reset", "id": aimed_id}, "Safe reset: machine parked at start, cargo intact.")
 
 
 func _nudge_locked_hologram(code: Key) -> void:

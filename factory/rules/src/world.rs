@@ -37,6 +37,19 @@ pub struct Stock {
     pub wood: i64,
     pub timber_spent: i64,
     pub spent: i64,
+    pub sticks: i64,
+    pub flint: i64,
+    pub fiber: i64,
+    pub rope: i64,
+    pub fittings: i64,
+    pub mechanisms: i64,
+    pub pitch: i64,
+    pub torches: i64,
+    pub pick_tier: i64,
+    pub axe_tier: i64,
+    pub shovel_tier: i64,
+    pub mallet_tier: i64,
+    pub wrench_tier: i64,
     pub unlocked: bool,
     pub gated: bool,
     pub power: bool,
@@ -51,6 +64,7 @@ pub struct Save {
     /// Parts that stood on ground which was then dug away.
     pub loose: BTreeSet<Id>,
     pub webs: BTreeSet<i64>,
+    pub scraps: BTreeSet<i64>,
     pub trees: BTreeSet<i64>,
     /// Encoded as `tree * 8` (felled) and `tree * 8 + seg` (`seg` 1..=3 chopped).
     pub tree_logs: BTreeSet<i64>,
@@ -79,12 +93,26 @@ impl Default for Save {
                 wood: 0,
                 timber_spent: 0,
                 spent: 0,
+                sticks: 0,
+                flint: 0,
+                fiber: 0,
+                rope: 0,
+                fittings: 0,
+                mechanisms: 0,
+                pitch: 0,
+                torches: 0,
+                pick_tier: 0,
+                axe_tier: 0,
+                shovel_tier: 0,
+                mallet_tier: 0,
+                wrench_tier: 0,
                 unlocked: false,
                 gated: false,
                 power: true,
             },
             loose: BTreeSet::new(),
             webs: BTreeSet::new(),
+            scraps: BTreeSet::new(),
             trees: BTreeSet::new(),
             tree_logs: BTreeSet::new(),
             tree_hits: BTreeMap::new(),
@@ -289,10 +317,117 @@ impl World {
     }
 
     pub fn timber_left(&self) -> i64 {
-        let base = if self.save.stock.gated { 4 } else { TIMBER };
-        base + self.save.stock.wood
-            - self.save.stock.timber_spent
-            - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+        if self.save.stock.gated {
+            let built: i64 = self.save.machines.iter().map(|m| m.part.campaign_cost().timber).sum();
+            self.save.stock.wood - self.save.stock.timber_spent - built
+        } else {
+            TIMBER
+                + self.save.stock.wood
+                - self.save.stock.timber_spent
+                - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+        }
+    }
+
+    pub fn flint_left(&self) -> i64 {
+        let built: i64 = if self.save.stock.gated {
+            self.save.machines.iter().map(|m| m.part.campaign_cost().flint).sum()
+        } else {
+            0
+        };
+        self.save.stock.flint - built
+    }
+
+    pub fn rope_left(&self) -> i64 {
+        let built: i64 = if self.save.stock.gated {
+            self.save.machines.iter().map(|m| m.part.campaign_cost().rope).sum()
+        } else {
+            0
+        };
+        self.save.stock.rope - built
+    }
+
+    pub fn fittings_left(&self) -> i64 {
+        let built: i64 = if self.save.stock.gated {
+            self.save.machines.iter().map(|m| m.part.campaign_cost().fittings).sum()
+        } else {
+            0
+        };
+        self.save.stock.fittings - built
+    }
+
+    pub fn mechanisms_left(&self) -> i64 {
+        let built: i64 = if self.save.stock.gated {
+            self.save.machines.iter().map(|m| m.part.campaign_cost().mechanisms).sum()
+        } else {
+            0
+        };
+        self.save.stock.mechanisms - built
+    }
+
+    pub fn components_left(&self) -> PartCost {
+        PartCost {
+            timber: self.timber_left(),
+            flint: self.flint_left(),
+            rope: self.rope_left(),
+            fittings: self.fittings_left(),
+            mechanisms: self.mechanisms_left(),
+        }
+    }
+
+    /// Checks whether the player can afford `extra` parts under current mode rules.
+    pub fn need_part_cost(&self, extra: PartCost) -> Result<(), String> {
+        if !self.save.stock.gated {
+            return if extra.timber <= self.timber_left() {
+                Ok(())
+            } else {
+                Err("Not enough timber.".into())
+            };
+        }
+        let mut missing: Vec<String> = Vec::new();
+        if extra.timber > self.timber_left() {
+            missing.push(format!("{} timber", extra.timber - self.timber_left()));
+        }
+        if extra.flint > self.flint_left() {
+            missing.push(format!("{} flint/cobble", extra.flint - self.flint_left()));
+        }
+        if extra.rope > self.rope_left() {
+            missing.push(format!("{} rope", extra.rope - self.rope_left()));
+        }
+        if extra.fittings > self.fittings_left() {
+            missing.push(format!("{} iron fittings", extra.fittings - self.fittings_left()));
+        }
+        if extra.mechanisms > self.mechanisms_left() {
+            missing.push(format!("{} iron mechanism", extra.mechanisms - self.mechanisms_left()));
+        }
+        if missing.is_empty() { Ok(()) } else { Err(format!("Need {}.", missing.join(", "))) }
+    }
+
+    pub fn scrap_gathered(&self, scrap: i64) -> bool {
+        self.save.scraps.contains(&scrap)
+    }
+
+    pub fn tool_tier(&self, key: &str) -> i64 {
+        let s = &self.save.stock;
+        match key {
+            "pick" => s.pick_tier,
+            "axe" => s.axe_tier,
+            "shovel" => s.shovel_tier,
+            "mallet" => s.mallet_tier,
+            "wrench" => s.wrench_tier,
+            _ => 0,
+        }
+    }
+
+    pub fn set_tool_tier(&mut self, key: &str, tier: i64) {
+        let s = &mut self.save.stock;
+        match key {
+            "pick" => s.pick_tier = tier,
+            "axe" => s.axe_tier = tier,
+            "shovel" => s.shovel_tier = tier,
+            "mallet" => s.mallet_tier = tier,
+            "wrench" => s.wrench_tier = tier,
+            _ => {}
+        }
     }
 
     pub fn chopped(&self, tree: i64) -> bool {
@@ -503,7 +638,7 @@ pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
             (state.input + state.output + belt) * each
         }
         Kind::Smelter => state.input + 2 * (state.output + belt),
-        Kind::Chest => 2 * state.input,
+        Kind::Chest | Kind::TripHammer => 2 * state.input,
         _ => 0,
     }
 }

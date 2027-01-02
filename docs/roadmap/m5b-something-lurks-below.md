@@ -20,14 +20,14 @@ The quarry has no creatures. It is finished first, and its scored test stays fre
 
 Fighting by hand adds a whole combat system: aiming, hits, health and weapons, all kept in step between up to four players. Together with creatures that can walk through tunnels players keep changing, this is one of the largest pieces of work in the plan. It doesn't slow the quarry, because nothing in the quarry depends on it.
 
-## Still to settle before work starts
+## Settled design decisions (locked 2027-01-02)
 
-| Question | Proposed |
+| Question | Locked Decision |
 | --- | --- |
-| What wakes creatures besides depth? | Noise from machines and digging. |
-| Is anywhere safe? | Yes. Shallow digging never wakes anything. |
-| What happens when a goblin is beaten? | They come round at the last camp, and a friend can get them up sooner. Nothing they carried is lost. |
-| What are the weapons? | Goblin-made tools, such as a pickaxe, a wrench and something that should not be lit indoors. |
+| What wakes creatures besides depth? | **Cover depth (`D >= 16 m`) + machine/digging noise together** (making quiet Crushing Rollers & Silk Cables stealthier underground than loud Drop-Hammers). |
+| Is anywhere safe? | **Yes.** Shallow crust (`D < 16 m`) and the `M3` Quarry safe envelope (`Y >= -18 m`) never wake anything; zero surface raids. |
+| What happens when a goblin is beaten? | **15 s co-op revive** on knees, or wake soot-covered at the nearest lit surface camp brazier with **100% of tools and carried cargo conserved**. |
+| What are the weapons? | **Normal-kit contraption traps** (trip-plate drop-gates, hammer smashers, thumper decoys, floodlamps) **plus craftable slapstick goblin weapons** (Wrench/Pick, Cast-Iron Skillet & Pot-Lid, Spring-Boot Punt Gun, Screaming Kettle Steam-Lance, Marsh-Slime Jar, and *"Do Not Light Indoors"* Blasting Keg). See [Open Areas Plan](../open-areas-plan.md). |
 
 ## Work packages
 

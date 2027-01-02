@@ -66,7 +66,7 @@ flowchart TD
 | **M6 · Put the factory on wheels** | Planned | Vehicle hubs, suspension, steering, onboard power, cargo locks, outpost docking and post-M6 experiment Go/No-Go gate. | Player-built hauler transports iron between streamed outposts, docks, unloads with zero loss and survives save/reconnect. Verdict recorded for `M6.4` experiments. | [m6-vehicles-and-docking](docs/roadmap/m6-vehicles-and-docking.md) |
 | **M7 · Test scale and release readiness** | Planned | Busy-factory profiling, save migration & backups, accessibility/comfort polish and blind solo + 4P playtests. | Measurements meet locked M0 budgets, zero open P0 defects, and team records a release, retest or scope decision. | [m7-scale-and-release](docs/roadmap/m7-scale-and-release.md) |
 
-Keep earlier tests in each new build. See [The Goblin Quarry](docs/quarry-test.md) for the first end-to-end goal and the [game outline](docs/game-outline.md) for the scope boundary.
+Keep earlier tests in each new build. See [The Goblin Quarry](docs/quarry-test.md) for the first end-to-end goal, the [game outline](docs/game-outline.md) for the scope boundary, and the locked design plans for [Materials](docs/materials-plan.md), [Zero-to-Factory Crafting](docs/crafting-system.md), [Open Areas (`M4`–`M6`)](docs/open-areas-plan.md), and [Story, Workforce & UX](docs/world-and-ux-plan.md).
 
 ## Architectural spine (built once in M1, reused through M7)
 

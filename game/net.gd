@@ -144,7 +144,7 @@ func claim_edit_lock(actor: int, command: Dictionary) -> String:
 	if is_guest or not online:
 		return ""
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign"]:
+	if cmd_name in ["save", "load", "power", "reset_test", "morning", "undo", "redo", "unlock", "unlock_kit", "unlock_all_kits", "start_campaign", "gather", "craft", "use_torch"]:
 		return ""
 	var targets: Array[int] = _command_part_ids(command)
 	if targets.is_empty():
@@ -192,7 +192,7 @@ func _command_part_ids(command: Dictionary) -> Array[int]:
 
 func _check_guest_reach(sender: int, command: Dictionary) -> String:
 	var cmd_name: String = str(command.get("c", ""))
-	if cmd_name in ["mine_vein", "strike_tree", "strike_log"]:
+	if cmd_name in ["mine_vein", "strike_tree", "strike_log", "gather"]:
 		var p_val: Variant = command.get("p")
 		if not (p_val is Vector3):
 			return "Missing target position."
@@ -227,6 +227,11 @@ func _check_guest_reach(sender: int, command: Dictionary) -> String:
 		elif cmd_name == "grade" and command.get("to") is Vector3:
 			if gpos2.distance_to(command.to) > GUEST_REACH * 1.5:
 				return "Move closer first."
+		elif cmd_name == "zoop" and command.get("places") is Array:
+			for item: Variant in command.places:
+				if item is Dictionary and (item as Dictionary).get("p") is Vector3:
+					if gpos2.distance_to((item as Dictionary).p) > GUEST_REACH * 1.5:
+						return "Move closer first."
 		elif cmd_name in ["collect", "feed"] and command.has("id"):
 			var pid: int = int(command.id)
 			if not main.world.part(pid).is_empty() and gpos2.distance_to(main.world.pose(pid).origin) > GUEST_REACH:
@@ -259,6 +264,7 @@ func _extras_of(full: Dictionary) -> Dictionary:
 	return {
 		"loose": full.get("loose", []),
 		"webs": full.get("webs", {}),
+		"scraps": full.get("scraps", {}),
 		"trees": full.get("trees", {}),
 		"tree_logs": full.get("tree_logs", {}),
 		"tree_hits": full.get("tree_hits", {}),

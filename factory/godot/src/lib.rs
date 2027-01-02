@@ -148,7 +148,30 @@ impl GoblinFactory {
             };
             recipes.push(&item.to_variant());
         }
-        vdict! { "resources" => &resources, "recipes" => &recipes }
+        let mut craft_recipes = VarArray::new();
+        for cr in factory_rules::recipes::CRAFT_RECIPES {
+            let item = vdict! {
+                "id" => cr.id,
+                "title" => cr.title,
+                "category" => cr.category,
+                "station" => cr.station,
+                "sticks" => cr.sticks,
+                "flint" => cr.flint,
+                "fiber" => cr.fiber,
+                "pitch" => cr.pitch,
+                "timber" => cr.timber,
+                "rope" => cr.rope,
+                "iron" => cr.iron,
+                "out_rope" => cr.out_rope,
+                "out_fittings" => cr.out_fittings,
+                "out_mechanisms" => cr.out_mechanisms,
+                "out_torches" => cr.out_torches,
+                "tool_key" => cr.tool_key,
+                "tool_tier" => cr.tool_tier,
+            };
+            craft_recipes.push(&item.to_variant());
+        }
+        vdict! { "resources" => &resources, "recipes" => &recipes, "craft_recipes" => &craft_recipes }
     }
 
     /// An empty world, as saved.
@@ -411,6 +434,41 @@ impl GoblinFactory {
     }
 
     #[func]
+    fn components_left(&self) -> VarDictionary {
+        let c = self.world.components_left();
+        vdict! {
+            "timber" => c.timber,
+            "flint" => c.flint,
+            "rope" => c.rope,
+            "fittings" => c.fittings,
+            "mechanisms" => c.mechanisms,
+        }
+    }
+
+    #[func]
+    fn part_cost_of(spec: VarDictionary, gated: bool) -> VarDictionary {
+        let Some(place) = read_place(&spec) else { return VarDictionary::new() };
+        let part = place.part();
+        let c = if gated {
+            part.campaign_cost()
+        } else {
+            PartCost { timber: part.cost(), ..PartCost::default() }
+        };
+        vdict! {
+            "timber" => c.timber,
+            "flint" => c.flint,
+            "rope" => c.rope,
+            "fittings" => c.fittings,
+            "mechanisms" => c.mechanisms,
+        }
+    }
+
+    #[func]
+    fn scrap_gathered(&self, scrap: i64) -> bool {
+        self.world.scrap_gathered(scrap)
+    }
+
+    #[func]
     fn iron_total(&mut self) -> i64 {
         self.take_back();
         self.world.iron_total()
@@ -522,6 +580,10 @@ impl GoblinFactory {
         let extras = matches!(
             command,
             Command::Harvest { .. }
+                | Command::Gather { .. }
+                | Command::Craft { .. }
+                | Command::UseTorch
+                | Command::Zoop { .. }
                 | Command::Blueprint { .. }
                 | Command::FellTree { .. }
                 | Command::ChopLog { .. }
@@ -606,6 +668,9 @@ impl GoblinFactory {
             }
             if let Some(d) = ed.get("webs").and_then(|v| v.try_to::<VarDictionary>().ok()) {
                 save.webs = d.keys_shared().filter_map(web_key).collect();
+            }
+            if let Some(d) = ed.get("scraps").and_then(|v| v.try_to::<VarDictionary>().ok()) {
+                save.scraps = d.keys_shared().filter_map(web_key).collect();
             }
             if let Some(d) = ed.get("trees").and_then(|v| v.try_to::<VarDictionary>().ok()) {
                 save.trees = d.keys_shared().filter_map(web_key).collect();
@@ -762,6 +827,7 @@ impl GoblinFactory {
         self.data.set("loose", &loose_array(&save.loose));
         if extras {
             self.data.set("webs", &webs_dict(&save.webs));
+            self.data.set("scraps", &webs_dict(&save.scraps));
             self.data.set("trees", &webs_dict(&save.trees));
             self.data.set("tree_logs", &webs_dict(&save.tree_logs));
             self.data.set("tree_hits", &hits_dict(&save.tree_hits));

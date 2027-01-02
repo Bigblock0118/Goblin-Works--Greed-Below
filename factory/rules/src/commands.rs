@@ -67,6 +67,20 @@ pub enum Command {
         at: Vec3,
     },
     StartCampaign,
+    Gather {
+        scrap: i64,
+        kind: i64,
+        at: Vec3,
+    },
+    Craft {
+        recipe: String,
+        near_workbench: bool,
+        near_anvil: bool,
+    },
+    UseTorch,
+    Zoop {
+        places: Vec<Place>,
+    },
     UnlockKit {
         kit: i64,
     },
@@ -92,7 +106,7 @@ pub struct Place {
 }
 
 impl Place {
-    pub(crate) fn part(&self) -> Part {
+    pub fn part(&self) -> Part {
         let size = self.kind.size();
         let (shortest, longest) = self.kind.lengths().unwrap_or((0.1, 8.0));
         Part {
@@ -137,12 +151,23 @@ pub(crate) struct WorldDelta {
     pub d_iron: i64,
     pub d_timber_spent: i64,
     pub d_spent: i64,
+    pub d_sticks: i64,
+    pub d_flint: i64,
+    pub d_fiber: i64,
+    pub d_rope: i64,
+    pub d_fittings: i64,
+    pub d_mechanisms: i64,
+    pub d_pitch: i64,
+    pub d_torches: i64,
     pub web_added: Option<i64>,
+    pub scrap_added: Option<i64>,
     pub tree_added: Option<i64>,
     pub logs_added: Vec<i64>,
     pub hit_before: Option<(i64, Option<i64>)>,
     pub hit_after: Option<(i64, Option<i64>)>,
     pub kit_added: Option<i64>,
+    pub tier_before: Option<(&'static str, i64)>,
+    pub tier_after: Option<(&'static str, i64)>,
 }
 
 #[derive(Clone, Debug)]
@@ -308,7 +333,8 @@ impl World {
                 let key = tree * 8;
                 let prev_hit = self.save.tree_hits.get(&key).copied();
                 let next_hit = prev_hit.unwrap_or(0) + 1;
-                if next_hit >= 4 {
+                let needed = if self.save.stock.gated && self.save.stock.axe_tier == 1 { 6 } else { 4 };
+                if next_hit >= needed {
                     self.save.tree_hits.remove(&key);
                     self.save.tree_logs.insert(key);
                     self.push_delta(WorldDelta {
@@ -335,7 +361,8 @@ impl World {
                 let key = tree * 8 + seg;
                 let prev_hit = self.save.tree_hits.get(&key).copied();
                 let next_hit = prev_hit.unwrap_or(0) + 1;
-                if next_hit >= 2 {
+                let needed = if self.save.stock.gated && self.save.stock.axe_tier == 1 { 3 } else { 2 };
+                if next_hit >= needed {
                     self.save.tree_hits.remove(&key);
                     self.save.tree_logs.insert(key);
                     self.save.stock.wood += 4;
@@ -380,9 +407,22 @@ impl World {
             }
             Command::StartCampaign => {
                 self.save.stock.gated = true;
+                self.save.stock.charcoal = 0;
                 self.save.tree_logs.insert(8 * 8);
                 Ok(())
             }
+            Command::Gather { scrap, kind, at } => self.gather(scrap, kind, at),
+            Command::Craft { recipe, near_workbench, near_anvil } => {
+                self.craft(&recipe, near_workbench, near_anvil)
+            }
+            Command::UseTorch => {
+                if self.save.stock.gated {
+                    ensure(self.save.stock.torches > 0, "No scouting torches left. Craft some (press C).")?;
+                    self.save.stock.torches -= 1;
+                }
+                Ok(())
+            }
+            Command::Zoop { places } => self.zoop(&places),
             Command::UnlockKit { kit } => {
                 let Some((timber_cost, iron_cost)) = kit_cost(kit) else {
                     return refuse("Unknown machine kit.");
@@ -413,16 +453,23 @@ impl World {
                 Ok(())
             }
             Command::Collect(id) => {
-                let chest = self.find(id).filter(|&at| self.part_at(at).kind == Kind::Chest);
-                let Some(chest) = chest else { return refuse("That is not a chest.") };
-                let pose = self.wiring.nodes[chest].pose;
+                let Some(at) = self.find(id) else { return refuse("That is not a chest.") };
+                let kind = self.part_at(at).kind;
+                if kind == Kind::Smelter {
+                    let taken = std::mem::take(&mut self.state_mut(at).output);
+                    ensure(taken > 0, "No finished ingots in the smelter yet.")?;
+                    self.save.stock.iron += taken;
+                    return Ok(());
+                }
+                ensure(kind == Kind::Chest, "That is not a chest.")?;
+                let pose = self.wiring.nodes[at].pose;
                 let sidx = self.layout.site_at(pose.origin);
                 let is_quarry_rim = self
                     .layout
                     .sites
                     .get(sidx)
                     .is_some_and(|s| s.name == "quarry" && (pose.origin.y - s.origin.y) >= 6.0);
-                let taken = std::mem::take(&mut self.state_mut(chest).input);
+                let taken = std::mem::take(&mut self.state_mut(at).input);
                 self.save.stock.iron += taken;
                 if is_quarry_rim {
                     self.save.stock.quarry_iron += taken;
@@ -432,6 +479,27 @@ impl World {
             Command::Feed(id) => {
                 let Some(at) = self.find(id) else { return refuse("Nothing there.") };
                 let kind = self.part_at(at).kind;
+                if kind == Kind::Kiln {
+                    ensure(self.state_at(at).input < 4, "That charcoal kiln is full.")?;
+                    ensure(self.timber_left() >= 1, "Need 1 timber to load the charcoal kiln.")?;
+                    self.save.stock.timber_spent += 1;
+                    self.state_mut(at).input += 1;
+                    return Ok(());
+                }
+                if kind == Kind::Sawmill {
+                    ensure(self.state_at(at).input < 6, "That sawmill is full.")?;
+                    ensure(self.timber_left() >= 1, "Need 1 timber to load the sawmill.")?;
+                    self.save.stock.timber_spent += 1;
+                    self.state_mut(at).input += 1;
+                    return Ok(());
+                }
+                if kind == Kind::TripHammer {
+                    ensure(self.state_at(at).input < 4, "That trip-hammer forge is full.")?;
+                    ensure(self.save.stock.iron >= 1, "Need 1 iron ingot to load the trip-hammer forge.")?;
+                    self.save.stock.iron -= 1;
+                    self.state_mut(at).input += 1;
+                    return Ok(());
+                }
                 ensure(
                     matches!(kind, Kind::Bin | Kind::Hopper | Kind::Crusher),
                     "Only a bin, hopper or crusher takes raw ore.",
@@ -466,7 +534,11 @@ impl World {
     pub fn place_problem(&self, place: &Place) -> Outcome {
         let part = place.part();
         ensure(self.kind_unlocked(place.kind), "Reverse-engineer that at the Camp Workbench first.")?;
-        ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
+        if self.save.stock.gated {
+            self.need_part_cost(part.campaign_cost())?;
+        } else {
+            ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
+        }
         self.need_space(&part, &[], "Blocked")
     }
 
@@ -576,7 +648,12 @@ impl World {
         } else {
             return refuse("Nothing to adjust on that.");
         }
-        ensure(after.cost() - before.cost() <= self.timber_left(), NO_TIMBER)?;
+        if self.save.stock.gated {
+            let extra = after.campaign_cost().sub(before.campaign_cost());
+            self.need_part_cost(extra)?;
+        } else {
+            ensure(after.cost() - before.cost() <= self.timber_left(), NO_TIMBER)?;
+        }
         if after.size() != before.size() {
             self.need_space(&after, &[id], "Blocked")?;
         }
@@ -700,9 +777,17 @@ impl World {
                 }) {
                     return refuse("Another builder changed that part.");
                 }
-                let cost = |part: Option<&Part>| part.map_or(0, Part::cost);
-                let extra: i64 = changes.iter().map(|c| cost(c.target(way)) - cost(self.part(c.id))).sum();
-                ensure(extra <= self.timber_left(), NO_TIMBER)?;
+                if self.save.stock.gated {
+                    let cost = |part: Option<&Part>| part.map_or(PartCost::default(), Part::campaign_cost);
+                    let extra = changes.iter().fold(PartCost::default(), |acc, c| {
+                        acc.add(cost(c.target(way)).sub(cost(self.part(c.id))))
+                    });
+                    self.need_part_cost(extra)?;
+                } else {
+                    let cost = |part: Option<&Part>| part.map_or(0, Part::cost);
+                    let extra: i64 = changes.iter().map(|c| cost(c.target(way)) - cost(self.part(c.id))).sum();
+                    ensure(extra <= self.timber_left(), NO_TIMBER)?;
+                }
                 ensure(!self.busy(changes, way), "Put the machine back where it was built first.")?;
                 self.apply(changes, way);
             }
@@ -714,6 +799,20 @@ impl World {
                     ensure(stock.raw_ore - delta.d_raw_ore >= 0, "Already used resources from that action.")?;
                     ensure(stock.silk - delta.d_silk >= 0, "Already used resources from that action.")?;
                     ensure(stock.iron - delta.d_iron >= 0, "Already used resources from that action.")?;
+                    ensure(stock.sticks - delta.d_sticks >= 0, "Already used resources from that action.")?;
+                    ensure(self.flint_left() - delta.d_flint >= 0, "Already used resources from that action.")?;
+                    ensure(stock.fiber - delta.d_fiber >= 0, "Already used resources from that action.")?;
+                    ensure(self.rope_left() - delta.d_rope >= 0, "Already used resources from that action.")?;
+                    ensure(
+                        self.fittings_left() - delta.d_fittings >= 0,
+                        "Already used resources from that action.",
+                    )?;
+                    ensure(
+                        self.mechanisms_left() - delta.d_mechanisms >= 0,
+                        "Already used resources from that action.",
+                    )?;
+                    ensure(stock.pitch - delta.d_pitch >= 0, "Already used resources from that action.")?;
+                    ensure(stock.torches - delta.d_torches >= 0, "Already used resources from that action.")?;
                     ensure(
                         self.timber_left() - delta.d_wood + delta.d_timber_spent >= 0,
                         "Already used resources from that action.",
@@ -735,12 +834,31 @@ impl World {
                 self.save.stock.iron += sign * delta.d_iron;
                 self.save.stock.timber_spent += sign * delta.d_timber_spent;
                 self.save.stock.spent += sign * delta.d_spent;
+                self.save.stock.sticks += sign * delta.d_sticks;
+                self.save.stock.flint += sign * delta.d_flint;
+                self.save.stock.fiber += sign * delta.d_fiber;
+                self.save.stock.rope += sign * delta.d_rope;
+                self.save.stock.fittings += sign * delta.d_fittings;
+                self.save.stock.mechanisms += sign * delta.d_mechanisms;
+                self.save.stock.pitch += sign * delta.d_pitch;
+                self.save.stock.torches += sign * delta.d_torches;
                 if let Some(web) = delta.web_added {
                     if way == Way::Back {
                         self.save.webs.remove(&web);
                     } else {
                         self.save.webs.insert(web);
                     }
+                }
+                if let Some(scrap) = delta.scrap_added {
+                    if way == Way::Back {
+                        self.save.scraps.remove(&scrap);
+                    } else {
+                        self.save.scraps.insert(scrap);
+                    }
+                }
+                let tier_state = if way == Way::Back { delta.tier_before } else { delta.tier_after };
+                if let Some((key, val)) = tier_state {
+                    self.set_tool_tier(key, val);
                 }
                 if let Some(tree) = delta.tree_added {
                     if way == Way::Back {
@@ -824,7 +942,7 @@ impl World {
 
     fn toggle(&mut self, id: Id) -> Outcome {
         let Some(part) = self.part(id) else { return refuse("Aim at a machine first.") };
-        if part.kind == Kind::Lever {
+        if part.kind == Kind::Lever || part.kind == Kind::TripHammer {
             let at = self.find(id).unwrap_or(0);
             let state = self.state_mut(at);
             state.goal = 1 - state.goal;
@@ -983,11 +1101,160 @@ impl World {
             self.need_space(&copy, &[], "Blueprint blocked")?;
             changes.push(Change { id: first + i as Id, before: None, after: Some(copy) });
         }
-        let cost: i64 = parts.iter().map(Part::cost).sum();
-        ensure(cost <= self.timber_left(), NO_TIMBER)?;
+        if self.save.stock.gated {
+            let total = parts.iter().fold(PartCost::default(), |acc, p| acc.add(p.campaign_cost()));
+            self.need_part_cost(total)?;
+        } else {
+            let cost: i64 = parts.iter().map(Part::cost).sum();
+            ensure(cost <= self.timber_left(), NO_TIMBER)?;
+        }
         self.save.stock.next += count + 1;
         self.last_id = first;
         self.commit(changes)
+    }
+
+    fn gather(&mut self, scrap: i64, kind: i64, at: Vec3) -> Outcome {
+        ensure((0..128).contains(&scrap), "Nothing to gather there.")?;
+        ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
+        ensure(!self.save.scraps.contains(&scrap), "Already gathered.")?;
+        let mut delta = WorldDelta { scrap_added: Some(scrap), ..WorldDelta::default() };
+        match kind {
+            0 => {
+                self.save.stock.sticks += 1;
+                delta.d_sticks = 1;
+            }
+            1 => {
+                self.save.stock.flint += 1;
+                delta.d_flint = 1;
+            }
+            2 => {
+                self.save.stock.fiber += 1;
+                delta.d_fiber = 1;
+            }
+            3 => {
+                self.save.stock.pitch += 1;
+                delta.d_pitch = 1;
+            }
+            _ => return refuse("Unknown scrap type."),
+        }
+        self.save.scraps.insert(scrap);
+        self.push_delta(delta);
+        Ok(())
+    }
+
+    fn craft(&mut self, recipe_id: &str, near_workbench: bool, near_anvil: bool) -> Outcome {
+        let Some(rec) = crate::recipes::craft_recipe(recipe_id) else {
+            return refuse("Unknown crafting recipe.");
+        };
+        if rec.station == "workbench" && !near_workbench && !near_anvil {
+            return refuse("Stand near a Field Workbench or Blacksmith Anvil.");
+        }
+        if rec.station == "anvil" && !near_anvil {
+            return refuse("Stand near a Blacksmith Anvil.");
+        }
+        let tier_before = if !rec.tool_key.is_empty() {
+            let cur = self.tool_tier(rec.tool_key);
+            ensure(cur < rec.tool_tier, "You already have that tool or better.")?;
+            Some((rec.tool_key, cur))
+        } else {
+            None
+        };
+        let mut missing: Vec<String> = Vec::new();
+        if self.save.stock.sticks < rec.sticks {
+            missing.push(format!("{} sticks", rec.sticks - self.save.stock.sticks));
+        }
+        if self.flint_left() < rec.flint {
+            missing.push(format!("{} flint/cobble", rec.flint - self.flint_left()));
+        }
+        if self.save.stock.fiber < rec.fiber {
+            missing.push(format!("{} fiber", rec.fiber - self.save.stock.fiber));
+        }
+        if self.save.stock.pitch < rec.pitch {
+            missing.push(format!("{} pitch", rec.pitch - self.save.stock.pitch));
+        }
+        if self.timber_left() < rec.timber {
+            missing.push(format!("{} timber", rec.timber - self.timber_left()));
+        }
+        if self.rope_left() < rec.rope {
+            missing.push(format!("{} rope", rec.rope - self.rope_left()));
+        }
+        if self.save.stock.iron < rec.iron {
+            missing.push(format!("{} iron ingot", rec.iron - self.save.stock.iron));
+        }
+        if !missing.is_empty() {
+            return refuse(format!("Need {}.", missing.join(", ")));
+        }
+        self.save.stock.sticks -= rec.sticks;
+        self.save.stock.flint -= rec.flint;
+        self.save.stock.fiber -= rec.fiber;
+        self.save.stock.pitch -= rec.pitch;
+        self.save.stock.timber_spent += rec.timber;
+        self.save.stock.rope -= rec.rope;
+        self.save.stock.iron -= rec.iron;
+        self.save.stock.spent += rec.iron;
+        self.save.stock.rope += rec.out_rope;
+        self.save.stock.fittings += rec.out_fittings;
+        self.save.stock.mechanisms += rec.out_mechanisms;
+        self.save.stock.torches += rec.out_torches;
+        let tier_after = if !rec.tool_key.is_empty() {
+            self.set_tool_tier(rec.tool_key, rec.tool_tier);
+            Some((rec.tool_key, rec.tool_tier))
+        } else {
+            None
+        };
+        self.push_delta(WorldDelta {
+            d_sticks: -rec.sticks,
+            d_flint: -rec.flint,
+            d_fiber: -rec.fiber,
+            d_pitch: -rec.pitch,
+            d_timber_spent: rec.timber,
+            d_rope: rec.out_rope - rec.rope,
+            d_iron: -rec.iron,
+            d_spent: rec.iron,
+            d_fittings: rec.out_fittings,
+            d_mechanisms: rec.out_mechanisms,
+            d_torches: rec.out_torches,
+            tier_before,
+            tier_after,
+            ..WorldDelta::default()
+        });
+        Ok(())
+    }
+
+    fn zoop(&mut self, places: &[Place]) -> Outcome {
+        ensure((1..=8).contains(&places.len()), "Zoop places 1 to 8 parts at a time.")?;
+        let mut total_cost = PartCost::default();
+        let mut total_timber = 0;
+        let mut built: Vec<(Id, Part)> = Vec::new();
+        let first = self.save.stock.next;
+        for (i, pl) in places.iter().enumerate() {
+            ensure(self.kind_unlocked(pl.kind), "Reverse-engineer that at the Camp Workbench first.")?;
+            let part = pl.part();
+            self.need_space(&part, &[], "Zoop blocked")?;
+            // Reject overlap against earlier parts in the same zoop run.
+            let pose = part.base();
+            let half = part.size() * 0.5;
+            if built.iter().any(|(_, other)| crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)) {
+                return refuse("Zoop segments overlap.");
+            }
+            total_cost = total_cost.add(part.campaign_cost());
+            total_timber += part.cost();
+            built.push((first + i as Id, part));
+        }
+        if self.save.stock.gated {
+            self.need_part_cost(total_cost)?;
+        } else {
+            ensure(total_timber <= self.timber_left(), NO_TIMBER)?;
+        }
+        self.save.stock.next += built.len() as Id;
+        let ids: Vec<Id> = built.iter().map(|(id, _)| *id).collect();
+        let changes: Vec<Change> = built.into_iter().map(|(id, part)| Change { id, before: None, after: Some(part) }).collect();
+        self.last_id = *ids.last().unwrap_or(&0);
+        self.commit(changes)?;
+        for id in ids {
+            self.connect_new(id);
+        }
+        Ok(())
     }
 
     /// Restores the quarry test's starting stock without touching the build.

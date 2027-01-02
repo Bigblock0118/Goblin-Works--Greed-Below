@@ -41,6 +41,37 @@ pub fn kit_cost(kit: i64) -> Option<(i64, i64)> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PartCost {
+    pub timber: i64,
+    pub flint: i64,
+    pub rope: i64,
+    pub fittings: i64,
+    pub mechanisms: i64,
+}
+
+impl PartCost {
+    pub fn add(self, other: PartCost) -> PartCost {
+        PartCost {
+            timber: self.timber + other.timber,
+            flint: self.flint + other.flint,
+            rope: self.rope + other.rope,
+            fittings: self.fittings + other.fittings,
+            mechanisms: self.mechanisms + other.mechanisms,
+        }
+    }
+
+    pub fn sub(self, other: PartCost) -> PartCost {
+        PartCost {
+            timber: self.timber - other.timber,
+            flint: self.flint - other.flint,
+            rope: self.rope - other.rope,
+            fittings: self.fittings - other.fittings,
+            mechanisms: self.mechanisms - other.mechanisms,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Beam,
@@ -73,6 +104,11 @@ pub enum Kind {
     Chute,
     SlatBelt,
     Tipper,
+    Workbench,
+    Kiln,
+    Anvil,
+    Sawmill,
+    TripHammer,
 }
 use Kind::*;
 
@@ -93,10 +129,10 @@ pub struct Needs {
 
 impl Kind {
     #[rustfmt::skip]
-    pub const ALL: [Kind; 30] = [
+    pub const ALL: [Kind; 35] = [
         Beam, Deck, Hinge, Ram, Winch, Wheel, Miner, Crusher, Smelter, Chest, Bin, Pulley, Clutch, Sheave,
         Gear, Bevel, Shaft, Joint, Lever, Trip, Governor, Linkage, Timer, Torch, PostLantern, WorkLamp,
-        Hopper, Chute, SlatBelt, Tipper,
+        Hopper, Chute, SlatBelt, Tipper, Workbench, Kiln, Anvil, Sawmill, TripHammer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -131,6 +167,11 @@ impl Kind {
             Chute => "chute",
             SlatBelt => "slat_belt",
             Tipper => "tipper",
+            Workbench => "workbench",
+            Kiln => "kiln",
+            Anvil => "anvil",
+            Sawmill => "sawmill",
+            TripHammer => "trip_hammer",
         }
     }
 
@@ -149,6 +190,11 @@ impl Kind {
             Chute => "gravity chute",
             SlatBelt => "powered slat belt",
             Tipper => "tipper coupler",
+            Workbench => "field workbench",
+            Kiln => "charcoal kiln",
+            Anvil => "blacksmith anvil",
+            Sawmill => "water sawmill",
+            TripHammer => "trip-hammer forge",
             _ => self.name(),
         }
     }
@@ -186,6 +232,11 @@ impl Kind {
             Chute => vec3(2.0, 0.35, 0.6),
             SlatBelt => vec3(3.0, 0.35, 0.7),
             Tipper => vec3(0.9, 0.7, 0.9),
+            Workbench => vec3(1.6, 0.95, 0.9),
+            Kiln => vec3(1.2, 1.3, 1.2),
+            Anvil => vec3(1.0, 0.9, 0.7),
+            Sawmill => vec3(1.6, 1.1, 1.2),
+            TripHammer => vec3(1.4, 1.3, 1.0),
         }
     }
 
@@ -211,7 +262,7 @@ impl Kind {
         }
     }
 
-    /// Timber for one of this length and width.
+    /// Timber for one of this length and width in free-build sandbox mode.
     pub fn cost(self, len: f64, wid: f64) -> i64 {
         match self {
             Beam | Shaft => (len / 3.0).ceil() as i64,
@@ -219,17 +270,56 @@ impl Kind {
             Gear | Bevel => len.ceil() as i64,
             Deck => (len * wid / 2.0).ceil() as i64,
             Torch | PostLantern | WorkLamp | Hopper | Tipper => 1,
+            Workbench => 3,
+            Kiln | Anvil => 2,
+            Sawmill | TripHammer => 4,
             _ => 0,
+        }
+    }
+
+    /// Full Campaign construction cost (100% refunded on removal).
+    pub fn campaign_cost(self, len: f64, wid: f64) -> PartCost {
+        match self {
+            Beam | Deck | Chute => PartCost { timber: self.cost(len, wid), ..PartCost::default() },
+            Torch => PartCost { timber: 1, ..PartCost::default() },
+            PostLantern => PartCost { timber: 1, flint: 1, ..PartCost::default() },
+            WorkLamp => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
+            Chest => PartCost { timber: 2, ..PartCost::default() },
+            Bin | Hopper => PartCost { timber: 1, rope: 1, ..PartCost::default() },
+            Workbench => PartCost { timber: 3, flint: 2, rope: 1, ..PartCost::default() },
+            Kiln => PartCost { timber: 2, flint: 4, ..PartCost::default() },
+            Crusher => PartCost { timber: 3, flint: 4, rope: 1, ..PartCost::default() },
+            Smelter => PartCost { timber: 2, flint: 6, ..PartCost::default() },
+            Anvil => PartCost { timber: 2, flint: 4, ..PartCost::default() },
+            Hinge | Lever | Trip | Tipper => PartCost { timber: 1, fittings: 1, ..PartCost::default() },
+            Pulley | Sheave => PartCost { timber: 1, rope: 1, fittings: 1, ..PartCost::default() },
+            Wheel => PartCost { timber: 4, fittings: 2, ..PartCost::default() },
+            Gear | Bevel | Shaft => {
+                PartCost { timber: self.cost(len, wid).max(1), fittings: 1, ..PartCost::default() }
+            }
+            SlatBelt => {
+                PartCost { timber: self.cost(len, wid).max(1), rope: 1, fittings: 1, ..PartCost::default() }
+            }
+            Clutch | Winch => PartCost { timber: 2, rope: 1, fittings: 1, mechanisms: 1, ..PartCost::default() },
+            Ram => PartCost { timber: 1, fittings: 2, mechanisms: 1, ..PartCost::default() },
+            Joint => PartCost { fittings: 1, mechanisms: 1, ..PartCost::default() },
+            Governor | Linkage | Timer => {
+                PartCost { timber: 1, fittings: 1, mechanisms: 1, ..PartCost::default() }
+            }
+            Miner => PartCost { timber: 3, fittings: 2, mechanisms: 2, ..PartCost::default() },
+            Sawmill => PartCost { timber: 4, fittings: 2, mechanisms: 1, ..PartCost::default() },
+            TripHammer => PartCost { timber: 4, flint: 4, fittings: 2, mechanisms: 2, ..PartCost::default() },
         }
     }
 
     /// Which Act 1 reverse-engineering kit unlocks this part (0 = starter).
     pub fn kit(self) -> i64 {
         match self {
-            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper | Chute => 0,
-            Wheel | Pulley | Clutch | SlatBelt => 1,
+            Beam | Deck | Hinge | Crusher | Smelter | Chest | Bin | Torch | PostLantern | WorkLamp | Hopper
+            | Chute | Workbench | Kiln | Anvil => 0,
+            Wheel | Pulley | Clutch | SlatBelt | Sawmill => 1,
             Winch | Sheave | Ram | Tipper => 2,
-            Gear | Bevel | Shaft | Joint => 3,
+            Gear | Bevel | Shaft | Joint | TripHammer => 3,
             Miner => 4,
             Lever | Trip | Governor | Linkage | Timer => 5,
         }
@@ -254,10 +344,12 @@ impl Kind {
     pub fn feeds(self) -> &'static [Kind] {
         match self {
             Miner => &[Crusher, Bin, Hopper, Chute, SlatBelt],
-            Bin => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, Tipper],
+            Bin => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, Tipper, TripHammer],
             Crusher => &[Smelter, Bin, Hopper, Chute, SlatBelt],
-            Smelter => &[Chest, Bin, Hopper, Chute, SlatBelt],
-            Hopper | Chute | SlatBelt | Tipper => &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt],
+            Smelter => &[Chest, Bin, Hopper, Chute, SlatBelt, TripHammer],
+            Hopper | Chute | SlatBelt | Tipper => {
+                &[Crusher, Smelter, Chest, Bin, Hopper, Chute, SlatBelt, TripHammer]
+            }
             _ => &[],
         }
     }
@@ -274,12 +366,15 @@ impl Kind {
 
     /// These can be turned by a belt. Two waterwheels joined by one share their strength.
     pub fn takes_power(self) -> bool {
-        matches!(self, Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft | SlatBelt)
+        matches!(
+            self,
+            Wheel | Winch | Ram | Hinge | Miner | Crusher | Smelter | Pulley | Clutch | Shaft | SlatBelt | Sawmill | TripHammer
+        )
     }
 
     /// These do nothing without one, so they get it as they are placed.
     pub fn wants_power(self) -> bool {
-        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch | SlatBelt)
+        matches!(self, Winch | Ram | Miner | Crusher | Pulley | Clutch | SlatBelt | Sawmill | TripHammer)
     }
 
     /// The line it turns about, before it is turned itself. Two of these in line turn together.
@@ -293,7 +388,7 @@ impl Kind {
 
     /// The end of a shaft drives these from any side.
     pub fn has_socket(self) -> bool {
-        matches!(self, Miner | Crusher | Smelter | Ram | SlatBelt)
+        matches!(self, Miner | Crusher | Smelter | Ram | SlatBelt | Sawmill | TripHammer)
     }
 
     /// These do nothing but pass turning on, so nothing swings or lifts them unless asked to.
@@ -309,7 +404,8 @@ impl Kind {
     /// What a machine needs to run. Nothing else takes any power.
     pub fn needs(self) -> Option<Needs> {
         let (min, max, per_rpm) = match self {
-            Miner | Crusher => (10.0, 40.0, 1.0),
+            Miner | Crusher | Sawmill => (10.0, 40.0, 1.0),
+            TripHammer => (10.0, 40.0, 1.5),
             Winch => (5.0, 60.0, 1.0),
             Ram | Hinge | Smelter => (10.0, 40.0, 0.5),
             SlatBelt => (8.0, 50.0, 0.5),
@@ -372,6 +468,10 @@ impl Part {
 
     pub fn cost(&self) -> i64 {
         self.kind.cost(self.len, self.wid)
+    }
+
+    pub fn campaign_cost(&self) -> PartCost {
+        self.kind.campaign_cost(self.len, self.wid)
     }
 
     /// Where it was built, before any movement.
@@ -538,6 +638,10 @@ impl Status {
                 | "crushing"
                 | "crushing (by hand)"
                 | "smelting"
+                | "baking charcoal"
+                | "sawing planks"
+                | "forging fittings"
+                | "forging mechanism"
                 | "turning"
                 | "carrying"
                 | "pulled",

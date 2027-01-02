@@ -26,6 +26,9 @@ var net
 var master_volume := 1.0
 var effects_volume := 1.0
 var machine_volume := 1.0
+var voices_volume := 1.0
+var music_volume := 0.5
+var _reverb_bus := "Master"
 
 ## Last sound started, and how many times each name started. Tests read these.
 var last_played := ""
@@ -70,7 +73,22 @@ func _ready() -> void:
 	_amb_b = AudioStreamPlayer.new()
 	_amb_b.name = "AmbientB"
 	add_child(_amb_b)
+	_ensure_reverb_bus()
 	_apply_volumes()
+
+
+func _ensure_reverb_bus() -> void:
+	if AudioServer.get_bus_index("CaveReverb") < 0:
+		var idx: int = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, "CaveReverb")
+		AudioServer.set_bus_send(idx, "Master")
+		var fx := AudioEffectReverb.new()
+		fx.room_size = 0.62
+		fx.wet = 0.28
+		fx.damping = 0.45
+		AudioServer.add_bus_effect(idx, fx)
+	_reverb_bus = "CaveReverb"
 
 
 func _exit_tree() -> void:
@@ -105,11 +123,21 @@ func set_machine_volume(linear: float) -> void:
 	_apply_volumes()
 
 
+func set_voices_volume(linear: float) -> void:
+	voices_volume = clampf(linear, 0.0, 1.0)
+
+
+func set_music_volume(linear: float) -> void:
+	music_volume = clampf(linear, 0.0, 1.0)
+
+
 func volume(channel: String) -> float:
 	match channel:
 		"master": return master_volume
 		"effects": return effects_volume
 		"machines": return machine_volume
+		"voices": return voices_volume
+		"music": return music_volume
 	return 0.0
 
 
@@ -118,6 +146,8 @@ func set_volume(channel: String, linear: float) -> void:
 		"master": set_master_volume(linear)
 		"effects": set_effects_volume(linear)
 		"machines": set_machine_volume(linear)
+		"voices": set_voices_volume(linear)
+		"music": set_music_volume(linear)
 
 
 func looping(id: int) -> bool:
@@ -173,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	_dig_wait = maxf(_dig_wait - delta, 0.0)
 	_place_wait = maxf(_place_wait - delta, 0.0)
 	_update_ambient(delta)
+	_update_reverb_bus()
 	_cut_slices()
 	if not is_inside_tree() or world == null:
 		_stop_all_loops()
@@ -180,6 +211,16 @@ func _physics_process(delta: float) -> void:
 	_watch_world()
 	_footsteps()
 	_machines()
+
+
+func _update_reverb_bus() -> void:
+	if player == null or world == null:
+		return
+	var in_cave: bool = (Geo.site_at(player.position) == "yard" and player.position.z > 11.2) or world.land_distance(player.position + Vector3.UP * 3.2) < 0.4
+	var target_bus: String = _reverb_bus if in_cave else "Master"
+	for one: AudioStreamPlayer in _oneshots:
+		if one.bus != target_bus:
+			one.bus = target_bus
 
 
 func _watch_world() -> void:

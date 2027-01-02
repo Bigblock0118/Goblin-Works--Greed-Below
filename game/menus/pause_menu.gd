@@ -16,12 +16,21 @@ var settings_manager: Node
 var _panel := Control.new()
 var _volume_slider := HSlider.new()
 var _volume_val := Label.new()
+var _effects_slider := HSlider.new()
+var _effects_val := Label.new()
+var _machines_slider := HSlider.new()
+var _machines_val := Label.new()
+var _voices_slider := HSlider.new()
+var _voices_val := Label.new()
+var _music_slider := HSlider.new()
+var _music_val := Label.new()
 var _mouse_slider := HSlider.new()
 var _mouse_val := Label.new()
 var _fov_slider := HSlider.new()
 var _fov_val := Label.new()
 var _quality_button := Button.new()
 var _comfort_button := Button.new()
+var _dev_button := Button.new()
 
 
 func _ready() -> void:
@@ -91,6 +100,22 @@ func _build_ui() -> void:
 	_volume_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("audio", "volume", v))
 
+	col.add_child(_slider_row("Effects Volume", _effects_slider, _effects_val, 0.0, 1.0, 0.05))
+	_effects_slider.value_changed.connect(func(v: float) -> void:
+		if settings_manager: settings_manager.update_setting("audio", "effects_volume", v))
+
+	col.add_child(_slider_row("Machines Volume", _machines_slider, _machines_val, 0.0, 1.0, 0.05))
+	_machines_slider.value_changed.connect(func(v: float) -> void:
+		if settings_manager: settings_manager.update_setting("audio", "machines_volume", v))
+
+	col.add_child(_slider_row("Voices Volume", _voices_slider, _voices_val, 0.0, 1.0, 0.05))
+	_voices_slider.value_changed.connect(func(v: float) -> void:
+		if settings_manager: settings_manager.update_setting("audio", "voices_volume", v))
+
+	col.add_child(_slider_row("Music Volume", _music_slider, _music_val, 0.0, 1.0, 0.05))
+	_music_slider.value_changed.connect(func(v: float) -> void:
+		if settings_manager: settings_manager.update_setting("audio", "music_volume", v))
+
 	col.add_child(_slider_row("Mouse Sensitivity", _mouse_slider, _mouse_val, 0.2, 3.0, 0.1))
 	_mouse_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("input", "mouse_sensitivity", v))
@@ -99,13 +124,17 @@ func _build_ui() -> void:
 	_fov_slider.value_changed.connect(func(v: float) -> void:
 		if settings_manager: settings_manager.update_setting("input", "fov", v))
 
-	_quality_button.custom_minimum_size.y = 36
+	_quality_button.custom_minimum_size.y = 34
 	_quality_button.pressed.connect(_on_quality_pressed)
 	col.add_child(_quality_button)
 
-	_comfort_button.custom_minimum_size.y = 36
+	_comfort_button.custom_minimum_size.y = 34
 	_comfort_button.pressed.connect(_on_comfort_pressed)
 	col.add_child(_comfort_button)
+
+	_dev_button.custom_minimum_size.y = 34
+	_dev_button.pressed.connect(_on_dev_pressed)
+	col.add_child(_dev_button)
 
 	var save_row := HBoxContainer.new()
 	save_row.add_theme_constant_override("separation", 8)
@@ -173,12 +202,21 @@ func _sync_ui() -> void:
 	var s: Dictionary = settings_manager.settings
 	_volume_slider.set_value_no_signal(s.audio.volume)
 	_volume_val.text = "%d%%" % roundi(s.audio.volume * 100.0)
+	_effects_slider.set_value_no_signal(float(s.audio.get("effects_volume", 0.9)))
+	_effects_val.text = "%d%%" % roundi(float(s.audio.get("effects_volume", 0.9)) * 100.0)
+	_machines_slider.set_value_no_signal(float(s.audio.get("machines_volume", 0.85)))
+	_machines_val.text = "%d%%" % roundi(float(s.audio.get("machines_volume", 0.85)) * 100.0)
+	_voices_slider.set_value_no_signal(float(s.audio.get("voices_volume", 0.95)))
+	_voices_val.text = "%d%%" % roundi(float(s.audio.get("voices_volume", 0.95)) * 100.0)
+	_music_slider.set_value_no_signal(float(s.audio.get("music_volume", 0.5)))
+	_music_val.text = "%d%%" % roundi(float(s.audio.get("music_volume", 0.5)) * 100.0)
 	_mouse_slider.set_value_no_signal(s.input.mouse_sensitivity)
 	_mouse_val.text = "%.1fx" % s.input.mouse_sensitivity
 	_fov_slider.set_value_no_signal(s.input.fov)
 	_fov_val.text = "%d°" % roundi(s.input.fov)
 	_quality_button.text = "Graphics Quality: " + str(s.video.quality).capitalize()
 	_comfort_button.text = "Lift Camera Stabilization: " + ("On" if bool(s.input.get("lift_comfort", true)) else "Off")
+	_dev_button.text = "Dev/Sandbox Shortcuts (F1-F6): " + ("On" if bool(s.input.get("dev_shortcuts", true)) else "Off")
 
 
 func _on_comfort_pressed() -> void:
@@ -186,6 +224,13 @@ func _on_comfort_pressed() -> void:
 		return
 	var cur: bool = bool(settings_manager.settings.input.get("lift_comfort", true))
 	settings_manager.update_setting("input", "lift_comfort", not cur)
+
+
+func _on_dev_pressed() -> void:
+	if settings_manager == null:
+		return
+	var cur: bool = bool(settings_manager.settings.input.get("dev_shortcuts", true))
+	settings_manager.update_setting("input", "dev_shortcuts", not cur)
 
 
 func _on_quality_pressed() -> void:

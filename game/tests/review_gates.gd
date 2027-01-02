@@ -21,6 +21,7 @@ static func run_all(suite: SceneTree) -> void:
 	_quarry_scoreboard_isolation(suite)
 	await _coop_security_per_player_undo_and_locks(suite)
 	await _recipe_catalog_feed_limits_and_mode_separation(suite)
+	await _zero_to_factory_crafting_zoop_and_hotbar(suite)
 	_audio_bank_sanity(suite)
 	for p: String in [SLOT_PATH, SLOT_PATH + ".bak", GATE_PATH, GATE_PATH + ".bak", GATE_LOOK]:
 		DirAccess.remove_absolute(p)
@@ -209,6 +210,7 @@ static func _coop_security_per_player_undo_and_locks(suite: SceneTree) -> void:
 	guest.player.position = Vector3(3.0, 0.1, 0.0)
 	guest.player.velocity = Vector3.ZERO
 	host.world.execute({"c": "start_campaign"})
+	host.world.execute({"c": "chop_log", "tree": 8, "seg": 1})
 	suite.check(host.net.host(24601) == OK and guest.net.join("127.0.0.1", 24601) == OK, "H1: security co-op pair connects")
 	await suite.frames(60)
 	suite.check(guest.net.connected() and bool(guest.net.synced), "M3: guest completes checksum-gated welcome sync")
@@ -335,6 +337,93 @@ static func _recipe_catalog_feed_limits_and_mode_separation(suite: SceneTree) ->
 		var h: Node = g.get_parent()
 		suite.root.remove_child(h)
 		h.free()
+
+
+static func _zero_to_factory_crafting_zoop_and_hotbar(suite: SceneTree) -> void:
+	var game: Node3D = load("res://main.tscn").instantiate()
+	game.look_path = GATE_LOOK
+	suite.root.add_child(game)
+	await suite.frames(5)
+	game.start_new_game()
+	await suite.frames(3)
+	var w: World = game.world
+	suite.check(w.ids().is_empty() and w.timber_left() == 0 and int(w.stock().get("charcoal", 0)) == 0 and int(w.stock().get("iron", 0)) == 0, "ZeroStart: empty hands, 0 machines, 0 timber, 0 charcoal, 0 iron")
+
+	# Gather scraps for Crude Pick + Crude Hatchet + Hemp Rope.
+	var p := Vector3(16.3, 0.1, 17.5)
+	var sid := 0
+	for _i in 4:
+		w.execute({"c": "gather", "scrap": sid, "kind": 0, "p": p}); sid += 1
+	for _i in 5:
+		w.execute({"c": "gather", "scrap": sid, "kind": 1, "p": p}); sid += 1
+	for _i in 4:
+		w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	suite.check(w.execute({"c": "craft", "recipe": "crude_pick"}) == "", "Craft: pocket-craft Crude Stone Pick")
+	suite.check(w.execute({"c": "craft", "recipe": "crude_axe"}) == "", "Craft: pocket-craft Crude Stone Hatchet")
+	suite.check(w.execute({"c": "craft", "recipe": "hemp_rope"}) == "", "Craft: pocket-craft Hemp Rope")
+	suite.check(int(w.stock().get("pick_tier", 0)) == 1 and int(w.stock().get("axe_tier", 0)) == 1 and int(w.stock().get("rope", 0)) == 1, "Craft: tiers and rope updated")
+
+	# Mode-aware hotbar number keys: 1-3 switch tools in Hand Tools Mode, build presets in Build Mode.
+	game.builder.unlocked_tools.assign(["dig", "fill", "axe"])
+	game.builder.build_unlocked = true
+	game.builder.build_mode = false
+	game.builder.press(KEY_3)
+	suite.check(not game.builder.build_mode and game.builder.tool == "axe", "Hotbar: KEY_3 picks Axe in Hand Tools mode")
+	game.builder.press(KEY_1)
+	suite.check(not game.builder.build_mode and game.builder.tool == "dig", "Hotbar: KEY_1 picks Pickaxe in Hand Tools mode")
+	game.builder.build_mode = true
+	game.builder.press(KEY_2)
+	suite.check(game.builder.build_mode and game.builder.kind == game.builder.hud.slots[1], "Hotbar: KEY_2 picks build preset in Build Mode")
+
+	# Chop timber + gather flint for Kiln, Crusher & Smelter + craft Mallet + bake charcoal + smelt + collect from Smelter.
+	w.execute({"c": "chop_log", "tree": 8, "seg": 1})
+	w.execute({"c": "chop_log", "tree": 8, "seg": 2})
+	w.execute({"c": "chop_log", "tree": 8, "seg": 3})
+	for _i in 20:
+		w.execute({"c": "gather", "scrap": sid, "kind": 1, "p": p}); sid += 1
+	for _i in 2:
+		w.execute({"c": "gather", "scrap": sid, "kind": 2, "p": p}); sid += 1
+	w.execute({"c": "craft", "recipe": "hemp_rope"})
+	suite.check(w.execute({"c": "craft", "recipe": "wooden_mallet"}) == "", "Craft: Wooden Mallet unlocks Build Mode")
+	suite.check(w.execute({"c": "place", "k": "kiln", "p": Vector3(0.0, 0.65, 0.0)}) == "", "Station: place Charcoal Kiln")
+	var kiln_id: int = w.last_id
+	suite.check(w.execute({"c": "feed", "id": kiln_id}) == "", "Station: load 1 timber into Kiln")
+	_sim(w, 8.2)
+	suite.check(int(w.stock().get("charcoal", 0)) == 2, "Station: Kiln bakes 2 charcoal")
+
+	suite.check(w.execute({"c": "place", "k": "crusher", "p": Vector3(2.0, 0.5, 0.0)}) == "", "Station: place Crusher")
+	var cid: int = w.last_id
+	suite.check(w.execute({"c": "place", "k": "smelter", "p": Vector3(4.0, 0.5, 0.0)}) == "", "Station: place Smelter")
+	var smid: int = w.last_id
+	w.execute({"c": "link", "from": cid, "to": smid})
+	var vein := Geo.origin("yard") + Vector3(19.6, 0.5, -9.5)
+	w.execute({"c": "mine_vein", "p": vein})
+	w.execute({"c": "mine_vein", "p": vein})
+	w.execute({"c": "feed", "id": cid})
+	w.execute({"c": "feed", "id": cid})
+	for _i in 48:
+		w.execute({"c": "work", "id": cid})
+		_sim(w, 0.25)
+	_sim(w, 11.0)
+	suite.check(w.execute({"c": "collect", "id": smid}) == "" and int(w.stock().get("iron", 0)) == 1, "Station: collect 1 iron ingot straight from Smelter")
+	suite.check(w.iron_total() == World.ORE, "Conservation: iron_total == 60 after smelting")
+
+	# Zoop 4 decks in 1 batch + undo removes all 4.
+	w.execute({"c": "fell_tree", "tree": 0})
+	w.execute({"c": "chop_log", "tree": 0, "seg": 1})
+	w.execute({"c": "chop_log", "tree": 0, "seg": 2})
+	var decks: Array = []
+	for i in 4:
+		decks.append({"k": "deck", "p": Vector3(float(i) * 2.0, 0.075, 6.0), "yaw": 0, "up": false, "len": 2.0, "wid": 2.0, "on": 0})
+	var count_before: int = w.ids().size()
+	suite.check(w.execute({"c": "zoop", "places": decks}) == "" and w.ids().size() == count_before + 4, "Zoop: places 4 decks in 1 command")
+	suite.check(w.execute({"c": "undo"}) == "" and w.ids().size() == count_before, "Zoop: 1 undo removes all 4 decks")
+
+	if game._creator != null:
+		game._creator.queue_free()
+		game._creator = null
+	suite.root.remove_child(game)
+	game.queue_free()
 
 
 static func _audio_bank_sanity(suite: SceneTree) -> void:

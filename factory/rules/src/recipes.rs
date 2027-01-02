@@ -38,6 +38,13 @@ pub const RESOURCES: &[ResourceSpec] = &[
     ResourceSpec { id: "charcoal", title: "Charcoal", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "timber", title: "Timber", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "stone", title: "Stone", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "sticks", title: "Pit-Prop Sticks", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "flint", title: "Flint & Cobbles", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "fiber", title: "Creek Reeds & Fiber", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "hemp_rope", title: "Hemp Rope", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "iron_fittings", title: "Iron Fittings", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "iron_mechanism", title: "Iron Mechanism", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
+    ResourceSpec { id: "scouting_torch", title: "Scouting Torch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     ResourceSpec { id: "pine_pitch", title: "Pine Pitch", tier: 1, cargo_code: None, iron_ore_equiv: 0 },
     // Tier 2 — Mechanical
     ResourceSpec { id: "copper_ore", title: "Copper Ore", tier: 2, cargo_code: Some(3), iron_ore_equiv: 0 },
@@ -101,4 +108,189 @@ pub fn cargo_iron_equiv(cargo_code: i64) -> i64 {
 /// Active processing recipe for a processor machine kind, if any.
 pub fn machine_recipe(kind: Kind) -> Option<&'static RecipeSpec> {
     RECIPES.iter().find(|r| r.machine == kind)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CraftRecipeSpec {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub category: &'static str,
+    /// `"pocket"`, `"workbench"`, or `"anvil"`.
+    pub station: &'static str,
+    pub sticks: i64,
+    pub flint: i64,
+    pub fiber: i64,
+    pub pitch: i64,
+    pub timber: i64,
+    pub rope: i64,
+    pub iron: i64,
+    pub out_rope: i64,
+    pub out_fittings: i64,
+    pub out_mechanisms: i64,
+    pub out_torches: i64,
+    pub tool_key: &'static str,
+    pub tool_tier: i64,
+}
+
+const BLANK_CRAFT: CraftRecipeSpec = CraftRecipeSpec {
+    id: "",
+    title: "",
+    category: "tools",
+    station: "pocket",
+    sticks: 0,
+    flint: 0,
+    fiber: 0,
+    pitch: 0,
+    timber: 0,
+    rope: 0,
+    iron: 0,
+    out_rope: 0,
+    out_fittings: 0,
+    out_mechanisms: 0,
+    out_torches: 0,
+    tool_key: "",
+    tool_tier: 0,
+};
+
+pub const CRAFT_RECIPES: &[CraftRecipeSpec] = &[
+    // Stage 1 — Pocket Crafting (anywhere, no bench needed)
+    CraftRecipeSpec {
+        id: "crude_pick",
+        title: "Crude Stone Pick",
+        sticks: 2,
+        flint: 3,
+        fiber: 1,
+        tool_key: "pick",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "crude_axe",
+        title: "Crude Stone Hatchet",
+        sticks: 2,
+        flint: 2,
+        fiber: 1,
+        tool_key: "axe",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "wooden_spade",
+        title: "Wooden Spade",
+        sticks: 2,
+        flint: 1,
+        fiber: 1,
+        tool_key: "shovel",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "hemp_rope",
+        title: "Hemp Rope",
+        category: "components",
+        fiber: 2,
+        out_rope: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "wooden_mallet",
+        title: "Wooden Mallet (Build Mode)",
+        timber: 2,
+        rope: 1,
+        tool_key: "mallet",
+        tool_tier: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "scouting_torch",
+        title: "Scouting Torches (x2)",
+        sticks: 1,
+        fiber: 1,
+        out_torches: 2,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "pitch_torch",
+        title: "Pine-Pitch Torches (x4)",
+        sticks: 1,
+        pitch: 1,
+        out_torches: 4,
+        ..BLANK_CRAFT
+    },
+    // Stage 2 — Workbench
+    CraftRecipeSpec {
+        id: "rope_bundle",
+        title: "Twisted Rope Bundle (x2)",
+        category: "components",
+        station: "workbench",
+        fiber: 3,
+        out_rope: 2,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "iron_fittings",
+        title: "Forged Iron Fittings (x3)",
+        category: "components",
+        station: "workbench",
+        iron: 1,
+        out_fittings: 3,
+        ..BLANK_CRAFT
+    },
+    // Stage 3 — Blacksmith Anvil
+    CraftRecipeSpec {
+        id: "iron_mechanism",
+        title: "Precision Iron Mechanism",
+        category: "components",
+        station: "anvil",
+        iron: 1,
+        timber: 1,
+        out_mechanisms: 1,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "iron_pick",
+        title: "Forged Iron Pickaxe",
+        station: "anvil",
+        iron: 2,
+        timber: 1,
+        rope: 1,
+        tool_key: "pick",
+        tool_tier: 2,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "iron_axe",
+        title: "Forged Iron Felling Axe",
+        station: "anvil",
+        iron: 2,
+        timber: 1,
+        rope: 1,
+        tool_key: "axe",
+        tool_tier: 2,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "iron_shovel",
+        title: "Iron Shovel, Rake & Grader",
+        station: "anvil",
+        iron: 2,
+        timber: 2,
+        tool_key: "shovel",
+        tool_tier: 2,
+        ..BLANK_CRAFT
+    },
+    CraftRecipeSpec {
+        id: "iron_wrench",
+        title: "Iron Builder's Wrench",
+        station: "anvil",
+        iron: 2,
+        timber: 1,
+        tool_key: "wrench",
+        tool_tier: 2,
+        ..BLANK_CRAFT
+    },
+];
+
+pub fn craft_recipe(id: &str) -> Option<&'static CraftRecipeSpec> {
+    CRAFT_RECIPES.iter().find(|r| r.id == id)
 }

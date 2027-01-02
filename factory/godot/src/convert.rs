@@ -115,6 +115,19 @@ pub fn write_stock(dict: &mut VarDictionary, stock: &Stock) {
     dict.set("wood", stock.wood);
     dict.set("timber_spent", stock.timber_spent);
     dict.set("spent", stock.spent);
+    dict.set("sticks", stock.sticks);
+    dict.set("flint", stock.flint);
+    dict.set("fiber", stock.fiber);
+    dict.set("rope", stock.rope);
+    dict.set("fittings", stock.fittings);
+    dict.set("mechanisms", stock.mechanisms);
+    dict.set("pitch", stock.pitch);
+    dict.set("torches", stock.torches);
+    dict.set("pick_tier", stock.pick_tier);
+    dict.set("axe_tier", stock.axe_tier);
+    dict.set("shovel_tier", stock.shovel_tier);
+    dict.set("mallet_tier", stock.mallet_tier);
+    dict.set("wrench_tier", stock.wrench_tier);
     dict.set("unlocked", stock.unlocked);
     dict.set("gated", stock.gated);
     dict.set("power", stock.power);
@@ -145,6 +158,7 @@ pub fn save_dict(save: &Save, keys: &Keys) -> VarDictionary {
     write_stock(&mut dict, &save.stock);
     dict.set("loose", &loose_array(&save.loose));
     dict.set("webs", &webs_dict(&save.webs));
+    dict.set("scraps", &webs_dict(&save.scraps));
     dict.set("trees", &webs_dict(&save.trees));
     dict.set("tree_logs", &webs_dict(&save.tree_logs));
     dict.set("tree_hits", &hits_dict(&save.tree_hits));
@@ -281,6 +295,19 @@ pub fn read_stock(dict: &VarDictionary) -> Option<Stock> {
         wood: get_whole(dict, "wood").unwrap_or(0),
         timber_spent: get_whole(dict, "timber_spent").unwrap_or(0),
         spent: get_whole(dict, "spent")?,
+        sticks: get_whole(dict, "sticks").unwrap_or(0),
+        flint: get_whole(dict, "flint").unwrap_or(0),
+        fiber: get_whole(dict, "fiber").unwrap_or(0),
+        rope: get_whole(dict, "rope").unwrap_or(0),
+        fittings: get_whole(dict, "fittings").unwrap_or(0),
+        mechanisms: get_whole(dict, "mechanisms").unwrap_or(0),
+        pitch: get_whole(dict, "pitch").unwrap_or(0),
+        torches: get_whole(dict, "torches").unwrap_or(0),
+        pick_tier: get_whole(dict, "pick_tier").unwrap_or(0),
+        axe_tier: get_whole(dict, "axe_tier").unwrap_or(0),
+        shovel_tier: get_whole(dict, "shovel_tier").unwrap_or(0),
+        mallet_tier: get_whole(dict, "mallet_tier").unwrap_or(0),
+        wrench_tier: get_whole(dict, "wrench_tier").unwrap_or(0),
         unlocked: get(dict, "unlocked")?,
         gated: get(dict, "gated").unwrap_or(false),
         power: get(dict, "power")?,
@@ -314,6 +341,10 @@ pub fn read_save(dict: &VarDictionary, keys: &Keys) -> Option<Save> {
         loose: get::<AnyArray>(dict, "loose")
             .map_or(Some(BTreeSet::new()), |ids| ids.iter_shared().map(|id| whole(&id)).collect())?,
         webs: get::<VarDictionary>(dict, "webs")?.keys_shared().map(web).collect::<Option<_>>()?,
+        scraps: dict
+            .get("scraps")
+            .and_then(|v| v.try_to::<VarDictionary>().ok())
+            .map_or(Some(BTreeSet::new()), |d| d.keys_shared().map(web).collect::<Option<_>>())?,
         trees: dict
             .get("trees")
             .and_then(|v| v.try_to::<VarDictionary>().ok())
@@ -449,6 +480,25 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "mine_vein" => Command::MineVeinAt { at: from_vector(get(c, "p")?) },
         "start_campaign" => Command::StartCampaign,
+        "gather" => Command::Gather {
+            scrap: get_whole(c, "scrap")?,
+            kind: get_whole(c, "kind")?,
+            at: from_vector(get(c, "p")?),
+        },
+        "craft" => Command::Craft {
+            recipe: word("recipe")?,
+            near_workbench: get(c, "workbench").unwrap_or(false),
+            near_anvil: get(c, "anvil").unwrap_or(false),
+        },
+        "use_torch" => Command::UseTorch,
+        "zoop" => {
+            let arr: VarArray = get(c, "places")?;
+            let places: Vec<Place> = arr
+                .iter_shared()
+                .map(|item| read_place(&item.try_to::<VarDictionary>().ok()?))
+                .collect::<Option<_>>()?;
+            Command::Zoop { places }
+        }
         "unlock_kit" => Command::UnlockKit { kit: get_whole(c, "kit")? },
         "collect" => Command::Collect(id()?),
         "feed" => Command::Feed(id()?),

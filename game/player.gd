@@ -17,6 +17,7 @@ var frozen := false  # Ignores the keyboard, for example while a screen is open.
 var sensitivity_scale := 1.0
 var lift_comfort := true
 var sprint_blocked := false
+var encumbered := false
 var look_delta := Vector2.ZERO
 var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -74,6 +75,8 @@ func _physics_process(delta: float) -> void:
 	var crouching := not frozen and Input.is_physical_key_pressed(KEY_CTRL) and not Input.is_physical_key_pressed(KEY_Z) and not Input.is_physical_key_pressed(KEY_Y)
 	var sprinting := not frozen and not crouching and not sprint_blocked and Input.is_physical_key_pressed(KEY_SHIFT) and input.y < -0.1
 	var max_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else SPEED)
+	if encumbered:
+		max_speed *= 0.88
 	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
 	velocity.x = move_toward(velocity.x, direction.x * max_speed, accel)
 	velocity.z = move_toward(velocity.z, direction.z * max_speed, accel)
@@ -102,7 +105,8 @@ func _physics_process(delta: float) -> void:
 		var bob_amp := 0.042 if sprinting else (0.02 if crouching else 0.032)
 		_walk_bob += delta * (flat_speed * 2.4 * bob_mult)
 		bob_y = sin(_walk_bob * 2.0) * bob_amp
-		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * (0.011 if sprinting else 0.008), 1.0 - exp(-12.0 * delta))
+		var waddle: float = 0.016 if encumbered else 0.0
+		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * ((0.011 if sprinting else 0.008) + waddle), 1.0 - exp(-12.0 * delta))
 	else:
 		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
