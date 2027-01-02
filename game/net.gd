@@ -42,6 +42,7 @@ var _meta: Variant = null  # The host's campaign notes, until the world they go 
 var _serial := 0  # Of the last news sent, or on a guest, heard.
 var _sent_rev := -1
 var _sent_stock_hash := 0
+var _sent_packs: Dictionary = {}  # Guest's peer id -> the ore they carry
 var _sent_parts: Dictionary = {}  # id (int) -> part dict snapshot
 var _sent_states: Dictionary = {}  # id (int) -> state dict snapshot
 var _sent_crew: Dictionary = {}  # worker id -> dict snapshot
@@ -118,6 +119,8 @@ func _on_host_lost() -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_peer_pos.erase(id)
+	if not is_guest:
+		main.world.drop_pack(id)
 	for pid: Variant in _assembly_locks.keys():
 		var info: Dictionary = _assembly_locks[pid]
 		if int(info.get("peer", 0)) == id:
@@ -329,6 +332,7 @@ func _host_campaign_meta() -> Dictionary:
 func _record_full(full: Dictionary) -> void:
 	_sent_rev = main.world.revision
 	_sent_stock_hash = main.world.stock().hash()
+	_sent_packs = main.world.packs()
 	_sent_parts.clear()
 	_sent_states.clear()
 	_sent_crew.clear()
@@ -369,6 +373,10 @@ func _flush_reliable_deltas(force_extras := false) -> void:
 	if st_hash != _sent_stock_hash:
 		_sent_stock_hash = st_hash
 		patch["stock"] = st_now
+	var packs: Dictionary = main.world.packs()
+	if packs != _sent_packs:
+		_sent_packs = packs
+		patch["packs"] = packs
 	var rev_changed: bool = main.world.revision != _sent_rev
 	if rev_changed or force_extras:
 		_sent_rev = main.world.revision
@@ -510,6 +518,8 @@ func _be_patient(id: int) -> void:
 
 func _send_everything(id: int, full: Dictionary, meta: Variant) -> void:
 	_land.rpc_id(id, main.world.pack_land(), main.world.land_checksum())
+	full = full.duplicate()  # The world keeps the one it was given.
+	full.packs = main.world.packs()
 	_everything.rpc_id(id, _next(), full, meta)
 
 
@@ -658,6 +668,7 @@ func _everything(serial: int, data: Dictionary, meta: Variant) -> void:
 	if meta != null:
 		_meta = meta
 	main.world.data = data
+	main.world.set_packs(data.get("packs", {}))
 	main.world.revision += 1
 	_state_ok = _land_ok
 	_finish_sync_if_ready()
@@ -668,7 +679,9 @@ func _delta(serial: int, patch: Dictionary) -> void:
 	if not is_guest or not _state_ok or not _land_ok:
 		return
 	_serial = maxi(_serial, serial)
+	var packs: Dictionary = patch.get("packs", main.world.packs())
 	main.world.apply_net_delta(patch)
+	main.world.set_packs(packs)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

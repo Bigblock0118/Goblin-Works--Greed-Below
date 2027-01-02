@@ -145,7 +145,7 @@ impl GoblinFactory {
             })
             .collect();
         vdict! { "sizes" => &sizes, "feeds" => &feeds, "settings" => &settings, "titles" => &titles,
-        "lengths" => &lengths, "needs" => &needs }
+        "lengths" => &lengths, "needs" => &needs, "armful" => factory_rules::packs::ARMFUL }
     }
 
     /// Data-driven resource and recipe registry covering Tiers 1–5.
@@ -304,6 +304,29 @@ impl GoblinFactory {
         let mut dict = VarDictionary::new();
         write_stock(&mut dict, &self.world.save().stock);
         dict
+    }
+
+    /// The ore in this player's arms. 1 is the host.
+    #[func]
+    fn carried(&self, actor: i64) -> i64 {
+        self.world.carried_by(actor)
+    }
+
+    /// What each guest carries, by peer id.
+    #[func]
+    fn packs(&self) -> VarDictionary {
+        self.world.packs().map(|(actor, ore)| (actor.to_variant(), ore.to_variant())).collect()
+    }
+
+    #[func]
+    fn set_packs(&mut self, packs: VarDictionary) {
+        let read = |(actor, ore): (Variant, Variant)| Some((actor.try_to().ok()?, ore.try_to().ok()?));
+        self.world.set_packs(packs.iter_shared().filter_map(read));
+    }
+
+    #[func]
+    fn drop_pack(&mut self, actor: i64) {
+        self.world.drop_pack(actor);
     }
 
     #[func]

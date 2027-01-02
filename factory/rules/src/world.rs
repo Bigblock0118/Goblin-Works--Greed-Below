@@ -228,6 +228,8 @@ pub struct World {
     pub revision: i64,
     pub last_id: Id,
     pub(crate) current_actor: i64,
+    /// The ore that each guest carries. See packs.rs.
+    pub(crate) packs: BTreeMap<i64, i64>,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
     /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
@@ -271,6 +273,7 @@ impl World {
         let same = new.len() == old.len()
             && new.iter().zip(old).all(|(new, old)| new.id == old.id && new.part == old.part);
         self.save = save;
+        self.packs.clear();
         self.revision += 1;
         if same {
             self.repose_all();

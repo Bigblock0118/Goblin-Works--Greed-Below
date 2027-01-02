@@ -24,6 +24,7 @@ After pulling new scripts or art, open `game/` in the Godot editor once, or run 
 - `land/` stores the ground, digs it and works out its surface, which is both what you see and what you stand on. `valley.rs` draws the ground between the areas through the map's roads and tunnels. It knows nothing about Godot. Every computer must get the same land from the same digs, so it only adds, subtracts, multiplies, divides and takes square roots. Functions like `sin` can differ between Windows and Linux.
 - `land/src/ahead.rs` works out untouched ground on a thread of its own before a player gets there. `game/ground.gd` asks for it, and makes only the chunks that are ready.
 - `rules/src/walk.rs` finds a goblin's way round things. Finding out that there is no way takes thousands of looks, so callers in a frame or a step use `look` or `look_for_way`, which do a part of it each time.
+- `rules/src/packs.rs` says whose mined ore is whose, and how much fits in a goblin's arms. The stock holds the total.
 - `rules/src/history.rs` is undo and redo. Each entry notes by itself what a command used and made, so a new material only has to be added to the `goods!` list there.
 - `rules/src/links.rs` decides what may connect to what by belt, rope or contact, and makes the plain connections for you as you build.
 - `rules/src/wiring.rs` works out every link, route and power range once, when the build changes. Keep searches there and out of `step`, which runs 60 times a second.
