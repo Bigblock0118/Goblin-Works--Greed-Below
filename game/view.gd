@@ -1317,6 +1317,7 @@ func _show_ground() -> void:
 		HotPools.build(_ground)
 		Ruins.build(_ground, world.land_top)
 		Crossing.build(_ground, world.land_top)
+		LeftBehind.build(_ground, world.land_top)
 		OreOutcrops.build(_ground, world.land_top)
 		_ground.add_child(Finds.new(world))
 		_forest = Forest.new(world)

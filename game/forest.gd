@@ -138,6 +138,8 @@ static func _kept_free() -> Dictionary:
 		_keep(taken, Vector2(ruin.at.x, ruin.at.z), Vector2(ruin.at.x, ruin.at.z), ruin.clear)
 	for line in Crossing.kept_open():
 		_keep(taken, line[0], line[1], line[2])
+	for scene in LeftBehind.OUTSIDE:
+		_keep(taken, scene[1], scene[1], LeftBehind.ROOM)
 	for spot: Array in OPEN:
 		_keep(taken, Vector2(spot[0], spot[1]), Vector2(spot[0], spot[1]), spot[2])
 	return taken
