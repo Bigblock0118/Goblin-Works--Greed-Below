@@ -46,7 +46,6 @@ var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
 var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
 var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
-var _mist_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
@@ -102,32 +101,7 @@ func _get_water_mat() -> ShaderMaterial:
 
 
 func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
-	if not is_mist:
-		return SiteFx.smoke(at, amount)
-	if _mist_mat == null:
-		_mist_mat = StandardMaterial3D.new()
-		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
-	var p := CPUParticles3D.new()
-	p.mesh = Models.smoke_puff()
-	p.material_override = _mist_mat
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.amount = amount
-	p.lifetime = 2.6
-	p.position = at
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 1.6
-	p.direction = Vector3(0.0, 1.0, 0.25).normalized()
-	p.spread = 48.0
-	p.gravity = Vector3(0.0, 0.25, 0.0)
-	p.initial_velocity_min = 0.55
-	p.initial_velocity_max = 1.35
-	p.scale_amount_min = 1.4
-	p.scale_amount_max = 3.2
-	p.angular_velocity_min = -18.0
-	p.angular_velocity_max = 18.0
-	return p
+	return SiteFx.mist(at, amount) if is_mist else SiteFx.smoke(at, amount)
 
 
 func _make_banner_cloth() -> MeshInstance3D:
@@ -299,7 +273,7 @@ func _add_brook_rocks(o: Vector3) -> void:
 ## Stores stacked out of the way: [cluster, where from the site's middle, yaw].
 const SITE_STORES := {
 	"yard": ["stores", Vector3(22.4, 0.0, -12.0), 0.0],
-	"quarry": ["stores", Vector3(-10.4, 0.0, 25.6), 40.0],
+	"quarry": ["stores", Vector3(-9.8, 0.0, 22.6), 40.0],
 }
 
 
@@ -432,7 +406,7 @@ func _place_props(site_name: String) -> void:
 			body.add_child(fire)
 			_lantern_lights.append(fire)
 			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
-			body.add_child(SiteFx.flame(Vector3(0.0, 0.88, 0.0)))
+			body.add_child(SiteFx.flame(Vector3(0.0, 0.30, 0.0)))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
@@ -1722,9 +1696,15 @@ func spark_look() -> StandardMaterial3D:
 	return _spark_mat
 
 
+func spark_mesh() -> Mesh:
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.012, 0.07, 0.012)
+	return streak
+
+
 func _spawn_jam_sparks(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
-	p.mesh = Models.smoke_puff()
+	p.mesh = spark_mesh()
 	p.material_override = spark_look()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.one_shot = true
@@ -1737,8 +1717,10 @@ func _spawn_jam_sparks(at: Vector3) -> void:
 	p.gravity = Vector3(0.0, -9.8, 0.0)
 	p.initial_velocity_min = 2.2
 	p.initial_velocity_max = 4.6
-	p.scale_amount_min = 0.14
-	p.scale_amount_max = 0.28
+	# Each spark is a short streak that points the way it flies.
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
 	add_child(p)
 	p.emitting = true
 	get_tree().create_timer(0.6).timeout.connect(func() -> void:

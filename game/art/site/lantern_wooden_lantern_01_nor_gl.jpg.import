@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://jxofqlb3d2cc"
-path="res://.godot/imported/lantern_wooden_lantern_01_nor_gl.jpg-cf188e56a8d6f39dc78e6346ef3f6438.ctex"
+path.s3tc="res://.godot/imported/lantern_wooden_lantern_01_nor_gl.jpg-cf188e56a8d6f39dc78e6346ef3f6438.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4ee5c499e45727ca7a8145de40013860"
@@ -14,7 +15,7 @@ generator_parameters={
 [deps]
 
 source_file="res://art/site/lantern_wooden_lantern_01_nor_gl.jpg"
-dest_files=["res://.godot/imported/lantern_wooden_lantern_01_nor_gl.jpg-cf188e56a8d6f39dc78e6346ef3f6438.ctex"]
+dest_files=["res://.godot/imported/lantern_wooden_lantern_01_nor_gl.jpg-cf188e56a8d6f39dc78e6346ef3f6438.s3tc.ctex"]
 
 [params]
 

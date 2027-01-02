@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cwh11lgoga75y"
-path="res://.godot/imported/lantern_wooden_lantern_01_glass_metal-wooden_lantern_01_glass_rough.jpg-66af31fdb83e6c2156e8234012d17d3f.ctex"
+path.s3tc="res://.godot/imported/lantern_wooden_lantern_01_glass_metal-wooden_lantern_01_glass_rough.jpg-66af31fdb83e6c2156e8234012d17d3f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "df00088d7c237f20c06c842f10597bbb"
@@ -14,7 +15,7 @@ generator_parameters={
 [deps]
 
 source_file="res://art/site/lantern_wooden_lantern_01_glass_metal-wooden_lantern_01_glass_rough.jpg"
-dest_files=["res://.godot/imported/lantern_wooden_lantern_01_glass_metal-wooden_lantern_01_glass_rough.jpg-66af31fdb83e6c2156e8234012d17d3f.ctex"]
+dest_files=["res://.godot/imported/lantern_wooden_lantern_01_glass_metal-wooden_lantern_01_glass_rough.jpg-66af31fdb83e6c2156e8234012d17d3f.s3tc.ctex"]
 
 [params]
 

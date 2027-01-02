@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bjh48u7pqv4u8"
-path="res://.godot/imported/flame.png-91566cca7b3b56de47d60a15d46f4730.ctex"
+path.s3tc="res://.godot/imported/flame.png-91566cca7b3b56de47d60a15d46f4730.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://art/site/flame.png"
-dest_files=["res://.godot/imported/flame.png-91566cca7b3b56de47d60a15d46f4730.ctex"]
+dest_files=["res://.godot/imported/flame.png-91566cca7b3b56de47d60a15d46f4730.s3tc.ctex"]
 
 [params]
 

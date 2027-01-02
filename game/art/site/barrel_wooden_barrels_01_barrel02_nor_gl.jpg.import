@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://54hxesbmfmcd"
-path="res://.godot/imported/barrel_wooden_barrels_01_barrel02_nor_gl.jpg-f2083e2807dcd5047294283771d70579.ctex"
+path.s3tc="res://.godot/imported/barrel_wooden_barrels_01_barrel02_nor_gl.jpg-f2083e2807dcd5047294283771d70579.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5248c53bc45cda17ba0435f366c7550d"
@@ -14,7 +15,7 @@ generator_parameters={
 [deps]
 
 source_file="res://art/site/barrel_wooden_barrels_01_barrel02_nor_gl.jpg"
-dest_files=["res://.godot/imported/barrel_wooden_barrels_01_barrel02_nor_gl.jpg-f2083e2807dcd5047294283771d70579.ctex"]
+dest_files=["res://.godot/imported/barrel_wooden_barrels_01_barrel02_nor_gl.jpg-f2083e2807dcd5047294283771d70579.s3tc.ctex"]
 
 [params]
 

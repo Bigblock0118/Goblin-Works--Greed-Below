@@ -35,6 +35,23 @@ static func flame(at: Vector3) -> CPUParticles3D:
 	return p
 
 
+## Pale steam, spray and the mist off falling water.
+static func mist(at: Vector3, amount: int) -> CPUParticles3D:
+	var p := _cards(_look("smoke", Color(0.78, 0.83, 0.86, 0.45), 8, 8, false), at, amount, 1.4)
+	p.lifetime = 2.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.0
+	p.direction = Vector3(0.0, 1.0, 0.25).normalized()
+	p.spread = 48.0
+	p.gravity = Vector3(0.0, 0.2, 0.0)
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.9
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.7
+	p.color_ramp = _fade()
+	return p
+
+
 ## Low brown dust, for a crusher at work.
 static func dust(at: Vector3) -> CPUParticles3D:
 	var p := _cards(_look("smoke", Color(0.47, 0.41, 0.33, 0.55), 8, 8, false), at, 6, 0.6)
@@ -82,6 +99,9 @@ static func _look(picture: String, tint: Color, across: int, down: int, glows: b
 			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		m.billboard_keep_scale = true
+		# Fade where a card meets the ground or a wall, so no hard line shows.
+		m.proximity_fade_enabled = true
+		m.proximity_fade_distance = 0.4
 		m.particles_anim_h_frames = across
 		m.particles_anim_v_frames = down
 		m.particles_anim_loop = false

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dkoikundkmis8"
-path="res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.ctex"
+path.s3tc="res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "374759c54e2737584d12f5be0d111414"
@@ -14,7 +15,7 @@ generator_parameters={
 [deps]
 
 source_file="res://art/site/bucket_wooden_bucket_01_diff.jpg"
-dest_files=["res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.ctex"]
+dest_files=["res://.godot/imported/bucket_wooden_bucket_01_diff.jpg-1e1a0895bd6905938187e6362870559a.s3tc.ctex"]
 
 [params]
 
