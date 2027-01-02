@@ -222,6 +222,8 @@ pub struct World {
     pub(crate) current_actor: i64,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
+    /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
+    pub(crate) stood: BTreeSet<Id>,
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
@@ -303,6 +305,7 @@ impl World {
     pub fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.stood.clear();
     }
 
     /// Where a machine is in the list.
