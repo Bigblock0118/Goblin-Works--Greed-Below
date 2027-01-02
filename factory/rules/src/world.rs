@@ -1,5 +1,6 @@
 //! The state of the whole game, and questions about it.
 use crate::{
+    flap,
     ground,
     goods::in_chest,
     history::HistoryEntry,
@@ -222,6 +223,8 @@ pub struct World {
     pub(crate) current_actor: i64,
     pub(crate) undo: Vec<HistoryEntry>,
     pub(crate) redo: Vec<HistoryEntry>,
+    /// Parts that stood on the ground when they were removed, for if undo or redo brings them back.
+    pub(crate) stood: BTreeSet<Id>,
     pub(crate) index: HashMap<Id, usize>,
     pub(crate) wiring: Wiring,
     pub(crate) spins: Spins,
@@ -303,6 +306,7 @@ impl World {
     pub fn forget_history(&mut self) {
         self.undo.clear();
         self.redo.clear();
+        self.stood.clear();
     }
 
     /// Where a machine is in the list.
@@ -678,7 +682,11 @@ impl World {
                 Kind::Miner => {
                     in_flight += s.input + s.output + belt;
                 }
-                Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+                kind if flap::mixes(kind) => {
+                    crushed += s.mixture().filter(|&cargo| cargo == 1).count() as i64;
+                    in_flight += s.mixed_iron();
+                }
+                Kind::Bin | Kind::Hopper | Kind::Tipper => {
                     let count = s.input + s.output + belt;
                     if s.cargo == 1 {
                         crushed += count;
@@ -850,7 +858,8 @@ pub(crate) fn iron_in(kind: Kind, state: &State) -> i64 {
         Kind::Miner | Kind::Crusher | Kind::CamHammer | Kind::CrushingRollers => {
             state.input + state.output + belt
         }
-        Kind::Bin | Kind::Hopper | Kind::Chute | Kind::SlatBelt | Kind::Tipper => {
+        kind if flap::mixes(kind) => state.mixed_iron(),
+        Kind::Bin | Kind::Hopper | Kind::Tipper => {
             let each = recipes::cargo_iron_equiv(state.cargo);
             (state.input + state.output + belt) * each
         }

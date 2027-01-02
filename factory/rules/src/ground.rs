@@ -174,6 +174,19 @@ impl World {
         }
     }
 
+    pub(crate) fn on_ground(&self, id: Id) -> bool {
+        self.find(id).is_some_and(|at| {
+            let node = &self.wiring.nodes[at];
+            reaches(&self.land, &node.pose, node.half, FOOTING)
+        })
+    }
+
+    /// Whether a part stands on the ground, or did until it was dug away.
+    pub(crate) fn needs_ground(&self, id: Id) -> bool {
+        let stands = |at: usize| self.wiring.nodes[at].driver.is_none() && !self.is_hauler(at);
+        self.save.loose.contains(&id) || self.find(id).is_some_and(stands) && self.on_ground(id)
+    }
+
     /// How many grounded parts stand right over a prospective dig sphere.
     pub fn unanchored_near_dig(&self, at: Vec3, radius: f32) -> i64 {
         let reach = radius + 0.35;
