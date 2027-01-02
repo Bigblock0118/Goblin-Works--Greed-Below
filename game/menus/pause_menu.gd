@@ -122,6 +122,7 @@ func _build_ui() -> void:
 	col.add_child(_comfort_button)
 
 	_dev_button.pressed.connect(_on_dev_pressed)
+	_dev_button.visible = OS.is_debug_build()  # The released game has nothing to switch.
 	col.add_child(_dev_button)
 
 	var resume_btn := UiKit.button("Resume (Esc)")

@@ -24,6 +24,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 - **Brightness:** keep it subdued. Sky, snow, foam and pale stone stay grey, not white, and `FILL` keeps shadows from going black.
 - **Haze:** [`mist.gdshader`](../game/art/mist.gdshader) lays thin blue air over far things and pale mist over low ground, from one setting for the whole valley. Clear materials such as water add it themselves with `haze.gdshaderinc`, so Godot's own fog stays off.
 - **Ground:** roads from `Geo.trails()` get ruts, mud and pools by themselves in `land.gdshader`. [`undergrowth.gd`](../game/art/undergrowth.gd) strews turf, ferns and stones over each chunk, and digging clears them.
+- **Trees:** [`trees.gd`](../game/art/trees.gd) grows the spruces and oaks, their stumps and logs, from scanned bark, twigs and leaves. Far pines are flat pictures: run `art/trees/bake_far.gd` after changing a pine.
 - **Old works:** the hoists, mine mouths, cranes and tents that stand about are in [`works.gd`](../game/art/works.gd). Keep them off the quarry face, the rim and the brook, where players build.
 - **Quality:** Low drops contact shading and light shafts. Medium is the default. High adds light that bounces off the land and reflections.
 
@@ -40,6 +41,7 @@ See everything at once by opening `game/art/gallery.tscn` in Godot and pressing 
 | `cut_stone` | Large flat masonry. For stones you see one by one, use `Shapes.stone` with `loose_rock` |
 | `furnace_brick`, `embers` | Anything hot, and the fire inside it |
 | `quarry_rock`, `grass`, `gravel`, `earth`, `ore_ground` | The land |
+| `oak_bark`, `pine_bark` | Living trees, stumps and logs that still have their bark |
 | `loose_rock` | Boulders, pebbles and single stones, as grey as the cliffs |
 | `iron_ore`, `charcoal`, `iron_ingot` | Goods on belts and in bins |
 | `leather`, `rope`, `canvas`, `red_cloth` | Seals, belts, lashings, sails, covers, clothes, faded awnings |

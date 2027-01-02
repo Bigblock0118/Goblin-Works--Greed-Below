@@ -19,6 +19,7 @@ const SHEAVE := 0.125
 
 var world: World
 var player: Node3D
+var look_from := Vector3.INF  # Shows this place instead of the player's, for the main menu.
 var builder
 var site := ""
 var nodes: Dictionary = {}  # part id -> AnimatableBody3D
@@ -315,14 +316,9 @@ func _place_props(site_name: String) -> void:
 			["lantern", Vector3(14.5, 0.0, -0.4), 90.0, true],
 			["lantern", Vector3(15.2, 0.0, -8.2), 30.0, true],
 			["lantern", Vector3(18.6, 0.0, -8.3), -120.0, true],
-			# Waist-high pickup support crates (completely clear of dirt bank!).
-			["crate", Vector3(17.0, 0.0, 15.2), 14.0],
-			["crate", Vector3(14.8, 0.0, 4.9), -8.0],
-			["crate", Vector3(17.2, 0.0, -1.4), -10.0],
 			["crate", Vector3(17.9, 0.0, 18.0), -15.0],
 			["barrel", Vector3(14.4, 0.0, 18.2), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
-			["rubble_pile", Vector3(17.1, 0.0, 15.4), 20.0],
 			["chop_stump", Vector3(14.9, 0.0, 8.8), 12.0],
 			["brazier_pot", Vector3(14.3, 0.0, -10.8), 25.0],
 			["incident_board", Vector3(12.8, 0.0, -12.6), 35.0],
@@ -332,6 +328,14 @@ func _place_props(site_name: String) -> void:
 			["stone_wall", Vector3(16.3, -1.75, -5.88), 0.0],
 			["stone_wall", Vector3(-14.5, 0.0, -11.5), 12.0],
 		]
+		if world == null or not bool(world.stock().get("gated", false)):
+			# What the ready-made tools lie on. A campaign has none.
+			items += [
+				["crate", Vector3(17.0, 0.0, 15.2), 14.0],
+				["rubble_pile", Vector3(17.1, 0.0, 15.4), 20.0],
+				["crate", Vector3(14.8, 0.0, 4.9), -8.0],
+				["crate", Vector3(17.2, 0.0, -1.4), -10.0],
+			]
 	elif site_name == "quarry":
 		items = [
 			["sign", Vector3(-3.5, 12.0, -10.6), 12.0],
@@ -716,7 +720,7 @@ func _place_oak_barrier(o: Vector3) -> void:
 		body.add_child(shape)
 		for row: int in [0, 1]:
 			var m := MeshInstance3D.new()
-			m.mesh = Models.fallen_log(seg + row)
+			m.mesh = Trees.log_piece(seg + row)
 			m.position.y = float(row) * 0.42
 			body.add_child(m)
 		_scenery.add_child(body)
@@ -797,12 +801,12 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		stump_col.position.y = 0.26
 		body.add_child(stump_col)
 		var stump := MeshInstance3D.new()
-		stump.mesh = Models.tree_stump(idx % 3)
+		stump.mesh = Trees.stump(idx % 3)
 		stump.rotation_degrees.y = float(idx * 67)
 		body.add_child(stump)
 		var canopy := MeshInstance3D.new()
 		canopy.name = "Canopy"
-		canopy.mesh = Models.oak_canopy(idx % 3)
+		canopy.mesh = Trees.oak(idx)
 		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
@@ -820,7 +824,7 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 			lshape.position.y = 0.32
 			lbody.add_child(lshape)
 			var lmesh := MeshInstance3D.new()
-			lmesh.mesh = Models.fallen_log(seg)
+			lmesh.mesh = Trees.log_piece(seg)
 			lbody.add_child(lmesh)
 			lbody.visible = false
 			lshape.disabled = true
@@ -840,10 +844,7 @@ func _make_pine_body(at: Vector3, variant: int, yaw_deg: float, sc: float) -> St
 	col.shape = cyl
 	col.position.y = 2.25 * sc
 	body.add_child(col)
-	var tree := MeshInstance3D.new()
-	tree.mesh = Models.pine_tree(variant)
-	tree.scale = Vector3.ONE * sc
-	body.add_child(tree)
+	body.add_child(Trees.pine_node(variant, sc))
 	return body
 
 
@@ -857,7 +858,7 @@ func _place_yard_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 53), 0.9 + float(i % 3) * 0.14))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 53), 0.9 + float(i % 3) * 0.14))
 
 
 func _place_conifers(o: Vector3) -> void:
@@ -877,7 +878,7 @@ func _place_conifers(o: Vector3) -> void:
 		var gpos: Variant = _find_tree_ground(o + spots[i])
 		if gpos == null:
 			continue
-		_scenery.add_child(_make_pine_body(gpos, i % 3, float(i * 71), 0.92 + float(i % 3) * 0.16))
+		_scenery.add_child(_make_pine_body(gpos, i % Trees.PINES, float(i * 71), 0.92 + float(i % 3) * 0.16))
 
 
 ## Signs where the roads part. Each stands beside the road and faces whoever comes along it.
@@ -940,7 +941,7 @@ func _plant_valley(holder: Node3D) -> void:
 				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
 			at.y = world.land_top(at.x, at.z)
 			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
-				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % 3, yaw, size)
+				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % Trees.PINES, yaw, size)
 				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
 				holder.add_child(pine)
 
@@ -1061,34 +1062,15 @@ func _place_scraps(site_name: String) -> void:
 	var label_names: Array[String] = ["[E] Pit-Prop Sticks", "[E] Flint & Cobbles", "[E] Creek Reeds", "[E] Pine Pitch", "[E] Marsh Slime", "[E] Stream Clay", "[E] Copper Ore", "[E] Rock Oil", "[E] Coal Seam", "[E] Limestone", "[E] Raw Crystal", "[E] Silver Ore"]
 	var spots: Array = []
 	if site_name == "yard":
+		# One pile of each thing at each stop, by the wall and out of the way. A whole pile is taken at
+		# once. The first three are enough for the pickaxe and the hatchet.
 		spots = [
-			[0, 0, Vector3(15.2, 0.02, 16.8)], [1, 0, Vector3(17.2, 0.02, 16.9)],
-			[2, 0, Vector3(15.6, 0.02, 14.8)], [3, 0, Vector3(17.4, 0.02, 15.6)],
-			[4, 1, Vector3(15.1, 0.02, 15.6)], [5, 1, Vector3(16.9, 0.02, 14.6)],
-			[6, 1, Vector3(17.6, 0.02, 17.5)], [7, 1, Vector3(15.8, 0.02, 18.0)],
-			[8, 1, Vector3(16.4, 0.02, 15.4)],
-			[9, 2, Vector3(14.8, 0.02, 17.4)], [10, 2, Vector3(17.8, 0.02, 16.2)],
-			[11, 2, Vector3(16.2, 0.02, 14.5)],
-			[12, 0, Vector3(15.6, 0.02, 8.9)], [13, 0, Vector3(17.1, 0.02, 7.6)],
-			[14, 0, Vector3(15.4, 0.02, 3.8)], [15, 0, Vector3(17.2, 0.02, 1.9)],
-			[16, 1, Vector3(16.8, 0.02, 9.2)], [17, 1, Vector3(15.2, 0.02, 6.1)],
-			[18, 1, Vector3(17.3, 0.02, 4.1)], [19, 1, Vector3(15.8, 0.02, 1.2)],
-			[20, 1, Vector3(17.0, 0.02, 0.6)],
-			[21, 2, Vector3(15.2, 0.02, 8.2)], [22, 2, Vector3(17.4, 0.02, 5.7)],
-			[23, 2, Vector3(15.3, 0.02, 2.7)], [24, 2, Vector3(17.1, 0.02, 2.8)],
-			[25, 2, Vector3(16.1, 0.02, 0.7)],
-			[26, 3, Vector3(14.9, 0.02, 7.9)], [27, 3, Vector3(17.6, 0.02, 3.2)],
-			[28, 3, Vector3(15.0, 0.02, 0.9)],
-			[29, 0, Vector3(13.8, 0.02, -8.5)], [30, 0, Vector3(18.2, 0.02, -7.8)],
-			[31, 0, Vector3(14.8, 0.02, -13.2)], [32, 0, Vector3(18.5, 0.02, -13.5)],
-			[33, 1, Vector3(13.6, 0.02, -10.0)], [34, 1, Vector3(18.4, 0.02, -10.8)],
-			[35, 1, Vector3(14.2, 0.02, -11.9)], [36, 1, Vector3(17.6, 0.02, -12.6)],
-			[37, 1, Vector3(15.5, 0.02, -7.4)], [38, 1, Vector3(17.2, 0.02, -8.6)],
-			[39, 2, Vector3(13.4, 0.02, -7.6)], [40, 2, Vector3(18.8, 0.02, -9.2)],
-			[41, 2, Vector3(14.0, 0.02, -13.8)], [42, 2, Vector3(17.9, 0.02, -14.0)],
-			[43, 2, Vector3(15.9, 0.02, -14.2)],
-			[44, 3, Vector3(13.2, 0.02, -11.4)], [45, 3, Vector3(18.9, 0.02, -12.0)],
-			[46, 3, Vector3(16.6, 0.02, -13.8)],
+			[range(0, 4), 0, Vector3(14.75, 0.02, 17.0)], [range(4, 9), 1, Vector3(17.75, 0.02, 16.6)], [range(9, 12), 2, Vector3(17.75, 0.02, 15.5)],
+			# Past the oak, by Splinter: the spade, the mallet's rope and some over.
+			[range(12, 16), 0, Vector3(14.8, 0.02, 5.6)], [range(16, 21), 1, Vector3(14.8, 0.02, 4.7)], [range(21, 26), 2, Vector3(15.7, 0.02, 5.7)],
+			# The camp's stores, in a row. There is flint here for a kiln, a crusher and a smelter.
+			[range(29, 33), 0, Vector3(14.6, 0.02, -12.2)], [[33, 34, 35, 36, 37, 38, 200, 201, 202, 203], 1, Vector3(14.6, 0.02, -13.2)],
+			[range(39, 44), 2, Vector3(15.6, 0.02, -13.4)], [[26, 27, 28, 44, 45, 46], 3, Vector3(16.5, 0.02, -13.6)],
 		]
 	elif site_name == "quarry":
 		spots = [
@@ -1122,9 +1104,12 @@ func _place_scraps(site_name: String) -> void:
 	else:
 		spots = []
 	for s: Array in spots:
-		var sid: int = int(s[0])
+		var sids: Array = Array(s[0]) if s[0] is Array else [int(s[0])]
+		var sid: int = int(sids[0])
 		var skind: int = int(s[1])
 		var body := StaticBody3D.new()
+		body.collision_layer = 2  # Aimed at, but never walked into.
+		body.set_meta("sids", sids)
 		body.set_meta("tag", "scrap:%d:%d" % [skind, sid])
 		body.position = o + (s[2] as Vector3)
 		body.rotation_degrees.y = float(sid * 37)
@@ -1134,11 +1119,14 @@ func _place_scraps(site_name: String) -> void:
 		shape.shape = box
 		shape.position.y = 0.35
 		body.add_child(shape)
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.prop(mesh_names[skind])
-		body.add_child(mesh)
+		for i in clampi(ceili(sids.size() / 2.0), 1, 3):
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = Models.prop(mesh_names[skind])
+			mesh.position = [Vector3.ZERO, Vector3(0.24, 0.0, 0.16), Vector3(0.04, 0.12, 0.08)][i]
+			mesh.rotation_degrees.y = i * 65.0
+			body.add_child(mesh)
 		var lbl := Label3D.new()
-		lbl.text = label_names[skind]
+		lbl.text = label_names[skind] if sids.size() == 1 else "%s x%d" % [label_names[skind], sids.size()]
 		lbl.font = Art.ui_font()
 		lbl.position = Vector3(0.0, 0.65, 0.0)
 		lbl.pixel_size = 0.0032
@@ -1151,8 +1139,13 @@ func _place_scraps(site_name: String) -> void:
 		_scenery.add_child(body)
 
 
+## The place being looked at.
+func eye() -> Vector3:
+	return player.position if look_from == Vector3.INF else look_from
+
+
 func refresh() -> void:
-	var here := Geo.site_at(player.position)
+	var here := Geo.site_at(eye())
 	if here != site:
 		site = here
 		_lantern_lights.clear()
@@ -1216,8 +1209,7 @@ func refresh() -> void:
 			child.visible = not taken
 			child.get_child(0).disabled = taken
 		elif tag.begins_with("scrap:") and world != null:
-			var sid: int = int(tag.get_slice(":", 2))
-			var taken_s: bool = bool(world.scrap_gathered(sid))
+			var taken_s: bool = child.get_meta("sids").all(func(sid: int) -> bool: return world.scrap_gathered(sid))
 			child.visible = not taken_s
 			child.get_child(0).disabled = taken_s
 		elif tag.begins_with("rescue:") and world != null:
@@ -1444,7 +1436,7 @@ func _show_ground() -> void:
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
 		_plant_valley(_ground)
-	_ground.enter(site, player.position)
+	_ground.enter(site, eye())
 
 
 func _sync_parts() -> void:
@@ -1601,8 +1593,8 @@ func _physics_process(delta: float) -> void:
 	refresh()
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
-	_ground.follow(player.position)
-	_ground.remake(remade, player.position)
+	_ground.follow(eye())
+	_ground.remake(remade, eye())
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
 		var target := world.pose(id)
