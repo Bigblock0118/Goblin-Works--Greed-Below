@@ -24,6 +24,9 @@ var _sky := ShaderMaterial.new()
 var _mist: MeshInstance3D
 var _shown := -1.0  # The time of day that the sky was last drawn for.
 var _local := Color(1, 1, 1, 1)  # What the biome around the player does to the haze.
+var _rain: Rain
+var _wet := 0.0
+var _grey := 0.0  # How overcast the sky was last drawn.
 var _shade := 1.0  # 1 under the open sky, 0 deep underground.
 
 static var _noise: NoiseTexture2D
@@ -99,6 +102,8 @@ func _init(outdoors := false) -> void:
 		_mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_mist.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		add_child(_mist)
+		_rain = Rain.new()
+		add_child(_rain)
 	set_quality("medium")
 	show_time(0.36, false, 1000.0)
 
@@ -139,6 +144,7 @@ func set_quality(quality: String) -> void:
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
 	sun.directional_shadow_max_distance = 90.0 if low else 110.0
 	Undergrowth.thick = 0.45 if low else (2.0 if high else 1.0)
+	Rain.thick = 0.5 if low else 1.0
 	FarGrowth.thick = 0.0 if low else (1.0 if high else 0.5)
 	Land.material().set_shader_parameter("crack_deep", 0.0 if low else 0.28)
 	Land.material().set_shader_parameter("litter_on", not low)
@@ -166,12 +172,17 @@ static func _mix(colors: Array, part: Vector3, warm: float) -> Color:
 func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -> void:
 	_local = _local.lerp(Biomes.air(here), 1.0 - exp(-0.7 * delta))
 	var part := parts(time)
+	# Only outdoors is there any weather.
+	var rain := Weather.much(Weather.Kind.RAIN) if _mist != null else 0.0
+	var fog := Weather.much(Weather.Kind.MIST) if _mist != null else 0.0
+	var clear := Weather.much(Weather.Kind.CLEAR) if _mist != null else 0.0
+	var grey := rain + fog * 0.6 - clear
 	_shade = lerpf(_shade, 0.0 if in_cave else 1.0, 1.0 - exp(-6.0 * delta))
 	sun.rotation_degrees = Art.sun_angles((time - 0.16) / 0.66)
 	sun.light_color = Color(0.58, 0.72, 1.0).lerp(SUN_COLOR, part.z).lerp(Color(1.0, 0.63, 0.40), part.y * 0.75)
-	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade)
+	sun.light_energy = lerpf(1.5, SUN_ENERGY, part.z) * lerpf(1.0, 0.8, part.y) * lerpf(0.14, 1.0, _shade) * (1.0 - rain * 0.62 - fog * 0.45 + clear * 0.12)
 	env.ambient_light_color = _mix(FILL, part, 0.7)
-	env.ambient_light_energy = FILL_ENERGY * lerpf(0.09, 1.0, _shade)
+	env.ambient_light_energy = FILL_ENERGY * lerpf(0.09, 1.0, _shade) * (1.0 - rain * 0.16)
 	env.ambient_light_sky_contribution = 0.5 * _shade
 	if _mist != null:
 		_mist.visible = _shade > 0.02
@@ -179,21 +190,33 @@ func show_time(time: float, in_cave: bool, delta: float, here := Vector3.ZERO) -
 		var air := _mix(AIR, part, 0.7).srgb_to_linear()
 		var mist := _mix(MIST, part, 0.7).srgb_to_linear()
 		var glow := sun.light_color.srgb_to_linear()
-		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r * _local.r, air.g * _local.g, air.b * _local.b, AIR_THICK * _shade * _local.a))
-		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r * _local.r, mist.g * _local.g, mist.b * _local.b, MIST_THICK * _shade * (1.0 + part.y * 0.5)))
-		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.03, 0.10, part.z)))
+		RenderingServer.global_shader_parameter_set("haze_air", Vector4(air.r * _local.r, air.g * _local.g, air.b * _local.b, AIR_THICK * _shade * _local.a * (1.0 + rain * 2.2 + fog * 5.0 - clear * 0.45)))
+		RenderingServer.global_shader_parameter_set("haze_mist", Vector4(mist.r * _local.r, mist.g * _local.g, mist.b * _local.b, MIST_THICK * _shade * (1.0 + part.y * 0.5) * (1.0 + rain * 0.5 + fog * 8.0 - clear * 0.7)))
+		RenderingServer.global_shader_parameter_set("haze_sun", Vector4(glow.r, glow.g, glow.b, lerpf(0.03, 0.10, part.z) * (1.0 - rain * 0.8)))
 		RenderingServer.global_shader_parameter_set("haze_sun_from", from)
 		(_mist.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("drift", Vector2(time * 2.0, time * 1.1))
+		var cold := Biomes.at(here.x, here.z) == Biomes.NAMES.size() - 1  # It snows in the Snowfields.
+		_wet = move_toward(_wet, 0.0 if cold else Weather.soaked(), delta * 0.1)
+		RenderingServer.global_shader_parameter_set("rained", _wet * _shade)
+		var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+		if eye != null:
+			_rain.fall(0.0 if in_cave else rain, cold, eye.global_position, delta)
 	# Redrawing the sky relights the whole scene from it, so it moves in small steps.
-	if absf(time - _shown) < 0.0008:
+	if absf(time - _shown) < 0.0008 and absf(grey - _grey) < 0.02:
 		return
 	_shown = time
+	_grey = grey
+	var heavy := clampf(grey, 0.0, 1.0)
+	var bare := clampf(-grey, 0.0, 1.0)
+	_sky.set_shader_parameter("cover", lerpf(lerpf(0.78, 1.25, heavy), 0.45, bare))
+	_sky.set_shader_parameter("veil", clampf(rain * 0.7 + fog, 0.0, 1.0) * 0.96)
+	_sky.set_shader_parameter("veil_color", _mix(AIR, part, 0.7).lerp(_mix(MIST, part, 0.7), fog * 0.45))
 	_sky.set_shader_parameter("top", _mix(SKY_TOP, part, 0.5))
 	_sky.set_shader_parameter("horizon", _mix(HORIZON, part, 0.75))
-	_sky.set_shader_parameter("cloud_lit", _mix(CLOUD_LIT, part, 0.8))
+	_sky.set_shader_parameter("cloud_lit", _mix(CLOUD_LIT, part, 0.8).lerp(_mix(CLOUD_DARK, part, 0.7), heavy * 0.8))
 	_sky.set_shader_parameter("cloud_dark", _mix(CLOUD_DARK, part, 0.7))
 	_sky.set_shader_parameter("sun_color", sun.light_color)
-	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 0.6, part.z))
+	_sky.set_shader_parameter("sun_strength", lerpf(0.12, 0.6, part.z) * (1.0 - heavy * 0.8))
 	_sky.set_shader_parameter("sun_from", sun.basis.z)
 	_sky.set_shader_parameter("drift", Vector2(time * 0.9, time * 0.35))
 

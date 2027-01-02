@@ -11,6 +11,8 @@ uniform vec3 sun_from = vec3(0.0, 1.0, 0.0);
 uniform float sun_strength = 1.0;
 uniform float cover = 0.78;
 uniform vec2 drift;
+uniform float veil = 0.0;  // How much of the sky rain and mist hide, from 0 to 1.
+uniform vec3 veil_color : source_color = vec3(0.3, 0.33, 0.36);
 
 void sky() {
 	vec3 way = EYEDIR;
@@ -41,5 +43,6 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) {
 		color += sun_color * smoothstep(0.9994, 0.9998, toward) * 14.0 * sun_strength * (1.0 - cloud * 0.97);
 	}
+	color = mix(color, veil_color + sun_color * pow(toward, 5.0) * 0.06 * sun_strength, veil * smoothstep(0.9, 0.15, way.y));
 	COLOR = mix(color, horizon * 0.55, smoothstep(0.0, -0.12, way.y));
 }

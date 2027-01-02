@@ -19,6 +19,10 @@ window/stretch/aspect="expand"
 
 [shader_globals]
 
+rained={
+"type": "float",
+"value": 0.0
+}
 wind={
 "type": "vec4",
 "value": Vector4(0.86, 0.51, 0.4, 0)

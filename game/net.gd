@@ -166,7 +166,7 @@ func send_position(at: Vector3, yaw: float, stance := 0) -> void:
 
 func send_time(tod: float) -> void:
 	if not is_guest and connected():
-		_time.rpc(tod)
+		_time.rpc(tod, Weather.clock)
 
 
 ## How the crew are feeling. Small, and seldom.
@@ -511,7 +511,7 @@ func _welcome(id: int) -> void:
 		_record_full(full)
 	_send_everything(id, full, _host_campaign_meta())
 	if "time_of_day" in main:
-		_time.rpc_id(id, float(main.time_of_day))
+		_time.rpc_id(id, float(main.time_of_day), Weather.clock)
 
 
 ## ENet's own settings suit a good connection. By default it drops more and more unreliable packets, even
@@ -729,9 +729,10 @@ func _look(worn: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _time(tod: float) -> void:
+func _time(tod: float, weather: float) -> void:
 	if is_guest and "time_of_day" in main:
 		main.time_of_day = tod
+		Weather.clock = weather
 
 
 @rpc("authority", "call_remote", "reliable")
