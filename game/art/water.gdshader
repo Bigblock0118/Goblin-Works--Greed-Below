@@ -11,6 +11,7 @@ uniform vec3 deep_color : source_color = vec3(0.045, 0.075, 0.072);
 uniform vec3 shallow_color : source_color = vec3(0.13, 0.165, 0.145);
 uniform vec3 foam_color : source_color = vec3(0.50, 0.53, 0.53);
 uniform float speed = 1.3;  // Metres a second on the level.
+uniform float chop = 1.0;  // How rough running water is.
 uniform float murk = 0.95;  // How quickly the bed is lost, for each metre of water.
 
 varying vec3 place;
@@ -39,7 +40,9 @@ void fragment() {
 	vec3 two = texture(waves, at.yx * vec2(0.17, 0.21) + vec2(-t * 0.25, 0.37 + TIME * 0.011)).rgb;
 	vec2 slope = (one.rg - 0.5) + (two.gr - 0.5);
 	slope += (texture(waves, at * 0.83 + vec2(0.3, -t * 0.83)).rg - 0.5) * 0.7;
-	float rough = mix(0.045, 0.5, runs) + COLOR.r * 0.7;
+	// Far off, the waves are too small to see one by one: they only dull the mirror.
+	float away = smoothstep(8.0, 70.0, length(VERTEX));
+	float rough = (mix(0.045, 0.5, runs) * chop + COLOR.r * 0.7) * mix(1.0, 0.25, away);
 
 	// Foam: a thin line where water meets anything, and streaks where it runs steep.
 	float lace = one.b * 0.65 + two.b * 0.5;
@@ -70,6 +73,8 @@ void fragment() {
 		rough = mix(rough, 0.7, falls);
 	}
 
+	// Falling drops catch the light from above as well.
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, falls * 0.5));
 	NORMAL_MAP = vec3(slope * 0.5 * rough + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = 1.0;
 	// Seen along the surface, water is a mirror.
@@ -80,7 +85,7 @@ void fragment() {
 	vec4 air = haze_between(CAMERA_POSITION_WORLD, place, 1.0);
 	ALBEDO = mix(color, foam_color, foam) * (1.0 - air.a);
 	EMISSION = air.rgb * air.a;
-	ROUGHNESS = mix(0.65, mix(0.06, 0.16, runs), calm);
+	ROUGHNESS = mix(0.65, mix(0.06, 0.16, runs) + away * 0.2, calm);
 	SPECULAR = 0.5 * calm * (1.0 - air.a);
 	ALPHA = max(mix(solid, max(solid, 0.9) * smoothstep(0.0, 0.05, touch), glance), air.a * smoothstep(0.0, 0.05, touch) * (1.0 - falls));
 }

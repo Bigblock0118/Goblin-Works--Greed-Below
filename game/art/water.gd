@@ -27,6 +27,7 @@ static func look() -> ShaderMaterial:
 ## Deep forest water, stained brown by the leaves that lie in it.
 static func brown() -> ShaderMaterial:
 	var out: ShaderMaterial = look().duplicate()
+	out.set_shader_parameter("chop", 0.55)
 	out.set_shader_parameter("murk", 1.3)
 	out.set_shader_parameter("deep_color", Color(0.050, 0.055, 0.042))
 	out.set_shader_parameter("shallow_color", Color(0.135, 0.125, 0.085))
