@@ -16,18 +16,6 @@ const World := preload("res://world.gd")
 const FIRST := 74  # Scrap numbers from here to 199 are for the valley. A save remembers the ones taken.
 const MODELS: Array[String] = ["scrap_stick", "scrap_flint", "scrap_fiber", "scrap_pitch", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_pitch", "scrap_flint", "scrap_flint", "scrap_flint", "scrap_flint"]
 
-## More signs for where the outer roads part, as in view.gd: [where, facing, words].
-const SIGNS: Array[Array] = [
-	[Vector3(74.5, 0, 50.5), 90.0, "HOT SPRINGS, west\nQUARRY, east"],
-	[Vector3(29, 0, 69), 90.0, "BURNT WOOD, south\nNobody did it"],
-	[Vector3(-192, 0, 34.5), 90.0, "BLACK PINEWOOD\nStay on the road"],
-	[Vector3(-334, 0, -124), 45.0, "SNOWFIELDS, north\nBring two socks"],
-	[Vector3(-14.5, 0, 262), 0.0, "STEAMFIELDS, west\nIt is meant to smell"],
-	[Vector3(116.5, 0, 417), 0.0, "CHARCOAL WORKS, east\nClosed. Very closed"],
-	[Vector3(283, 0, -242), 0.0, "HIGH MOOR, north\nHold on to your hat"],
-	[Vector3(614.5, 0, -218), 90.0, "RUST CANYONS\nMind the scrap"],
-]
-
 var world: World
 var _piles: Array[StaticBody3D] = []
 var _wait: float = 0.0
