@@ -177,6 +177,12 @@ impl World {
             self.state_mut(at).status = Status::Says(NO_GROUND);
             return;
         }
+        if self.is_jammed(self.save.machines[at].id) {
+            let state = self.state_mut(at);
+            state.status = Status::Says(GRUB_JAM);
+            state.speed = 0.0;
+            return;
+        }
         let Part { kind, .. } = *self.part_at(at);
         let node = &self.wiring.nodes[at];
         let Some(drive) = &node.drive else {
@@ -373,6 +379,12 @@ impl World {
         if self.ungrounded(at) {
             if !kind.drives() {
                 self.state_mut(at).status = Status::Says(NO_GROUND);
+            }
+            return;
+        }
+        if self.is_jammed(self.save.machines[at].id) {
+            if !kind.drives() {
+                self.state_mut(at).status = Status::Says(GRUB_JAM);
             }
             return;
         }

@@ -589,6 +589,41 @@ impl GoblinFactory {
         }
     }
 
+    // ------------------------------------------------------------ Creatures
+
+    /// The way a creature would take, as near to `to` as it can get. Empty if it is stuck.
+    #[func]
+    fn crawl_path(&self, from: Vector3, to: Vector3) -> PackedVector3Array {
+        self.world.crawl_path(from_vector(from), from_vector(to)).into_iter().map(vector).collect()
+    }
+
+    /// Places joined to `from` by open tunnel, `least` to `most` metres away along it.
+    #[func]
+    fn crawl_spots(&self, from: Vector3, least: f32, most: f32) -> PackedVector3Array {
+        self.world.crawl_spots(from_vector(from), least, most).into_iter().map(vector).collect()
+    }
+
+    #[func]
+    fn can_wedge(&self, id: i64) -> bool {
+        self.world.part(id).is_some_and(|part| part.kind.can_wedge())
+    }
+
+    #[func]
+    fn is_jammed(&self, id: i64) -> bool {
+        self.world.is_jammed(id)
+    }
+
+    /// A creature wedges a machine. Only the host's creatures may call this.
+    #[func]
+    fn jam(&mut self, id: i64) -> bool {
+        self.wedge(|world| world.wedge(id))
+    }
+
+    #[func]
+    fn free_jam(&mut self, id: i64) -> bool {
+        self.wedge(|world| world.free_jam(id))
+    }
+
     // ------------------------------------------------------------ Changes
 
     /// Applies one player command as local/host actor (`1`). Returns "" on success, otherwise the reason.
@@ -696,6 +731,11 @@ impl GoblinFactory {
             {
                 save.loose = ids.iter_shared().filter_map(|v| v.try_to::<i64>().ok()).collect();
             }
+            if let Some(jammed_v) = ed.get("jammed")
+                && let Ok(ids) = jammed_v.try_to::<AnyArray>()
+            {
+                save.jammed = ids.iter_shared().filter_map(|v| v.try_to::<i64>().ok()).collect();
+            }
             if let Some(d) = ed.get("webs").and_then(|v| v.try_to::<VarDictionary>().ok()) {
                 save.webs = d.keys_shared().filter_map(web_key).collect();
             }
@@ -792,6 +832,17 @@ impl GoblinFactory {
         }
     }
 
+    /// Changes which machines are wedged, so that the dictionaries and guests hear of it.
+    fn wedge(&mut self, change: impl FnOnce(&mut World) -> bool) -> bool {
+        self.take_back();
+        let changed = change(&mut self.world);
+        if changed {
+            self.world.revision += 1;
+            self.mirror_extras(false);
+        }
+        changed
+    }
+
     /// Builds every dictionary anew.
     fn mirror_all(&mut self) {
         self.data = save_dict(self.world.save(), &self.keys);
@@ -861,6 +912,7 @@ impl GoblinFactory {
     fn mirror_extras(&mut self, extras: bool) {
         let save = self.world.save();
         self.data.set("loose", &loose_array(&save.loose));
+        self.data.set("jammed", &loose_array(&save.jammed));
         if extras {
             self.data.set("webs", &webs_dict(&save.webs));
             self.data.set("scraps", &webs_dict(&save.scraps));

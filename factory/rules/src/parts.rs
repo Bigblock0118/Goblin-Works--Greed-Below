@@ -495,6 +495,24 @@ impl Kind {
         matches!(self, Winch | Hinge | Ram)
     }
 
+    /// Machines with moving jaws, drums or doors that a creature can wedge itself into.
+    pub fn can_wedge(self) -> bool {
+        matches!(
+            self,
+            Winch
+                | Hinge
+                | Ram
+                | Miner
+                | Crusher
+                | Smelter
+                | Sawmill
+                | TripHammer
+                | CamHammer
+                | CrushingRollers
+                | BlastFurnace
+        )
+    }
+
     /// These pass turning on, over belts.
     pub fn gives_power(self) -> bool {
         matches!(self, Wheel | Windmill | SteamEngine | Pulley | Clutch | Shaft)
@@ -777,6 +795,9 @@ pub enum Status {
     Saved(Arc<str>),
 }
 
+/// What a machine says while a creature's leavings hold it.
+pub const GRUB_JAM: &str = "jammed by a grub, press E to free it";
+
 /// Rounded as players see it.
 fn neat(number: f64) -> f64 {
     (number.abs() * 10.0).round() / 10.0
@@ -796,6 +817,7 @@ impl Status {
                 | "full"
                 | "out of charcoal"
                 | "ground dug away"
+                | GRUB_JAM
                 | "seam empty"
                 | "no ore here"
                 | "no wind underground"

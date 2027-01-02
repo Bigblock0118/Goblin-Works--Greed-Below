@@ -1,6 +1,6 @@
 # M5b · Something Lurks Below
 
-**Status:** Planned. The main rules are decided (2027-01-01).
+**Status:** Started. The main rules are decided (2027-01-01), and a first grub can be fought in the Creature Test Burrow (2027-01-02).
 **Goal:** Digging deep wakes creatures, so going down for richer ore becomes a risk you build for and fight through.
 **Dependencies:** [M4 exit gate](m4-shared-world-and-coop.md) passed. Creatures need deep ground, and land that loads around each player.
 **Decisions:** [004 Dig Anywhere](../decisions/004-dig-anywhere.md) · [002 Building & Parts](../decisions/002-building-and-parts.md)
@@ -15,6 +15,20 @@ The quarry has no creatures. It is finished first, and its scored test stays fre
 - **Digging deep wakes creatures.**
 - **Goblins build defenses and fight by hand.** Gates, traps and contraptions come from the normal parts, and goblins also carry hand weapons.
 - **Creatures jam and break machines, and it can always be repaired.** They stop machines and knock parts loose. Players fix them on the spot and never lose the build or its cargo.
+
+## What works so far
+
+Choose **Creature Test Burrow** in the main menu. It is a small dug-out burrow under the grove that counts as deep ground. It has its own save, so the campaign and the scored quarry are not touched. The code is in `game/creatures/`, and the path search and wedged machines are in `factory/rules/`.
+
+- **M5b.1:** One Rock-Borer Grub finds its way through dug tunnels and around parts. The host runs it, and guests see it.
+- **M5b.2:** Any hand tool hits it. Guests see their own hits at once and the host decides. Two people on separate computers still have to try this.
+- **M5b.3:** Digging and loud machines in deep ground build up noise. Dust, creaks and shaking lamps come first, then a 12 second warning.
+- **M5b.5, in part:** Goblins have three hearts. A beaten goblin can be helped up for 15 seconds, or wakes at camp with everything they carried.
+- **M5b.6, in part:** The grub wedges machines. They stop, keep their cargo, and are freed in place with E.
+
+The same rules already apply wherever the map is deep enough. Still to do: traps and gates made for defense, the other weapons and creatures, and a proper model and sounds.
+
+First numbers, to be tuned by playing: the grub takes 6 hits, rears up for 0.8 seconds before it bites, and moves slower than a walking goblin. The deep stays quiet for 90 seconds after it is beaten.
 
 ## What it costs
 
@@ -50,4 +64,4 @@ Two players dig deep, get a warning and wake a creature. They hold it off with s
 
 ## Regression test added
 
-`test_creature_attack.gd`: wake a creature, block it, beat it, save and reload during the attack, and count the cargo.
+`game/tests/creature_gates.gd`, run by `run_tests.gd`: wake a creature, block it, beat it, save and reload during the attack, and count the cargo.
