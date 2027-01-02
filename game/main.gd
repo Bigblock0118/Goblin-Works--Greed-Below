@@ -9,12 +9,14 @@ const View := preload("res://view.gd")
 const Builder := preload("res://builder.gd")
 const Player := preload("res://player.gd")
 const Net := preload("res://net.gd")
+const GameSounds := preload("res://audio/game_sounds.gd")
 
 var world := World.new()
 var player := Player.new()
 var view := View.new()
 var builder := Builder.new()
 var net := Net.new()
+var sounds := GameSounds.new()
 var look_path := GoblinLook.SAVE
 var _avatars: Dictionary = {}
 var _looks: Dictionary = {}
@@ -25,6 +27,10 @@ func _ready() -> void:
 	Art.light(self)
 	player.position = Geo.SPAWNS[0]
 	add_child(player)
+	sounds.name = "Sounds"
+	sounds.world = world
+	sounds.player = player
+	add_child(sounds)
 	view.world = world
 	view.player = player
 	add_child(view)
