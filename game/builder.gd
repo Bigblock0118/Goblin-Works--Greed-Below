@@ -1152,6 +1152,8 @@ func aim_text() -> String:
 			var mutter: String = str(aimed_node.get("muttering")) if is_instance_valid(aimed_node) else ""
 			if mutter != "" and mutter != "<null>":
 				lines.append(mutter)
+			if is_instance_valid(aimed_node) and str(aimed_node.get("mood")) not in ["", "<null>"]:
+				lines.append(aimed_node.mood)
 			lines.append("E   talk")
 		elif aimed_tag.begins_with("pickup:"):
 			var item_key := aimed_tag.get_slice(":", 1)

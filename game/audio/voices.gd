@@ -14,6 +14,7 @@ var _bark_player := AudioStreamPlayer.new()
 var _cooldowns: Dictionary = {}  # event -> next_allowed_msec
 var _npc_index: Dictionary = {}  # speaker -> int
 var _sub_until := 0
+var _quiet_from := 0  # When the last caption ends, in milliseconds.
 var _speaker: AudioStreamPlayer3D
 var _speaking: Goblin
 var _falls := 0
@@ -54,6 +55,11 @@ func _process(_delta: float) -> void:
 ## Whether somebody's recorded line is still going.
 func is_speaking() -> bool:
 	return _bark_player.playing or is_instance_valid(_speaker) and _speaker.playing
+
+
+## Whether nobody has had a caption for a few seconds, so that small talk doesn't crowd out what matters.
+func has_gone_quiet() -> bool:
+	return not is_speaking() and Time.get_ticks_msec() > _quiet_from + 4000
 
 
 func topic_count(speaker: String) -> int:
@@ -146,6 +152,7 @@ func play_2d(line_id: String) -> void:
 
 func _show_sub(speaker: String, text: String, duration: float) -> void:
 	_sub_until = Time.get_ticks_msec() + int(maxf(duration, 2.5) * 1000.0)
+	_quiet_from = _sub_until
 	subtitle_changed.emit(speaker, text)
 
 
