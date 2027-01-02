@@ -60,6 +60,10 @@ uniform sampler2D crag_normal : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D crag_orm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float crag_metres = 8.1;
 uniform vec3 rock_face_tint = vec3(0.45, 0.465, 0.485);
+// Worked rock, where the quarry was cut: middle x and z, then half sizes. Zero for none.
+uniform vec4 worked_zone = vec4(0.0);
+// Where water falls down the worked rock: x and z, how far it wets, and how high.
+uniform vec4 worked_fall = vec4(0.0);
 // How deep the cracks look up close, in metres. Zero where the graphics setting saves it.
 uniform float crack_deep = 0.28;
 
@@ -148,6 +152,54 @@ void crags(vec3 at, vec3 sides, inout vec3 color, inout vec3 bump, inout float o
 		color += textureGrad(crag_albedo, uv, ux, uy).rgb * share;
 		open += textureGrad(crag_orm, uv, ux, uy).r * share;
 	}
+}
+
+// What years of work have bared in a cut face: beds of warmer and cooler stone, ledges, iron and drill holes.
+// Gives back how much iron shows in x and how damp the rock is in y.
+vec2 work_marks(float along, vec3 up, float much, float near, inout vec3 albedo, inout vec3 bump) {
+	float drift = (texture(patches, vec2(along / 47.0, 0.37)).g - 0.85) * 9.0 + along * 0.045;
+	float y = spot.y + drift;
+	float rough = (texture(patches, vec2(along / 6.0, spot.y / 5.0)).g - 0.85) * 1.6;
+	// Three kinds of bed, each with its own thickness, broken off and picked up again.
+	float bed = texture(patches, vec2(along / 210.0, (y + rough) / 13.0)).g;
+	float warm = smoothstep(0.87, 0.93, bed);
+	float cold = smoothstep(0.82, 0.76, bed);
+	albedo *= mix(vec3(1.0), vec3(1.02, 0.86, 0.64), warm * much);
+	albedo *= mix(vec3(1.0), vec3(0.58, 0.63, 0.70), cold * much);
+	// Ledges: the lip catches light and the rock under it lies in shade.
+	float step_at = (y + rough * 0.8) / 2.3;
+	float in_step = fract(step_at);
+	float kept = smoothstep(0.82, 0.90, texture(patches, vec2(along / 15.0, floor(step_at) * 0.29)).g) * much;
+	float lip = smoothstep(0.0, 0.05, in_step) * smoothstep(0.16, 0.05, in_step);
+	float under = smoothstep(0.80, 0.985, in_step) * smoothstep(1.0, 0.985, in_step);
+	bump.y += (lip * 0.9 - under * 0.7) * kept;
+	albedo *= 1.0 + (lip * 0.18 - under * 0.55) * kept;
+	// Iron runs in thin crooked veins, thickest where several meet.
+	vec2 v = vec2(along * 0.8 + spot.y * 0.5, spot.y * 0.9 - along * 0.25);
+	float where = smoothstep(0.84, 0.92, texture(patches, v / 27.0 + 0.2).g);
+	float vein = abs(texture(patches, v / 19.0).g - 0.855 + rough * 0.006);
+	float iron = smoothstep(0.009, 0.002, vein) * where * much;
+	float halo = smoothstep(0.026, 0.0, vein) * where * much;
+	albedo = mix(albedo, albedo * vec3(0.80, 0.55, 0.38), halo * 0.75);
+	albedo = mix(albedo, albedo * 0.35 + vec3(0.060, 0.024, 0.012), iron * 0.9);
+	// Half of each drill hole is left where the rock was split off, in short rows.
+	if (near > 0.01) {
+		float row = floor(spot.y / 3.1);
+		float hole = along / 0.62 + row * 0.37;
+		float there = smoothstep(0.90, 0.915, texture(patches, vec2(floor(hole / 7.0) * 0.137, row * 0.219)).g);
+		float x = (fract(hole) - 0.5) * 0.62 / 0.045;
+		float length_of = fract(spot.y / 3.1);
+		float groove = (1.0 - smoothstep(0.7, 1.0, abs(x))) * smoothstep(0.08, 0.10, length_of) * smoothstep(0.74, 0.70, length_of);
+		groove *= there * near * much * smoothstep(0.35, 0.15, abs(up.y));
+		albedo *= 1.0 - groove * 0.38;
+		bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(x, -1.0, 1.0) * groove * 0.8;
+	}
+	// Spray wets the rock by the fall, and seeps follow the cold beds.
+	float spray = worked_fall.z > 0.0 ? smoothstep(worked_fall.z, worked_fall.z * 0.3, length(spot.xz - worked_fall.xy) + rough * 2.0) * smoothstep(worked_fall.w + 1.0, worked_fall.w - 1.0, spot.y) : 0.0;
+	float seep = smoothstep(0.87, 0.95, texture(patches, vec2(along / 7.0, spot.y / 44.0 + 0.6)).g) * (0.35 + cold * 0.65);
+	float damp = clamp(max(spray, seep * 0.8), 0.0, 1.0) * much;
+	albedo *= 1.0 - damp * 0.42;
+	return vec2(iron, damp);
 }
 
 // How far a place is to the side of the nearest road, and how far along it. Far off, x is large.
@@ -330,6 +382,14 @@ void fragment() {
 	float split_lean = (texture(patches, split_at + vec2(0.012, 0.0)).g - split_here) * 5.0 * cliff;
 	bump += vec3(abs(up.z), 0.0, abs(up.x)) * clamp(split_lean, -0.2, 0.2);
 	bump.y += (seam - 0.5) * 0.15 * cliff;
+	vec2 marks = vec2(0.0);
+	if (worked_zone.z > 0.0 && cliff > 0.05) {
+		vec2 edge = worked_zone.zw - abs(spot.xz - worked_zone.xy);
+		float much = smoothstep(0.0, 8.0, min(edge.x, edge.y)) * cliff;
+		if (much > 0.01) {
+			marks = work_marks(along, up, much, smoothstep(40.0, 18.0, distance(CAMERA_POSITION_WORLD, spot)), albedo, bump);
+		}
+	}
 	// Hill turf: duller and greener than the scan, browner where it is thin.
 	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
@@ -345,7 +405,7 @@ void fragment() {
 	AO = mix(orm.r * (1.0 - crack * 0.6) * (1.0 - rut * 0.15), 1.0, pool);
 	AO_LIGHT_AFFECT = 0.25;
 	// Dusty where it is dry. Damp mud and the dark runs down a cliff catch the light.
-	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet, 0.0, 1.0);
+	float shine = clamp(damp * (0.35 + rut * 0.5) + run * cliff * 0.7 * wet + marks.y * 0.95 + marks.x * 0.4, 0.0, 1.0);
 	ROUGHNESS = mix(mix(max(orm.g, 0.78), 0.55, shine), 0.11, pool);
 	SPECULAR = mix(mix(mix(0.16, 0.08, k.r), 0.24, shine), 0.45, pool);
 }
