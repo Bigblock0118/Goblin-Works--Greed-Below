@@ -118,7 +118,7 @@ static func oak(variant := 0) -> ArrayMesh:
 	var kit := Shapes.new(501 + variant * 31)
 	var fork := Vector3(luck.randf_range(-0.3, 0.3), luck.randf_range(2.3, 2.7), luck.randf_range(-0.3, 0.3))
 	var spine := PackedVector3Array([Vector3(0, STUMP_HIGH - 0.06, 0), Vector3(0, 0.9, 0), Vector3(fork.x * 0.1 + 0.05, 1.5, fork.z * 0.1 - 0.04), Vector3(fork.x * 0.6, 2.05, fork.z * 0.6), fork])
-	_limb(kit, "oak_bark", spine, PackedFloat32Array([0.33, 0.30, 0.275, 0.27, 0.25]), 12, 0.30, 5)
+	_limb(kit, "oak_bark", spine, PackedFloat32Array([0.335, 0.31, 0.28, 0.27, 0.25]), 12, 0.30, 5)
 	var ends: Array[Vector3] = []
 	var limbs := 5
 	for i in limbs + 1:
@@ -153,9 +153,9 @@ static func stump(variant := 0) -> ArrayMesh:
 	var wide := PackedFloat32Array()
 	for y: float in [-0.15, 0.0, 0.12, 0.28, STUMP_HIGH]:
 		spine.append(Vector3(0, y, 0))
-		wide.append(0.33)
+		wide.append(0.33 if y < STUMP_HIGH else 0.30)  # Inside the trunk, until it falls.
 	_limb(kit, "oak_bark", spine, wide, 16, 0.75, 5)
-	_cut(kit, Vector3(0, STUMP_HIGH, 0), Vector3.UP, 0.345, 16)
+	_cut(kit, Vector3(0, STUMP_HIGH, 0), Vector3.UP, 0.30, 16)
 	for i in 5:  # Roots that run out into the ground.
 		var turn := i * TAU / 5.0 + kit._luck.randf_range(-0.3, 0.3)
 		var out := Vector3(cos(turn), 0, sin(turn))
