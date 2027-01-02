@@ -9,6 +9,8 @@ const SMALL := 0.6  # Stones narrower than this are walked over.
 
 static var _hulls: Dictionary = {}  # Mesh -> the points around it
 static var _ways: Array[Dictionary] = []
+## The way out of the first camp to the east road. No trail is drawn there.
+const CAMP_WAY := {"from": Vector3(18, 0, -7), "to": Vector3(50, 0, -7), "width": 3.0}
 
 
 ## Exactly the shape that is drawn, openings and all. For buildings and other hollow things.
@@ -44,7 +46,7 @@ static func stone(into: StaticBody3D, drawn: Mesh, place: Transform3D) -> void:
 static func on_a_way(at: Vector3, room: float) -> bool:
 	var here := Vector2(at.x, at.z)
 	if _ways.is_empty():
-		_ways.assign(Geo.trails().filter(func(t: Dictionary) -> bool: return t.way != Geo.Way.GUIDE) + Land.CART_TRACKS)
+		_ways.assign(Geo.trails().filter(func(t: Dictionary) -> bool: return t.way != Geo.Way.GUIDE) + Land.CART_TRACKS + [CAMP_WAY])
 	for road in _ways:
 		var from := Vector2(road.from.x, road.from.z)
 		var to := Vector2(road.to.x, road.to.z)
