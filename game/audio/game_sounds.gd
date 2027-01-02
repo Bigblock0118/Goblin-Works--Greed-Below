@@ -1,20 +1,27 @@
 extends Node
 ## Plays quarry sounds from real gameplay. Missing clips stay silent.
 ## Volume setters are 0 to 1, for the later menu.
+## Channels: master, effects, machines. Read with volume(channel).
 
 const Geo := preload("res://geo.gd")
 const Library := preload("res://audio/library.gd")
 
 const STEP_SPEED := 0.6
-const DIG_GAP := 0.4
+const STEP_GAP := 0.36
+const STEP_LEN := 0.30
+const STEP_AT := [0.06, 0.42, 0.78]
+const DIG_GAP := 0.25
+const DIG_LEN := 0.22
 const PLACE_GAP := 0.12
 const BLOCK_GAP := 2.4
 const MANY_PARTS := 3
 const WOOD_PARTS := ["deck", "beam"]
 const WOOD_TAGS := ["ledge", "steps"]
+const BLOCKED := ["output full", "full", "no belt", "ground dug away", "seam empty", "out of charcoal"]
 
 var world
 var player: CharacterBody3D
+var net
 
 var master_volume := 1.0
 var effects_volume := 1.0
@@ -26,6 +33,7 @@ var play_counts: Dictionary = {}
 
 var _streams: Dictionary = {}
 var _oneshots: Array[AudioStreamPlayer] = []
+var _oneshot_until: Array[float] = []
 var _loops: Dictionary = {}  # part id -> AudioStreamPlayer3D
 var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
@@ -36,7 +44,10 @@ var _stone := 0
 var _epoch := -1
 var _clock := 0.0
 var _ready_world := false
+var _guest_synced := false
+var _pending_dig := false
 var _step_wait := 0.0
+var _step_i := 0
 var _dig_wait := 0.0
 var _place_wait := 0.0
 
@@ -47,6 +58,7 @@ func _ready() -> void:
 		one.name = "OneShot%d" % i
 		add_child(one)
 		_oneshots.append(one)
+		_oneshot_until.append(0.0)
 	_apply_volumes()
 
 
@@ -54,9 +66,13 @@ func _exit_tree() -> void:
 	_stop_all_loops()
 	for one in _oneshots:
 		one.stop()
+	for i in _oneshot_until.size():
+		_oneshot_until[i] = 0.0
 	for child in get_children():
 		if child is AudioStreamPlayer3D:
+			(child as AudioStreamPlayer3D).stop()
 			child.queue_free()
+	_streams.clear()
 
 
 func set_master_volume(linear: float) -> void:
@@ -106,6 +122,13 @@ func heard(sound_name: String) -> int:
 	return int(play_counts.get(sound_name, 0))
 
 
+func oneshot_playing() -> bool:
+	for one in _oneshots:
+		if one.playing:
+			return true
+	return false
+
+
 func stream_for(sound_name: String) -> AudioStream:
 	if _streams.has(sound_name):
 		return _streams[sound_name]
@@ -121,7 +144,9 @@ func stream_for(sound_name: String) -> AudioStream:
 ## Starts a named one-shot if the clip exists and that name is not already playing.
 func play_named(sound_name: String, gap := 0.0) -> bool:
 	if sound_name.begins_with("footsteps"):
-		return _play_once(sound_name, gap)
+		return _play_step(sound_name)
+	if sound_name == "digging":
+		return _play_once(sound_name, gap, 0.0, DIG_LEN)
 	if sound_name in Library.LOOPS:
 		return false
 	return _play_once(sound_name, gap)
@@ -132,6 +157,7 @@ func _physics_process(delta: float) -> void:
 	_step_wait = maxf(_step_wait - delta, 0.0)
 	_dig_wait = maxf(_dig_wait - delta, 0.0)
 	_place_wait = maxf(_place_wait - delta, 0.0)
+	_cut_slices()
 	if not is_inside_tree() or world == null:
 		_stop_all_loops()
 		return
@@ -145,7 +171,8 @@ func _watch_world() -> void:
 	var stone: int = int(world.stock().get("stone", 0))
 	var land: String = world.land_checksum()
 	var epoch: int = int(world.land_epoch)
-	if not _ready_world or epoch != _epoch:
+	if not _ready_world or epoch != _epoch or _guest_waiting():
+		_pending_dig = false
 		_remember(ids, stone, land, epoch)
 		_stop_missing(ids)
 		return
@@ -153,14 +180,61 @@ func _watch_world() -> void:
 	for id: int in ids:
 		if not _known_ids.has(id):
 			added.append(id)
-	if added.size() > 0 and added.size() <= MANY_PARTS and _place_wait <= 0.0:
+	if added.size() > 0 and added.size() <= MANY_PARTS and _place_wait <= 0.0 and _placed_here(added):
+		_stop_named("placing_part")
 		_play_once("placing_part", PLACE_GAP)
 		_place_wait = PLACE_GAP
-	if land != _land and stone > _stone and _dig_wait <= 0.0:
-		_play_once("digging", DIG_GAP)
+	var dug := false
+	if land != _land:
+		if stone > _stone:
+			dug = true
+			_pending_dig = false
+		elif stone == _stone:
+			_pending_dig = true
+		else:
+			_pending_dig = false
+	elif _pending_dig and stone > _stone:
+		dug = true
+		_pending_dig = false
+	elif stone != _stone:
+		_pending_dig = false
+	if dug and _dig_wait <= 0.0:
+		_stop_named("digging")
+		_play_once("digging", DIG_GAP, 0.0, DIG_LEN)
 		_dig_wait = DIG_GAP
 	_remember(ids, stone, land, epoch)
 	_stop_missing(ids)
+
+
+func _guest_waiting() -> bool:
+	if net == null or not bool(net.is_guest):
+		return false
+	if int(world.revision) <= 0:
+		return true
+	if not _guest_synced:
+		_guest_synced = true
+		return true
+	return false
+
+
+func _placed_here(added: Array[int]) -> bool:
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	var here: String = Geo.site_at(player.global_position)
+	for id: int in added:
+		if Geo.site_at(world.pose(id).origin) == here:
+			return true
+	return false
+
+
+func _stop_named(sound_name: String) -> void:
+	var stream := stream_for(sound_name)
+	if stream == null:
+		return
+	for i in _oneshots.size():
+		if _oneshots[i].stream == stream:
+			_oneshots[i].stop()
+			_oneshot_until[i] = 0.0
 
 
 func _remember(ids: Array, stone: int, land: String, epoch: int) -> void:
@@ -179,8 +253,8 @@ func _footsteps() -> void:
 	var speed := Vector3(player.velocity.x, 0.0, player.velocity.z).length()
 	if speed < STEP_SPEED or _step_wait > 0.0:
 		return
-	if _play_once(_step_sound(), 0.0):
-		_step_wait = 0.36
+	if _play_step(_step_sound()):
+		_step_wait = STEP_GAP
 
 
 func _step_sound() -> String:
@@ -216,6 +290,9 @@ func _machines() -> void:
 	var here := ""
 	if player != null and is_instance_valid(player) and player.is_inside_tree():
 		here = Geo.site_at(player.global_position)
+	if here == "":
+		_stop_all_loops()
+		return
 	var live: Dictionary = {}
 	for id: int in world.ids():
 		var spec: Dictionary = world.part(id)
@@ -257,8 +334,12 @@ func _loop_for(kind: String, id: int, status: String) -> String:
 
 
 func _is_blocked(status: String) -> bool:
-	return status.begins_with("jammed") or status.begins_with("belt blocked") \
-			or status in ["output full", "full"]
+	if status.begins_with("jammed") or status.begins_with("belt blocked"):
+		return true
+	if status.begins_with("stuck") or status.begins_with("too slow") \
+			or status.begins_with("too fast") or status.begins_with("too heavy"):
+		return true
+	return status in BLOCKED
 
 
 func _maybe_block(id: int, at: Vector3) -> void:
@@ -318,7 +399,22 @@ func _stop_all_loops() -> void:
 		_stop_loop(id)
 
 
-func _play_once(sound_name: String, gap: float) -> bool:
+func _play_step(sound_name: String) -> bool:
+	var from: float = float(STEP_AT[_step_i % STEP_AT.size()])
+	if _play_once(sound_name, 0.0, from, STEP_LEN):
+		_step_i += 1
+		return true
+	return false
+
+
+func _cut_slices() -> void:
+	for i in _oneshots.size():
+		if _oneshot_until[i] > 0.0 and _clock >= _oneshot_until[i]:
+			_oneshots[i].stop()
+			_oneshot_until[i] = 0.0
+
+
+func _play_once(sound_name: String, gap: float, from := 0.0, hold := 0.0) -> bool:
 	var stream := stream_for(sound_name)
 	if stream == null:
 		return false
@@ -329,11 +425,14 @@ func _play_once(sound_name: String, gap: float) -> bool:
 	for one in _oneshots:
 		if one.playing and one.stream == stream:
 			return false
-	for one in _oneshots:
+	for i in _oneshots.size():
+		var one := _oneshots[i]
 		if not one.playing:
 			one.stream = stream
 			one.volume_db = _db(master_volume * effects_volume)
-			one.play()
+			one.play(from)
+			var remain := maxf(stream.get_length() - from, 0.05)
+			_oneshot_until[i] = _clock + (hold if hold > 0.0 else remain)
 			_mark(sound_name)
 			return true
 	return false

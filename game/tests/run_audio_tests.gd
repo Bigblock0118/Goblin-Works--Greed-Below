@@ -101,6 +101,8 @@ func gameplay() -> void:
 	var placed: int = sounds.heard("placing_part")
 	await frames(8)
 	check(sounds.heard("placing_part") == placed, "the same place is not played twice")
+	await create_timer(0.8).timeout
+	check(not sounds.oneshot_playing(), "a placing one-shot ends after the clip")
 
 	var quarry := Geo.origin("quarry")
 	yard.player.position = quarry + Vector3(3, 0.1, 15)
@@ -110,9 +112,17 @@ func gameplay() -> void:
 	await frames(4)
 	check(int(yard.world.stock().stone) > stone_before and sounds.heard("digging") >= 1, "digging plays digging")
 	var dug: int = sounds.heard("digging")
+	await frames(30)
+	yard.world.execute({"c": "dig", "p": quarry + Vector3(4.2, 0, 13.5), "size": 1.25})
+	await frames(4)
+	check(sounds.heard("digging") == dug + 1, "a second scoop plays digging again")
+	dug = sounds.heard("digging")
 	yard.world.execute({"c": "fill", "p": quarry + Vector3(0, 0.5, 12), "size": 1.0})
 	await frames(4)
 	check(sounds.heard("digging") == dug, "filling a hole does not play the digging sound")
+	yard.world.execute({"c": "level", "p": quarry + Vector3(0, 0.5, 12), "size": 1.0})
+	await frames(4)
+	check(sounds.heard("digging") == dug, "levelling does not play the digging sound")
 
 	yard.player.position = Geo.SPAWNS[0]
 	yard.player.set_physics_process(false)
@@ -123,6 +133,9 @@ func gameplay() -> void:
 	var steps: int = sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood")
 	await frames(4)
 	check(sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood") <= steps + 1, "footsteps do not stack on top of themselves")
+	await frames(40)
+	var later: int = sounds.heard("footsteps_grass") + sounds.heard("footsteps_stone") + sounds.heard("footsteps_wood")
+	check(later > steps, "walking keeps a step cadence instead of one long clip")
 	yard.player.velocity = Vector3.ZERO
 	yard.player.set_physics_process(true)
 
@@ -130,9 +143,13 @@ func gameplay() -> void:
 	var wheel: int = yard.world.last_id
 	await frames(8)
 	check(yard.world.speed(wheel) != 0.0 and sounds.looping(wheel), "a turning waterwheel loops")
+	await create_timer(2.7).timeout
+	check(sounds.looping(wheel), "the waterwheel loop keeps playing while it turns")
+	var blocked_before: int = sounds.heard("blocked_machine")
 	yard.world.execute({"c": "power"})
 	await frames(8)
 	check(yard.world.speed(wheel) == 0.0 and not sounds.looping(wheel), "the waterwheel loop stops when power is off")
+	check(sounds.heard("blocked_machine") == blocked_before, "turning power off does not play blocked_machine")
 	yard.world.execute({"c": "power"})
 	await frames(4)
 
@@ -152,6 +169,9 @@ func gameplay() -> void:
 			break
 	check(crushed, "a working crusher loops")
 	check(smelted, "a working furnace loops")
+	await create_timer(2.9).timeout
+	check(yard.world.speed(line.crusher) == 0.0 or sounds.looping(line.crusher), "the crusher loop keeps playing while it turns")
+	check(yard.world.state(line.smelter).status != "smelting" or sounds.looping(line.smelter), "the furnace loop keeps playing while it smelts")
 	yard.world.execute({"c": "power"})
 	await frames(8)
 	check(not sounds.looping(line.crusher), "the crusher loop stops when the machine is inactive")

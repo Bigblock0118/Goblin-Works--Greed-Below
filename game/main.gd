@@ -46,6 +46,7 @@ func _ready() -> void:
 	net.peer_dressed.connect(_on_peer_dressed)
 	net.look = GoblinLook.load_saved(look_path)
 	add_child(net)
+	sounds.net = net
 	for arg in OS.get_cmdline_user_args():
 		var error := OK
 		if arg == "--host":
