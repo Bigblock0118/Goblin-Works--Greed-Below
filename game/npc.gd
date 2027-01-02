@@ -92,10 +92,14 @@ func lead_to(local_offset: Vector3) -> void:
 		_led_arrived = false
 
 
-func speak() -> void:
+func speak(line_id := "") -> void:
 	_talk_pause = 4.0
 	_bubble.text = ""
-	if voices != null and voice_role != "":
+	if voices == null:
+		return
+	if line_id != "":
+		voices.play_npc(self, line_id)
+	elif voice_role != "":
 		voices.talk_to(voice_role, self)
 
 

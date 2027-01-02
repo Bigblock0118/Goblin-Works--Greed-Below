@@ -99,6 +99,9 @@ func _ready() -> void:
 		builder.start_tutorial()
 		if not FileAccess.file_exists(look_path):
 			open_creator()  # The first time anyone plays.
+		get_tree().create_timer(0.7).timeout.connect(func() -> void:
+			if is_instance_valid(view) and view.get("_yard_grizzle") != null and is_instance_valid(view._yard_grizzle):
+				view._yard_grizzle.speak("tut_grizzle_start"))
 
 
 func _unhandled_input(event: InputEvent) -> void:

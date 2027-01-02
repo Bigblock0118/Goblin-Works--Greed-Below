@@ -72,10 +72,10 @@ var _good := StandardMaterial3D.new()
 var _bad := StandardMaterial3D.new()
 var _mark := StandardMaterial3D.new()
 var _arms := Node3D.new()
-var _right_arm := Node3D.new()
-var _left_arm := Node3D.new()
-var _skin_mat := StandardMaterial3D.new()
-var _shirt_mat := StandardMaterial3D.new()
+var _fp_goblin: Goblin = null
+var _tool_socket := BoneAttachment3D.new()
+var _tool_pivot := Node3D.new()
+var _current_look: Dictionary = GoblinLook.plain()
 var _hand_tool := MeshInstance3D.new()
 var _hand_kind := ""
 var _swing := 0.0
@@ -85,11 +85,13 @@ var _bob := 0.0
 var _quarry_time := 0.0
 var _debris_root := Node3D.new()
 var _debris: Array[Dictionary] = []
+var _debris_meshes: Array[Mesh] = []
 var _rock_mat: Material
 var _dirt_mat: Material
 var _wood_mat: Material
 var _wire_good := StandardMaterial3D.new()
 var _wire_bad := StandardMaterial3D.new()
+var _arm_lag := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -361,8 +363,7 @@ func tutorial_text() -> String:
 
 
 func _talk_npc(npc_name: String) -> void:
-	if aimed_node != null and aimed_node.has_method("speak"):
-		aimed_node.speak()
+	var in_yard: bool = Geo.site_at(player.position) == "yard"
 	match npc_name:
 		"grizzle", "quartermaster":
 			if not ("dig" in unlocked_tools):
@@ -371,12 +372,19 @@ func _talk_npc(npc_name: String) -> void:
 				build_mode = false
 				if tutorial_step == 0:
 					tutorial_step = 1
-				message = "Grizzle: \"Here's me Pickaxe! Whack that cave-in rock (Left-click)!\""
+				if aimed_node != null and aimed_node.has_method("speak"):
+					aimed_node.speak("tut_grizzle_dig" if in_yard else "")
+				message = "Unlocked Pickaxe — Left-click cave-in rock to dig out!"
 			elif tutorial_step == 1:
-				message = "Grizzle: \"Don't look at me, whack that cave-in rock with Left-click!\""
+				if aimed_node != null and aimed_node.has_method("speak"):
+					aimed_node.speak("tut_grizzle_dig" if in_yard else "")
+				message = "Left-click the cave-in rock with your Pickaxe!"
 			else:
-				message = "Grizzle: \"I'm supervising! Go see Splinter or hit F2 for the Quarry!\""
+				if aimed_node != null and aimed_node.has_method("speak"):
+					aimed_node.speak("tut_grizzle_out" if in_yard else "")
+				message = "Go see Splinter by the crates (or press F2 for the Quarry)!"
 		"splinter", "scout":
+			var had_fill: bool = "fill" in unlocked_tools
 			for t: String in ["fill", "axe", "level", "ramp"]:
 				if not (t in unlocked_tools):
 					unlocked_tools.append(t)
@@ -384,13 +392,20 @@ func _talk_npc(npc_name: String) -> void:
 			build_mode = false
 			if tutorial_step >= 0 and tutorial_step <= 2:
 				tutorial_step = 3
-			message = "Splinter: \"Take the Shovel, Axe, Rake & Grader! Move dirt or chop oak!\""
+			if aimed_node != null and aimed_node.has_method("speak"):
+				aimed_node.speak(("tut_splinter_next" if had_fill else "tut_splinter_tools") if in_yard else "")
+			message = "Unlocked Shovel, Axe, Rake & Grader!"
 		"clank", "tinker":
 			build_unlocked = true
 			build_mode = true
 			if tutorial_step >= 0 and tutorial_step <= 4:
 				tutorial_step = 5
-			message = "Clank: \"Take me Builder's Wrench! Place a Deck (Left-click) before Grizzle looks!\""
+			if aimed_node != null and aimed_node.has_method("speak"):
+				aimed_node.speak("tut_clank_wrench" if in_yard else "")
+			message = "Unlocked Builder's Wrench — Press B / Left-click to place a Deck!"
+		_:
+			if aimed_node != null and aimed_node.has_method("speak"):
+				aimed_node.speak()
 
 
 func _start_tool_swing(action: String) -> void:
@@ -513,15 +528,28 @@ func _use_tool() -> void:
 	_start_tool_swing(tool)
 
 
+func _ensure_debris_meshes() -> void:
+	if not _debris_meshes.is_empty():
+		return
+	var rkit := Shapes.new(21)
+	rkit.stone(Vector3.ZERO, Vector3(0.06, 0.045, 0.05), "quarry_rock", 0.35, 0.24, Basis.IDENTITY, 3)
+	_debris_meshes.append(rkit.build())
+	var dkit := Shapes.new(22)
+	dkit.stone(Vector3.ZERO, Vector3(0.055, 0.04, 0.055), "earth", 0.12, 0.22, Basis.IDENTITY, 3)
+	_debris_meshes.append(dkit.build())
+	var wkit := Shapes.new(23)
+	wkit.bar(Vector3(-0.08, 0, 0), Vector3(0.08, 0, 0), 0.025, 0.014, Vector3.UP, "oak_board", 0.008)
+	_debris_meshes.append(wkit.build())
+
+
 func _spawn_debris(at: Vector3, normal: Vector3, count: int, is_rock: bool, mat_override: Material = null) -> void:
-	var mat := mat_override if mat_override != null else (_rock_mat if is_rock else _dirt_mat)
+	_ensure_debris_meshes()
+	var mesh_idx: int = 2 if mat_override == _wood_mat else (0 if is_rock else 1)
+	var chosen_mesh: Mesh = _debris_meshes[mesh_idx]
 	for i in count:
 		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		var s := randf_range(0.05, 0.11)
-		box.size = Vector3(s, s * randf_range(0.6, 1.3), s * randf_range(0.7, 1.2))
-		mesh.mesh = box
-		mesh.material_override = mat
+		mesh.mesh = chosen_mesh
+		mesh.scale = Vector3.ONE * randf_range(0.75, 1.45)
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.position = at + normal * 0.08
 		_debris_root.add_child(mesh)
@@ -851,104 +879,58 @@ func _update_hand_tool(delta: float) -> void:
 
 	var look: Vector2 = player.look_delta if "look_delta" in player else Vector2.ZERO
 	var lag := float(feel.lag)
-	var lag_x := clampf(-look.x * 0.0014 * lag, -0.05, 0.05)
-	var lag_y := clampf(look.y * 0.0012 * lag, -0.05, 0.05)
-	var lag_yaw := clampf(-look.x * 0.16 * lag, -6.0, 6.0)
-	var lag_pitch := clampf(-look.y * 0.14 * lag, -6.0, 6.0)
+	var target_lag := Vector2(clampf(-look.x * 0.0012 * lag, -0.045, 0.045), clampf(look.y * 0.0010 * lag, -0.045, 0.045))
+	_arm_lag = _arm_lag.lerp(target_lag, 1.0 - exp(-18.0 * delta))
 	var dip: float = (player.land_dip * 0.45) if "land_dip" in player else 0.0
 
-	var target_pos := Vector3(0.32 + lag_x, -0.26 + sin(_bob) * 0.012 + sw_y + lag_y + dip, -0.34 + sw_z)
-	var target_rot := Vector3(-15.0 + sw_pitch + lag_pitch, -14.0 + lag_yaw, 8.0 + absf(sw_pitch) * 0.12)
-	_right_arm.position = _right_arm.position.lerp(target_pos, 1.0 - exp(-22.0 * delta))
-	_right_arm.rotation_degrees = _right_arm.rotation_degrees.lerp(target_rot, 1.0 - exp(-22.0 * delta))
-	var left_pos := Vector3(-0.32 + lag_x * 0.85, -0.30 - sin(_bob) * 0.010 + lag_y * 0.85 + dip + sw_y * -0.25, -0.36)
-	var left_rot := Vector3(-10.0 - sw_pitch * 0.18 + lag_pitch * 0.8, 18.0 + lag_yaw * 0.8, -12.0)
-	_left_arm.position = _left_arm.position.lerp(left_pos, 1.0 - exp(-18.0 * delta))
-	_left_arm.rotation_degrees = _left_arm.rotation_degrees.lerp(left_rot, 1.0 - exp(-18.0 * delta))
+	if _fp_goblin != null and is_instance_valid(_fp_goblin):
+		# Goblin shoulders sit around (x=+-0.20, y=0.80, z=0.11) in goblin-local space.
+		# Place goblin root slightly below/behind camera so shoulders sit just outside view.
+		_fp_goblin.position = Vector3(_arm_lag.x, -0.82 + sin(_bob) * 0.010 + _arm_lag.y + dip, -0.14 + sw_z * 0.25)
+		var sk: Skeleton3D = _fp_goblin.skeleton
+		var sw_rad: float = deg_to_rad(sw_pitch)
+		var bob_s: float = sin(_bob) * 0.05
+		_pose_arm_bone(sk, "right_arm", Vector3(0.0, 1.48 + _arm_lag.x * 1.8, 0.24 - sw_rad * 0.35 + bob_s))
+		_pose_arm_bone(sk, "right_forearm", Vector3(-0.30 + sw_rad * 0.55 + sw_y * 2.0, 0.28, -0.05))
+		_pose_arm_bone(sk, "right_hand", Vector3(-0.15 + sw_rad * 0.25, 0.0, 0.12))
+		_pose_arm_bone(sk, "left_arm", Vector3(0.0, -1.48 + _arm_lag.x * 1.6, -0.26 - bob_s + sw_rad * 0.12))
+		_pose_arm_bone(sk, "left_forearm", Vector3(-0.28 - sw_rad * 0.10, -0.25, 0.05))
+		_pose_arm_bone(sk, "left_hand", Vector3(-0.12, 0.0, -0.10))
+
+
+func _pose_arm_bone(sk: Skeleton3D, bone_name: String, euler: Vector3) -> void:
+	var bi: int = sk.find_bone(bone_name)
+	if bi >= 0:
+		sk.set_bone_pose_rotation(bi, Quaternion.from_euler(euler))
 
 
 func set_look(look: Dictionary) -> void:
-	var skins: Array = GoblinLook.COLORS.skin
-	var shirts: Array = GoblinLook.COLORS.shirt
-	_skin_mat.albedo_color = skins[clampi(int(look.get("skin", 0)), 0, skins.size() - 1)][1]
-	_shirt_mat.albedo_color = shirts[clampi(int(look.get("shirt", 0)), 0, shirts.size() - 1)][1]
+	_current_look = GoblinLook.checked(look)
+	if _fp_goblin != null and is_instance_valid(_fp_goblin):
+		GoblinLook.dress_arms(_fp_goblin, _current_look)
 
 
 func _build_arms() -> void:
-	var canvas_base := Art.material("canvas")
-	if canvas_base is StandardMaterial3D:
-		_shirt_mat = (canvas_base as StandardMaterial3D).duplicate()
-	_shirt_mat.albedo_color = GoblinLook.COLORS.shirt[0][1]
-	_skin_mat.albedo_color = GoblinLook.COLORS.skin[0][1]
-	_skin_mat.roughness = 0.72
-	var leather_mat := Art.material("leather")
-	var brass_mat := Art.material("brass")
-	for pair: Array in [[_right_arm, true], [_left_arm, false]]:
-		var arm: Node3D = pair[0]
-		var is_right: bool = pair[1]
-		_arms.add_child(arm)
-		# Rolled cloth sleeve.
-		_add_capsule(arm, Vector3(0, -0.04, 0.14), 0.052, 0.25, _shirt_mat)
-		# Leather wrist cuff / bracer with two brass rivets and cross-laces.
-		_add_capsule(arm, Vector3(0, -0.02, 0.03), 0.044, 0.075, leather_mat)
-		var rside := -0.044 if is_right else 0.044
-		_add_hand(arm, Vector3(rside, -0.01, 0.03), Vector3(0.010, 0.010, 0.010), brass_mat)
-		_add_hand(arm, Vector3(0.0, 0.022, 0.03), Vector3(0.010, 0.010, 0.010), brass_mat)
-		var rope_mat := Art.material("rope")
-		for li in 3:
-			var lz := 0.006 + li * 0.022
-			var lace := MeshInstance3D.new()
-			var lbox := BoxMesh.new()
-			lbox.size = Vector3(0.028, 0.008, 0.007)
-			lace.mesh = lbox
-			lace.material_override = rope_mat
-			lace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			lace.position = Vector3(rside * 0.35, 0.028, lz)
-			lace.rotation_degrees = Vector3(0, 28.0 if li % 2 == 0 else -28.0, 0)
-			arm.add_child(lace)
-		# Tapered green goblin forearm + palm.
-		_add_capsule(arm, Vector3(0, -0.01, -0.055), 0.033, 0.14, _skin_mat)
-		_add_hand(arm, Vector3(0, 0.0, -0.14), Vector3(0.046, 0.032, 0.052), _skin_mat)
-		# 4 articulated curled fingers wrapping toward the tool grip.
-		for fi in 4:
-			var fx := (-0.030 + fi * 0.020) * (1.0 if is_right else -1.0)
-			var curl_off := -0.012 if fi in [1, 2] else -0.008
-			_add_hand(arm, Vector3(fx, 0.012, -0.182 + curl_off * 0.5), Vector3(0.012, 0.014, 0.024), _skin_mat)
-			_add_hand(arm, Vector3(fx, -0.008, -0.195), Vector3(0.011, 0.013, 0.018), _skin_mat)
-		# Angled thumb with knuckle joint.
-		var thumb_x := -0.044 if is_right else 0.044
-		_add_hand(arm, Vector3(thumb_x, 0.016, -0.135), Vector3(0.016, 0.016, 0.024), _skin_mat)
-		_add_hand(arm, Vector3(thumb_x * 0.85, 0.032, -0.155), Vector3(0.014, 0.015, 0.020), _skin_mat)
+	_fp_goblin = Goblin.new()
+	_fp_goblin.name = "FirstPersonGoblin"
+	_fp_goblin.animate = false
+	_fp_goblin.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fp_goblin.body.extra_cull_margin = 2.0
+	_fp_goblin.position = Vector3(0.0, -0.82, -0.14)
+	_arms.add_child(_fp_goblin)
+	_fp_goblin.set_process(false)
+	GoblinLook.dress_arms(_fp_goblin, _current_look)
+	_tool_socket.name = "ToolSocket"
+	_tool_socket.bone_name = "right_hand"
+	_fp_goblin.skeleton.add_child(_tool_socket)
+	_tool_pivot.name = "ToolPivot"
+	_tool_pivot.position = Vector3(0.0, 0.0, 0.0)
+	_tool_pivot.rotation_degrees = Vector3(-24.0, -90.0, -48.0)
+	_tool_socket.add_child(_tool_pivot)
 	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_tool.position = Vector3(0, 0.04, -0.16)
-	_hand_tool.rotation_degrees = Vector3(-8, 0, 0)
-	_right_arm.add_child(_hand_tool)
-
-
-func _add_capsule(parent: Node3D, at: Vector3, radius: float, height: float, mat: Material) -> void:
-	var mesh := MeshInstance3D.new()
-	var cap := CapsuleMesh.new()
-	cap.radius = radius
-	cap.height = height
-	mesh.mesh = cap
-	mesh.material_override = mat
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.position = at
-	mesh.rotation_degrees.x = 90.0
-	parent.add_child(mesh)
-
-
-func _add_hand(parent: Node3D, at: Vector3, radii: Vector3, mat: Material) -> void:
-	var mesh := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 1.0
-	sph.height = 2.0
-	mesh.mesh = sph
-	mesh.scale = radii
-	mesh.material_override = mat
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.position = at
-	parent.add_child(mesh)
+	_hand_tool.position = Vector3(0.0, 0.08, 0.0)
+	_tool_pivot.add_child(_hand_tool)
+	_update_hand_tool(0.016)
 
 
 ## Takes a part in hand, at its usual size, and enters Build Mode.

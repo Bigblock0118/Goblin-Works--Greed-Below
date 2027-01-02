@@ -17,6 +17,7 @@ var _walk := 0.0  # 0 standing, 1 at full walking speed.
 var _air := 0.0  # 0 on its feet, 1 falling or jumping.
 var _step := 0.0
 var _time := randf() * 20.0
+var animate := true  # Set false for first-person arm rigs posed externally.
 
 
 func _init() -> void:
@@ -39,6 +40,8 @@ func go(at: Vector3, yaw: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not animate:
+		return
 	var before := position
 	position = position.lerp(_goal, 1.0 - exp(-CATCH_UP * delta))
 	rotation.y = lerp_angle(rotation.y, _yaw, 1.0 - exp(-CATCH_UP * delta))

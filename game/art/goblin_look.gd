@@ -25,6 +25,7 @@ const HEAD_GROWS := 0.22
 const NECK := Vector3(0, 1.0, 0.05)  # The head grows from here.
 
 static var _mesh: ArrayMesh
+static var _arms_mesh: ArrayMesh
 static var _gear: Dictionary = {}
 
 
@@ -94,6 +95,84 @@ static func dress(goblin: Goblin, look: Dictionary) -> void:
 		body.set_blend_shape_value(i, look[SHAPES[i]])
 	goblin.scale = Vector3.ONE * (1.0 + TALLER * look.height)
 	_wear(goblin.skeleton, look)
+
+
+## Puts a look on a first-person arm-only goblin mesh (no head, torso or legs).
+static func dress_arms(goblin: Goblin, look: Dictionary) -> void:
+	var checked_look: Dictionary = checked(look)
+	var body := goblin.body
+	var arms := _shaped_arms(goblin.skeleton)
+	if body.mesh != arms:
+		body.mesh = arms
+		body.material_override = _material()
+	var material: ShaderMaterial = body.material_override
+	for part: String in COLORS:
+		var color: Color = COLORS[part][checked_look[part]][1]
+		color.a = 0.0 if checked_look[part] == 0 else 1.0
+		material.set_shader_parameter(part, color)
+	for i in 4:
+		body.set_blend_shape_value(i, checked_look[SHAPES[i]])
+
+
+## Isolates triangles skinned predominantly to the goblin's arms and hands.
+static func _shaped_arms(skeleton: Skeleton3D) -> ArrayMesh:
+	if _arms_mesh != null:
+		return _arms_mesh
+	var arm_bones: Dictionary = {}
+	for bname: String in ["left_arm", "left_forearm", "left_hand", "right_arm", "right_forearm", "right_hand"]:
+		var bi: int = skeleton.find_bone(bname)
+		if bi >= 0:
+			arm_bones[bi] = true
+	var source := Models.goblin()
+	var arrays := source.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var stride: int = bones.size() / maxi(1, points.size())
+	var arm_weight := PackedFloat32Array()
+	arm_weight.resize(points.size())
+	for v in points.size():
+		var wsum: float = 0.0
+		var base: int = v * stride
+		for k in stride:
+			if arm_bones.has(bones[base + k]):
+				wsum += weights[base + k]
+		arm_weight[v] = wsum
+	var arm_indices := PackedInt32Array()
+	if indices.size() > 0:
+		for t in range(0, indices.size(), 3):
+			var i0: int = indices[t]
+			var i1: int = indices[t + 1]
+			var i2: int = indices[t + 2]
+			if arm_weight[i0] >= 0.45 and arm_weight[i1] >= 0.45 and arm_weight[i2] >= 0.45:
+				arm_indices.append(i0)
+				arm_indices.append(i1)
+				arm_indices.append(i2)
+	else:
+		for t in range(0, points.size(), 3):
+			if arm_weight[t] >= 0.45 and arm_weight[t + 1] >= 0.45 and arm_weight[t + 2] >= 0.45:
+				arm_indices.append(t)
+				arm_indices.append(t + 1)
+				arm_indices.append(t + 2)
+	arrays[Mesh.ARRAY_INDEX] = arm_indices
+	var shapes: Array[Array] = []
+	_arms_mesh = ArrayMesh.new()
+	_arms_mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	for i in 4:
+		_arms_mesh.add_blend_shape(SHAPES[i])
+		var moved := points.duplicate()
+		for j in moved.size():
+			moved[j] += _stretch(SHAPES[i], points[j])
+		var shape: Array = []
+		shape.resize(Mesh.ARRAY_TANGENT + 1)
+		shape[Mesh.ARRAY_VERTEX] = moved
+		shape[Mesh.ARRAY_NORMAL] = arrays[Mesh.ARRAY_NORMAL]
+		shape[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
+		shapes.append(shape)
+	_arms_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
+	_arms_mesh.surface_set_material(0, source.surface_get_material(0))
+	return _arms_mesh
 
 
 static func _material() -> ShaderMaterial:

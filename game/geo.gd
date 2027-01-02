@@ -51,7 +51,17 @@ static func _block(from: Vector3, to: Vector3, kind: Soil, rough: float, round_b
 ## The land before anyone digs, as solid blocks that Rust melts into one worn surface.
 ## Let blocks overlap, and carry on well underground, or a crack opens between them.
 static func land(site: String) -> Array[Dictionary]:
-	var out: Array[Dictionary] = [_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2)]
+	var out: Array[Dictionary] = []
+	if site == "quarry":
+		# Main floor slab with a carved western river gorge channel (X = -24.0 .. -16.8).
+		out.append(_block(Vector3(-17.4, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.25))
+		out.append(_block(Vector3(-24.5, -20, -36), Vector3(-16.8, -1.35, 36), Soil.GRAVEL, 0.7, 0.3))
+		# Western gorge bank & stepped sheer limestone cliffs.
+		out.append(_block(Vector3(-36, -20, -36), Vector3(-23.2, 0.6, 36), Soil.ROCK, 0.9, 0.45))
+		out.append(_block(Vector3(-36, -20, -36), Vector3(-25.5, 5.5, 36), Soil.ROCK, 1.0, 0.6))
+		out.append(_block(Vector3(-36, -20, -36), Vector3(-28.5, 13.0, 36), Soil.ROCK, 1.0, 0.8))
+	else:
+		out.append(_block(Vector3(-36, -20, -36), Vector3(36, 0, 36), Soil.GRASS, 0.9, 0.2))
 	if site == "yard":
 		out.append(_block(Vector3(-15.6, -1.5, 0.6), Vector3(-8.6, 1, 7.2), Soil.EARTH, 0.6, 1.2))
 		out.append(_block(Vector3(-14.5, -1.5, 1.5), Vector3(-9.5, 2, 6.5), Soil.EARTH, 0.6, 1.4))
@@ -62,18 +72,32 @@ static func land(site: String) -> Array[Dictionary]:
 		out.append(_block(Vector3(8.5, 2.85, 7.6), Vector3(23.5, 8.5, 23.5), Soil.ROCK, 0.9, 0.2))
 		# Thickened cave-in rock seal blocking the tunnel exit until dug through.
 		out.append(_block(Vector3(11.2, -2.0, 7.6), Vector3(20.8, 4.4, 11.6), Soil.ROCK, 0.8, 0.2))
+		# Natural eastern, southern, western, and northern hills framing the Yard hollow
+		# (keeps X in [-10.5, 11.5], Z in [-11.5, 14.5] completely flat and clear).
+		out.append(_block(Vector3(21.5, -2.0, -28.0), Vector3(36.0, 7.5, 36.0), Soil.ROCK, 0.95, 1.4))
+		out.append(_block(Vector3(26.5, -2.0, -28.0), Vector3(36.0, 12.0, 36.0), Soil.ROCK, 1.0, 1.6))
+		out.append(_block(Vector3(13.5, -2.0, -28.0), Vector3(23.5, 4.5, -13.0), Soil.EARTH, 0.8, 1.4))
+		out.append(_block(Vector3(-36.0, -2.0, 19.0), Vector3(36.0, 6.5, 36.0), Soil.ROCK, 0.9, 1.5))
+		out.append(_block(Vector3(-36.0, -2.0, 24.5), Vector3(36.0, 11.5, 36.0), Soil.ROCK, 1.0, 1.8))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-18.5, 4.8, 36.0), Soil.EARTH, 0.85, 1.6))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(-25.0, 9.5, 36.0), Soil.ROCK, 1.0, 1.8))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 5.2, -17.0), Soil.EARTH, 0.85, 1.8))
+		out.append(_block(Vector3(-36.0, -2.0, -36.0), Vector3(36.0, 10.5, -24.5), Soil.ROCK, 1.0, 2.0))
 	elif site == "quarry":
 		out.append(_block(Vector3(-16, -10, -31.5), Vector3(16, 12, -10), Soil.ROCK, 1.0, 0.25))
-		# Shoulders on either side of the face.
+		# Shoulders on either side of the face, split around the upper river notch (X = -22.2 .. -18.2).
 		out.append(_block(Vector3(13, -10, -31.5), Vector3(31.5, 9, -14), Soil.ROCK, 1.0, 0.25))
 		out.append(_block(Vector3(20, -10, -17), Vector3(30, 4, -7), Soil.ROCK, 1.0, 0.25))
-		out.append(_block(Vector3(-31.5, -10, -31.5), Vector3(-13, 10, -12), Soil.ROCK, 1.0, 0.25))
-		out.append(_block(Vector3(-30, -10, -15), Vector3(-20, 4.5, -5), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-18.2, -10, -31.5), Vector3(-13, 12, -12), Soil.ROCK, 1.0, 0.25))
+		out.append(_block(Vector3(-22.2, -10, -36.0), Vector3(-18.2, 10.9, -11.5), Soil.ROCK, 0.85, 0.25))
+		out.append(_block(Vector3(-36.0, -10, -36.0), Vector3(-22.2, 13.5, -11.8), Soil.ROCK, 1.0, 0.45))
+		out.append(_block(Vector3(-30, -10, -15), Vector3(-23.0, 5.5, -5), Soil.ROCK, 1.0, 0.35))
 		out.append(_block(Vector3(-16.6, -1.5, -3.6), Vector3(-9, 1.5, 3.6), Soil.EARTH, 0.6, 1.4))
 		out.append(_block(Vector3(-15.5, -1.5, -2.5), Vector3(-9.5, 3, 2.5), Soil.EARTH, 0.6, 1.6))
-		# Ruined camp terrace (Foreman's Apron) and eastern valley rim.
-		out.append(_block(Vector3(-28, -10, 6), Vector3(-11, 0.3, 22), Soil.GRAVEL, 0.5, 0.6))
-		out.append(_block(Vector3(18, -10, -10), Vector3(32, 3.5, 16), Soil.ROCK, 0.9, 0.8))
+		# Ruined camp terrace (Foreman's Apron) and stepped eastern valley rim (clear of X=18, Z=14 test).
+		out.append(_block(Vector3(-16.8, -10, 6), Vector3(-11, 0.3, 22), Soil.GRAVEL, 0.5, 0.6))
+		out.append(_block(Vector3(20.5, -10, -10), Vector3(36, 4.5, 16), Soil.ROCK, 0.9, 0.8))
+		out.append(_block(Vector3(26.0, -10, -14), Vector3(36, 10.5, 22), Soil.ROCK, 1.0, 1.2))
 	elif site == "grove":
 		# Rocky karst walls framing the silk hollow.
 		out.append(_block(Vector3(-24, -10, -28), Vector3(24, 9, -15), Soil.ROCK, 1.0, 0.4))

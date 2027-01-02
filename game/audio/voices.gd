@@ -2,7 +2,7 @@ extends Node
 ## Plays 3D-spatialized NPC voice lines and event-triggered player goblin barks.
 
 const LINES_PATH := "res://audio/voices/lines.json"
-const BARK_COOLDOWN := 8.0
+const BARK_COOLDOWN := 15.0
 
 signal subtitle_changed(speaker: String, text: String)
 
@@ -31,11 +31,12 @@ func _ready() -> void:
 		_lines[id] = entry
 		var sp: String = entry.get("speaker", "")
 		var ev: String = entry.get("event", "")
+		var ctx: String = str(entry.get("context", ""))
 		if ev != "":
 			if not _by_event.has(ev):
 				_by_event[ev] = []
 			_by_event[ev].append(id)
-		elif sp != "":
+		elif sp != "" and ctx != "tutorial":
 			if not _npc_lines.has(sp):
 				_npc_lines[sp] = []
 			_npc_lines[sp].append(id)
@@ -91,6 +92,7 @@ func trigger_bark(event_name: String) -> void:
 	var line_id: String = list[randi() % list.size()]
 	var stream := _stream(line_id)
 	if stream != null:
+		_bark_player.pitch_scale = randf_range(0.96, 1.04)
 		_bark_player.stream = stream
 		_bark_player.play()
 	_show_sub("You", str(_lines[line_id].get("text", "")), stream.get_length() if stream else 2.5)
@@ -104,5 +106,10 @@ func _show_sub(speaker: String, text: String, duration: float) -> void:
 func _stream(line_id: String) -> AudioStream:
 	if not _streams.has(line_id):
 		var path := "res://audio/voices/%s.ogg" % line_id
-		_streams[line_id] = load(path) if ResourceLoader.exists(path) else null
+		if ResourceLoader.exists(path):
+			_streams[line_id] = load(path)
+		elif FileAccess.file_exists(path):
+			_streams[line_id] = AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(path))
+		else:
+			_streams[line_id] = null
 	return _streams[line_id]

@@ -28,6 +28,11 @@ var _built_revision := -1
 var _turned: Dictionary = {}  # Key from spin_of() -> how far those parts have turned together, in radians.
 var _advanced: Dictionary = {}  # The same keys, for those already moved on this frame.
 var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
+var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
+var _banner_mat: ShaderMaterial
+var _water_mat: ShaderMaterial
+var _mist_mat: StandardMaterial3D
+var _smoke_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -56,6 +61,168 @@ func _static(parent: Node3D, box: Dictionary) -> void:
 	parent.add_child(body)
 
 
+func _get_banner_mat() -> ShaderMaterial:
+	if _banner_mat == null:
+		_banner_mat = ShaderMaterial.new()
+		_banner_mat.shader = load("res://art/banner.gdshader")
+		var canvas_mat: BaseMaterial3D = Art.material("canvas")
+		_banner_mat.set_shader_parameter("cloth_albedo", canvas_mat.albedo_texture)
+	return _banner_mat
+
+
+func _get_water_mat() -> ShaderMaterial:
+	if _water_mat == null:
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = load("res://art/water.gdshader")
+		_water_mat.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+	return _water_mat
+
+
+func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
+	if _mist_mat == null:
+		_mist_mat = StandardMaterial3D.new()
+		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mist_mat.albedo_color = Color(0.86, 0.94, 0.96, 0.28)
+		_smoke_mat = StandardMaterial3D.new()
+		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
+	var p := CPUParticles3D.new()
+	p.mesh = Models.smoke_puff()
+	p.material_override = _mist_mat if is_mist else _smoke_mat
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = amount
+	p.lifetime = 2.6 if is_mist else 3.4
+	p.position = at
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.6 if is_mist else 0.18
+	p.direction = Vector3(0.0, 1.0, 0.25 if is_mist else 0.08).normalized()
+	p.spread = 48.0 if is_mist else 18.0
+	p.gravity = Vector3(0.0, 0.25 if is_mist else 0.38, 0.0)
+	p.initial_velocity_min = 0.55 if is_mist else 0.65
+	p.initial_velocity_max = 1.35 if is_mist else 1.25
+	p.scale_amount_min = 1.4 if is_mist else 0.65
+	p.scale_amount_max = 3.2 if is_mist else 1.85
+	p.angular_velocity_min = -18.0
+	p.angular_velocity_max = 18.0
+	return p
+
+
+func _make_banner_cloth() -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols: int = 4
+	var rows: int = 6
+	var w: float = 0.88
+	var h: float = 1.85
+	for r in rows:
+		for c in cols:
+			var u0: float = float(c) / float(cols)
+			var u1: float = float(c + 1) / float(cols)
+			var v0: float = float(r) / float(rows)
+			var v1: float = float(r + 1) / float(rows)
+			var drop00: float = (1.0 - absf(u0 - 0.5) * 1.6) * 0.22 if r == 0 else 0.0
+			var drop10: float = (1.0 - absf(u1 - 0.5) * 1.6) * 0.22 if r == 0 else 0.0
+			var p00 := Vector3((u0 - 0.5) * w, 1.08 + v0 * h + drop00, 0.08)
+			var p10 := Vector3((u1 - 0.5) * w, 1.08 + v0 * h + drop10, 0.08)
+			var p11 := Vector3((u1 - 0.5) * w, 1.08 + v1 * h, 0.08)
+			var p01 := Vector3((u0 - 0.5) * w, 1.08 + v1 * h, 0.08)
+			var verts: Array[Vector3] = [p00, p10, p11, p00, p11, p01]
+			var uvs: Array[Vector2] = [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1)]
+			for i in 6:
+				st.set_normal(Vector3.BACK)
+				st.set_uv(uvs[i])
+				st.add_vertex(verts[i])
+	var mesh: ArrayMesh = st.commit()
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = _get_banner_mat()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+
+func _build_quarry_water(o: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var slices: Array = [
+		[-34.0, 11.45, 2.0, 0.22],
+		[-26.0, 11.45, 2.0, 0.20],
+		[-18.0, 11.42, 2.0, 0.28],
+		[-13.0, 11.35, 2.1, 0.58],
+		[-11.8, 10.95, 2.05, 0.88],
+		[-11.2, 9.50, 2.05, 0.96],
+		[-10.8, 7.20, 2.12, 0.98],
+		[-10.5, 4.60, 2.20, 0.98],
+		[-10.2, 2.00, 2.35, 0.96],
+		[-9.9, 0.20, 2.85, 0.95],
+		[-9.2, -0.26, 3.25, 0.82],
+		[-7.2, -0.30, 3.10, 0.52],
+		[-3.5, -0.30, 2.75, 0.28],
+		[4.0, -0.30, 2.70, 0.18],
+		[14.0, -0.30, 2.75, 0.20],
+		[24.0, -0.30, 2.80, 0.22],
+		[35.0, -0.30, 2.85, 0.24],
+	]
+	var cols: int = 4
+	var v_acc: float = 0.0
+	for si in slices.size() - 1:
+		var a: Array = slices[si]
+		var b: Array = slices[si + 1]
+		var seg_len: float = Vector2(float(b[0]) - float(a[0]), float(b[1]) - float(a[1])).length()
+		var v0: float = v_acc * 0.22
+		var v1: float = (v_acc + seg_len) * 0.22
+		v_acc += seg_len
+		var pa := Vector3(-20.2, float(a[1]), float(a[0]))
+		var pb := Vector3(-20.2, float(b[1]), float(b[0]))
+		var along := (pb - pa).normalized()
+		var nrm := Vector3.RIGHT.cross(along).normalized()
+		if nrm.y < 0.0 and nrm.z < 0.0:
+			nrm = -nrm
+		for ci in cols:
+			var u0: float = float(ci) / float(cols)
+			var u1: float = float(ci + 1) / float(cols)
+			var x0a: float = lerpf(-float(a[2]), float(a[2]), u0)
+			var x1a: float = lerpf(-float(a[2]), float(a[2]), u1)
+			var x0b: float = lerpf(-float(b[2]), float(b[2]), u0)
+			var x1b: float = lerpf(-float(b[2]), float(b[2]), u1)
+			var q00 := Vector3(-20.2 + x0a, float(a[1]), float(a[0]))
+			var q10 := Vector3(-20.2 + x1a, float(a[1]), float(a[0]))
+			var q11 := Vector3(-20.2 + x1b, float(b[1]), float(b[0]))
+			var q01 := Vector3(-20.2 + x0b, float(b[1]), float(b[0]))
+			var ca := Color(float(a[3]), 0.0, 0.0, 1.0)
+			var cb := Color(float(b[3]), 0.0, 0.0, 1.0)
+			var verts: Array[Vector3] = [q00, q10, q11, q00, q11, q01]
+			var uvs: Array[Vector2] = [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1)]
+			var cols_v: Array[Color] = [ca, ca, cb, ca, cb, cb]
+			for i in 6:
+				st.set_normal(nrm)
+				st.set_color(cols_v[i])
+				st.set_uv(uvs[i])
+				st.add_vertex(verts[i])
+	var mesh: ArrayMesh = st.commit()
+	var water := MeshInstance3D.new()
+	water.name = "QuarryWater"
+	water.mesh = mesh
+	water.material_override = _get_water_mat()
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.position = o
+	_scenery.add_child(water)
+	_scenery.add_child(_make_puff_particles(o + Vector3(-20.2, 0.4, -9.4), true, 16))
+	for spot: Array in [
+		[Vector3(-16.9, -0.35, -8.5), 15.0],
+		[Vector3(-23.4, -0.15, -7.8), 110.0],
+		[Vector3(-17.1, -0.45, -1.5), -35.0],
+		[Vector3(-23.5, -0.10, 6.2), 75.0],
+		[Vector3(-17.2, -0.45, 16.0), 40.0],
+	]:
+		var bnode := MeshInstance3D.new()
+		bnode.mesh = Models.prop("river_boulders")
+		bnode.position = o + spot[0]
+		bnode.rotation_degrees.y = spot[1]
+		_scenery.add_child(bnode)
+
+
 func _place_props(site_name: String) -> void:
 	var o := Geo.origin(site_name)
 	var items: Array = []
@@ -70,6 +237,14 @@ func _place_props(site_name: String) -> void:
 			["crate", Vector3(17.6, 0.0, 16.4), -15.0],
 			["barrel", Vector3(14.3, 0.0, 16.8), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
+			["rubble_pile", Vector3(16.6, 0.0, 13.2), 20.0],
+			["chop_stump", Vector3(-4.4, 0.0, 3.2), 12.0],
+			["brazier_pot", Vector3(-6.0, 0.0, 5.2), 25.0],
+			["incident_board", Vector3(-11.2, 0.0, 11.5), 25.0],
+			["banner", Vector3(-12.2, 0.0, 8.8), 18.0],
+			["banner", Vector3(12.2, 0.0, 5.5), -24.0],
+			["stone_wall", Vector3(-14.5, 0.0, -11.5), 12.0],
+			["scaffold", Vector3(11.6, 0.0, 10.6), -90.0],
 		]
 	elif site_name == "quarry":
 		items = [
@@ -79,19 +254,31 @@ func _place_props(site_name: String) -> void:
 			["crate", Vector3(-10.2, 0.0, 9.2), 8.0],
 			["barrel", Vector3(-9.5, 0.0, 9.0), 0.0],
 			["ruined_machine", Vector3(9.5, 0.0, 7.0), -25.0],
+			["brazier_pot", Vector3(-13.8, 0.3, 12.5), 35.0],
+			["incident_board", Vector3(-12.4, 0.3, 16.5), 42.0],
+			["banner", Vector3(-15.5, 0.3, 8.2), 15.0],
+			["banner", Vector3(-1.5, 12.0, -10.5), 0.0],
+			["stone_wall", Vector3(-14.8, 0.0, 6.2), 0.0],
+			["stone_wall", Vector3(18.5, 0.0, -9.2), -20.0],
+			["scaffold", Vector3(-11.2, 0.0, -9.2), 0.0],
+			["scaffold", Vector3(16.8, 0.0, -7.8), -35.0],
+			["distant_castle", Vector3(42.0, 24.5, -74.0), -28.0],
 		]
 	else:
 		items = [
 			["lantern", Vector3(-2.0, 0, 2.0), 20.0],
 			["crate", Vector3(1.8, 0, 0.8), -15.0],
 			["barrel", Vector3(2.5, 0, 0.5), 0.0],
+			["brazier_pot", Vector3(-3.8, 0.0, 3.6), 15.0],
+			["banner", Vector3(-4.2, 0.0, -2.2), 18.0],
 		]
 	for item: Array in items:
+		var kind: String = item[0]
 		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.prop(item[0])
+		mesh.mesh = Models.prop(kind)
 		mesh.position = o + item[1]
 		mesh.rotation_degrees.y = item[2]
-		if item[0] == "lantern":
+		if kind == "lantern":
 			var light := OmniLight3D.new()
 			light.position = Vector3(0.32, 0.9, 0)
 			light.light_color = Color(1.0, 0.72, 0.35)
@@ -99,7 +286,18 @@ func _place_props(site_name: String) -> void:
 			light.omni_range = 8.0
 			mesh.add_child(light)
 			_lantern_lights.append(light)
-		elif item[0] == "sign":
+		elif kind == "brazier_pot":
+			var fire := OmniLight3D.new()
+			fire.position = Vector3(0.0, 0.45, 0.0)
+			fire.light_color = Color(1.0, 0.62, 0.24)
+			fire.light_energy = 2.0
+			fire.omni_range = 9.0
+			mesh.add_child(fire)
+			_lantern_lights.append(fire)
+			mesh.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
+		elif kind == "banner":
+			mesh.add_child(_make_banner_cloth())
+		elif kind == "sign":
 			var lbl := Label3D.new()
 			lbl.text = "Get the iron up here.\nHow is your problem."
 			lbl.position = Vector3(0, 1.05, 0.1)
@@ -107,9 +305,16 @@ func _place_props(site_name: String) -> void:
 			lbl.modulate = Color(0.95, 0.9, 0.78)
 			lbl.outline_size = 8
 			mesh.add_child(lbl)
+		elif kind == "incident_board":
+			var lbl := Label3D.new()
+			lbl.text = "DAYS SINCE\nLAST INCIDENT:\n0"
+			lbl.position = Vector3(0, 1.38, 0.14)
+			lbl.pixel_size = 0.0038
+			lbl.modulate = Color(0.96, 0.89, 0.72)
+			lbl.outline_size = 8
+			mesh.add_child(lbl)
 		_scenery.add_child(mesh)
 	if site_name == "yard":
-		# Timber mine-shaft frames inside the collapsed cave.
 		for z: float in [12.2, 14.5, 16.8]:
 			for x: float in [13.7, 18.3]:
 				var post := MeshInstance3D.new()
@@ -121,41 +326,10 @@ func _place_props(site_name: String) -> void:
 			cap.position = o + Vector3(16.0, 2.85, z)
 			_scenery.add_child(cap)
 		_place_trees(o, 0)
+		_place_yard_conifers(o)
 	if site_name == "quarry":
-		# Stream feeding the quarry's western power takeoff and exiting south.
-		var stream := MeshInstance3D.new()
-		var plane := BoxMesh.new()
-		plane.size = Vector3(2.4, 0.06, 38.0)
-		var water := StandardMaterial3D.new()
-		water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		water.albedo_color = Color(0.18, 0.48, 0.50, 0.82)
-		water.roughness = 0.12
-		stream.mesh = plane
-		stream.material_override = water
-		stream.position = o + Vector3(-19.8, 0.05, 4.0)
-		_scenery.add_child(stream)
-		# Vertical waterfall cascade + foam pool dropping off the western cliff shoulder.
-		var fall := MeshInstance3D.new()
-		var fbox := BoxMesh.new()
-		fbox.size = Vector3(2.2, 12.2, 0.45)
-		var foam := StandardMaterial3D.new()
-		foam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		foam.albedo_color = Color(0.82, 0.93, 0.95, 0.78)
-		foam.roughness = 0.3
-		fall.mesh = fbox
-		fall.material_override = foam
-		fall.position = o + Vector3(-19.8, 6.0, -10.2)
-		_scenery.add_child(fall)
-		var pool := MeshInstance3D.new()
-		var pbox := BoxMesh.new()
-		pbox.size = Vector3(3.6, 0.12, 3.2)
-		pool.mesh = pbox
-		pool.material_override = foam
-		pool.position = o + Vector3(-19.8, 0.1, -9.8)
-		_scenery.add_child(pool)
-		# Pine/conifer trees framing the +12 m quarry cliff rim.
+		_build_quarry_water(o)
 		_place_conifers(o)
-		# Exposed iron ore outcrops on the quarry floor.
 		for spot: Vector3 in [Vector3(-4.5, 0.15, -4.5), Vector3(1.5, 0.15, -6.0), Vector3(5.2, 0.15, -3.5), Vector3(-2.0, 0.15, -2.2)]:
 			var ore := MeshInstance3D.new()
 			ore.mesh = Models.cargo("iron_ore")
@@ -169,17 +343,14 @@ func _place_props(site_name: String) -> void:
 func _place_trees(o: Vector3, base_idx: int) -> void:
 	var spots: Array[Vector3] = []
 	if base_idx == 0:
-		spots = [Vector3(-18.0, 0.0, -2.5), Vector3(-14.0, 0.0, 8.0), Vector3(8.5, 0.0, -6.0), Vector3(10.5, 0.0, 3.0)]
+		spots = [Vector3(-18.0, 0.0, -2.5), Vector3(-14.0, 0.0, 8.0), Vector3(12.2, 0.0, -6.8), Vector3(13.5, 0.0, 3.0)]
 	else:
-		spots = [Vector3(-22.5, 0.0, 10.5), Vector3(-24.5, 0.0, 17.0), Vector3(-19.5, 0.0, 20.5), Vector3(14.5, 0.0, 14.0)]
-	var trunk_mat := Art.material("oak_board")
-	var leaf_mat := Art.material("grass")
+		spots = [Vector3(-15.5, 0.0, 18.0), Vector3(-13.8, 0.0, 21.0), Vector3(-24.8, 0.6, 17.5), Vector3(22.5, 4.5, 13.5)]
 	for i in spots.size():
-		var idx := base_idx + i
-		var at := o + spots[i]
-		# Snap base Y to actual SDF terrain surface.
+		var idx: int = base_idx + i
+		var at: Vector3 = o + spots[i]
 		var d: float = world.land_distance(at)
-		if absf(d) < 1.5:
+		if absf(d) < 2.5:
 			at.y -= d
 		var body := StaticBody3D.new()
 		body.set_meta("tag", "tree:%d" % idx)
@@ -191,77 +362,64 @@ func _place_trees(o: Vector3, base_idx: int) -> void:
 		shape.shape = cyl_col
 		shape.position.y = 1.6
 		body.add_child(shape)
-		# Persistent stump (always visible even after chopping).
 		var stump := MeshInstance3D.new()
-		var smesh := CylinderMesh.new()
-		smesh.top_radius = 0.36
-		smesh.bottom_radius = 0.44
-		smesh.height = 0.45
-		stump.mesh = smesh
-		stump.material_override = trunk_mat
-		stump.position.y = 0.22
+		stump.mesh = Models.tree_stump(idx % 3)
+		stump.rotation_degrees.y = float(idx * 67)
 		body.add_child(stump)
-		# Standing trunk + layered oak crown (hidden when chopped).
-		var canopy := Node3D.new()
+		var canopy := MeshInstance3D.new()
 		canopy.name = "Canopy"
-		var trunk := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.24
-		cyl.bottom_radius = 0.36
-		cyl.height = 3.2
-		trunk.mesh = cyl
-		trunk.material_override = trunk_mat
-		trunk.position.y = 1.6
-		canopy.add_child(trunk)
-		for puff: Array in [[Vector3(0, 3.6, 0), 1.65, 2.5], [Vector3(0.9, 3.2, 0.5), 1.15, 1.8], [Vector3(-0.85, 3.1, -0.45), 1.1, 1.7]]:
-			var crown := MeshInstance3D.new()
-			var sph := SphereMesh.new()
-			sph.radius = puff[1]
-			sph.height = puff[2]
-			crown.mesh = sph
-			crown.material_override = leaf_mat
-			crown.position = puff[0]
-			canopy.add_child(crown)
+		canopy.mesh = Models.oak_canopy(idx % 3)
+		canopy.rotation_degrees.y = float(idx * 67)
 		body.add_child(canopy)
 		_scenery.add_child(body)
 
 
+func _place_yard_conifers(o: Vector3) -> void:
+	var spots: Array[Vector3] = [
+		Vector3(-21.0, 0.0, -14.5), Vector3(-13.0, 0.0, -16.5),
+		Vector3(14.5, 0.0, -15.0), Vector3(22.5, 0.0, -10.0),
+		Vector3(24.0, 0.0, 2.0), Vector3(-20.0, 0.0, 18.0),
+	]
+	for i in spots.size():
+		var at: Vector3 = o + spots[i]
+		var d: float = world.land_distance(at)
+		if absf(d) < 8.0:
+			at.y -= d
+		var tree := MeshInstance3D.new()
+		tree.mesh = Models.pine_tree(i % 3)
+		tree.position = at
+		tree.rotation_degrees.y = float(i * 53)
+		tree.scale = Vector3.ONE * (0.9 + float(i % 3) * 0.14)
+		_scenery.add_child(tree)
+
+
 func _place_conifers(o: Vector3) -> void:
-	var trunk_mat := Art.material("oak_board")
-	var pine_mat := StandardMaterial3D.new()
-	pine_mat.albedo_color = Color(0.14, 0.27, 0.16)
-	pine_mat.roughness = 0.95
-	for spot: Vector3 in [Vector3(-14.0, 12.0, -16.0), Vector3(-18.0, 12.0, -13.0), Vector3(12.0, 12.0, -15.0), Vector3(17.0, 12.0, -12.0)]:
-		var tree := Node3D.new()
-		tree.position = o + spot
-		var trunk := MeshInstance3D.new()
-		var tc := CylinderMesh.new()
-		tc.top_radius = 0.18
-		tc.bottom_radius = 0.28
-		tc.height = 2.6
-		trunk.mesh = tc
-		trunk.material_override = trunk_mat
-		trunk.position.y = 1.3
-		tree.add_child(trunk)
-		for tier: Array in [[2.6, 1.85, 2.4], [4.1, 1.4, 2.2], [5.4, 0.9, 1.9]]:
-			var cone := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.05
-			cm.bottom_radius = tier[1]
-			cm.height = tier[2]
-			cone.mesh = cm
-			cone.material_override = pine_mat
-			cone.position.y = tier[0]
-			tree.add_child(cone)
+	var spots: Array[Vector3] = [
+		Vector3(-14.0, 12.0, -16.0), Vector3(-17.0, 12.0, -13.0),
+		Vector3(12.0, 12.0, -15.0), Vector3(17.0, 9.0, -15.0),
+		Vector3(-24.8, 13.5, -14.5), Vector3(-27.2, 13.5, -19.0),
+		Vector3(-26.8, 5.5, 2.5), Vector3(-26.5, 5.5, 11.5),
+		Vector3(24.0, 4.5, -2.5), Vector3(28.0, 10.5, 8.5),
+	]
+	for i in spots.size():
+		var at: Vector3 = o + spots[i]
+		var d: float = world.land_distance(at)
+		if absf(d) < 4.0:
+			at.y -= d
+		var tree := MeshInstance3D.new()
+		tree.mesh = Models.pine_tree(i % 3)
+		tree.position = at
+		tree.rotation_degrees.y = float(i * 71)
+		tree.scale = Vector3.ONE * (0.92 + float(i % 3) * 0.16)
 		_scenery.add_child(tree)
 
 
 func _place_pickups() -> void:
 	var o := Geo.origin("yard")
 	var pickups: Array = [
-		["dig", Vector3(16.6, 0.35, 13.2), Vector3(0, 20, 35)],
+		["dig", Vector3(16.6, 0.48, 13.2), Vector3(0, 20, 35)],
 		["fill", Vector3(-6.2, 0.35, 2.8), Vector3(0, -30, 30)],
-		["axe", Vector3(-4.4, 0.35, 3.2), Vector3(0, 12, -25)],
+		["axe", Vector3(-4.4, 0.78, 3.2), Vector3(12, 12, -25)],
 		["level", Vector3(-7.4, 0.35, 3.6), Vector3(0, 15, 25)],
 		["ramp", Vector3(-8.2, 0.35, 2.2), Vector3(0, 45, 20)],
 		["build", Vector3(-2.6, 0.65, 2.1), Vector3(85, 15, 0)],
@@ -383,6 +541,7 @@ func _sync_parts() -> void:
 			old.queue_free()
 			nodes.erase(id)
 			_signatures.erase(id)
+			_smelter_smoke.erase(id)
 	for id: int in wanted:
 		if not nodes.has(id):
 			var spec := world.part(id)
@@ -408,6 +567,12 @@ func _sync_parts() -> void:
 				body.add_child(label)
 			if spec.k in ["deck", "miner", "crusher", "smelter", "chest"] and world.mover_of(id) == 0 and not spec.get("up", false):
 				_add_support_legs(body, world.pose(id), World.size_of(spec))
+			if spec.k == "smelter":
+				var smoke := _make_puff_particles(Vector3(0.0, 0.56, 0.0), false, 12)
+				smoke.emitting = false
+				smoke.name = "Smoke"
+				body.add_child(smoke)
+				_smelter_smoke[id] = smoke
 			add_child(body)
 			nodes[id] = body
 			_signatures[id] = wanted[id]
@@ -450,6 +615,10 @@ func _physics_process(_delta: float) -> void:
 			var s := world.state(id)
 			label.global_position = target.origin + Vector3.UP * (World.size_of(world.part(id)).y / 2.0 + 0.3)
 			label.text = World.title(kind) if s.status == "" else "%s: %s" % [World.title(kind), s.status]
+		if _smelter_smoke.has(id):
+			var smoke: CPUParticles3D = _smelter_smoke[id]
+			if is_instance_valid(smoke):
+				smoke.emitting = str(world.state(id).get("status", "")) == "smelting"
 
 
 func _process(delta: float) -> void:

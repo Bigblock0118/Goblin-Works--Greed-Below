@@ -130,11 +130,12 @@ static func _hills(name: String) -> ArrayMesh:
 		for x in across + 1:
 			var at := Vector3(x * step - REACH, 0, z * step - REACH)
 			var far := maxf(absf(at.x), absf(at.z))
-			at.y = -0.7 + smoothstep(27.0, 31.0, far) * 0.75 + smoothstep(31.0, 80.0, far) * (13.0 + noise.get_noise_2d(at.x, at.z) * 22.0)
+			var crag: float = noise.get_noise_2d(at.x, at.z)
+			at.y = -0.7 + smoothstep(27.0, 33.0, far) * (8.5 + maxf(0.0, crag) * 6.0) + smoothstep(33.0, 82.0, far) * (15.5 + crag * 24.0)
 			if name == "quarry":  # The land behind the cliff is as high as its rim.
 				var behind := smoothstep(-25.0, -29.0, at.z) * smoothstep(50.0, 15.0, absf(at.x))
-				at.y = maxf(at.y, lerpf(-0.7, 11.7 + maxf(0.0, far - 40.0) * 0.1, behind))
-			var rock := clampf(noise.get_noise_2d(at.x * 2.0 + 500.0, at.z * 2.0) * 2.0 + 0.2, 0.0, 1.0) * smoothstep(33.0, 50.0, far)
+				at.y = maxf(at.y, lerpf(-0.7, 11.7 + maxf(0.0, far - 40.0) * 0.14, behind))
+			var rock := clampf(noise.get_noise_2d(at.x * 2.0 + 500.0, at.z * 2.0) * 2.0 + 0.35, 0.0, 1.0) * smoothstep(29.0, 46.0, far)
 			tool.set_color(Color(1.0 - rock, rock, 0, 0))
 			tool.add_vertex(at)
 	for z in across:

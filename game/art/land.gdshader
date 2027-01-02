@@ -101,6 +101,10 @@ void fragment() {
 	layer(gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
 	layer(earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
 	layer(ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	float cliff = k.g * (1.0 - level);
+	float strata = sin(spot.y * 2.5 + blotch * 2.8) * 0.5 + sin(spot.y * 7.8 + wide * 3.5) * 0.25;
+	albedo *= mix(1.0, 0.88 + 0.22 * (strata * 0.5 + 0.5), cliff * 0.75);
+	bump.y += cos(spot.y * 7.8 + wide * 3.5) * 0.14 * cliff;
 	ALBEDO = albedo * mix(0.75, 1.15, smoothstep(0.7, 1.0, wide)) * mix(0.88, 1.06, smoothstep(0.7, 1.0, blotch));
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(normalize(up + bump), 0.0)).xyz);
 	AO = orm.r;

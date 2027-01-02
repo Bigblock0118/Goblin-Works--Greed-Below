@@ -1,24 +1,39 @@
 {
   "speakers": {
-    "quartermaster": { "voice": "bm_george", "speed": 0.82, "pitch": 0.94, "grit": 0.0 },
-    "scout":         { "voice": "bm_lewis",  "speed": 0.86, "pitch": 1.02, "grit": 0.0 },
-    "tinker":        { "voice": "am_puck",   "speed": 0.88, "pitch": 1.06, "grit": 0.0 },
-    "player":        { "voice": "am_fenrir", "speed": 0.86, "pitch": 1.03, "grit": 0.0 }
+    "quartermaster": { "voice": "bm_george", "speed": 1.02, "semitones": 3.2, "tempo": 1.03, "nasal_hz": 1480, "grit": 0.28 },
+    "scout":         { "voice": "bm_fable",  "speed": 1.08, "semitones": 5.8, "tempo": 1.12, "nasal_hz": 2250, "grit": 0.16 },
+    "tinker":        { "voice": "am_puck",   "speed": 1.06, "semitones": 4.6, "tempo": 1.10, "nasal_hz": 1920, "grit": 0.20 },
+    "player":        { "voice": "bm_lewis",  "speed": 1.05, "semitones": 4.2, "tempo": 1.07, "nasal_hz": 1750, "grit": 0.18 }
   },
   "lines": [
-    { "id": "qm_intro",     "speaker": "quartermaster", "text": "Welcome to the wreck, rookie. Grab the rusted tools out of the dirt, and get twenty iron ingots up to that rim chest." },
-    { "id": "qm_steam",     "speaker": "quartermaster", "text": "A steam engine runs anywhere, even deep underground. Just run crude pipes from the stream, and expect them to leak." },
-    { "id": "qm_complete",  "speaker": "quartermaster", "text": "Twenty ingots! Not bad for a goblin with two left thumbs. Now we can push south into the flooded galleries." },
-    { "id": "scout_camp",   "speaker": "scout",         "text": "Whoever built this camp bolted in a hurry. Half the gears are snapped, and they nailed the sinkhole shut from the outside." },
-    { "id": "scout_marsh",  "speaker": "scout",         "text": "Follow the quarry creek south, and you will hit the flooded marsh. Plenty of copper down there, if you do not mind wet boots." },
-    { "id": "scout_deep",   "speaker": "scout",         "text": "Keep your pickaxe shallow until you are ready. Dig too deep, and something down in the dark wakes up." },
-    { "id": "tinker_tools", "speaker": "tinker",        "text": "Pickaxe breaks stone, shovel moves dirt, and the axe brings down good oak. Right tool for the job, every time." },
-    { "id": "tinker_water", "speaker": "tinker",        "text": "Do not drop a waterwheel in dry grass and wonder why it sits there. Put it in the moving stream on the west wall." },
-    { "id": "tinker_lift",  "speaker": "tinker",        "text": "Lift cage or sloped belt ramp, I do not care how you get the ore up that twelve meter cliff, as long as it does not jam." },
-    { "id": "bark_ore",     "speaker": "player",        "text": "Shiny iron. Into the sack.", "event": "on_ore_mined" },
-    { "id": "bark_wood",    "speaker": "player",        "text": "Good solid oak for beams.", "event": "on_tree_chopped" },
-    { "id": "bark_ingot",   "speaker": "player",        "text": "Now that is proper goblin engineering.", "event": "on_ingot_delivered" },
-    { "id": "bark_jam",     "speaker": "player",        "text": "Oi! Something is jammed!", "event": "on_machine_jammed" },
-    { "id": "bark_leak",    "speaker": "player",        "text": "The pipe is spraying everywhere again!", "event": "on_pipe_leaking" }
+    { "id": "tut_grizzle_start",  "speaker": "quartermaster", "context": "tutorial", "text": "Oi! Quit nappin'! The roof just caved in on us! Grab me pickaxe out of that rubble and bash us a hole to daylight!" },
+    { "id": "tut_grizzle_dig",    "speaker": "quartermaster", "context": "tutorial", "text": "Don't stare at me warts, rookie! Whack that rock pile—pointy iron end goes into the boulder!" },
+    { "id": "tut_grizzle_out",    "speaker": "quartermaster", "context": "tutorial", "text": "Ha! Daylight! Just like I planned! Go bother Splinter by the crates—me back hurts from heavy supervisin'!" },
+    { "id": "tut_splinter_tools", "speaker": "scout",         "context": "tutorial", "text": "Ooh, you made it out! Here—take the shovel, axe, rake, and grader! Scoop some dirt or chop an oak, and watch your toes! I only hit mine twice!" },
+    { "id": "tut_splinter_next",  "speaker": "scout",         "context": "tutorial", "text": "Tidy enough for goblin work! Go see Clank over there—he's got the Builder's Wrench, and he hasn't blown anything up since lunch!" },
+    { "id": "tut_clank_wrench",   "speaker": "tinker",        "context": "tutorial", "text": "Aha, catch! One genuine Builder's Wrench! Slap down a timber deck before Grizzle notices I ate the blueprints—then head to the Quarry!" },
+
+    { "id": "qm_intro",     "speaker": "quartermaster", "text": "Alright, grease-hands! Welcome to the big hole! Drag twenty iron ingots up to me rim chest before I run out of soup—move it!" },
+    { "id": "qm_steam",     "speaker": "quartermaster", "text": "Steam engines run anywhere, even down in the dark! Just bodge some pipes from the creek, and try not to cry when they squirt ya!" },
+    { "id": "qm_complete",  "speaker": "quartermaster", "text": "Twenty ingots! Well butter me boots, ya didn't even flatten yerself! Now pack yer socks—we're diggin' south into the flooded galleries!" },
+
+    { "id": "scout_camp",   "speaker": "scout",         "text": "Whoever camped here bolted real fast! Half the gears are snapped, there's soup in the toolbox, and they nailed the sinkhole shut from the outside!" },
+    { "id": "scout_marsh",  "speaker": "scout",         "text": "Follow the creek south and you'll hit the flooded marsh! Loads of shiny copper down there, plus mud that eats boots right off yer feet!" },
+    { "id": "scout_deep",   "speaker": "scout",         "text": "Hey, keep yer pickaxe shallow till we're ready! Last bloke who dug too deep woke up somethin' big and toothy!" },
+
+    { "id": "tinker_tools", "speaker": "tinker",        "text": "Simple rules, rookie! Pickaxe smashes rock, shovel moves dirt, and axe drops good oak! Try usin' a shovel on stone and it'll just bounce into yer nose!" },
+    { "id": "tinker_water", "speaker": "tinker",        "text": "Don't plonk a waterwheel in dry grass and stare at it! Dunk it in the rushin' stream on the west cliff so it actually spins!" },
+    { "id": "tinker_lift",  "speaker": "tinker",        "text": "Winch lift or sloped belt ramp—I don't care how ya heave ore up that twelve meter cliff, just stop flingin' goblins into the crusher!" },
+
+    { "id": "bark_ore",     "speaker": "player", "event": "on_ore_mined",       "text": "Ooh, shiny lump! Into the sack!" },
+    { "id": "bark_ore_2",   "speaker": "player", "event": "on_ore_mined",       "text": "Come to papa, chunky iron!" },
+    { "id": "bark_wood",    "speaker": "player", "event": "on_tree_chopped",    "text": "Timber! Watch yer ears!" },
+    { "id": "bark_wood_2",  "speaker": "player", "event": "on_tree_chopped",    "text": "Down ya go, big twig!" },
+    { "id": "bark_ingot",   "speaker": "player", "event": "on_ingot_delivered", "text": "Ha! Hot shiny rectangle! Proper goblin work!" },
+    { "id": "bark_ingot_2", "speaker": "player", "event": "on_ingot_delivered", "text": "Clink! Smells like profit!" },
+    { "id": "bark_jam",     "speaker": "player", "event": "on_machine_jammed",  "text": "Oi! Who jammed the spinny bit?!" },
+    { "id": "bark_jam_2",   "speaker": "player", "event": "on_machine_jammed",  "text": "Gah! Something's stuck solid!" },
+    { "id": "bark_leak",    "speaker": "player", "event": "on_pipe_leaking",    "text": "Ack! The pipe's squirtin' everywhere again!" },
+    { "id": "bark_leak_2",  "speaker": "player", "event": "on_pipe_leaking",    "text": "Oi! Free shower wasn't on the blueprint!" }
   ]
 }

@@ -711,41 +711,273 @@ static func prop(kind: String) -> Mesh:
 				kit.bar(Vector3(-0.5, 0.2, -0.35), Vector3(0.5, 0.85, 0.35), 0.09, 0.09, Y, "oak_planks")
 				_gear(kit, Vector3(0.58, 0.5, 0), X, 0.32, 0.08, 10)
 				kit.pipe(Vector3(-0.6, 0.5, 0), Vector3(0.65, 0.5, 0), 0.05, "iron_bar", 10)
+			"stone_wall":
+				for course in 4:
+					var y: float = 0.2 + course * 0.38
+					var x: float = -1.8
+					var row_i: int = 0
+					while x < 1.78:
+						var w: float = minf(kit._luck.randf_range(0.52, 0.92), 1.8 - x)
+						var mat_name: String = "cut_stone" if (course + row_i) % 3 != 0 else "quarry_rock"
+						kit.stone(Vector3(x + w * 0.5, y, 0.0), Vector3(w * 0.49, 0.195, 0.36), mat_name, 0.82, 0.06)
+						x += w
+						row_i += 1
+				kit.bar(Vector3(-1.85, 1.68, 0.0), Vector3(1.85, 1.68, 0.0), 0.78, 0.14, Y, "oak_beam", 0.012, "oak_end")
+			"scaffold":
+				for x: float in [-1.1, 1.1]:
+					for z: float in [-0.55, 0.55]:
+						kit.bar(Vector3(x, -0.2, z), Vector3(x, 3.6, z), 0.14, 0.14, X, "oak_beam", 0.014, "oak_end")
+				for y: float in [1.4, 2.9]:
+					for z: float in [-0.55, 0.55]:
+						kit.bar(Vector3(-1.25, y, z), Vector3(1.25, y, z), 0.12, 0.12, Y, "oak_beam", 0.012, "oak_end")
+					for bi in 4:
+						var bz: float = -0.45 + bi * 0.3
+						kit.bar(Vector3(-1.25, y + 0.09, bz), Vector3(1.25, y + 0.09, bz), 0.25, 0.05, Y, "oak_board", 0.008, "oak_end")
+					kit.bar(Vector3(-1.08, y - 1.35, 0.58), Vector3(1.08, y - 0.05, 0.58), 0.09, 0.07, Z, "oak_beam", 0.01)
+					kit.bar(Vector3(1.08, y - 1.35, -0.58), Vector3(-1.08, y - 0.05, -0.58), 0.09, 0.07, Z, "oak_beam", 0.01)
+					for x: float in [-1.1, 1.1]:
+						kit.hoop(Vector3(x, y, 0.55), Y, 0.11, 0.08, 0.025, "rope", 10)
+						kit.hoop(Vector3(x, y, -0.55), Y, 0.11, 0.08, 0.025, "rope", 10)
+			"banner":
+				kit.bar(Vector3(0, -0.1, 0), Vector3(0, 3.2, 0), 0.11, 0.11, Z, "oak_beam", 0.014, "oak_end")
+				kit.bar(Vector3(-0.55, 2.95, 0.08), Vector3(0.55, 2.95, 0.08), 0.07, 0.07, Y, "oak_beam", 0.01, "oak_end")
+				kit.hoop(Vector3(0, 2.95, 0.03), Z, 0.09, 0.06, 0.02, "rope", 10)
+			"brazier_pot":
+				for i in 3:
+					var ang: float = i * TAU / 3.0
+					var foot := Vector3(cos(ang) * 0.52, 0.0, sin(ang) * 0.52)
+					kit.pipe(foot, Vector3(0, 1.48, 0), 0.028, "iron_bar", 8)
+				kit.turned(Vector3(0, 0.08, 0), Y, [Vector2(0, 0.28), Vector2(0.08, 0.34), Vector2(0.14, 0.32), Vector2(0.14, 0.0)], "embers", 14, 0.01)
+				for i in 7:
+					var ang: float = i * TAU / 7.0
+					kit.stone(Vector3(cos(ang) * 0.36, 0.09, sin(ang) * 0.36), Vector3(0.11, 0.09, 0.1), "quarry_rock", 0.4, 0.18, Basis(Y, ang), 3)
+				kit.pipe(Vector3(0, 0.96, 0), Vector3(0, 1.45, 0), 0.016, "iron_bar", 6)
+				kit.turned(Vector3(0, 0.48, 0), Y, [Vector2(0, 0.14), Vector2(0.06, 0.26), Vector2(0.2, 0.32), Vector2(0.38, 0.29), Vector2(0.46, 0.31), Vector2(0.46, 0.26), Vector2(0.38, 0.24)], "iron_plate", 18, 0.004)
+				kit.hoop(Vector3(0, 0.68, 0), Y, 0.33, 0.04, 0.015, "iron_bar", 18)
+			"chop_stump":
+				kit.turned(Vector3(0, -0.05, 0), Y, [Vector2(0, 0.48), Vector2(0.14, 0.40), Vector2(0.45, 0.35), Vector2(0.56, 0.36), Vector2(0.56, 0.0)], "oak_beam", 16, 0.024)
+				kit.turned(Vector3(0, 0.49, 0), Y, [Vector2(0, 0.34), Vector2(0.03, 0.34), Vector2(0.03, 0.0)], "oak_end", 16, 0.012)
+			"rubble_pile":
+				for i in 9:
+					var ang: float = i * 2.3
+					var dist: float = 0.12 + (i % 3) * 0.26
+					var sz := Vector3(kit._luck.randf_range(0.18, 0.34), kit._luck.randf_range(0.12, 0.26), kit._luck.randf_range(0.16, 0.30))
+					kit.stone(Vector3(cos(ang) * dist, sz.y * 0.55, sin(ang) * dist), sz, "quarry_rock", 0.45, 0.2, Basis(Vector3(1, i, 0.5).normalized(), ang), 3)
+				kit.bar(Vector3(-0.55, 0.18, 0.25), Vector3(0.48, 0.42, -0.18), 0.13, 0.12, Y, "oak_beam", 0.015, "oak_end")
+			"river_boulders":
+				for i in 6:
+					var ang: float = i * 1.15
+					var dist: float = 0.3 + i * 0.24
+					var r: float = kit._luck.randf_range(0.32, 0.68)
+					kit.stone(Vector3(cos(ang) * dist, r * 0.35, sin(ang) * dist * 0.7), Vector3(r, r * 0.62, r * 0.85), "quarry_rock", 0.3, 0.22, Basis(Y, ang), 4)
+			"incident_board":
+				for x: float in [-0.62, 0.62]:
+					kit.bar(Vector3(x, -0.05, 0), Vector3(x, 1.85, 0), 0.1, 0.1, Z, "oak_beam", 0.012, "oak_end")
+				kit.bar(Vector3(-0.78, 1.38, 0.06), Vector3(0.78, 1.38, 0.06), 0.06, 0.82, Z, "oak_planks", 0.008, "oak_end")
+				kit.bar(Vector3(-0.84, 1.82, 0.06), Vector3(0.84, 1.82, 0.06), 0.16, 0.09, Y, "oak_beam", 0.012, "oak_end")
+			"distant_castle":
+				# Monumental distant ridge keep & twin towers echoing the concept art skyline.
+				kit.stone(Vector3(0, 7.0, 0), Vector3(6.5, 7.0, 5.0), "cut_stone", 0.92, 0.03)
+				kit.stone(Vector3(0, 14.5, 0), Vector3(6.8, 0.6, 5.3), "quarry_rock", 0.95, 0.02)
+				for side: float in [-1.0, 1.0]:
+					var tx: float = side * 7.8
+					kit.turned(Vector3(tx, 0, side * 1.5), Y, [Vector2(0, 2.8), Vector2(16.0, 2.4), Vector2(17.2, 2.7), Vector2(17.2, 2.0), Vector2(18.0, 2.0), Vector2(22.5, 0.0)], "cut_stone", 10, 0.03)
+				kit.stone(Vector3(-12.5, 4.0, 2.0), Vector3(3.2, 4.0, 2.5), "cut_stone", 0.92, 0.03)
+				kit.stone(Vector3(12.5, 3.5, -1.5), Vector3(3.0, 3.5, 2.2), "cut_stone", 0.92, 0.03)
+				for i in 7:
+					kit.stone(Vector3(-5.5 + i * 1.85, 15.6, 4.7), Vector3(0.48, 0.65, 0.45), "cut_stone", 0.95, 0.02)
 		_made[key] = kit.build()
 	return _made[key]
 
 
-## First-person hand tool items: "dig" pickaxe, "fill" shovel, "level" rake, "ramp" mallet, "build" wrench.
+## First-person hand tool items: weathered forged goblin craftsmanship.
 static func tool(kind: String) -> Mesh:
 	var key := "tool:" + kind
 	if not _made.has(key):
-		var kit := Shapes.new(17)
-		kit.bar(Vector3(0, -0.26, 0), Vector3(0, 0.28, 0), 0.044, 0.044, Z, "oak_board")
-		kit.hoop(Vector3(0, 0.22, 0), Y, 0.032, 0.045, 0.012, "brass", 12)
+		var kit := Shapes.new(17 + hash(kind))
+		# Crooked oak haft with swelled pommel, leather grip wrap and brass collar.
+		kit.bar(Vector3(0, -0.28, 0), Vector3(0, 0.28, 0), 0.042, 0.042, Z, "oak_beam", 0.007, "oak_end")
+		kit.turned(Vector3(0, -0.32, 0), Y, [Vector2(0, 0.014), Vector2(0.02, 0.032), Vector2(0.055, 0.030), Vector2(0.075, 0.022)], "oak_beam", 10, 0.002)
+		kit.hoop(Vector3(0, -0.10, 0), Y, 0.029, 0.14, 0.006, "leather", 12)
+		for ry: float in [-0.17, -0.03, 0.18]:
+			kit.hoop(Vector3(0, ry, 0), Y, 0.032, 0.022, 0.007, "rope", 10)
+		kit.hoop(Vector3(0, 0.22, 0), Y, 0.033, 0.045, 0.012, "brass", 12)
 		match kind:
 			"dig":
-				kit.bar(Vector3(0, 0.25, -0.23), Vector3(0, 0.16, 0.0), 0.055, 0.042, X, "iron_bar")
-				kit.bar(Vector3(0, 0.25, 0.0), Vector3(0, 0.14, 0.25), 0.055, 0.034, X, "iron_bar")
-				kit.bar(Vector3(0, 0.26, -0.05), Vector3(0, 0.26, 0.05), 0.075, 0.068, Y, "iron_bar")
+				# Forged curved double-ended pickaxe head with center collar and rivets.
+				kit.bar(Vector3(0, 0.26, -0.06), Vector3(0, 0.26, 0.06), 0.078, 0.072, Y, "iron_plate", 0.003)
+				kit.bar(Vector3(0, 0.25, -0.05), Vector3(0, 0.22, -0.18), 0.058, 0.046, X, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, -0.18), Vector3(0, 0.14, -0.30), 0.032, 0.024, X, "iron_bar", 0.002)
+				kit.bar(Vector3(0, 0.25, 0.05), Vector3(0, 0.22, 0.18), 0.058, 0.042, X, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, 0.18), Vector3(0, 0.15, 0.28), 0.048, 0.018, X, "iron_bar", 0.002)
+				kit.rivet(Vector3(0.039, 0.26, 0.0), X, "brass", 0.012)
+				kit.rivet(Vector3(-0.039, 0.26, 0.0), -X, "brass", 0.012)
 			"fill":
-				kit.bar(Vector3(0, 0.28, 0), Vector3(0, 0.50, 0.03), 0.21, 0.026, Z, "iron_bar")
-				kit.bar(Vector3(-0.095, 0.29, 0.02), Vector3(-0.095, 0.48, 0.045), 0.022, 0.03, Z, "iron_bar")
-				kit.bar(Vector3(0.095, 0.29, 0.02), Vector3(0.095, 0.48, 0.045), 0.022, 0.03, Z, "iron_bar")
-				kit.bar(Vector3(0, 0.24, 0), Vector3(0, 0.31, 0.015), 0.075, 0.042, Z, "iron_bar")
+				# Dished iron shovel scoop with reinforcing socket, lip and rivets.
+				kit.bar(Vector3(0, 0.23, 0), Vector3(0, 0.32, 0.018), 0.072, 0.042, Z, "iron_plate", 0.002)
+				kit.bar(Vector3(0, 0.29, 0.018), Vector3(0, 0.51, 0.036), 0.21, 0.022, Z, "iron_plate", 0.003)
+				kit.bar(Vector3(-0.098, 0.30, 0.026), Vector3(-0.092, 0.49, 0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
+				kit.bar(Vector3(0.098, 0.30, 0.026), Vector3(0.092, 0.49, 0.055), 0.024, 0.032, Z, "iron_bar", 0.002)
+				kit.bar(Vector3(-0.07, 0.50, 0.036), Vector3(0.07, 0.50, 0.036), 0.03, 0.022, Y, "iron_bar", 0.002)
+				for rx: float in [-0.045, 0.045]:
+					kit.rivet(Vector3(rx, 0.34, 0.032), Z, "brass", 0.010)
 			"level":
-				kit.bar(Vector3(-0.26, 0.27, 0), Vector3(0.26, 0.27, 0), 0.045, 0.045, Y, "iron_bar")
-				for x: float in [-0.21, -0.105, 0.0, 0.105, 0.21]:
-					kit.bar(Vector3(x, 0.27, 0), Vector3(x, 0.14, -0.065), 0.022, 0.022, Y, "iron_bar")
+				kit.bar(Vector3(-0.27, 0.27, 0), Vector3(0.27, 0.27, 0), 0.048, 0.044, Y, "iron_bar", 0.003)
+				for x: float in [-0.22, -0.11, 0.0, 0.11, 0.22]:
+					kit.bar(Vector3(x, 0.27, 0), Vector3(x, 0.13, -0.07), 0.022, 0.020, Y, "iron_bar", 0.002)
+				kit.bar(Vector3(-0.18, 0.27, 0.0), Vector3(0.0, 0.16, 0.0), 0.022, 0.018, Z, "iron_bar", 0.0)
+				kit.bar(Vector3(0.18, 0.27, 0.0), Vector3(0.0, 0.16, 0.0), 0.022, 0.018, Z, "iron_bar", 0.0)
 			"ramp":
-				kit.bar(Vector3(0, 0.27, -0.14), Vector3(0, 0.27, 0.14), 0.14, 0.14, Y, "oak_planks")
-				for z: float in [-0.125, 0.125]:
-					kit.hoop(Vector3(0, 0.27, z), Z, 0.08, 0.036, 0.015, "iron_bar", 12)
+				kit.bar(Vector3(0, 0.27, -0.16), Vector3(0, 0.27, 0.16), 0.145, 0.145, Y, "oak_beam", 0.008, "oak_end")
+				for z: float in [-0.14, 0.0, 0.14]:
+					kit.hoop(Vector3(0, 0.27, z), Z, 0.082, 0.034, 0.015, "iron_bar", 12)
+				kit.rivet(Vector3(0.085, 0.27, 0.14), X, "brass", 0.012)
 			"build":
-				kit.bar(Vector3(0, 0.26, -0.12), Vector3(0, 0.26, 0.14), 0.08, 0.10, Y, "iron_bar")
-				kit.bar(Vector3(0, 0.30, 0.07), Vector3(0, 0.30, 0.16), 0.055, 0.04, Y, "brass")
+				# Heavy goblin jaw-wrench with forged neck and brass thumbscrew.
+				kit.bar(Vector3(0, 0.24, -0.11), Vector3(0, 0.24, 0.13), 0.078, 0.088, Y, "iron_plate", 0.003)
+				kit.bar(Vector3(0, 0.29, 0.04), Vector3(0, 0.30, 0.17), 0.055, 0.036, Y, "iron_bar", 0.002)
+				kit.bar(Vector3(0, 0.19, 0.06), Vector3(0, 0.19, 0.16), 0.055, 0.032, Y, "iron_bar", 0.002)
+				kit.turned(Vector3(0, 0.21, -0.02), Y, [Vector2(0, 0.024), Vector2(0.06, 0.024), Vector2(0.06, 0.0)], "brass", 10)
 			"axe":
-				kit.bar(Vector3(0, 0.26, -0.06), Vector3(0, 0.26, 0.06), 0.065, 0.065, Y, "iron_bar")
-				kit.bar(Vector3(0, 0.26, 0.04), Vector3(0, 0.26, 0.23), 0.032, 0.18, Y, "iron_bar")
-				kit.bar(Vector3(0, 0.26, 0.22), Vector3(0, 0.26, 0.25), 0.016, 0.21, Y, "brass")
+				# Flared bearded chopping axe with brass-edged bevel and wedge.
+				kit.bar(Vector3(0, 0.26, -0.07), Vector3(0, 0.26, 0.06), 0.068, 0.068, Y, "iron_plate", 0.003)
+				kit.bar(Vector3(0, 0.25, 0.05), Vector3(0, 0.23, 0.20), 0.038, 0.14, Y, "iron_bar", 0.003)
+				kit.bar(Vector3(0, 0.22, 0.18), Vector3(0, 0.20, 0.26), 0.018, 0.22, Y, "iron_plate", 0.002)
+				kit.bar(Vector3(0, 0.20, 0.25), Vector3(0, 0.19, 0.275), 0.010, 0.235, Y, "brass", 0.001)
+		_made[key] = kit.build()
+	return _made[key]
+
+
+## Organic flared tree stump with root buttresses.
+static func tree_stump(variant := 0) -> Mesh:
+	var key := "tree_stump:%d" % variant
+	if not _made.has(key):
+		var kit := Shapes.new(301 + variant * 17)
+		kit.turned(Vector3(0, -0.08, 0), Y, [Vector2(0, 0.56), Vector2(0.14, 0.42), Vector2(0.38, 0.34), Vector2(0.56, 0.35), Vector2(0.56, 0.0)], "oak_beam", 14, 0.028)
+		kit.turned(Vector3(0, 0.47, 0), Y, [Vector2(0, 0.33), Vector2(0.02, 0.33), Vector2(0.02, 0.0)], "oak_end", 14, 0.012)
+		for i in 4:
+			var ang: float = i * TAU / 4.0 + kit._luck.randf_range(-0.35, 0.35)
+			var out := Vector3(cos(ang), 0, sin(ang))
+			kit.bar(out * 0.26 + Vector3(0, 0.24, 0), out * 0.72 + Vector3(0, -0.06, 0), 0.18, 0.16, Y, "oak_beam", 0.02, "oak_end")
+		_made[key] = kit.build()
+	return _made[key]
+
+
+static func _foliage_material(kind: String) -> ShaderMaterial:
+	var key := "mat:foliage:" + kind
+	if not _made.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://art/foliage.gdshader")
+		mat.set_shader_parameter("patches", load("res://art/textures/patches.jpg"))
+		if kind == "pine":
+			mat.set_shader_parameter("shade_color", Color(0.07, 0.15, 0.09))
+			mat.set_shader_parameter("lit_color", Color(0.16, 0.28, 0.16))
+			mat.set_shader_parameter("scissor_cut", 0.34)
+		else:
+			mat.set_shader_parameter("shade_color", Color(0.13, 0.22, 0.08))
+			mat.set_shader_parameter("lit_color", Color(0.32, 0.42, 0.16))
+			mat.set_shader_parameter("scissor_cut", 0.36)
+		_made[key] = mat
+	return _made[key]
+
+
+static func _add_leaf_card(st: SurfaceTool, center: Vector3, normal_dir: Vector3, width: float, height: float, flex: float, shade: float, rng: RandomNumberGenerator) -> void:
+	var n := normal_dir.normalized()
+	var up := Vector3.UP if absf(n.y) < 0.92 else Vector3.RIGHT
+	var right := up.cross(n).normalized().rotated(n, rng.randf_range(0.0, TAU))
+	var fwd := n.cross(right).normalized()
+	var hw := width * 0.5
+	var hh := height * 0.5
+	var p0 := center - right * hw - fwd * hh
+	var p1 := center + right * hw - fwd * hh
+	var p2 := center + right * hw + fwd * hh
+	var p3 := center - right * hw + fwd * hh
+	var col := Color(flex, shade, 0.0, 1.0)
+	var verts: Array[Vector3] = [p0, p1, p2, p0, p2, p3]
+	var uvs: Array[Vector2] = [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in 6:
+		st.set_normal(n)
+		st.set_color(col)
+		st.set_uv(uvs[i])
+		st.add_vertex(verts[i])
+
+
+## Gnarled oak trunk, reaching limbs, and organic wind-swayed leaf card canopy.
+static func oak_canopy(variant := 0) -> ArrayMesh:
+	var key := "oak_canopy:%d" % variant
+	if not _made.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 501 + variant * 31
+		var kit := Shapes.new(501 + variant * 31)
+		var lean := Vector3(rng.randf_range(-0.22, 0.22), 0, rng.randf_range(-0.22, 0.22))
+		var crown_base := Vector3(0, 3.0, 0) + lean
+		kit.turned(Vector3(0, 0.35, 0), crown_base - Vector3(0, 0.35, 0), [Vector2(0, 0.36), Vector2(0.9, 0.29), Vector2(1.9, 0.25), Vector2(2.7, 0.20)], "oak_beam", 12, 0.024)
+		var centers: Array[Vector3] = [crown_base + Vector3(0, 1.35, 0)]
+		var limbs: int = 4
+		for i in limbs:
+			var ang: float = i * TAU / limbs + rng.randf_range(-0.35, 0.35)
+			var reach: float = rng.randf_range(1.25, 1.85)
+			var rise: float = rng.randf_range(0.75, 1.45)
+			var tip := crown_base + Vector3(cos(ang) * reach, rise, sin(ang) * reach)
+			kit.bar(crown_base + Vector3(0, -0.3, 0), tip, 0.20, 0.18, Y, "oak_beam", 0.022, "oak_end")
+			centers.append(tip + Vector3(0, 0.35, 0))
+		var mesh := kit.build()
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var crown_origin := crown_base + Vector3(0, 1.0, 0)
+		for c: Vector3 in centers:
+			for j in 14:
+				var off := Vector3(rng.randf_range(-0.95, 0.95), rng.randf_range(-0.48, 0.68), rng.randf_range(-0.95, 0.95))
+				var at := c + off
+				var nrm := (at - crown_origin).normalized()
+				var sz := rng.randf_range(1.15, 1.85)
+				_add_leaf_card(st, at, nrm, sz, sz * rng.randf_range(0.85, 1.15), clampf((at.y - 2.4) / 3.2, 0.2, 1.0), rng.randf(), rng)
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _foliage_material("oak"))
+		_made[key] = mesh
+	return _made[key]
+
+
+## Tall cliffside conifer with tapered bark trunk and layered drooping pine-bough skirts.
+static func pine_tree(variant := 0) -> ArrayMesh:
+	var key := "pine_tree:%d" % variant
+	if not _made.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 701 + variant * 29
+		var kit := Shapes.new(701 + variant * 29)
+		var tall: float = rng.randf_range(6.4, 7.6)
+		kit.turned(Vector3(0, -0.1, 0), Y, [Vector2(0, 0.34), Vector2(0.8, 0.25), Vector2(tall * 0.5, 0.17), Vector2(tall * 0.88, 0.07), Vector2(tall, 0.02)], "oak_beam", 10, 0.016)
+		var mesh := kit.build()
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var tiers: int = 5
+		for ti in tiers:
+			var frac: float = float(ti) / float(tiers - 1)
+			var y: float = lerpf(1.9, tall - 0.55, frac)
+			var radius: float = lerpf(2.15, 0.62, frac)
+			var boughs: int = 8 if ti < 3 else 6
+			for bi in boughs:
+				var ang: float = bi * TAU / boughs + ti * 0.6 + rng.randf_range(-0.22, 0.22)
+				var out := Vector3(cos(ang), -0.32, sin(ang)).normalized()
+				var side := Vector3(-sin(ang), 0, cos(ang))
+				var at := Vector3(cos(ang) * radius * 0.52, y - 0.25, sin(ang) * radius * 0.52)
+				var nrm := (Vector3.UP * 0.65 + Vector3(cos(ang), 0, sin(ang)) * 0.55).normalized()
+				_add_leaf_card(st, at, nrm, radius * 0.88, radius * 0.96, lerpf(0.35, 0.95, frac), rng.randf(), rng)
+				_add_leaf_card(st, at + out * 0.12 + side * 0.15, (nrm + side * 0.35).normalized(), radius * 0.72, radius * 0.82, lerpf(0.4, 1.0, frac), rng.randf(), rng)
+		# Spire tuft at top.
+		_add_leaf_card(st, Vector3(0, tall + 0.15, 0), Vector3(0.4, 0.7, 0.3), 0.75, 1.15, 1.0, 0.85, rng)
+		_add_leaf_card(st, Vector3(0, tall + 0.15, 0), Vector3(-0.3, 0.7, 0.4), 0.75, 1.15, 1.0, 0.7, rng)
+		st.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _foliage_material("pine"))
+		_made[key] = mesh
+	return _made[key]
+
+
+## Soft low-poly organic puff mesh for smoke, steam and waterfall mist particles.
+static func smoke_puff() -> Mesh:
+	var key := "fx:smoke_puff"
+	if not _made.has(key):
+		var kit := Shapes.new(911)
+		kit.stone(Vector3.ZERO, Vector3(0.28, 0.22, 0.26), "canvas", 0.05, 0.25, Basis.IDENTITY, 3)
 		_made[key] = kit.build()
 	return _made[key]
