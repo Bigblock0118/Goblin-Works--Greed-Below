@@ -7,6 +7,7 @@ const Geo := preload("res://geo.gd")
 const Library := preload("res://audio/library.gd")
 const Places := preload("res://audio/places.gd")
 const Music := preload("res://audio/music.gd")
+const SoundGuard := preload("res://audio/sound_guard.gd")
 
 const STEP_SPEED := 0.6
 const STEP_GAP := 0.36
@@ -78,6 +79,9 @@ func _ready() -> void:
 	add_child(places)
 	music.name = "Music"
 	add_child(music)
+	var guard := SoundGuard.new()
+	guard.name = "Guard"
+	add_child(guard)
 	_ensure_reverb_bus()
 	_apply_volumes()
 

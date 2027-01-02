@@ -51,6 +51,7 @@ static func run_all(t: SceneTree) -> void:
 	_gate(t)
 	_ores(t)
 	_porter(t)
+	_design(t)
 
 
 ## Each seam on the real map, and a miner that gets the right thing from each.
@@ -133,3 +134,35 @@ static func _porter(t: SceneTree) -> void:
 			var ahead := wrist.z - held.z
 			t.check(beside > -0.02 and beside < 0.12 and ahead > -0.05 and ahead < 0.14 and absf(wrist.y - held.y - 0.1) < 0.1, "the %s's %s hand is on the basket (%.2f out, %.2f back, %.2f up)" % [kind, side, beside, ahead, wrist.y - held.y])
 		goblin.free()
+
+
+## A copy kept for every game: on the shelf, into a new world, and joined to what is there.
+static func _design(t: SceneTree) -> void:
+	var w: World = t.new_world()
+	var at := Geo.origin("quarry") + Vector3(-4, 0, 4)
+	var crusher := _place(w, "crusher", at + Vector3(0, 0.5, 0))
+	var smelter := _place(w, "smelter", at + Vector3(3, 0.5, 0))
+	t.check(w.part(crusher).to == smelter, "a crusher feeds the smelter beside it")
+	var designs := preload("res://designs.gd").new()
+	var title: String = designs.new_name(w)
+	t.check(w.execute({"c": "blueprint", "name": title, "ids": [crusher, smelter]}) == "", "a pair of machines is copied")
+	designs.keep(title)
+	designs.update(w, 0.1)
+
+	var other: World = t.new_world()
+	var again := preload("res://designs.gd").new()  # As after a restart.
+	t.check(not other.data.blueprints.has(title) and again.all(other).has(title), "another game finds the copy on the shelf")
+	t.check(again.new_name(other) != title, "and does not write over it")
+	t.check(other.execute({"c": "bring_blueprint", "name": title, "parts": again.all(other)[title]}) == "", "it can be brought in")
+	_place(other, "wheel", at + Vector3(0, 0.75, 4))
+	var chest := _place(other, "chest", at + Vector3(6, 0.4, 0))
+	again.aim(other, title, at + Vector3(0, 0.5, 0), 0, false)
+	t.check(again.look.problem == "" and again.look.parts.size() == 2, "it shows how it would stand (%s)" % again.look.problem)
+	t.check(again.says() == "Joins 1 outlet and 1 drive belt here", "and what it joins (%s)" % again.says())
+	t.check(again.lines() != null, "with a line for each")
+	t.check(other.ids().size() == 2, "nothing is built yet")
+	t.check(other.execute({"c": "stamp", "name": title, "p": at + Vector3(0, 0.5, 0), "yaw": 0, "mirror": false}) == "", "it is put down")
+	t.check(other.part(other.get_last_id() + 1).to == chest and other.part(other.get_last_id()).from != 0, "and joined")
+	t.check(other.execute({"c": "bring_blueprint", "name": "x", "parts": [{"k": "nonsense"}]}) != "", "a damaged copy is refused")
+	var pile := [{"k": "hopper", "p": [0, 0, 0], "yaw": 0, "up": false, "len": 0.0, "wid": 0.0}, {"k": "chest", "p": [1, -2, 0], "yaw": 0, "up": false, "len": 0.0, "wid": 0.0}]
+	t.check(designs.foot(pile).k == "chest" and designs.start(pile, Vector3(5, 0.4, 5), 90, false).is_equal_approx(Vector3(5, 2.4, 6)), "a copy rests on its lowest part (%s)" % designs.start(pile, Vector3(5, 0.4, 5), 90, false))
