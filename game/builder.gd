@@ -62,6 +62,7 @@ var world: World
 var player: CharacterBody3D
 var view: Node3D
 var voices
+var sounds
 var send: Callable  # Sends a command to the world (or to the co-op host).
 var send_ping: Callable
 var open_workbench: Callable
@@ -739,6 +740,10 @@ func _execute_tool_impact(action: String) -> void:
 				var err: String = send.call({"c": "strike_tree", "tree": tree_idx, "p": hit_point})
 				if err != "":
 					message = err
+				if err == "" and sounds != null:
+					sounds.play_chop(hit_point, bool(world.tree_felled(tree_idx)) and not was_felled)
+				if err != "":
+					pass
 				elif tree_idx >= Forest.FIRST:
 					view.shake_wild_tree(tree_idx)
 					message = "TIMBER! +6 Timber" if bool(world.tree_felled(tree_idx)) else "Chopping... (%d/4)" % int(world.tree_hit_count(tree_idx))
@@ -762,6 +767,8 @@ func _execute_tool_impact(action: String) -> void:
 				var err_l: String = send.call({"c": "strike_log", "tree": tidx, "seg": seg, "p": hit_point})
 				if view != null and view.has_method("shudder_log"):
 					view.shudder_log(tidx, seg)
+				if err_l == "" and sounds != null:
+					sounds.play_chop(hit_point, false)
 				if err_l != "":
 					message = err_l
 				elif bool(world.log_chopped(tidx, seg)):
@@ -2089,7 +2096,7 @@ func press(code: Key, ctrl := false) -> void:
 					found_logs.append(lidx)
 				message = str(MISHAP_LOGS[lidx])
 				if voices != null:
-					hud.show_subtitle("Crew #3 Log #%d" % (lidx + 1), str(MISHAP_LOGS[lidx]))
+					voices.show_text("Crew #3 Log #%d" % (lidx + 1), str(MISHAP_LOGS[lidx]))
 			elif aimed_tag.begins_with("pickup:"):
 				var item_key := aimed_tag.get_slice(":", 1)
 				_swing = 0.8
