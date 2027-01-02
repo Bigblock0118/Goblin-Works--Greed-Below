@@ -39,9 +39,11 @@ func _ready() -> void:
 	for look: String in ["gravel", "marsh_slime", "charcoal", "embers"]:
 		_steps.append(func() -> void: _puff(Art.material(look), Models.smoke_puff()))
 	_steps.append(func() -> void: _puff(ArmsView.fog(), Models.smoke_puff()))
-	_steps.append(func() -> void: _puff(game.view.spark_look(), Models.smoke_puff()))
+	_steps.append(func() -> void: _puff(game.view.spark_look(), game.view.spark_mesh()))
 	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, false, 1)))
 	_steps.append(func() -> void: add_child(game.view._make_puff_particles(Vector3.ZERO, true, 1)))
+	_steps.append(func() -> void: add_child(SiteFx.flame(Vector3.ZERO)))
+	_steps.append(func() -> void: add_child(SiteFx.dust(Vector3.ZERO)))
 	_steps.append(func() -> void: _puff(Art.material("embers"), SphereMesh.new(), true))
 	for kind: String in ["skillet", "lid", "boot", "worn_boot", "kettle", "jar", "keg", "slime"]:
 		_steps.append(func() -> void: _shape(ArmsModels.mesh(kind)))

@@ -93,6 +93,9 @@ static func _critters(suite: SceneTree) -> void:
 	game.world.save_path = SAVE
 	game.time_of_day = 0.5
 	var small: Node = game.critters
+	game.player.position = Geo.origin("yard") + Vector3(0, 0.1, 6)
+	await suite.frames(60 * 5)
+	suite.check(not small.rats.is_empty() and small.rats.size() <= Critters.MAX_RATS, "rats scurry about the camp (%d)" % small.rats.size())
 	game.player.position = Geo.SPAWNS[Geo.SITES.find("marsh")]
 	await suite.frames(60 * 6)
 	var parts: int = game.world.ids().size()
@@ -104,7 +107,7 @@ static func _critters(suite: SceneTree) -> void:
 	suite.check(small.frogs.is_empty() and not small.lizards.is_empty() and small.lizards.size() <= Critters.MAX_LIZARDS, "lizards bask on the mountain (%d)" % small.lizards.size())
 	game.player.position = Geo.origin("quarry") + Vector3(0, 0.1, 12)
 	await suite.frames(60 * 3)
-	suite.check(small.frogs.is_empty() and small.lizards.is_empty(), "no critters in the quarry")
+	suite.check(small.frogs.is_empty() and small.lizards.is_empty() and small.rats.is_empty(), "no critters in the quarry")
 	suite.check(game.world.ids().size() == parts, "critters change nothing in the world")
 	suite.root.remove_child(game)
 	game.queue_free()

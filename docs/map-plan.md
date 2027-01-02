@@ -9,6 +9,8 @@
 >
 > **Water:** `streams()` in `game/geo.gd` gives the creek and the gorge river, and `MARSH_WATER` the level of the marsh. `game/valley_water.gd` draws them. Water does not flow into holes that players dig.
 >
+> **The wider valley:** the map is about 1,350 m by 1,280 m, larger than section 2 says. Five rivers cross it (`game/wilds.gd`), roads and the gorge bend, and boulder fields stand in the wild parts (`outcrop` in `factory/land/src/valley.rs`). `game/forest.gd` plants about 12,000 pines in the same places on every computer. Four axe blows fell one for 6 timber. The woods keep off roads, rivers, the seven areas, and three open building grounds near the camp and quarry. `game/biomes.gd` divides the map into twelve biomes, which don't change its look yet.
+>
 > **Different from this plan for now:** the Under-Gorge Tunnel is already open, so nobody who falls into the vault is stuck. All four edges are steep rock walls.
 
 **Related:** [Game Outline](game-outline.md) · [Art Style](art-style.md) · [The Goblin Quarry](quarry-test.md) · [ROADMAP](../ROADMAP.md) · [Decision 004: Dig Anywhere](decisions/004-dig-anywhere.md) · [M5 Progression](roadmap/m5-progression-and-blueprints.md) · [M5b Something Lurks Below](roadmap/m5b-something-lurks-below.md)
