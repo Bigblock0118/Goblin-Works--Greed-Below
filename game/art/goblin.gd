@@ -56,6 +56,7 @@ var _tool: MeshInstance3D
 var _load: MeshInstance3D
 var _bowl: MeshInstance3D
 var _blink_in := randf_range(0.5, 4.0)  # Seconds until the next blink.
+var gait := ""  # A captured walk and idle from `GoblinWalks`, or "" for the hand-made ones.
 var animate := true  # Set false for first-person arm rigs posed externally.
 
 
@@ -239,7 +240,10 @@ func _running() -> float:
 
 ## Metres covered by a left and a right step: short when it creeps, long when it runs.
 func _cycle() -> float:
-	return lerpf(clampf(0.45 + _speed * 0.23, 0.45, 0.95), 1.85, _running())
+	var walking := clampf(0.45 + _speed * 0.23, 0.45, 0.95)
+	if gait != "":
+		walking = GoblinWalks.stride(gait, GoblinWalks.leg(self))
+	return lerpf(walking, 1.85, _running())
 
 
 ## Where a foot is in its step, from its hip: x forward, y off the ground, z its tilt, toe up.
@@ -334,6 +338,10 @@ func pose(step: float, walk: float, air: float, time: float) -> void:
 				+ 0.4 * air * -_rising + _squat * 3.0))
 	# Lower or raise the whole body until the lowest boot is on the ground.
 	var sway := Vector3(shift * 0.028, breath * 0.003 * still, 0)
+	if gait != "":
+		var taken := (1.0 - air) * (1.0 - duck)
+		var side := GoblinWalks.apply(self, gait, step, going * (1.0 - run) * taken, still * taken * float(job == ""), time)
+		sway.x = lerpf(sway.x, side, going * (1.0 - run) * taken)
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway)
 	var lift := maxf(0.0, -cos(step * 2.0 - TAU * 0.6)) * 0.07 * run  # Both feet off the ground.
 	skeleton.set_bone_pose_position(_bones.hips, _hips + sway + Vector3.DOWN * (sole() * (1.0 - air) - lift))
