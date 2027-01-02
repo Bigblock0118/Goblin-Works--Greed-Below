@@ -277,6 +277,21 @@ func line_for(who: String) -> String:
 	return ""
 
 
+## For whoever has done it before: the same piles, tools, oak and kit, all at once.
+func skip() -> void:
+	var w: World = builder.world
+	for pile: String in PILES:
+		for i in PILES[pile].size():
+			for sid: int in PILES[pile][i]:
+				w.execute({"c": "gather", "scrap": sid, "kind": i if pile != "stores" else i + 1, "p": Vector3.ZERO})
+	for seg in [1, 2, 3]:
+		w.execute({"c": "chop_log", "tree": 8, "seg": seg})
+	for recipe: String in ["crude_pick", "crude_axe", "wooden_spade", "hemp_rope", "wooden_mallet"]:
+		w.execute({"c": "craft", "recipe": recipe})
+	w.execute({"c": "skip_tutorial"})
+	_finish()
+
+
 func _finish() -> void:
 	stop()
 	if builder.voices != null:
