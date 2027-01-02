@@ -99,12 +99,14 @@ const CONTROLS := [
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
 ]
 
-const TEXT := Color(0.95, 0.90, 0.78)
-const SOFT := Color(0.76, 0.68, 0.56)
-const GOLD := Color(0.90, 0.70, 0.30)
-const RED := Color(1.0, 0.54, 0.44)
-const BACK := Color(0.10, 0.075, 0.05, 0.88)
-const BORDER := Color(0.36, 0.27, 0.17, 0.85)
+const TEXT := UiKit.TEXT
+const SOFT := UiKit.SOFT
+const GOLD := UiKit.GOLD
+const BAD := UiKit.BAD
+
+## One part in the inventory, and how many stand side by side.
+const TILE := Vector2(84, 76)
+const TILES_ACROSS := 8
 
 ## The part on each of SLOT_KEYS. The others are only in the inventory.
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
@@ -117,14 +119,17 @@ var _amounts: Dictionary = {}  # Stock id -> every label that shows it.
 var _power := Label.new()
 var _stock_bar := HBoxContainer.new()
 var _quarry_box: PanelContainer
-var _quarry_title := _label("", 17, GOLD)
-var _quarry_stats := _label("", 15, TEXT)
+var _quarry_title := _label("", 19, GOLD)  # The heading typeface has no clear zero.
+var _quarry_stats := _label("", 14, TEXT)
+var _quarry_only: Array[Control] = []  # Stock that the order sheet shows too.
 var _centre := Control.new()
-var _aim_title := _label("", 20, GOLD)
+var _aim_title := UiKit.heading("", 21)
 var _aim_rest := _label("", 17)
 var _hint := _label("", 17)
 var _message := _label("", 18)
-var _about := _label("", 16)
+var _about_title := UiKit.heading("", 20)
+var _about := _label("", 15)
+var _about_box := VBoxContainer.new()
 var _slot_boxes: Array[PanelContainer] = []
 var _slot_pictures: Array[TextureRect] = []
 var _slot_names: Array[Label] = []
@@ -134,17 +139,17 @@ var _tool_boxes: Dictionary = {}
 var _tool_names: Dictionary = {}
 var _radial_box: PanelContainer
 var _radial_labels: Array[Label] = []
-var _tutorial := _label("", 17, GOLD)
+var _tutorial := _label("", 17, TEXT)
 var _dialogue_box: PanelContainer
-var _dialogue_speaker := _label("", 16, GOLD)
+var _dialogue_speaker := UiKit.heading("", 20, GOLD)
 var _dialogue_text := _label("", 17, TEXT)
-var _dialogue_hint := _label("Press E to continue", 13, SOFT)
+var _dialogue_hint := _label("Press E to continue", 14, SOFT)
 var _inventory := Control.new()
 var _pages: Array[Control] = []
 var _page_buttons: Array[Button] = []
-var _part_title := _label("", 24, GOLD)
+var _part_title := UiKit.heading("", 28)
 var _part_picture := TextureRect.new()
-var _part_text := _label("", 17)
+var _part_text := _label("", 16)
 var _part_facts := _label("", 16, SOFT)
 var _copies := HFlowContainer.new()
 
@@ -163,10 +168,10 @@ func _ready() -> void:
 	_pictures.raw_ore = _pictures.ore
 	_pictures.charcoal = _picture(Models.cargo("charcoal"), 3.5)
 	for t: String in ["dig", "fill", "axe", "level", "ramp"]:
-		_pictures["tool_" + t] = _picture(Models.tool(t), 1.8)
+		_pictures["tool_" + t] = _picture(Models.tool(t), 2.0, 0.7)
 	for weapon: String in Arms.ALL:
-		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 1.8)
-	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0)
+		_pictures["tool_" + weapon] = _picture(ArmsModels.mesh(weapon), 2.0, 0.5 if weapon in ["skillet", "kettle"] else 0.0)
+	_pictures["tool_torch"] = _picture(Models.tool("torch_item"), 2.0, 0.6)
 	_pictures.sticks = _picture(Models.prop("scrap_stick"), 1.6)
 	_pictures.flint = _picture(Models.prop("scrap_flint"), 1.6)
 	_pictures.fiber = _picture(Models.prop("scrap_fiber"), 1.6)
@@ -203,6 +208,11 @@ static func title(kind: String) -> String:
 	return PARTS[kind][0].to_lower() if PARTS.has(kind) else kind
 
 
+## The pictures of parts, tools and goods, by name, for other screens.
+func pictures() -> Dictionary:
+	return _pictures
+
+
 func is_open() -> bool:
 	return _inventory.visible
 
@@ -225,14 +235,15 @@ func open(copies: Dictionary) -> void:
 	_inventory.show()
 	_centre.hide()
 	_stock_bar.hide()
-	_about.hide()
+	_about_box.hide()
+	_dialogue_box.hide()
 
 
 func close() -> void:
 	_inventory.hide()
 	_centre.show()
 	_stock_bar.show()
-	_about.show()
+	_about_box.show()
 
 
 ## Puts a part on a slot. The part that was there takes its old slot.
@@ -252,13 +263,13 @@ func refresh_slots() -> void:
 			_slot_names[i].text = bp_name.capitalize()
 			var chosen_bp: bool = slot_val == _chosen
 			_slot_names[i].add_theme_color_override("font_color", GOLD if chosen_bp else TEXT)
-			_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen_bp else Color.TRANSPARENT))
+			_slot_boxes[i].add_theme_stylebox_override("panel", UiKit.box("slot_on" if chosen_bp else "slot"))
 		else:
 			_slot_pictures[i].texture = _pictures[slot_val]
 			_slot_names[i].text = PARTS[slot_val][0]
 			var chosen: bool = slot_val == _chosen
 			_slot_names[i].add_theme_color_override("font_color", GOLD if chosen else TEXT)
-			_slot_boxes[i].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
+			_slot_boxes[i].add_theme_stylebox_override("panel", UiKit.box("slot_on" if chosen else "slot"))
 	if is_open():
 		var target: String = pointed if pointed != "" else _chosen
 		if target != "" and not target.begins_with("bp:"):
@@ -271,7 +282,8 @@ func show_part(kind: String, shape: String) -> void:
 	if _chosen != kind:
 		_chosen = kind
 		refresh_slots()
-	_about.text = "\n".join(["BUILD MODE: " + PARTS[kind][0], PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
+	_about_title.text = "Build mode: " + PARTS[kind][0]
+	_about.text = "\n".join([PARTS[kind][1], needs(kind), shape, "Hold Shift for fine snap/turn   •   B for Hand Tools"].filter(func(line: String) -> bool: return line != ""))
 
 
 func show_tool(active_tool: String, unlocked: Array[String], title_text: String, hint_text_line: String, stock: Dictionary = {}) -> void:
@@ -306,8 +318,9 @@ func show_tool(active_tool: String, unlocked: Array[String], title_text: String,
 		_tool_names[t].text = label_text
 		var chosen := t == active_tool and available
 		_tool_names[t].add_theme_color_override("font_color", GOLD if chosen else TEXT)
-		_tool_boxes[t].add_theme_stylebox_override("panel", _look(6, GOLD if chosen else Color.TRANSPARENT))
-	_about.text = "\n".join([title_text, hint_text_line].filter(func(line: String) -> bool: return line != ""))
+		_tool_boxes[t].add_theme_stylebox_override("panel", UiKit.box("slot_on" if chosen else "slot"))
+	_about_title.text = title_text
+	_about.text = hint_text_line
 
 
 func show_radial(open_now: bool, active_idx: int) -> void:
@@ -318,6 +331,7 @@ func show_radial(open_now: bool, active_idx: int) -> void:
 		return
 	for i in _radial_labels.size():
 		_radial_labels[i].add_theme_color_override("font_color", GOLD if i == active_idx else TEXT)
+		(_radial_labels[i].get_parent() as PanelContainer).add_theme_stylebox_override("panel", UiKit.box("button_on" if i == active_idx else "button"))
 
 
 func show_tutorial(text: String) -> void:
@@ -342,10 +356,12 @@ func show_subtitle(speaker: String, text: String) -> void:
 
 func show_quarry(visible_now: bool, delivered: int, ore_left: int, charcoal: int, elapsed: float, report: Dictionary = {}) -> void:
 	_quarry_box.visible = visible_now and not is_open()
+	for box in _quarry_only:
+		box.visible = not _quarry_box.visible
 	if not _quarry_box.visible:
 		return
 	var goal := 20
-	_quarry_title.text = "QUARRY GOAL COMPLETE (%d / %d)" % [delivered, goal] if delivered >= goal else "Quarry Goal: %d / %d Ingots" % [delivered, goal]
+	_quarry_title.text = "Quarry goal complete: %d / %d" % [delivered, goal] if delivered >= goal else "Quarry goal: %d / %d ingots" % [delivered, goal]
 	var mins := elapsed / 60.0
 	var rate := delivered / mins if mins > 0.05 else 0.0
 	var secs := int(elapsed)
@@ -366,7 +382,7 @@ func show_stock(stock: Dictionary, timber: int) -> void:
 				"stone": label.text = "%.1f m³" % (stock.stone / 1000.0)
 				_: label.text = str(stock[id])
 	_power.text = "Wheels turning" if stock.power else "WHEELS STOPPED (P)"
-	_power.add_theme_color_override("font_color", TEXT if stock.power else RED)
+	_power.add_theme_color_override("font_color", TEXT if stock.power else BAD)
 
 
 ## What is under the crosshair, what a click would do, and the result of the last action.
@@ -376,9 +392,9 @@ func show_prompts(aim: String, hint: String, message: String) -> void:
 	_say(_aim_rest, "" if cut < 0 else aim.substr(cut + 1))
 	_aim_title.get_parent().get_parent().visible = aim != ""
 	_say(_hint, hint)
-	_hint.add_theme_color_override("font_color", RED if hint.begins_with("Can't") else TEXT)
+	_hint.add_theme_color_override("font_color", BAD if hint.begins_with("Can't") else TEXT)
 	_hint.get_parent().visible = hint != ""
-	_about.visible = not is_open() and aim.count("\n") < 4  # A longer text needs its room.
+	_about_box.visible = not is_open() and aim.count("\n") < 4 and not _dialogue_box.visible  # Those need its room.
 	_say(_message, message)
 	# Text that wraps asks for no width of its own, and was squeezed to one letter a line.
 	var wide: float = _message.get_theme_font("font").get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, _message.get_theme_font_size("font_size")).x
@@ -394,62 +410,67 @@ func _say(label: Label, text: String) -> void:
 # ------------------------------------------------------------ Laying it out
 
 func _make_stock_bar() -> void:
-	_stock_bar.theme = Art.theme()
-	_stock_bar.position = Vector2(12, 12)
-	_stock_bar.add_theme_constant_override("separation", 6)
+	_stock_bar.theme = UiKit.theme()
+	_stock_bar.position = Vector2(8, 6)
+	_stock_bar.add_theme_constant_override("separation", 2)
 	add_child(_stock_bar)
 	for item: Array in CARRIED + [["ore", "Ore in ground", ""], ["charcoal", "Charcoal", ""]]:
 		var row := HBoxContainer.new()
 		row.add_child(_image(item[0], 30))
-		row.add_child(_amount(item[0], 20))
-		row.add_child(_label(item[1], 14, SOFT))
-		_stock_bar.add_child(_boxed(row, 6))
-	_power.add_theme_font_size_override("font_size", 16)
-	_stock_bar.add_child(_boxed(_power, 8))
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override("separation", -7)
+		words.add_child(_amount(item[0], 18))
+		words.add_child(_label(item[1], 12, SOFT))
+		row.add_child(words)
+		var box := UiKit.boxed(row)
+		_stock_bar.add_child(box)
+		if item[0] in ["ore", "charcoal"]:
+			_quarry_only.append(box)
+	_power.add_theme_font_size_override("font_size", 15)
+	_stock_bar.add_child(UiKit.boxed(_power))
 	var qcol := VBoxContainer.new()
-	qcol.add_theme_constant_override("separation", 2)
+	qcol.add_theme_constant_override("separation", 1)
 	qcol.add_child(_quarry_title)
 	qcol.add_child(_quarry_stats)
-	_quarry_box = _boxed(qcol, 10)
+	_quarry_box = UiKit.boxed(qcol, "paper")
+	_quarry_box.theme = UiKit.theme()
 	_quarry_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_quarry_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_quarry_box.offset_right = -12
-	_quarry_box.offset_top = 12
+	_quarry_box.offset_right = -8
+	_quarry_box.offset_top = 6
 	_quarry_box.hide()
 	add_child(_quarry_box)
 
 
 func _make_centre() -> void:
-	_centre.theme = Art.theme()
+	_centre.theme = UiKit.theme()
 	_centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_centre)
 	_tutorial.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tutorial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_tutorial.custom_minimum_size.x = 680
-	var tut_box := _boxed(_tutorial, 10, GOLD)
+	_tutorial.custom_minimum_size.x = 510
+	var tut_box := UiKit.boxed(_tutorial, "paper")
 	tut_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	tut_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	tut_box.offset_left = -360
-	tut_box.offset_right = 360
-	tut_box.offset_top = 64
+	tut_box.offset_left = -280
+	tut_box.offset_right = 280
+	tut_box.offset_top = 62
 	tut_box.visible = false
 	_centre.add_child(tut_box)
 	var dcol := VBoxContainer.new()
-	dcol.add_theme_constant_override("separation", 4)
+	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dialogue_text.custom_minimum_size.x = 520
-	_dialogue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	dcol.add_child(_dialogue_speaker)
+	_dialogue_speaker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var top := HBoxContainer.new()
+	top.add_child(_dialogue_speaker)
+	top.add_child(_dialogue_hint)
+	dcol.add_child(top)
 	dcol.add_child(_dialogue_text)
-	dcol.add_child(_dialogue_hint)
-	_dialogue_box = _boxed(dcol, 14, GOLD)
-	_dialogue_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_dialogue_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_dialogue_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_dialogue_box.offset_bottom = -195
-	_dialogue_box.visible = false
-	_centre.add_child(_dialogue_box)
+	_dialogue_box = UiKit.boxed(dcol, "paper")
+	_dialogue_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_dialogue_box.hide()
 	for size: float in [8.0, 4.0]:  # A light dot with a dark rim shows on any ground.
 		var dot := Panel.new()
 		var look := StyleBoxFlat.new()
@@ -466,14 +487,15 @@ func _make_centre() -> void:
 	var stack := VBoxContainer.new()
 	stack.set_anchors_preset(Control.PRESET_CENTER)
 	stack.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	stack.offset_top = 30
+	stack.offset_top = 22
+	stack.add_theme_constant_override("separation", 0)
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_centre.add_child(stack)
 	var aim := VBoxContainer.new()
-	aim.add_theme_constant_override("separation", 2)
+	aim.add_theme_constant_override("separation", -2)
 	aim.add_child(_aim_title)
 	aim.add_child(_aim_rest)
-	for part: Control in [_boxed(aim, 10), _boxed(_hint, 8), _boxed(_message, 8, GOLD)]:
+	for part: Control in [UiKit.boxed(aim), UiKit.boxed(_hint), UiKit.boxed(_message, "tag_brass")]:
 		part.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		stack.add_child(part)
 	for label: Label in [_aim_title, _aim_rest, _hint, _message]:
@@ -484,56 +506,71 @@ func _make_centre() -> void:
 
 func _make_hotbar() -> void:
 	var bottom := VBoxContainer.new()
-	bottom.theme = Art.theme()
+	bottom.theme = UiKit.theme()
 	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_bottom = -10
+	bottom.offset_bottom = -5
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bottom)
+	bottom.add_child(_dialogue_box)
+	_about_box.add_theme_constant_override("separation", -4)
+	_about_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for label: Label in [_about_title, _about]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.025, 0.9))
+		label.add_theme_constant_override("outline_size", 7)
+		_about_box.add_child(label)
+	bottom.add_child(_about_box)
 	_tool_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_tool_bar.add_theme_constant_override("separation", 6)
+	_tool_bar.add_theme_constant_override("separation", 1)
 	bottom.add_child(_tool_bar)
 	for entry: Array in [["dig", "1", "Pickaxe"], ["fill", "2", "Shovel"], ["axe", "3", "Axe"], ["level", "4", "Rake"], ["ramp", "5", "Grader"], ["torch", "6", "Torch"],
 			["skillet", "7", "Skillet"], ["boot", "8", "Boot"], ["kettle", "9", "Kettle"], ["jar", "0", "Jars"], ["keg", "0", "Kegs"]]:
-		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 0)
-		stack.custom_minimum_size.x = 72
-		stack.add_child(_label(entry[1], 14, SOFT))
-		stack.add_child(_image("tool_" + entry[0], 40))
-		var lbl := _label(entry[2], 14)
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stack.add_child(lbl)
-		var box := _boxed(stack, 6)
+		var lbl := _label(entry[2], 13)
+		var box := _slot(entry[1], _image("tool_" + entry[0], 46), lbl)
 		_tool_bar.add_child(box)
 		_tool_boxes[entry[0]] = box
 		_tool_names[entry[0]] = lbl
-	_about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_about.add_theme_color_override("font_outline_color", Color.BLACK)
-	_about.add_theme_constant_override("outline_size", 7)
-	bottom.add_child(_about)
 	_part_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_part_bar.add_theme_constant_override("separation", 5)
+	_part_bar.add_theme_constant_override("separation", 1)
 	bottom.add_child(_part_bar)
 	for i in SLOT_KEYS.size():
-		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 0)
-		stack.custom_minimum_size.x = 66
-		stack.add_child(_label(_key_name(SLOT_KEYS[i]), 15, SOFT))
-		var image := _image("beam", 42)
-		stack.add_child(image)
-		var text := _label("", 14)
-		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		stack.add_child(text)
-		var box := _boxed(stack, 6)
+		var image := _image("beam", 46)
+		var text := _label("", 13)
+		var box := _slot(_key_name(SLOT_KEYS[i]), image, text)
 		_part_bar.add_child(box)
 		_slot_boxes.append(box)
 		_slot_pictures.append(image)
 		_slot_names.append(text)
-	var more := _label("Tab\nInventory\nand controls", 14)
+	var more := _label("Tab\nInventory\nand controls", 13)
 	more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	more.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_part_bar.add_child(_boxed(more, 8))
+	_part_bar.add_child(UiKit.boxed(more, "slot"))
+
+
+## A tray with the key in its corner, the thing in the middle and its name below.
+func _slot(key: String, image: TextureRect, text: Label) -> PanelContainer:
+	var inside := Control.new()
+	inside.custom_minimum_size = Vector2(66, 64)
+	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	image.position.y = 0
+	inside.add_child(image)
+	var corner := _label(key, 14, SOFT)
+	corner.position = Vector2(2, -4)
+	inside.add_child(corner)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	text.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	text.offset_bottom = 3
+	text.offset_left = -4
+	text.offset_right = 4
+	inside.add_child(text)
+	for label: Label in [corner, text]:
+		label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.025))
+		label.add_theme_constant_override("outline_size", 5)
+	return UiKit.boxed(inside, "slot")
 
 
 func _make_radial() -> void:
@@ -545,17 +582,17 @@ func _make_radial() -> void:
 	for txt: String in items:
 		var lbl := _label(txt, 15, TEXT)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.custom_minimum_size = Vector2(150, 28)
-		grid.add_child(_boxed(lbl, 8))
+		lbl.custom_minimum_size = Vector2(150, 30)
+		grid.add_child(UiKit.boxed(lbl, "button"))
 		_radial_labels.append(lbl)
 	var wrap := VBoxContainer.new()
 	wrap.add_theme_constant_override("separation", 6)
-	var heading := _label("BUILDER RADIAL — RELEASE Q TO RUN", 15, GOLD)
+	var heading := UiKit.heading("Builder's wheel: let go of Q to choose", 20)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wrap.add_child(heading)
 	wrap.add_child(grid)
-	_radial_box = _boxed(wrap, 14, GOLD)
-	_radial_box.theme = Art.theme()
+	_radial_box = UiKit.boxed(wrap, "board")
+	_radial_box.theme = UiKit.theme()
 	_radial_box.set_anchors_preset(Control.PRESET_CENTER)
 	_radial_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_radial_box.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -565,31 +602,29 @@ func _make_radial() -> void:
 
 
 func _make_inventory() -> void:
-	_inventory.theme = Art.theme()
+	_inventory.theme = UiKit.theme()
 	_inventory.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_inventory.mouse_filter = Control.MOUSE_FILTER_STOP  # A click must not recapture the mouse.
 	_inventory.hide()
 	add_child(_inventory)
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.45)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var shade := UiKit.shade(0.45)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_inventory.add_child(shade)
 	var page := VBoxContainer.new()
-	page.custom_minimum_size = Vector2(1120, 520)
-	page.add_theme_constant_override("separation", 14)
-	var box := _boxed(page, 18)
-	box.get_theme_stylebox("panel").bg_color.a = 0.94
+	page.custom_minimum_size = Vector2(1170, 620)
+	page.add_theme_constant_override("separation", 10)
+	var box := UiKit.boxed(page, "board")
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.offset_top = 20
+	box.offset_top = 14
 	_inventory.add_child(box)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	page.add_child(top)
 	for i in 2:
-		var button := _button(["Inventory", "Controls"][i], 20)
+		var button := _button(["Inventory", "Controls"][i], 18, 38)
+		button.custom_minimum_size.x = 150
 		button.pressed.connect(_turn_to.bind(i))
 		top.add_child(button)
 		_page_buttons.append(button)
@@ -599,7 +634,8 @@ func _make_inventory() -> void:
 	top.add_child(closing)
 
 	for columns: HBoxContainer in [_make_items(), _make_controls()]:
-		columns.add_theme_constant_override("separation", 36)
+		columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		columns.add_theme_constant_override("separation", 22)
 		page.add_child(columns)
 		_pages.append(columns)
 
@@ -609,43 +645,55 @@ func _make_items() -> HBoxContainer:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
 	columns.add_child(left)
-	left.add_child(_label("Parts by Category", 20, GOLD))
+	var scroll := ScrollContainer.new()  # There are more parts than fit on a small screen.
+	scroll.custom_minimum_size.x = TILE.x * TILES_ACROSS + 30
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(scroll)
 	var cats_box := VBoxContainer.new()
-	cats_box.add_theme_constant_override("separation", 6)
+	cats_box.add_theme_constant_override("separation", 2)
 	for cat: Array in CATEGORIES:
-		cats_box.add_child(_label(cat[0], 14, SOFT))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 5)
+		cats_box.add_child(UiKit.heading(cat[0], 18))
+		var row := GridContainer.new()
+		row.columns = TILES_ACROSS
+		row.add_theme_constant_override("h_separation", 0)
+		row.add_theme_constant_override("v_separation", 0)
 		for kind: String in cat[1]:
-			var button := _button("")
-			button.custom_minimum_size = Vector2(82, 74)
+			var button := Button.new()
+			button.focus_mode = Control.FOCUS_NONE
+			for state: String in ["normal", "hover", "pressed"]:
+				button.add_theme_stylebox_override(state, UiKit.box("slot" if state == "normal" else "slot_on"))
+			button.custom_minimum_size = TILE
 			button.mouse_entered.connect(_point.bind(kind))
 			button.mouse_exited.connect(func() -> void:
 				if pointed == kind:
 					pointed = "")
 			button.pressed.connect(func() -> void: part_picked.emit(kind))
 			var stack := VBoxContainer.new()
-			stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+			stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+			stack.add_theme_constant_override("separation", -2)
 			stack.alignment = BoxContainer.ALIGNMENT_CENTER
 			stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			stack.add_child(_image(kind, 38))
 			var text := _label(PARTS[kind][0], 12)
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.add_theme_constant_override("line_spacing", -7)
 			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			stack.add_child(text)
 			button.add_child(stack)
 			row.add_child(button)
 		cats_box.add_child(row)
-	left.add_child(cats_box)
-	left.add_child(_label("Click a part to hold it. To move it on the hotbar,\npoint at it and press the slot's key.", 15, SOFT))
+	scroll.add_child(cats_box)
+	left.add_child(_label("Click a part to hold it. To move it on the hotbar, point at it and press the slot's key.", 14, SOFT))
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 8)
 	columns.add_child(right)
 	var detail := HBoxContainer.new()
-	detail.custom_minimum_size.y = 128
+	detail.custom_minimum_size.y = 190
 	detail.add_theme_constant_override("separation", 14)
-	_part_picture.custom_minimum_size = Vector2(110, 110)
+	_part_picture.custom_minimum_size = Vector2(120, 120)
 	_part_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_part_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	detail.add_child(_part_picture)
@@ -656,44 +704,59 @@ func _make_items() -> HBoxContainer:
 		words.add_child(label)
 	detail.add_child(words)
 	right.add_child(detail)
-	right.add_child(_label("You have", 20, GOLD))
+	right.add_child(UiKit.heading("You have"))
 	for item: Array in CARRIED:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.add_child(_image(item[0], 36))
 		var amount := _amount(item[0], 22)
-		amount.custom_minimum_size.x = 78
+		amount.custom_minimum_size.x = 66
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(amount)
 		var words_for := VBoxContainer.new()
-		words_for.add_theme_constant_override("separation", -2)
+		words_for.add_theme_constant_override("separation", -4)
 		words_for.add_child(_label(item[1], 16))
-		words_for.add_child(_label(item[2], 14, SOFT))
+		words_for.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var use := _label(item[2], 13, SOFT)
+		use.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		use.add_theme_constant_override("line_spacing", -5)
+		words_for.add_child(use)
 		row.add_child(words_for)
 		right.add_child(row)
-	right.add_child(_label("Your copies", 20, GOLD))
+	right.add_child(UiKit.heading("Your copies"))
 	right.add_child(_copies)
 	return columns
 
 
 func _make_controls() -> HBoxContainer:
 	var columns := HBoxContainer.new()
-	for pair: Array in [[0, 4], [1, 2, 3]]:
+	for group: Array in [[0], [1, 2], [3, 4]]:
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.size_flags_stretch_ratio = 1.0
+		column.add_theme_constant_override("separation", 1)
 		columns.add_child(column)
-		for i: int in pair:
-			column.add_child(_label(CONTROLS[i][0], 20, GOLD))
-			var grid := GridContainer.new()
-			grid.columns = 2
-			grid.add_theme_constant_override("h_separation", 18)
-			grid.add_theme_constant_override("v_separation", 2)
+		for i: int in group:
+			column.add_child(UiKit.heading(CONTROLS[i][0]))
 			for line: Array in CONTROLS[i][1]:
-				var key := _label(line[0], 16)
-				key.custom_minimum_size.x = 140
-				grid.add_child(key)
-				grid.add_child(_label(line[1], 16, SOFT))
-			column.add_child(grid)
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var cap := _label(line[0], 13)
+				cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				var key := UiKit.boxed(cap, "key")
+				key.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var holder := HBoxContainer.new()
+				holder.custom_minimum_size.x = 92
+				holder.add_child(key)
+				row.add_child(holder)
+				var does := _label(line[1], 14, TEXT)
+				does.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				does.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				does.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				does.add_theme_constant_override("line_spacing", -5)
+				row.add_child(does)
+				column.add_child(row)
 	return columns
 
 
@@ -701,6 +764,7 @@ func _turn_to(page: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == page
 		_page_buttons[i].add_theme_color_override("font_color", GOLD if i == page else SOFT)
+		_page_buttons[i].add_theme_stylebox_override("normal", UiKit.box("button_on" if i == page else "button"))
 
 
 func _point(kind: String) -> void:
@@ -727,11 +791,7 @@ func _describe(kind: String) -> void:
 # ------------------------------------------------------------ Pieces
 
 func _label(text: String, size: int, color := TEXT) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	return label
+	return UiKit.label(text, size, color)
 
 
 func _amount(id: String, size: int) -> Label:
@@ -741,49 +801,18 @@ func _amount(id: String, size: int) -> Label:
 
 
 func _image(id: String, size: int) -> TextureRect:
-	var image := TextureRect.new()
-	image.texture = _pictures[id]
-	image.custom_minimum_size = Vector2(size, size)
-	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return image
+	return UiKit.image(_pictures[id], Vector2(size, size))
 
 
-func _look(margin: int, border := BORDER) -> StyleBoxFlat:
-	var look := StyleBoxFlat.new()
-	look.bg_color = BACK
-	look.set_corner_radius_all(5)
-	look.set_border_width_all(2)
-	look.border_color = border
-	look.border_blend = false
-	look.draw_center = true
-	look.set_content_margin_all(margin)
-	return look
-
-
-func _boxed(inside: Control, margin: int, border := Color.TRANSPARENT) -> PanelContainer:
-	var box := PanelContainer.new()
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_stylebox_override("panel", _look(margin, border))
-	box.add_child(inside)
-	return box
-
-
-func _button(text: String, size := 16) -> Button:
-	var button := Button.new()
-	button.text = text
+func _button(text: String, size := 15, tall := 32.0) -> Button:
+	var button := UiKit.button(text, size, tall)
 	button.focus_mode = Control.FOCUS_NONE  # Or Tab and Space would work the buttons.
-	button.add_theme_font_size_override("font_size", size)
-	for state: String in ["normal", "hover", "pressed"]:
-		var look := _look(8, Color.TRANSPARENT if state == "normal" else GOLD)
-		look.bg_color = Color(0.2, 0.155, 0.11, 0.9)
-		button.add_theme_stylebox_override(state, look)
 	return button
 
 
 ## A picture of a model, taken once in its own small lit room.
-func _picture(mesh: Mesh, light := 1.0) -> Texture2D:
+## `lean` tips long things over, so they fill a square slot.
+func _picture(mesh: Mesh, light := 1.0, lean := 0.0) -> Texture2D:
 	var room := SubViewport.new()
 	room.size = Vector2i(192, 192)
 	room.own_world_3d = true
@@ -799,13 +828,18 @@ func _picture(mesh: Mesh, light := 1.0) -> Texture2D:
 	sun.light_color = Art.SUN_COLOR
 	sun.light_energy = Art.SUN_ENERGY * light
 	room.add_child(sun)
+	var behind := DirectionalLight3D.new()  # A cool edge that lifts dark iron off the dark tray.
+	behind.rotation_degrees = Vector3(-25, 165, 0)
+	behind.light_color = Color(0.72, 0.84, 1.0)
+	behind.light_energy = 1.1 * light
+	room.add_child(behind)
 	var camera := Camera3D.new()
 	camera.environment = Environment.new()
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	camera.environment.ambient_light_color = Color(0.9, 0.9, 1.0)
+	camera.environment.ambient_light_color = Color(1.0, 0.95, 0.88)
 	camera.environment.ambient_light_energy = 0.8 * light
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.basis = Basis.from_euler(Vector3(deg_to_rad(-28), deg_to_rad(32), 0))
+	camera.basis = Basis.from_euler(Vector3(deg_to_rad(-28), deg_to_rad(32), 0)) * Basis(Vector3.BACK, lean)
 	var bounds := mesh.get_aabb()
 	var reach := 0.0
 	for i in 8:
