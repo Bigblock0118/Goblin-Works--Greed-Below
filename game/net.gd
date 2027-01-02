@@ -2,7 +2,7 @@ extends Node
 ## Co-op: the host owns the world. Guests send commands and receive compact deltas back.
 
 signal refused(reason: String)
-signal peer_moved(id: int, at: Vector3, yaw: float)
+signal peer_moved(id: int, at: Vector3, yaw: float, stance: int)
 signal peer_left(id: int)
 signal peer_dressed(id: int, look: Dictionary)
 signal pinged(at: Vector3, label_text: String)
@@ -114,9 +114,9 @@ func request(command: Dictionary) -> String:
 	return ""
 
 
-func send_position(at: Vector3, yaw: float) -> void:
+func send_position(at: Vector3, yaw: float, stance := 0) -> void:
 	if connected():
-		_position.rpc(at, yaw)
+		_position.rpc(at, yaw, stance)
 
 
 func send_time(tod: float) -> void:
@@ -544,12 +544,12 @@ func _refuse(reason: String) -> void:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _position(at: Vector3, yaw: float) -> void:
+func _position(at: Vector3, yaw: float, stance: int) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender <= 0 or not at.is_finite() or not is_finite(yaw):
 		return
 	_peer_pos[sender] = at
-	peer_moved.emit(sender, at, yaw)
+	peer_moved.emit(sender, at, yaw, stance)
 
 
 @rpc("any_peer", "call_remote", "reliable")

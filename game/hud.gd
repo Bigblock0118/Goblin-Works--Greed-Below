@@ -95,7 +95,7 @@ const CONTROLS := [
 	["Copy", [["F", "Select"], ["N, U", "Group, ungroup"], ["K", "Copy"], ["J", "Paste"], ["Shift+H", "Next copy"], ["H", "Lock ghost hologram"]]],
 	["Hand tools (B)", [["1 to 6", "Select tool: Pickaxe, Shovel, Axe, Rake, Grader, Torch"], ["7 to 0", "Select weapon: Skillet, Boot, Kettle, Jar or Keg"], ["Left click", "Use active hand tool (hold to keep digging)"],
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
-	["World", [["WASD, Space", "Walk, jump"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
+	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove"], ["F4", "Restart the quarry test (free-build)"],
 		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
 ]

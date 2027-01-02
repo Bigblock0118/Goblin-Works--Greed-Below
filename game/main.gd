@@ -544,7 +544,7 @@ func run(command: Dictionary, actor := 1) -> String:
 func _physics_process(delta: float) -> void:
 	if not net.is_guest:
 		world.step(delta)  # Host is authoritative; guests receive compact state/motion deltas.
-	net.send_position(player.position, player.rotation.y)
+	net.send_position(player.position, player.rotation.y, player.stance())
 	var st := world.stock()
 	player.encumbered = bool(st.get("gated", false)) and (int(st.get("raw_ore", 0)) + int(st.get("iron", 0)) * 2 + int(int(st.get("stone", 0)) / 400)) >= 25
 	player.has_rag_chute = int(st.get("rag_chute_tier", 0)) >= 1 or not bool(st.get("gated", false))
@@ -637,12 +637,14 @@ func _physics_process(delta: float) -> void:
 	player.sprint_blocked = builder.build_mode
 
 
-func _on_peer_moved(id: int, at: Vector3, yaw: float) -> void:
+func _on_peer_moved(id: int, at: Vector3, yaw: float, stance := 0) -> void:
 	if not _avatars.has(id):
 		var avatar := Goblin.new()
 		add_child(avatar)
 		_avatars[id] = avatar
 		GoblinLook.dress(avatar, _looks.get(id, GoblinLook.plain()))
+	_avatars[id].crouched = stance & 1 != 0
+	_avatars[id].airborne = stance & 2 != 0
 	_avatars[id].go(at, yaw)
 
 
