@@ -73,6 +73,8 @@ var _nothing := UiKit.label("", 16, UiKit.SOFT)
 var _part_sheet := Sheet.new(330.0)
 var _hotbar: Array[Pocket] = []
 var _copies := HFlowContainer.new()
+var _copied: Dictionary = {}  # Name -> the parts of each copy.
+var _nearby := UiKit.button("Cost of this place", 16, 42)
 
 
 ## Something being dragged to the hotbar, with its picture under the mouse.
@@ -378,6 +380,9 @@ func _make_build() -> Control:
 		_search.release_focus()
 		_choose_group(at), 190)
 	left.add_child(_rail)
+	_nearby.focus_mode = Control.FOCUS_NONE
+	_nearby.pressed.connect(_tell_nearby)
+	left.add_child(_nearby)
 
 	_part_scroll = _scroll(PARTS_ACROSS * 114.0 + 14.0)
 	_part_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -395,7 +400,7 @@ func _make_build() -> Control:
 		grid.add_theme_constant_override("v_separation", 2)
 		box.add_child(grid)
 		for kind: String in category[1]:
-			var pocket := Pocket.new(hud.pictures()[kind], hud.PARTS[kind][0], Vector2(112, 112), 56.0)
+			var pocket := Pocket.new(hud.pictures()[kind], hud.PARTS[kind][0], Vector2(112, 122), 56.0)
 			pocket.mouse_entered.connect(tell_part.bind(kind))
 			pocket.mouse_exited.connect(_untell.bind(kind))
 			pocket.pressed.connect(func() -> void: hud.part_picked.emit(kind))
@@ -442,12 +447,13 @@ func _make_build() -> Control:
 
 
 func _fill_copies(copies: Dictionary) -> void:
+	_copied = copies
 	for child in _copies.get_children():
 		_copies.remove_child(child)
 		child.queue_free()
 	for copy: String in copies:
 		var kind := "bp:" + copy
-		var pocket := Pocket.new(hud.pictures().workbench, copy.capitalize(), Vector2(112, 112), 56.0)
+		var pocket := Pocket.new(hud.pictures().workbench, copy.capitalize(), Vector2(112, 122), 56.0)
 		pocket.tooltip_text = "%d parts" % copies[copy].size()
 		pocket.mouse_entered.connect(tell_part.bind(kind))
 		pocket.mouse_exited.connect(_untell.bind(kind))
@@ -480,6 +486,7 @@ func _choose_group(at: int) -> void:
 
 
 func _show_costs() -> void:
+	_nearby.visible = hud.free_build and hud.bill_nearby.is_valid()
 	for kind: String in _parts:
 		var needs: Array = hud.costs(kind)
 		_parts[kind].show_costs(needs.map(func(one: Array) -> Array: return [hud.pictures()[one[0]], one[2] if hud.free_build else one[1], one[2]]))
@@ -504,7 +511,8 @@ func tell_part(kind: String) -> void:
 	for other: String in _parts:
 		_parts[other].choose(other == hud.chosen())
 	if about.begins_with("bp:"):
-		_part_sheet.say(hud.pictures().workbench, about.trim_prefix("bp:").capitalize(), "A copy of something you built", "Click to take it in hand. M mirrors it, and it joins what is beside it.")
+		var copy := about.trim_prefix("bp:")
+		_tell_bill(copy.capitalize(), "A copy of something you built", "Click to take it in hand. M mirrors it.", GoblinFactory.bill_of(_copied[copy]) if _copied.has(copy) else {})
 		return
 	var key: String = hud._key_name(hud.SLOT_KEYS[hud.slots.find(about)]) if about in hud.slots else ""
 	var lines: Array[String] = [hud.PARTS[about][1]]
@@ -520,6 +528,29 @@ func tell_part(kind: String) -> void:
 	for one: Array in needs:
 		rows.append(Satchel.need(hud.pictures()[one[0]], Guide.SOURCES[one[0]][0], one[1], one[2], "To get more: %s." % Guide.SOURCES[one[0]][1], hud.free_build))
 	_part_sheet.say(hud.pictures()[about], hud.PARTS[about][0], under, "\n\n".join(lines), rows)
+
+
+## What everything standing around you would cost in a campaign, to plan one from a free build.
+func _tell_nearby() -> void:
+	var bill: Dictionary = hud.bill_nearby.call()
+	var parts := int(bill.get("parts", 0))
+	_tell_bill("Built around you", "%d part%s within %d m" % [parts, "" if parts == 1 else "s", Bill.NEAR],
+			"Nothing stands here yet. Build something, then look again." if parts == 0 else "", bill)
+
+
+func _tell_bill(title: String, under: String, words: String, bill: Dictionary) -> void:
+	var rows: Array = []
+	var lines: Array[String] = []
+	if words != "":
+		lines.append(words)
+	if int(bill.get("parts", 0)) > 0:
+		if hud.free_build:
+			rows.append(UiKit.label("Free here. In a campaign it costs:", 15, UiKit.SOFT))
+		for id: String in Guide.COSTS:
+			if int(bill.get(id, 0)) > 0:
+				rows.append(Satchel.need(hud.pictures()[id], Guide.SOURCES[id][0], int(_stock.get(id, 0)), int(bill[id]), "To get more: %s." % Guide.SOURCES[id][1], hud.free_build))
+		lines.append_array(Array(Bill.text(bill, GoblinFactory.catalog().craft_recipes).split("\n")).slice(2))
+	_part_sheet.say(hud.pictures().workbench, title, under, "\n".join(lines), rows)
 
 
 func _untell(kind: String) -> void:

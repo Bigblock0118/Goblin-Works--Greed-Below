@@ -108,7 +108,7 @@ const CONTROLS := [
 		["Wheel", "Switch tool"], ["C", "Pocket Crafting menu"], ["G", "Toss scouting torch"], [",  .", "Tool size"]]],
 	["World", [["WASD, Space", "Walk, jump"], ["Ctrl (hold)", "Crouch, and fit under low things"], ["E", "Collect, use, unlock"], ["Backspace", "Safe reset jammed machine"],
 		["F1, F2, F3", "Travel to yard, quarry, grove (free-build)"], ["F4", "Restart the quarry test (free-build)"],
-		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["Esc", "Pause menu and settings"]]],
+		["F5, F9", "Save, load"], ["F6", "Build a finished example here. Again: a gearbox in the yard, a mine railway in the quarry"], ["F7", "Change your goblin"], ["F10", "Show or hide what a build would cost in a campaign (free-build)"], ["Esc", "Pause menu and settings"]]],
 ]
 
 const TEXT := UiKit.TEXT
@@ -120,6 +120,7 @@ const BAD := UiKit.BAD
 var slots: Array = ["beam", "deck", "hinge", "ram", "winch", "wheel", "pulley", "clutch", "sheave", "miner"]
 var pointed := ""  # The part under the mouse in the inventory.
 var is_unlocked: Callable
+var bill_nearby: Callable  # What everything standing around the player would cost in a campaign.
 var cost_of_part: Callable  # Kind -> what it would use up in a campaign: [material, how many you have, how many it takes] for each.
 var look_of_player: Callable  # What the player's goblin looks like.
 var free_build := true  # Nothing is charged for. Costs are only there to plan with.
@@ -166,6 +167,9 @@ var _sheet_needle := Needle.new()
 var _sheet_far := _label("", 13, SOFT)
 var _sheet_jobs := VBoxContainer.new()  # The job just done, the one in hand and the one after it.
 var _dialogue_box: PanelContainer
+var _bill_box: PanelContainer
+var _bill_title := UiKit.heading("", 17, GOLD)
+var _bill_text := _label("", 14, TEXT)
 var _pin_box: PanelContainer
 var _pin_title := UiKit.heading("", 17, GOLD)
 var _pin_text := _label("", 14, TEXT)
@@ -456,6 +460,16 @@ func show_pin(title_text: String, text: String) -> void:
 	_pin_box.position.y = _under_stock() + 4.0
 
 
+## Free-Build's sheet of what a build would cost in a campaign, or nothing.
+func show_bill(title_text: String, text: String) -> void:
+	_bill_title.text = title_text
+	_bill_text.text = text
+	_bill_box.visible = text != "" and not is_open()
+	if _bill_box.visible:
+		_bill_box.reset_size()
+		_bill_box.position.y = _pin_box.position.y + _pin_box.size.y + 6.0 if _pin_box.visible else _under_stock() + 4.0
+
+
 ## Where this job stands among the others of its part: {text, done, now} for each.
 func _show_jobs(steps: Array) -> void:
 	var at := 0
@@ -660,6 +674,16 @@ func _make_centre() -> void:
 	_pin_box.position = Vector2(8, 66)
 	_pin_box.hide()
 	_centre.add_child(_pin_box)
+	var bill_lines := VBoxContainer.new()
+	bill_lines.add_theme_constant_override("separation", -3)
+	_bill_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bill_text.custom_minimum_size.x = 250
+	bill_lines.add_child(_bill_title)
+	bill_lines.add_child(_bill_text)
+	_bill_box = UiKit.boxed(bill_lines)
+	_bill_box.position = Vector2(8, 66)
+	_bill_box.hide()
+	_centre.add_child(_bill_box)
 	var dcol := VBoxContainer.new()
 	dcol.add_theme_constant_override("separation", -1)
 	_dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

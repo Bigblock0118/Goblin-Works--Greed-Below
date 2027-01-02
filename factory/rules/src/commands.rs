@@ -197,7 +197,6 @@ const MOVED: &str =
 const AIM: &str = "Aim at a part first.";
 /// How near a hinge must be to where it was built to lock there exactly, in radians.
 const LOCK_SNAP: f64 = 0.15;
-const NO_TIMBER: &str = "Not enough timber.";
 
 impl World {
     /// Applies one player command as the local/host actor (`1`).
@@ -618,11 +617,7 @@ impl World {
         let place = &self.settle(place)?;
         let part = self.as_strong(place);
         self.may_build(place.kind, part.origin())?;
-        if self.save.stock.gated {
-            self.need_part_cost(part.campaign_cost())?;
-        } else {
-            ensure(part.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(part.campaign_cost())?;
         self.need_space(&part, &[], "Blocked")?;
         self.can_strengthen(part.tier)?;
         self.holds_up(&[Change { id: self.save.stock.next, before: None, after: Some(part) }])
@@ -748,12 +743,7 @@ impl World {
         } else {
             return refuse("Nothing to adjust on that.");
         }
-        if self.save.stock.gated {
-            let extra = after.campaign_cost().sub(before.campaign_cost());
-            self.need_part_cost(extra)?;
-        } else {
-            ensure(after.cost() - before.cost() <= self.timber_left(), NO_TIMBER)?;
-        }
+        self.need_part_cost(after.campaign_cost().sub(before.campaign_cost()))?;
         if after.size() != before.size() {
             self.need_space(&after, &[id], "Blocked")?;
         }
@@ -1301,7 +1291,6 @@ impl World {
     fn row_of(&self, places: &[Place]) -> (Vec<Change>, Outcome) {
         let mut changes: Vec<Change> = Vec::new();
         let mut cost = PartCost::default();
-        let mut timber = 0;
         // The first part stands on what it was pointed at, and the whole row belongs with that.
         let on = places.first().map_or(0, |place| place.on);
         let support = self.part(on);
@@ -1317,7 +1306,6 @@ impl World {
                 }
             }
             cost = cost.add(part.campaign_cost());
-            timber += part.cost();
             let (pose, half) = (part.base(), part.size() * 0.5);
             let clear = !changes.iter().filter_map(|change| change.after.as_ref()).any(|other| {
                 crate::maths::overlap(&pose, half, &other.base(), other.size() * 0.5)
@@ -1326,11 +1314,7 @@ impl World {
                 self.may_build(part.kind, part.origin())?;
                 self.need_space(&part, &[], "Blocked")?;
                 ensure(clear, "Parts in a row can't overlap.")?;
-                if self.save.stock.gated {
-                    self.need_part_cost(cost)
-                } else {
-                    ensure(timber <= self.timber_left(), NO_TIMBER)
-                }
+                self.need_part_cost(cost)
             })();
             if let Err(why) = fits {
                 return (changes, Err(why));

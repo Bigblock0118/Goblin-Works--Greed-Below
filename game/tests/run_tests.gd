@@ -33,6 +33,7 @@ const CreatorSaves := preload("res://tests/creator_saves.gd")
 const GoblinSaves := preload("res://goblin_saves.gd")
 const UiLook := preload("res://tests/ui_look.gd")
 const Guidance := preload("res://tests/guidance.gd")
+const FreeBuild := preload("res://tests/free_build.gd")
 const SaveSafety := preload("res://tests/save_safety.gd")
 const PATH := "user://test_save.json"
 const LOOK_PATH := "user://test_goblin.json"  # Never the player's own goblin.
@@ -150,6 +151,7 @@ func checks() -> void:
 	await CreatorSaves.run_all(self)
 	await UiLook.run_all(self)
 	Guidance.run_all(self)
+	await FreeBuild.run(self)
 	Guidance.menu(self)
 
 
@@ -274,7 +276,7 @@ func goblin_looks() -> void:
 func m1_building() -> void:
 	print("-- M1 building")
 	var w := new_world()
-	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and w.timber_left() == World.TIMBER - 2, "place a deck and pay for it")
+	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) == "" and w.timber_left() == World.TIMBER, "place a deck, free in Free-Build")
 	var deck := w.last_id
 	check(w.execute({"c": "place", "k": "deck", "p": Vector3(0, 0.075, -3)}) != "", "overlapping parts are refused")
 	w.execute({"c": "place", "k": "beam", "p": Vector3(0, 1.65, -3), "up": true, "yaw": 45, "on": deck})
@@ -721,6 +723,15 @@ func bag(yard: Node3D) -> void:
 	hud._inventory._search.text = "governor"
 	hud._inventory._choose_group(0)
 	check(hud._inventory._parts.governor.visible and not hud._inventory._parts.beam.visible, "search finds a part in any group")
+	var w := new_world()
+	w.execute({"c": "place", "k": "crusher", "p": Vector3(0, 0.6, -3)})
+	w.execute({"c": "place", "k": "wheel", "p": Vector3(0, 1.5, -12)})
+	var nearby: Callable = hud.bill_nearby
+	hud.bill_nearby = func() -> Dictionary: return w.bill_near(Vector3.ZERO, Bill.NEAR)
+	hud._inventory._nearby.pressed.emit()
+	var sheet: Satchel.Sheet = hud._inventory._part_sheet
+	check(hud._inventory._nearby.visible and sheet.under.text == "2 parts within 40 m" and sheet.rows.get_child_count() == 5 and sheet.text.text.contains("Kits to unlock once"), "a free build's Build page adds up what stands nearby")
+	hud.bill_nearby = nearby
 	var kept: Array = hud.slots.duplicate()
 	hud.assign("governor", 2)
 	check(hud.slots[2] == "governor" and hud._inventory._hotbar[2].caption.text == "Governor", "a part dropped on the hotbar shows there at once")

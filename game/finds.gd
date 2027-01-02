@@ -33,6 +33,9 @@ func _ready() -> void:
 			var hold: Array = HOLDS[place.kind][i]
 			_crate(_free_spot(place, i), hold[0], range(number, number + hold[1]))
 			number += hold[1]
+	for find in Crossing.FINDS:
+		_crate(Crossing.stand(find[2], world.land_top) * (find[3] as Vector3), find[0], range(number, number + find[1]))
+		number += find[1]
 	_refresh()
 
 
