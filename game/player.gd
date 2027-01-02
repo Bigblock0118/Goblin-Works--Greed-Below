@@ -4,11 +4,23 @@ extends CharacterBody3D
 const SPEED := 4.0
 const JUMP_SPEED := 4.5
 const MOUSE_SENSITIVITY := 0.0025
+const GROUND_ACCEL := 18.0
+const GROUND_DECEL := 22.0
+const AIR_ACCEL := 5.5
 
 var camera: Camera3D
 var frozen := false  # Ignores the keyboard, for example while a screen is open.
 var sensitivity_scale := 1.0
+var look_delta := Vector2.ZERO
+var land_dip := 0.0
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+
+var _walk_bob := 0.0
+var _was_on_floor := true
+var _last_vy := 0.0
+var _kick_pitch := 0.0
+var _kick_shake := 0.0
+var _base_pitch := 0.0
 
 
 func _ready() -> void:
@@ -27,11 +39,20 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func add_kick(pitch_deg: float, shake := 0.0) -> void:
+	_kick_pitch += deg_to_rad(pitch_deg)
+	_kick_shake = maxf(_kick_shake, shake)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look_delta = (look_delta + motion.relative).limit_length(80.0)
 		rotate_y(-motion.relative.x * MOUSE_SENSITIVITY * sensitivity_scale)
-		camera.rotation.x = clampf(camera.rotation.x - motion.relative.y * MOUSE_SENSITIVITY * sensitivity_scale, -1.5, 1.5)
+		if absf(camera.rotation.x - (_base_pitch + _kick_pitch)) > 0.01:
+			_base_pitch = camera.rotation.x - _kick_pitch
+		_base_pitch = clampf(_base_pitch - motion.relative.y * MOUSE_SENSITIVITY * sensitivity_scale, -1.5, 1.5)
+		camera.rotation.x = clampf(_base_pitch + _kick_pitch, -1.5, 1.5)
 	elif event is InputEventMouseButton and event.is_pressed():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event.is_action_pressed("ui_cancel"):
@@ -44,11 +65,47 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
-	var accel := (38.0 if direction.length_squared() > 0.01 else 30.0) * delta
+	var accel := ((GROUND_ACCEL if direction.length_squared() > 0.01 else GROUND_DECEL) if is_on_floor() else AIR_ACCEL) * delta
 	velocity.x = move_toward(velocity.x, direction.x * SPEED, accel)
 	velocity.z = move_toward(velocity.z, direction.z * SPEED, accel)
+
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen:
 		velocity.y = JUMP_SPEED
+
 	move_and_slide()
+
+	if is_on_floor() and not _was_on_floor and _last_vy < -2.0:
+		land_dip = clampf(_last_vy * 0.025, -0.18, 0.0)
+		add_kick(-1.5, 0.015)
+	_was_on_floor = is_on_floor()
+	_last_vy = velocity.y
+
+	land_dip = lerpf(land_dip, 0.0, 1.0 - exp(-12.0 * delta))
+	look_delta = look_delta.lerp(Vector2.ZERO, 1.0 - exp(-14.0 * delta))
+
+	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	var bob_y := 0.0
+	if is_on_floor() and flat_speed > 0.4 and not frozen:
+		_walk_bob += delta * (flat_speed * 2.4)
+		bob_y = sin(_walk_bob * 2.0) * 0.032
+		camera.rotation.z = lerpf(camera.rotation.z, cos(_walk_bob) * 0.008, 1.0 - exp(-12.0 * delta))
+	else:
+		camera.rotation.z = lerpf(camera.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
+
+	var target_y := 1.15 + bob_y + land_dip
+	camera.position.y = lerpf(camera.position.y, target_y, 1.0 - exp(-16.0 * delta))
+	if _kick_shake > 0.0:
+		camera.position.x = randf_range(-_kick_shake, _kick_shake)
+		_kick_shake = maxf(0.0, _kick_shake - delta * 0.12)
+	else:
+		camera.position.x = lerpf(camera.position.x, 0.0, 1.0 - exp(-20.0 * delta))
+
+	if absf(_kick_pitch) > 0.0001:
+		if absf(camera.rotation.x - (_base_pitch + _kick_pitch)) > 0.01:
+			_base_pitch = camera.rotation.x - _kick_pitch
+		_kick_pitch = lerpf(_kick_pitch, 0.0, 1.0 - exp(-16.0 * delta))
+		camera.rotation.x = clampf(_base_pitch + _kick_pitch, -1.5, 1.5)
+	else:
+		_kick_pitch = 0.0

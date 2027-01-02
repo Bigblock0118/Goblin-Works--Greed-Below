@@ -10,7 +10,14 @@ const GRID := 0.25
 const FINE_GRID := 0.05
 const TURN := 15
 const FINE_TURN := 5
-const DIG_EVERY := 0.25  # Seconds between scoops while digging.
+const DIG_EVERY := 0.52  # Seconds between strikes while digging.
+const TOOL_FEEL := {
+	"dig": {"speed": 2.1, "lag": 1.35, "kick": -2.4, "shake": 0.022},
+	"fill": {"speed": 2.5, "lag": 1.15, "kick": -1.4, "shake": 0.012},
+	"level": {"speed": 2.8, "lag": 1.0, "kick": -1.0, "shake": 0.008},
+	"ramp": {"speed": 2.3, "lag": 1.25, "kick": -1.8, "shake": 0.016},
+	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
+}
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
@@ -72,6 +79,10 @@ var _hand_kind := ""
 var _swing := 0.0
 var _bob := 0.0
 var _quarry_time := 0.0
+var _debris_root := Node3D.new()
+var _debris: Array[Dictionary] = []
+var _rock_mat: Material
+var _dirt_mat: Material
 
 
 func _ready() -> void:
@@ -80,6 +91,9 @@ func _ready() -> void:
 		pair[0].shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		pair[0].albedo_color = pair[1]
 	add_child(_ghosts)
+	add_child(_debris_root)
+	_rock_mat = Art.material("quarry_rock")
+	_dirt_mat = Art.material("earth")
 	add_child(hud)
 	_build_arms()
 	if player != null and player.camera != null and _arms.get_parent() == null:
@@ -192,6 +206,8 @@ func try_place() -> void:
 	message = send.call(candidate)
 	if message == "":
 		_swing = 1.0
+		if player.has_method("add_kick"):
+			player.add_kick(-1.1, 0.008)
 		if tutorial_step == 5:
 			tutorial_step = -1
 			message = "IT DIDN'T FALL OVER! Head to The Quarry (F2) for 20 Iron Ingots!"
@@ -353,6 +369,10 @@ func _dig() -> void:
 	if _on_land():
 		_next_dig = DIG_EVERY
 		_swing = 1.0
+		var feel: Dictionary = TOOL_FEEL.dig
+		if player.has_method("add_kick"):
+			player.add_kick(feel.kick, feel.shake)
+		_spawn_debris(hit_point, hit_normal, 8, true)
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
 		if tutorial_step == 1 and player.position.z < 9.5:
 			tutorial_step = 2
@@ -366,12 +386,20 @@ func _use_tool() -> void:
 		"fill":
 			if _on_land():
 				_swing = 1.0
+				var feel: Dictionary = TOOL_FEEL.fill
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick, feel.shake)
+				_spawn_debris(hit_point, hit_normal, 6, false)
 				_do({"c": "fill", "p": hit_point, "size": dig_size})
 				if tutorial_step == 3:
 					tutorial_step = 4
 		"level":
 			if _on_land():
 				_swing = 1.0
+				var feel: Dictionary = TOOL_FEEL.level
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick, feel.shake)
+				_spawn_debris(hit_point, hit_normal, 6, false)
 				_do({"c": "level", "p": Vector3(hit_point.x, _floor_height(), hit_point.z), "size": dig_size}, "Leveled.")
 				if tutorial_step == 3:
 					tutorial_step = 4
@@ -380,12 +408,58 @@ func _use_tool() -> void:
 				pass
 			elif ramp_from == Vector3.INF:
 				_swing = 0.7
+				var feel: Dictionary = TOOL_FEEL.ramp
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick * 0.6, feel.shake * 0.6)
 				ramp_from = hit_point
 				message = "Ramp starts here. Click its other end (right click cancels)."
 			else:
 				_swing = 1.0
+				var feel: Dictionary = TOOL_FEEL.ramp
+				if player.has_method("add_kick"):
+					player.add_kick(feel.kick, feel.shake)
+				_spawn_debris(hit_point, hit_normal, 6, false)
 				_do({"c": "grade", "from": ramp_from, "to": hit_point, "size": dig_size * 1.5}, "Ramp made.")
 				ramp_from = Vector3.INF
+
+
+func _spawn_debris(at: Vector3, normal: Vector3, count: int, is_rock: bool) -> void:
+	var mat := _rock_mat if is_rock else _dirt_mat
+	for i in count:
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		var s := randf_range(0.05, 0.11)
+		box.size = Vector3(s, s * randf_range(0.6, 1.3), s * randf_range(0.7, 1.2))
+		mesh.mesh = box
+		mesh.material_override = mat
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.position = at + normal * 0.08
+		_debris_root.add_child(mesh)
+		var out := (normal + Vector3(randf_range(-0.9, 0.9), randf_range(0.4, 1.3), randf_range(-0.9, 0.9))).normalized()
+		var vel := out * randf_range(1.5, 3.8)
+		var spin := Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		_debris.append({"node": mesh, "vel": vel, "spin": spin, "life": 0.55})
+
+
+func _update_debris(delta: float) -> void:
+	var i := _debris.size() - 1
+	while i >= 0:
+		var d: Dictionary = _debris[i]
+		var life: float = d.life - delta
+		var node: MeshInstance3D = d.node
+		if life <= 0.0 or not is_instance_valid(node):
+			if is_instance_valid(node):
+				node.queue_free()
+			_debris.remove_at(i)
+		else:
+			var vel: Vector3 = d.vel + Vector3.DOWN * (12.0 * delta)
+			node.position += vel * delta
+			node.rotation += d.spin * delta
+			var fade := clampf(life / 0.25, 0.01, 1.0)
+			node.scale = Vector3.ONE * fade
+			d.vel = vel
+			d.life = life
+		i -= 1
 
 
 func _draw_preview() -> void:
@@ -607,10 +681,12 @@ func _physics_process(delta: float) -> void:
 				"Left click: use tool   •   Wheel: switch tool" + ("   •   B: Build Mode" if build_unlocked else ""))
 	hud.show_prompts(aim_text(), hint_text(), message_text())
 	_update_hand_tool(delta)
+	_update_debris(delta)
 
 
 func _update_hand_tool(delta: float) -> void:
 	var wanted := "build" if build_mode else tool
+	var feel: Dictionary = TOOL_FEEL.get(wanted, TOOL_FEEL.build)
 	if wanted == "":
 		_hand_tool.visible = false
 	else:
@@ -619,17 +695,51 @@ func _update_hand_tool(delta: float) -> void:
 			_hand_kind = wanted
 			_hand_tool.mesh = Models.tool(wanted)
 	_arms.visible = not hud.is_open() and not player.frozen
-	_swing = maxf(0.0, _swing - delta * 4.5)
+	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
 	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
-	var swing_arc := sin(_swing * PI)
-	var target_pos := Vector3(0.32, -0.26 + sin(_bob) * 0.012 - swing_arc * 0.05, -0.34 - swing_arc * 0.1)
-	var target_rot := Vector3(-15.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 10.0)
-	_right_arm.position = _right_arm.position.lerp(target_pos, 1.0 - exp(-24.0 * delta))
-	_right_arm.rotation_degrees = _right_arm.rotation_degrees.lerp(target_rot, 1.0 - exp(-24.0 * delta))
-	var left_pos := Vector3(-0.32, -0.30 - sin(_bob) * 0.010 + swing_arc * 0.015, -0.36)
-	_left_arm.position = _left_arm.position.lerp(left_pos, 1.0 - exp(-20.0 * delta))
-	_left_arm.rotation_degrees = Vector3(-10.0 + swing_arc * 12.0, 18.0, -12.0)
+
+	# 2-phase heavy swing: windup -> sharp strike -> damped recovery.
+	var sw_y := 0.0
+	var sw_z := 0.0
+	var sw_pitch := 0.0
+	if _swing > 0.0:
+		var p := 1.0 - _swing
+		if p < 0.25:
+			var t := p / 0.25
+			var ease_up := t * t
+			sw_y = lerpf(0.0, 0.06, ease_up)
+			sw_z = lerpf(0.0, 0.05, ease_up)
+			sw_pitch = lerpf(0.0, 28.0, ease_up)
+		elif p < 0.50:
+			var t := (p - 0.25) / 0.25
+			var snap_dn := t * t * (3.0 - 2.0 * t)
+			sw_y = lerpf(0.06, -0.09, snap_dn)
+			sw_z = lerpf(0.05, -0.15, snap_dn)
+			sw_pitch = lerpf(28.0, -68.0, snap_dn)
+		else:
+			var t := (p - 0.50) / 0.50
+			var rec := 1.0 - pow(1.0 - t, 3.0)
+			sw_y = lerpf(-0.09, 0.0, rec)
+			sw_z = lerpf(-0.15, 0.0, rec)
+			sw_pitch = lerpf(-68.0, 0.0, rec)
+
+	var look: Vector2 = player.look_delta if "look_delta" in player else Vector2.ZERO
+	var lag := float(feel.lag)
+	var lag_x := clampf(-look.x * 0.0014 * lag, -0.05, 0.05)
+	var lag_y := clampf(look.y * 0.0012 * lag, -0.05, 0.05)
+	var lag_yaw := clampf(-look.x * 0.16 * lag, -6.0, 6.0)
+	var lag_pitch := clampf(-look.y * 0.14 * lag, -6.0, 6.0)
+	var dip: float = (player.land_dip * 0.45) if "land_dip" in player else 0.0
+
+	var target_pos := Vector3(0.32 + lag_x, -0.26 + sin(_bob) * 0.012 + sw_y + lag_y + dip, -0.34 + sw_z)
+	var target_rot := Vector3(-15.0 + sw_pitch + lag_pitch, -14.0 + lag_yaw, 8.0 + absf(sw_pitch) * 0.12)
+	_right_arm.position = _right_arm.position.lerp(target_pos, 1.0 - exp(-22.0 * delta))
+	_right_arm.rotation_degrees = _right_arm.rotation_degrees.lerp(target_rot, 1.0 - exp(-22.0 * delta))
+	var left_pos := Vector3(-0.32 + lag_x * 0.85, -0.30 - sin(_bob) * 0.010 + lag_y * 0.85 + dip + sw_y * -0.25, -0.36)
+	var left_rot := Vector3(-10.0 - sw_pitch * 0.18 + lag_pitch * 0.8, 18.0 + lag_yaw * 0.8, -12.0)
+	_left_arm.position = _left_arm.position.lerp(left_pos, 1.0 - exp(-18.0 * delta))
+	_left_arm.rotation_degrees = _left_arm.rotation_degrees.lerp(left_rot, 1.0 - exp(-18.0 * delta))
 
 
 func set_look(look: Dictionary) -> void:
