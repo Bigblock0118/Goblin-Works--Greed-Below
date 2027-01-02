@@ -83,6 +83,7 @@ static func _jam(suite: SceneTree) -> void:
 	# The sound clock runs in real time and the test doesn't, so the player's own shout would never end.
 	await suite.frames(5)
 	game.voices._bark_player.stop()
+	game.voices._quiet_from = 0
 	suite.check(await _until(suite, 25.0, func() -> bool: return clank.errand_there()), "Clank walks over to a jam")
 	var far: float = clank.feet().distance_to(w.pose(crusher).origin)
 	suite.check(far < 2.6, "and stands beside it (%.1f m)" % far)

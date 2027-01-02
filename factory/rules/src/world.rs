@@ -467,10 +467,7 @@ impl World {
             let built: i64 = self.save.machines.iter().map(|m| m.part.campaign_cost().timber).sum();
             self.save.stock.wood - self.save.stock.timber_spent - built
         } else {
-            TIMBER
-                + self.save.stock.wood
-                - self.save.stock.timber_spent
-                - self.save.machines.iter().map(|m| m.part.cost()).sum::<i64>()
+            TIMBER + self.save.stock.wood - self.save.stock.timber_spent
         }
     }
 
@@ -520,14 +517,10 @@ impl World {
         }
     }
 
-    /// Checks whether the player can afford `extra` parts under current mode rules.
+    /// Checks whether the player can afford `extra` parts. In Free-Build, parts use nothing up.
     pub fn need_part_cost(&self, extra: PartCost) -> Result<(), String> {
         if !self.save.stock.gated {
-            return if extra.timber <= self.timber_left() {
-                Ok(())
-            } else {
-                Err("Not enough timber.".into())
-            };
+            return Ok(());
         }
         let mut missing: Vec<String> = Vec::new();
         if extra.timber > self.timber_left() {
