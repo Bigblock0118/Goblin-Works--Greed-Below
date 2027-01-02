@@ -582,6 +582,7 @@ fn read_seam(value: Variant) -> Option<Seam> {
         from: from_vector(get(&dict, "from")?),
         to: from_vector(get(&dict, "to")?),
         pace: number(&dict.get("pace")?)?,
+        cargo: dict.get("cargo").and_then(|cargo| whole(&cargo)).unwrap_or(0),
     })
 }
 
@@ -681,6 +682,7 @@ pub fn read_command(c: &VarDictionary) -> Option<Command> {
         },
         "mine_vein" => Command::MineVeinAt { at: from_vector(get(c, "p")?) },
         "start_campaign" => Command::StartCampaign,
+        "skip_tutorial" => Command::SkipTutorial,
         "gather" => Command::Gather {
             scrap: get_whole(c, "scrap")?,
             kind: get_whole(c, "kind")?,

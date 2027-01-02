@@ -37,6 +37,7 @@ uniform vec4 ore_zone = vec4(0.0);
 // Seams that never run out: the same for each, then its lowest and highest y.
 uniform vec4 seam_zones[16];
 uniform vec2 seam_depths[16];
+uniform vec3 seam_tints[16];  // What the ore's color is multiplied by, for each kind of ore.
 uniform int seam_count = 0;
 
 // Squares where the land is drawn in full, so this is left out: middle x and z, then half sizes.
@@ -66,6 +67,10 @@ uniform vec4 worked_zone = vec4(0.0);
 uniform vec4 worked_fall = vec4(0.0);
 // How deep the cracks look up close, in metres. Zero where the graphics setting saves it.
 uniform float crack_deep = 0.28;
+// The color each part of the valley gives its ground, and how strongly, with the sheet's corner
+// and size in metres. See biomes.gd.
+uniform sampler2D biomes : filter_linear, repeat_disable;
+uniform vec4 biome_sheet = vec4(0.0, 0.0, 1.0, 1.0);
 
 varying vec3 spot;
 varying vec3 facing;
@@ -259,6 +264,7 @@ void fragment() {
 		k.a = soil - k.r;
 	}
 	float ore = 0.0;
+	vec3 tint = ore_tint;
 	if (ore_zone.z > 0.0 || seam_count > 0) {
 		float ragged = (blotch - 0.85) * 8.0 + (texture(patches, spot.xz / 13.0).g - 0.85) * 10.0;
 		ore = inside(ore_zone, ragged) * smoothstep(0.7, 0.2, spot.y) * (1.0 - k.g);
@@ -267,7 +273,11 @@ void fragment() {
 		for (int i = 0; i < seam_count; i++) {
 			vec2 y = seam_depths[i];
 			float deep = smoothstep(y.x - 0.5, y.x + 0.5, spot.y) * smoothstep(y.y + 0.5, y.y - 1.0, spot.y);
-			ore = max(ore, inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y)));
+			float here = inside(seam_zones[i], ragged) * deep * mix(streaks * (1.0 - k.g), 1.0, smoothstep(1.0, 4.0, y.y - spot.y));
+			if (here > ore) {
+				ore = here;
+				tint = ore_tint * seam_tints[i];
+			}
 		}
 		k *= 1.0 - ore;
 		// Rusty ground shows through trodden grit rather than lying like a carpet.
@@ -328,7 +338,7 @@ void fragment() {
 	layer(spot, grass_albedo, grass_tint, grass_normal, grass_orm, metres.r, k.r, sides, albedo, bump, orm);
 	layer(spot, gravel_albedo, gravel_tint, gravel_normal, gravel_orm, metres.b, k.b, sides, albedo, bump, orm);
 	layer(spot, earth_albedo, earth_tint, earth_normal, earth_orm, metres.a, k.a, sides, albedo, bump, orm);
-	layer(spot, ore_albedo, ore_tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
+	layer(spot, ore_albedo, tint, ore_normal, ore_orm, metres.b, ore, sides, albedo, bump, orm);
 	// Grey, weathered limestone: the scan's own brown is for its cracks.
 	float cliff = k.g * (1.0 - level);
 	float crack = 0.0;
@@ -392,6 +402,14 @@ void fragment() {
 	}
 	// Hill turf: duller and greener than the scan, browner where it is thin.
 	albedo = mix(albedo, albedo * mix(vec3(0.60, 0.56, 0.42), vec3(0.50, 0.60, 0.42), smoothstep(0.76, 0.94, wide)), k.r);
+	vec4 land = texture(biomes, (spot.xz - biome_sheet.xy) / biome_sheet.zw);
+	if (land.a > 0.01) {
+		// Its color, with the light and dark of the ground kept. Cliffs and mud take less of it.
+		float pale = clamp(dot(albedo, vec3(0.30, 0.55, 0.15)) / 0.055, 0.0, 2.2);
+		float much = land.a * mix(1.0, 0.42, k.g * (1.0 - level)) * (1.0 - mud * 0.45) * mix(0.72, 1.0, smoothstep(0.76, 0.92, wide)) * (1.0 - ore);
+		albedo = mix(albedo, land.rgb * mix(0.55, 1.25, pale / 2.2), much);
+		woods *= 1.0 - land.a * 0.75;
+	}
 	albedo = mix(albedo, vec3(0.030, 0.042, 0.024), woods * 0.85);
 	// Mud is dark and damp, darkest in the ruts.
 	float damp = mud * wet;

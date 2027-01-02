@@ -803,3 +803,14 @@ fn phase5_seamless_valley_subtractive_caves_bedrock_and_motherlode() {
     assert_eq!(w.save().stock.motherlode_tier, 1);
     assert_eq!(w.iron_total(), ORE);
 }
+
+#[test]
+fn the_tutorial_is_only_skipped_at_the_start_of_a_campaign() {
+    let mut world = quarry();
+    assert!(world.execute(Command::SkipTutorial).is_err());
+    world.execute(Command::StartCampaign).unwrap();
+    assert!(!world.kind_unlocked(Kind::Wheel));
+    world.execute(Command::SkipTutorial).unwrap();
+    assert!(world.kind_unlocked(Kind::Wheel));
+    assert!(world.execute(Command::SkipTutorial).is_err());
+}

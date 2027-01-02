@@ -27,6 +27,7 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 		spots.append(PackedFloat32Array())
 	var middle := (Vector3(chunk) + Vector3.ONE * 0.5) * Ground.SIDE
 	var kept := _kept_clear(middle)
+	var growth: float = Biomes.GROWTH[Biomes.quick(middle.x, middle.z, chunk.x * 977 + chunk.z)]
 	# Where the land is too steep to stand on, by square metre, so that fallen rock can gather beside it.
 	var steep: Dictionary = {}
 	for i in points.size():
@@ -46,6 +47,8 @@ static func strew(body: Node3D, arrays: Array, chunk: Vector3i) -> void:
 				var big := 0.18 + pow(_hash(at * 2.9), 4.0) * 1.0
 				_put(spots[[Kind.ROCK, Kind.FLAT_ROCK, Kind.BLOCK][int(fell * 1000.0) % 3]], at - middle, fell, big, big * (0.7 + _hash(at * 4.1) * 0.5))
 		if luck > 0.62 and luck < 0.77 or _bare(at, kept):
+			continue
+		if growth < 1.0 and (luck < 0.77 or luck > 0.845) and _hash(at * 11.0) > growth:
 			continue
 		var stand := Land.noise_at(at * 1.7)
 		var grassy := soils[i].r

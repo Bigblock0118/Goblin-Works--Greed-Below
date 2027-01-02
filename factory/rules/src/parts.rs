@@ -474,7 +474,21 @@ impl Kind {
     /// Which machines this one may pass material to.
     pub fn feeds(self) -> &'static [Kind] {
         match self {
-            Miner => &[Crusher, CamHammer, CrushingRollers, Bin, Hopper, Chute, SlatBelt, FlapGate],
+            Miner => &[
+                Crusher,
+                CamHammer,
+                CrushingRollers,
+                Bin,
+                Hopper,
+                Chute,
+                SlatBelt,
+                FlapGate,
+                // What needs no crushing. See `World::miner_feeds`.
+                Smelter,
+                BlastFurnace,
+                SteamEngine,
+                Chest,
+            ],
             Bin => &[
                 Crusher,
                 CamHammer,

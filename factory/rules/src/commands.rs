@@ -78,6 +78,8 @@ pub enum Command {
         at: Vec3,
     },
     StartCampaign,
+    /// For a player who has done the tutorial before: the kit it ends with.
+    SkipTutorial,
     Gather {
         scrap: i64,
         kind: i64,
@@ -379,8 +381,8 @@ impl World {
             Command::MineVeinAt { at } => {
                 ensure(self.layout.can_mine_vein(at), "Aim at an exposed iron vein within reach.")?;
                 ensure(self.ore_left(at), "Seam empty.")?;
-                self.take_ore(at);
-                self.save.stock.raw_ore += 1;
+                let cargo = self.take_ore(at);
+                self.save.stock.store(cargo, 1);
                 self.push_delta(WorldDelta::default());
                 Ok(())
             }
@@ -388,6 +390,14 @@ impl World {
                 self.save.stock.gated = true;
                 self.save.stock.charcoal = 0;
                 self.save.tree_logs.insert(8 * 8);
+                Ok(())
+            }
+            Command::SkipTutorial => {
+                ensure(
+                    self.save.stock.gated && self.save.kits.is_empty() && self.save.machines.is_empty(),
+                    "The tutorial can only be skipped at the start of a campaign.",
+                )?;
+                self.save.kits.insert(1);
                 Ok(())
             }
             Command::Gather { scrap, kind, at } => self.gather(scrap, kind, at),
@@ -471,14 +481,10 @@ impl World {
                 let Some(at) = self.find(id) else { return refuse("That is not a chest.") };
                 let kind = self.part_at(at).kind;
                 if matches!(kind, Kind::Smelter | Kind::BlastFurnace) {
-                    let is_steel = kind == Kind::BlastFurnace && self.state_at(at).goal == 1;
+                    let cargo = self.out_cargo(at);
                     let taken = std::mem::take(&mut self.state_mut(at).output);
                     ensure(taken > 0, "No finished ingots in the furnace yet.")?;
-                    if is_steel {
-                        self.save.stock.steel += taken;
-                    } else {
-                        self.save.stock.iron += taken;
-                    }
+                    self.save.stock.store(cargo, taken);
                     return Ok(());
                 }
                 ensure(kind == Kind::Chest, "That is not a chest.")?;
