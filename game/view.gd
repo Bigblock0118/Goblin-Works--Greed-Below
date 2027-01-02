@@ -47,11 +47,10 @@ var _fanned: Dictionary = {}  # part id -> belts drawn on it so far this frame
 var _smelter_smoke: Dictionary = {}  # part id -> CPUParticles3D
 var _banner_mat: ShaderMaterial
 var _water_mat: ShaderMaterial
-var _mist_mat: StandardMaterial3D
-var _smoke_mat: StandardMaterial3D
 var _spark_mat: StandardMaterial3D
 var _was_blocked: Dictionary = {}  # part id -> bool
 var _tree_shudder: Dictionary = {}  # tree idx -> shudder timer
+var _forest: Forest  # The woods between the sites.
 var _falling_trees: Dictionary = {}  # tree idx -> {node, axis, t}
 var _seen_felled: Dictionary = {}  # tree idx -> bool (for co-op fall animation)
 var _log_shudder: Dictionary = {}  # tree*8+seg -> shudder timer
@@ -104,34 +103,7 @@ func _get_water_mat() -> ShaderMaterial:
 
 
 func _make_puff_particles(at: Vector3, is_mist: bool, amount: int) -> CPUParticles3D:
-	if _mist_mat == null:
-		_mist_mat = StandardMaterial3D.new()
-		_mist_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mist_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		_mist_mat.albedo_color = Color(0.50, 0.55, 0.57, 0.20)
-		_smoke_mat = StandardMaterial3D.new()
-		_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-		_smoke_mat.albedo_color = Color(0.32, 0.30, 0.28, 0.42)
-	var p := CPUParticles3D.new()
-	p.mesh = Models.smoke_puff()
-	p.material_override = _mist_mat if is_mist else _smoke_mat
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.amount = amount
-	p.lifetime = 2.6 if is_mist else 3.4
-	p.position = at
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 1.6 if is_mist else 0.18
-	p.direction = Vector3(0.0, 1.0, 0.25 if is_mist else 0.08).normalized()
-	p.spread = 48.0 if is_mist else 18.0
-	p.gravity = Vector3(0.0, 0.25 if is_mist else 0.38, 0.0)
-	p.initial_velocity_min = 0.55 if is_mist else 0.65
-	p.initial_velocity_max = 1.35 if is_mist else 1.25
-	p.scale_amount_min = 1.4 if is_mist else 0.65
-	p.scale_amount_max = 3.2 if is_mist else 1.85
-	p.angular_velocity_min = -18.0
-	p.angular_velocity_max = 18.0
-	return p
+	return SiteFx.mist(at, amount) if is_mist else SiteFx.smoke(at, amount)
 
 
 func _make_banner_cloth() -> MeshInstance3D:
@@ -300,8 +272,21 @@ func _add_brook_rocks(o: Vector3) -> void:
 		_scenery.add_child(node)
 
 
+## Stores stacked out of the way: [cluster, where from the site's middle, yaw].
+const SITE_STORES := {
+	"yard": ["stores", Vector3(22.4, 0.0, -12.0), 0.0],
+	"quarry": ["stores", Vector3(-9.8, 0.0, 22.6), 40.0],
+}
+
+
 func _place_props(site_name: String) -> void:
 	var o := Geo.origin(site_name)
+	if SITE_STORES.has(site_name):
+		var store: Array = SITE_STORES[site_name]
+		var group := SiteProps.cluster(store[0], 0)
+		group.position = o + store[1]
+		group.rotation_degrees.y = store[2]
+		_scenery.add_child(group)
 	var items: Array = []
 	if site_name == "yard":
 		items = [
@@ -422,15 +407,19 @@ func _place_props(site_name: String) -> void:
 			fire.set_meta("base_energy", 2.0)
 			body.add_child(fire)
 			_lantern_lights.append(fire)
-			body.add_child(_make_puff_particles(Vector3(0.0, 0.95, 0.0), false, 10))
+			body.add_child(SiteFx.smoke(Vector3(0.0, 1.15, 0.0), 10))
+			body.add_child(SiteFx.flame(Vector3(0.0, 0.30, 0.0)))
 			_scenery.add_child(body)
 			continue
 		var holder: Node3D = _make_prop_body(kind)
 		holder.position = o + item[1]
 		holder.rotation_degrees.y = item[2]
-		var mesh := MeshInstance3D.new()
-		mesh.mesh = Models.prop(kind)
-		holder.add_child(mesh)
+		if kind in ["barrel", "crate"]:
+			holder.add_child(SiteProps.model(kind))
+		else:
+			var mesh := MeshInstance3D.new()
+			mesh.mesh = Models.prop(kind)
+			holder.add_child(mesh)
 		if kind == "lantern":
 			var bright: bool = bool(item[3]) if item.size() > 3 else false
 			var light := OmniLight3D.new()
@@ -531,9 +520,9 @@ func _make_prop_body(kind: String) -> Node3D:
 	match kind:
 		"crate":
 			var b := BoxShape3D.new()
-			b.size = Vector3(0.58, 0.58, 0.58)
+			b.size = Vector3(0.58, 0.54, 0.68)
 			col.shape = b
-			col.position.y = 0.29
+			col.position.y = 0.27
 		"barrel":
 			var c := CylinderShape3D.new()
 			c.radius = 0.33
@@ -906,29 +895,9 @@ func _place_waysigns(holder: Node3D) -> void:
 
 
 ## Pines along the roads between the sites, the same ones for every player.
-func _plant_valley(holder: Node3D) -> void:
-	var luck := RandomNumberGenerator.new()
-	luck.seed = 4107
-	var roads: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.PATH)
-	var beds: Array[Dictionary] = Geo.trails().filter(func(t: Dictionary) -> bool: return t.way == Geo.Way.CUT)
-	for road in roads:
-		var run: Vector3 = road.to - road.from
-		var side := Vector3(run.z, 0, -run.x).normalized()
-		for i in int(run.length() / 5.0):
-			var at: Vector3 = road.from + run * luck.randf() + side * luck.randf_range(7.0, 34.0) * (1.0 if luck.randf() < 0.5 else -1.0)
-			var size := luck.randf_range(0.85, 1.35)
-			var yaw := luck.randf() * 360.0
-			var clear := true
-			for other in roads + beds:
-				var near := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), Vector2(other.from.x, other.from.z), Vector2(other.to.x, other.to.z))
-				clear = clear and near.distance_to(Vector2(at.x, at.z)) > other.width / 2.0 + 3.0
-			for site_land in Geo.footprints():
-				clear = clear and not site_land.area.grow(3.0).has_point(Vector2(at.x, at.z))
-			at.y = world.land_top(at.x, at.z)
-			if clear and absf(world.land_top(at.x + 1.0, at.z) - at.y) < 0.6 and absf(world.land_top(at.x, at.z + 1.0) - at.y) < 0.6:
-				var pine := _make_pine_body(at - Vector3.UP * 0.15, i % Trees.PINES, yaw, size)
-				(pine.get_child(1) as MeshInstance3D).visibility_range_end = 220.0
-				holder.add_child(pine)
+func shake_wild_tree(id: int) -> void:
+	if _forest != null:
+		_forest.shake(id)
 
 
 func set_incident_days(days: int) -> void:
@@ -1359,7 +1328,12 @@ func _show_ground() -> void:
 		_place_waysigns(_ground)
 		Works.raise(_ground, "", world.land_top)
 		ValleyWater.build(_ground, world, _get_water_mat())
-		_plant_valley(_ground)
+		for foot in Wilds.plunges():
+			var spray := _make_puff_particles(foot + Vector3.UP, true, 14)
+			spray.visibility_range_end = 160.0
+			_ground.add_child(spray)
+		_forest = Forest.new(world)
+		_ground.add_child(_forest)
 	_ground.enter(site, eye())
 
 
@@ -1464,6 +1438,12 @@ func _sync_parts() -> void:
 				smoke.name = "Smoke"
 				body.add_child(smoke)
 				_smelter_smoke[id] = smoke
+			elif spec.k in ["crusher", "cam_hammer", "crushing_rollers"]:
+				var dust := SiteFx.dust(Vector3(0.0, 0.45, 0.0))
+				dust.emitting = false
+				dust.name = "Dust"
+				body.add_child(dust)
+				_smelter_smoke[id] = dust
 			elif spec.k == "steam_engine":
 				var steam := _make_puff_particles(Vector3(-0.50, 0.72, 0.0), true, 16)
 				steam.emitting = false
@@ -1507,6 +1487,7 @@ func _physics_process(delta: float) -> void:
 	social.update(delta, _goblins(), player.position)
 	var remade := world.take_remade()
 	_ground.follow(eye())
+	_forest.follow(eye())
 	_ground.remake(remade, eye())
 	for id: int in nodes:
 		var body: AnimatableBody3D = nodes[id]
@@ -1564,6 +1545,8 @@ func _physics_process(delta: float) -> void:
 					smoke.emitting = int(pst.get("goal", 0)) == 1
 				elif pk == "steam_engine":
 					smoke.emitting = float(pst.get("t", 0.0)) > 0.0 and int(pst.get("cargo", 0)) >= 20
+				elif pk in ["crusher", "cam_hammer", "crushing_rollers"]:
+					smoke.emitting = str(pst.get("status", "")).contains("crushing")
 				else:
 					smoke.emitting = str(pst.get("status", "")).contains("smelting")
 
@@ -1576,9 +1559,15 @@ func spark_look() -> StandardMaterial3D:
 	return _spark_mat
 
 
+func spark_mesh() -> Mesh:
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.012, 0.07, 0.012)
+	return streak
+
+
 func _spawn_jam_sparks(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
-	p.mesh = Models.smoke_puff()
+	p.mesh = spark_mesh()
 	p.material_override = spark_look()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.one_shot = true
@@ -1591,8 +1580,10 @@ func _spawn_jam_sparks(at: Vector3) -> void:
 	p.gravity = Vector3(0.0, -9.8, 0.0)
 	p.initial_velocity_min = 2.2
 	p.initial_velocity_max = 4.6
-	p.scale_amount_min = 0.14
-	p.scale_amount_max = 0.28
+	# Each spark is a short streak that points the way it flies.
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
 	add_child(p)
 	p.emitting = true
 	get_tree().create_timer(0.6).timeout.connect(func() -> void:

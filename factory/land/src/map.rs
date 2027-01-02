@@ -41,15 +41,31 @@ pub struct Block {
     pub rough: f32,
     /// How round its edges are, in metres.
     pub round: f32,
+    /// How far its upright sides wander in and out, in metres, so that they are not ruled lines.
+    pub wander: f32,
 }
 
 impl Block {
     /// Distance from the block's surface, negative inside.
     pub(crate) fn distance(&self, p: Point) -> f32 {
+        let p = if self.wander > 0.0 { self.wandered(p) } else { p };
         let q: Point = std::array::from_fn(|i| (p[i] - self.at[i]).abs() - self.half[i] + self.round);
         let outside = q.map(|x| x.max(0.0));
         let corner = outside.iter().map(|v| v * v).sum::<f32>().sqrt();
         corner + q[0].max(q[1]).max(q[2]).min(0.0) - self.round
+    }
+
+    /// The place to measure from instead. Its height stays, so a level top is still level.
+    fn wandered(&self, p: Point) -> Point {
+        let far = (0..3).any(|i| (p[i] - self.at[i]).abs() > self.half[i] + self.wander + 9.0);
+        if far {
+            return p;
+        }
+        let sway = |by: f32| {
+            noise([p[0] * 0.055 + by, p[1] * 0.03, p[2] * 0.055]) * 0.7
+                + noise([p[0] * 0.17, p[1] * 0.09 + by, p[2] * 0.17]) * 0.3
+        };
+        [p[0] + sway(13.0) * self.wander, p[1], p[2] + sway(57.0) * self.wander]
     }
 
     fn below_top(&self, p: Point) -> f32 {
@@ -57,7 +73,7 @@ impl Block {
     }
 }
 
-fn hash(x: i32, y: i32, z: i32) -> f32 {
+pub(crate) fn hash(x: i32, y: i32, z: i32) -> f32 {
     let mut h = (x as u32).wrapping_mul(0x9E37_79B1)
         ^ (y as u32).wrapping_mul(0x85EB_CA77)
         ^ (z as u32).wrapping_mul(0xC2B2_AE3D);
@@ -201,7 +217,7 @@ fn mixed(
         let (spot, steep) = ground();
         let below = (spot.height - p[1]).max(0.0);
         let turf = ((0.6 - below) / 0.3).clamp(0.0, 1.0);
-        let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0).max(((steep - 0.7) / 0.4).clamp(0.0, 1.0));
+        let rock = ((below - 1.6) / 1.0).clamp(0.0, 1.0).max(((steep - 0.7) / 0.4).clamp(0.0, 1.0)).max(spot.stone);
         let share = nearness(p[1] - spot.height).max(0.001);
         kinds[ROCK] += share * rock;
         kinds[GRAVEL] += share * (1.0 - rock) * turf * spot.worn;
@@ -515,7 +531,11 @@ impl Map {
                 let long = (slope[0] * slope[0] + slope[1] * slope[1] + 1.0).sqrt();
                 out.points.push([at_x, height, at_z]);
                 out.normals.push([slope[0] / long, 1.0 / long, slope[1] / long]);
-                out.kinds.push(self.kinds([at_x, height - 0.05, at_z], 0.0));
+                // What is steep from far off is a cliff, whatever grows along its top.
+                let sheer = (((slope[0] * slope[0] + slope[1] * slope[1]).sqrt() - 0.8) / 0.5).clamp(0.0, 1.0);
+                let mut kinds = self.kinds([at_x, height - 0.05, at_z], 0.0).map(|k| k * (1.0 - sheer));
+                kinds[ROCK] += sheer;
+                out.kinds.push(kinds);
             }
         }
         for z in 0..deep - 1 {

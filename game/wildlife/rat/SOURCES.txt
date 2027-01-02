@@ -1,0 +1,3 @@
+rat.glb is "Street Rat" from Poly Haven, licence CC0: https://polyhaven.com/a/street_rat
+Cut down from 57,000 to about 1,700 triangles with gltfpack (-si 0.03 -noq), textures resized to 512.
+It has no skeleton. rat.gdshader moves its legs and tail.

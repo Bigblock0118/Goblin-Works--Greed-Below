@@ -10,6 +10,9 @@ use crate::{
 };
 use factory_land::Tool;
 
+/// The numbers of the trees in the valley's woods. Smaller ones are the oaks at the sites.
+const WILD_TREES: std::ops::Range<i64> = 1000..66_536;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     Place(Place),
@@ -302,7 +305,7 @@ impl World {
                 Ok(())
             }
             Command::StrikeTree { tree, at } => {
-                ensure((0..16).contains(&tree), "No tree there.")?;
+                ensure((0..16).contains(&tree) || WILD_TREES.contains(&tree), "No tree there.")?;
                 ensure(!self.tree_felled(tree), "Tree is already felled.")?;
                 ensure(self.layout.site_at(at) < self.layout.sites.len(), "Out of reach.")?;
                 let key = tree * 8;
@@ -312,6 +315,10 @@ impl World {
                 if next_hit >= needed {
                     self.save.tree_hits.remove(&key);
                     self.save.tree_logs.insert(key);
+                    if WILD_TREES.contains(&tree) {
+                        // A tree of the woods leaves no logs to split.
+                        self.save.stock.wood += 6;
+                    }
                     self.push_delta(WorldDelta {
                         logs_added: vec![key],
                         hit_before: Some((key, prev_hit)),

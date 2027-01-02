@@ -1,0 +1,11 @@
+Props from Poly Haven (https://polyhaven.com), licence CC0. Cut, darkened, shrunk to 512 px
+textures and slimmed (1,500 to 4,700 triangles each) by tools/assets/prep.py (1k glTF downloads).
+
+barrel, barrel_2   Wooden Barrels 01   https://polyhaven.com/a/wooden_barrels_01
+crate              Wooden Crate 02     https://polyhaven.com/a/wooden_crate_02
+bucket             Wooden Bucket 01    https://polyhaven.com/a/wooden_bucket_01
+lantern            Wooden Lantern 01   https://polyhaven.com/a/wooden_lantern_01
+
+smoke.png, flame.png: the WispySmoke01 (8 x 8 frames) and Flame02 (16 x 4) flipbooks from Unity
+Labs, shrunk. The page releases its sequences under CC0:
+https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks

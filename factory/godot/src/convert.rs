@@ -527,6 +527,7 @@ fn read_block(value: Variant) -> Option<Block> {
         kind: get_whole(&dict, "kind")?.clamp(0, 3) as usize,
         rough: number(&dict.get("rough")?)? as f32,
         round: number(&dict.get("round")?)? as f32,
+        wander: dict.get("wander").and_then(|v| number(&v)).unwrap_or(0.0) as f32,
     })
 }
 
