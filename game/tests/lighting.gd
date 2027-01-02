@@ -14,6 +14,7 @@ static func run_all(suite: SceneTree) -> void:
 	_rocks(suite)
 	_site_walls(suite)
 	_trees(suite)
+	_forest_floor(suite)
 
 
 static func _day(suite: SceneTree) -> void:
@@ -109,6 +110,32 @@ static func _trees(suite: SceneTree) -> void:
 	var far: GeometryInstance3D = node.get_child(0)
 	suite.check(node.visibility_range_end == far.visibility_range_begin and far.mesh.surface_get_array_len(0) <= 18, "far pines turn into flat pictures")
 	node.free()
+
+
+static func _forest_floor(suite: SceneTree) -> void:
+	var world: World = suite.new_world()
+	var woods := Forest.new(world)
+	var under := 0
+	var of := 0
+	for i in Forest._places.size():
+		var at := Forest._places[i]
+		if Forest._kinds[i] < BiomeTrees.SNOWY and Biomes.mix(at.x, at.z)[2] > 0.99 and Biomes.at(at.x, at.z) == Biomes.PINEWOOD:
+			of += 1
+			under += int(ForestFloor.at(at.x, at.z) > 0.6)
+	suite.check(of > 100 and under > of * 0.95, "needles lie under the pines (%d of %d)" % [under, of])
+	var bare := true
+	for spot: Array in Forest.OPEN:
+		bare = bare and ForestFloor.at(spot[0], spot[1]) == 0.0
+	suite.check(bare, "no leaves lie on the open ground for factories")
+	var light := Daylight.new(true)
+	suite.root.add_child(light)
+	for quality: String in ["low", "medium", "high"]:
+		light.set_quality(quality)
+		var on := quality != "low"
+		suite.check(Land.material().get_shader_parameter("litter_on") == on and Land.material().get_shader_parameter("mud_on") == on, "%s quality has %s forest floor and road mud" % [quality, "scanned" if on else "no scanned"])
+	light.set_quality("medium")
+	light.free()
+	woods.free()
 
 
 ## The coarse far land must not cover a site's walls while the land around it is still being made.
