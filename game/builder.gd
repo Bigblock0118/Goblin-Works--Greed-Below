@@ -4,6 +4,7 @@ extends Node3D
 const Geo := preload("res://geo.gd")
 const World := preload("res://world.gd")
 const Hud := preload("res://hud.gd")
+const Meters := preload("res://meters.gd")
 
 const REACH := 10.0
 const GRID := 0.25
@@ -1205,6 +1206,7 @@ func aim_text() -> String:
 			lines.append("Warning: removing this leaves %d part(s) unanchored!" % lost)
 	if _sweep_warning != "":
 		lines.append(_sweep_warning)
+	lines.append_array(Meters.lines(world.report(aimed_id)))
 	if spec.k == "miner":
 		lines.append(Hud.seam_line(world.seam_at(world.pose(aimed_id).origin)))
 	if spec.k in ["hinge", "ram"] and spec.to == 0:

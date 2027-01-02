@@ -9,6 +9,7 @@ const GoblinNpc := preload("res://npc.gd")
 const GoblinSocial := preload("res://goblin_social.gd")
 const RailsView := preload("res://rails_view.gd")
 const HaulerView := preload("res://hauler_view.gd")
+const Meters := preload("res://meters.gd")
 const JAM_SEEN_FROM := 25.0  # Metres from which Clank notices a jam in the yard.
 const WORKER_JOBS := {"cranking": "crank", "stoking": "stoke", "watching": "watch", "waiting": "wait", "destination": "wait",
 		"nothing": "ponder", "target": "ponder", "idle": "wait", "can't": "shrug", "scared": "cower"}  # By how its status starts.
@@ -1546,6 +1547,7 @@ func _sync_parts() -> void:
 				l.set_meta("base_energy", l.light_energy)
 				body.add_child(l)
 				_lantern_lights.append(l)
+			Meters.add(body, spec.k, World.size_of(spec))
 			if spec.k in ["wheel", "winch", "windmill", "steam_engine"]:
 				var dial := MeshInstance3D.new()
 				dial.name = "GaugeDial"
@@ -1663,6 +1665,8 @@ func _physics_process(delta: float) -> void:
 				label.text = "%s%s [%s]%s%s%s%s %s" % [edit_prefix, state_info[0], canon, tier_s, rpm_s, psi_s, noise_s, World.title(kind)]
 			else:
 				label.text = "%s%s [%s] %s" % [edit_prefix, state_info[0], canon, World.title(kind) if st_txt == "" else "%s: %s" % [World.title(kind), st_txt]]
+		if world.part(id).k in Meters.MAKERS and body.global_position.distance_squared_to(player.position) < Meters.SEEN_TO ** 2:
+			Meters.show(body, world.report(id), delta)
 		var dial := body.get_node_or_null("GaugeDial") as Node3D
 		if dial != null:
 			var needle := dial.get_node_or_null("GaugeNeedle") as Node3D

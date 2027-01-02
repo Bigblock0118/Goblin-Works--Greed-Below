@@ -11,6 +11,7 @@ mod history;
 pub mod layout;
 mod links;
 pub mod maths;
+pub mod meters;
 pub mod parts;
 mod rails;
 pub mod recipes;
