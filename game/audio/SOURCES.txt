@@ -31,7 +31,8 @@ oak_crack.wav           oak is knocked loose
 
 Recordings
 ----------
-footsteps_*, digging, placing_part, wood_creaking, waterwheel, crusher and blocked_machine are cut by
+footsteps_*, digging, placing_part, wood_creaking, waterwheel, crusher, blocked_machine, cart_rolling,
+wagon_rolling and cue_* are cut by
 tools/audio/actions.py; furnace.wav and everything in places/ by tools/audio/places.py. All come from field recordings by
 Joseph Sardin, BigSoundBank.com, released CC0 (free to use and sell; credit asked, not required):
   https://bigsoundbank.com/s1384.html  drops of water

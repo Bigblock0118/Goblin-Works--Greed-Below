@@ -43,7 +43,12 @@ const DEEP: PackedStringArray = [
 	"oak_crack",
 ]
 
+## What moving things sound like as they roll.
+const RIDES := {"cart": "cart_rolling", "hauler": "wagon_rolling"}
+
 const LOOPS: PackedStringArray = [
+	"cart_rolling",
+	"wagon_rolling",
 	"waterwheel",
 	"crusher",
 	"furnace",

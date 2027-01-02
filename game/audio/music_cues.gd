@@ -1,6 +1,6 @@
 extends Node
-## Sparse procedural acoustic medieval-goblin cues (dawn, dusk, crafting, ingot milestones).
-## Synthesized into AudioStreamWAV buffers so no extra disk assets are needed.
+## Sparse cues for dawn, dusk, crafting and ingot milestones. Anvil strikes from recordings where
+## there are some (tools/audio/actions.py), and otherwise soft synthesized chords.
 
 const RATE := 22050
 
@@ -16,6 +16,10 @@ func _ready() -> void:
 	_cues["dusk"] = _make_chord([196.0, 233.1, 293.7, 392.0], 2.6, 0.18)
 	_cues["milestone"] = _make_arpeggio([261.6, 329.6, 392.0, 523.3], 0.14, 1.4, 0.22)
 	_cues["craft"] = _make_arpeggio([329.6, 440.0], 0.08, 0.55, 0.18)
+	for cue: String in _cues.keys():
+		var recorded := "res://audio/cue_%s.wav" % cue
+		if ResourceLoader.exists(recorded):
+			_cues[cue] = load(recorded)
 
 
 func set_volume(linear: float) -> void:

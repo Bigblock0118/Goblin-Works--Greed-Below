@@ -119,6 +119,30 @@ def build(folder):
     grind *= db(-27) / np.sqrt((grind ** 2).mean())
     beats = [(0.1 + i * 0.8, thud[i % len(thud)], 1.0 if i % 2 == 0 else 0.65) for i in range(13)]
     made["crusher"] = looped(grind + place(11.0, *beats), -19, 0.6)
+    # An iron-wheeled cart on rails: a wooden rumble, two clacks at each rail joint, a dry axle.
+    mill = band(cut(load("mill"), 60, 7), 30, 450)
+    mill *= db(-22) / np.sqrt((mill ** 2).mean())
+    ring = strongest(load("anvil"), 2)
+    clack = lambda i: shape(band(speed(ring[i][:int(0.12 * SR)], 0.55), 90, 2500), -9, 0.08)
+    joints = [(0.2 + i * 0.75 + j * 0.16, clack(j), 1.0 if j == 0 else 0.7) for i in range(8) for j in (0, 1)]
+    squeak = shape(band(speed(creaks[2], 1.6), 900, 4000), -24, 0.2)
+    made["cart_rolling"] = looped(mill + place(7.0, *joints, (1.1, squeak, 1.0), (4.4, squeak, 0.7))[:len(mill)], -20, 0.75)
+
+    # A wagon on the road: wheels grinding over gravel, and the bed creaking as it sways.
+    crunch = footfalls(load("gravel"), 6)
+    rng = np.random.default_rng(3)
+    grit = [(i * 0.13 + rng.uniform(0, 0.05), shape(band(speed(crunch[rng.integers(6)], 0.8), 60, 5000), -12, 0.15),
+             rng.uniform(0.4, 1.0)) for i in range(52)]
+    groan = shape(band(speed(creaks[0], 0.9), 80, 3000), -15, 0.25)
+    low = band(cut(load("mill"), 90, 7), 25, 180)
+    low *= db(-25) / np.sqrt((low ** 2).mean())
+    made["wagon_rolling"] = looped(low + place(7.0, *grit, (0.9, groan, 1.0), (3.6, groan, 0.7), (5.4, groan, 0.5)), -21, 0.75)
+
+    # The brief cues are struck on the anvil: once for something made, three rising for a milestone.
+    strike = shape(iron[:int(1.2 * SR)], -6, 0.5)
+    made["cue_craft"] = strike
+    made["cue_milestone"] = shape(place(2.2, (0.0, strike, 0.8), (0.24, shape(speed(strike, 1.189), -6, 0.5), 0.85),
+                                        (0.48, shape(speed(strike, 1.498), -6, 0.5), 1.0)), -6, 0.5)
     return made
 
 

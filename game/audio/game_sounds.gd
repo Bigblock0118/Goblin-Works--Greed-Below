@@ -49,6 +49,8 @@ var _loop_names: Dictionary = {}  # part id -> sound name
 var _blocked_until: Dictionary = {}  # part id -> clock time
 var _was_blocked: Dictionary = {}
 var _known_ids: Dictionary = {}
+var _was_at: Dictionary = {}  # rolling part id -> where it was last tick
+var _pace: Dictionary = {}  # rolling part id -> how fast it goes, smoothed
 var _land := ""
 var _stone := 0
 var _epoch := -1
@@ -207,6 +209,7 @@ func _physics_process(delta: float) -> void:
 	_watch_world()
 	_footsteps()
 	_machines()
+	_rides(delta)
 
 
 func _update_reverb_bus() -> void:
@@ -369,12 +372,42 @@ func _machines() -> void:
 		else:
 			_was_blocked[id] = false
 	for id: int in _loops.keys():
-		if not live.has(id):
+		if not live.has(id) and not _pace.has(id):
 			_stop_loop(id)
 	for id: int in _was_blocked.keys():
 		if world.part(id).is_empty():
 			_was_blocked.erase(id)
 			_blocked_until.erase(id)
+
+
+## Carts and wagons rumble as fast as they go, and fall quiet when they stand.
+func _rides(delta: float) -> void:
+	var seen: Dictionary = {}
+	for id: int in world.ids():
+		var kind: String = str(world.part(id).get("k", ""))
+		if not Library.RIDES.has(kind):
+			continue
+		seen[id] = true
+		var at: Vector3 = world.pose(id).origin
+		var moved: float = at.distance_to(_was_at.get(id, at))
+		_was_at[id] = at
+		# A jump is a thing being put somewhere, not rolling there.
+		var speed := moved / delta if moved < 2.0 else 0.0
+		var pace: float = lerpf(float(_pace.get(id, 0.0)), speed, 1.0 - exp(-delta * 8.0))
+		if pace < 0.15:
+			if _pace.erase(id):
+				_stop_loop(id)
+			continue
+		_pace[id] = pace
+		_keep_loop(id, Library.RIDES[kind], at)
+		var voice: AudioStreamPlayer3D = _loops.get(id)
+		if voice != null:
+			voice.volume_db = _db(master_volume * machine_volume * clampf(pace / 2.5, 0.15, 1.0))
+			voice.pitch_scale = clampf(0.75 + pace * 0.1, 0.75, 1.25)
+	for id: int in _was_at.keys():
+		if not seen.has(id):
+			_was_at.erase(id)
+			_pace.erase(id)
 
 
 func _loop_for(kind: String, id: int, status: String) -> String:
