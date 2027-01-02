@@ -104,3 +104,5 @@ far_pine is a picture of our own pines, taken by art/trees/bake_far.gd.
 
 oak_beam is turned a quarter turn so that its grain runs along u. Every other texture here
 is our own, painted by art/textures.
+
+water is our own: the waves and foam on every stream, drawn by art/water/make_water.py.
