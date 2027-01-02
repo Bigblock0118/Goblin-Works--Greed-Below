@@ -349,7 +349,7 @@ func _dig() -> void:
 		_next_dig = DIG_EVERY
 		_swing = 1.0
 		_do({"c": "dig", "p": hit_point, "size": dig_size})
-		if tutorial_step == 1:
+		if tutorial_step == 1 and player.position.z < 9.5:
 			tutorial_step = 2
 
 
@@ -590,6 +590,8 @@ func _physics_process(delta: float) -> void:
 		if world.part(id).get("k") == "chest":
 			delivered += int(world.state(id).get("input", 0))
 	hud.show_quarry(in_quarry, delivered, stock.ore, stock.charcoal, _quarry_time)
+	if tutorial_step == 1 and player.position.z < 9.5:
+		tutorial_step = 2
 	hud.show_tutorial(tutorial_text())
 	if build_mode:
 		hud.show_part(kind, shape_text())
@@ -616,9 +618,12 @@ func _update_hand_tool(delta: float) -> void:
 	var moving: bool = player.velocity.length() > 0.3 and player.is_on_floor() and not player.frozen
 	_bob = _bob + delta * 9.0 if moving else move_toward(_bob, 0.0, delta * 8.0)
 	var swing_arc := sin(_swing * PI)
-	_right_arm.position = Vector3(0.32, -0.26 + sin(_bob) * 0.012 - swing_arc * 0.05, -0.34 - swing_arc * 0.1)
-	_right_arm.rotation_degrees = Vector3(-15.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 10.0)
-	_left_arm.position = Vector3(-0.32, -0.30 - sin(_bob) * 0.010 + swing_arc * 0.015, -0.36)
+	var target_pos := Vector3(0.32, -0.26 + sin(_bob) * 0.012 - swing_arc * 0.05, -0.34 - swing_arc * 0.1)
+	var target_rot := Vector3(-15.0 - swing_arc * 55.0, -14.0, 8.0 + swing_arc * 10.0)
+	_right_arm.position = _right_arm.position.lerp(target_pos, 1.0 - exp(-24.0 * delta))
+	_right_arm.rotation_degrees = _right_arm.rotation_degrees.lerp(target_rot, 1.0 - exp(-24.0 * delta))
+	var left_pos := Vector3(-0.32, -0.30 - sin(_bob) * 0.010 + swing_arc * 0.015, -0.36)
+	_left_arm.position = _left_arm.position.lerp(left_pos, 1.0 - exp(-20.0 * delta))
 	_left_arm.rotation_degrees = Vector3(-10.0 + swing_arc * 12.0, 18.0, -12.0)
 
 
@@ -638,22 +643,37 @@ func _build_arms() -> void:
 		var arm: Node3D = pair[0]
 		var is_right: bool = pair[1]
 		_arms.add_child(arm)
-		_add_limb(arm, Vector3(0, -0.04, 0.14), Vector3(0.095, 0.095, 0.24), _shirt_mat)
-		_add_limb(arm, Vector3(0, -0.01, -0.03), Vector3(0.072, 0.072, 0.18), _skin_mat)
-		_add_limb(arm, Vector3(0, 0.0, -0.14), Vector3(0.085, 0.068, 0.09), _skin_mat)
+		_add_capsule(arm, Vector3(0, -0.04, 0.13), 0.048, 0.24, _shirt_mat)
+		_add_capsule(arm, Vector3(0, -0.01, -0.03), 0.034, 0.18, _skin_mat)
+		_add_hand(arm, Vector3(0, 0.0, -0.14), Vector3(0.045, 0.036, 0.05), _skin_mat)
 		var thumb_x := -0.042 if is_right else 0.042
-		_add_limb(arm, Vector3(thumb_x, 0.028, -0.13), Vector3(0.032, 0.042, 0.05), _skin_mat)
+		_add_hand(arm, Vector3(thumb_x, 0.025, -0.13), Vector3(0.018, 0.022, 0.028), _skin_mat)
 	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hand_tool.position = Vector3(0, 0.04, -0.15)
 	_hand_tool.rotation_degrees = Vector3(-8, 0, 0)
 	_right_arm.add_child(_hand_tool)
 
 
-func _add_limb(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
+func _add_capsule(parent: Node3D, at: Vector3, radius: float, height: float, mat: Material) -> void:
 	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
+	var cap := CapsuleMesh.new()
+	cap.radius = radius
+	cap.height = height
+	mesh.mesh = cap
+	mesh.material_override = mat
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.position = at
+	mesh.rotation_degrees.x = 90.0
+	parent.add_child(mesh)
+
+
+func _add_hand(parent: Node3D, at: Vector3, radii: Vector3, mat: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 1.0
+	sph.height = 2.0
+	mesh.mesh = sph
+	mesh.scale = radii
 	mesh.material_override = mat
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh.position = at

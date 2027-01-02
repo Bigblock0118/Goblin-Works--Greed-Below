@@ -12,7 +12,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
 func _ready() -> void:
-	floor_snap_length = 0.3
+	floor_snap_length = 0.4
+	floor_max_angle = deg_to_rad(55.0)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.3
@@ -43,8 +44,9 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
 	).limit_length() if not frozen else Vector2.ZERO
 	var direction := basis * Vector3(input.x, 0, input.y)
-	velocity.x = direction.x * SPEED
-	velocity.z = direction.z * SPEED
+	var accel := (38.0 if direction.length_squared() > 0.01 else 30.0) * delta
+	velocity.x = move_toward(velocity.x, direction.x * SPEED, accel)
+	velocity.z = move_toward(velocity.z, direction.z * SPEED, accel)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_physical_key_pressed(KEY_SPACE) and not frozen:

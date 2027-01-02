@@ -63,6 +63,9 @@ func _place_props(site_name: String) -> void:
 			["barrel", Vector3(-2.6, 0, 2.1), 0.0],
 			["lantern", Vector3(-3.6, 0.0, -2.5), 35.0],
 			["lantern", Vector3(14.2, 0.0, 15.8), 110.0],
+			["lantern", Vector3(17.7, 0.0, 12.6), -70.0],
+			["crate", Vector3(17.6, 0.0, 16.4), -15.0],
+			["barrel", Vector3(14.3, 0.0, 16.8), 0.0],
 			["ruined_gear", Vector3(4.5, 0.0, 3.2), 25.0],
 		]
 	elif site_name == "quarry":
@@ -101,6 +104,18 @@ func _place_props(site_name: String) -> void:
 			lbl.outline_size = 8
 			mesh.add_child(lbl)
 		_scenery.add_child(mesh)
+	if site_name == "yard":
+		# Timber mine-shaft frames inside the collapsed cave.
+		for z: float in [12.2, 14.5, 16.8]:
+			for x: float in [13.7, 18.3]:
+				var post := MeshInstance3D.new()
+				post.mesh = Models.part("beam", Vector3(0.24, 2.8, 0.24))
+				post.position = o + Vector3(x, 1.4, z)
+				_scenery.add_child(post)
+			var cap := MeshInstance3D.new()
+			cap.mesh = Models.part("beam", Vector3(5.0, 0.24, 0.24))
+			cap.position = o + Vector3(16.0, 2.85, z)
+			_scenery.add_child(cap)
 	if site_name == "quarry":
 		# Stream feeding the quarry's western power takeoff and exiting south.
 		var stream := MeshInstance3D.new()
