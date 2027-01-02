@@ -764,6 +764,9 @@ impl World {
         }
         let pace = self.runs_at(at).abs();
         if pace == 0.0 {
+            if self.part_at(at).kind == Kind::JoiningBench && self.state_at(at).status.canonical() == "Powered" {
+                return; // Its goblin works on until the shelf is full.
+            }
             let why = self.out_of_range(at).unwrap_or(Status::Says("conveyor is not turning"));
             self.state_mut(at).status = why;
             return;

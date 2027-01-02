@@ -303,3 +303,22 @@ fn the_goblin_at_a_bench_needs_no_belt_and_likes_soup() {
     run(&mut world, 10.0);
     assert_eq!(world.save().stock.frames, 2);
 }
+
+#[test]
+fn a_bench_works_on_until_a_belt_that_stands_still_fills_its_shelf() {
+    let mut world = yard();
+    let bench = place(&mut world, Kind::JoiningBench, 0.0, 0.0, 0.0);
+    let chest = place(&mut world, Kind::Chest, 0.0, 0.0, -6.0);
+    link(&mut world, bench, chest);
+    let full = State { hold: [6, 6, 0], ..State::default() };
+    set(&mut world, bench, full.clone());
+    run(&mut world, 5.0);
+    assert_eq!(status(&world, bench), "joining");
+    for _ in 0..4 {
+        let state = State { hold: full.hold, ..state(&world, bench).clone() };
+        set(&mut world, bench, state);
+        run(&mut world, 40.0);
+    }
+    assert_eq!(status(&world, bench), "conveyor is not turning");
+    assert!(state(&world, bench).output > 1);
+}
