@@ -54,7 +54,7 @@ const STATIONS := ["workbench", "kiln", "crusher", "smelter", "anvil", "sawmill"
 const SKETCHBOOK := [
 	"Charcoal: press E on a kiln to load timber. It gives 2 charcoal every 8 seconds.",
 	"Gears: a big one driving a small one turns faster and weaker. A small one driving a big one turns slower and stronger.",
-	"Building: 1 to 0 take a part from your hotbar. Hold Q for the builder's wheel.",
+	"Building: 1 to 0 take a part from your hotbar. Hold and drag to build a row. Hold Q for the builder's wheel.",
 	"Tools: 1 to 6 change what is in your hand, and G throws a torch.",
 ]
 
