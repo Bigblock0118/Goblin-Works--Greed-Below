@@ -26,7 +26,12 @@ const TALLER := 0.12
 const HEAD_GROWS := 0.22
 
 static var _meshes: Dictionary = {}  # One for each body.
+## For each side, once the arms are made: how the curled hand lies (along the palm, out of the palm and
+## across the knuckles) and where a handle sits in it, from the wrist.
+static var grips := {}
 static var _arms_mesh: ArrayMesh
+const HAND_SIZE := 0.74  # Of the model's, in the first-person view.
+const FINGER_CURL := 3.5  # How far the finger tips turn in, in radians.
 static var _gear: Dictionary = {}
 
 
@@ -171,6 +176,10 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 				arm_indices.append(t + 1)
 				arm_indices.append(t + 2)
 	arrays[Mesh.ARRAY_INDEX] = arm_indices
+	var model_points := points.duplicate()  # Blend shapes are worked out from where the model has them.
+	for side: String in ["left", "right"]:
+		_shape_hand(goblin, side, arrays)
+	points = arrays[Mesh.ARRAY_VERTEX]
 	var shapes: Array[Array] = []
 	_arms_mesh = ArrayMesh.new()
 	_arms_mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
@@ -178,7 +187,7 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 		_arms_mesh.add_blend_shape(SHAPES[i])
 		var moved := points.duplicate()
 		for j in moved.size():
-			moved[j] += GoblinBody.stretch(GoblinBody.PLAIN, SHAPES[i], points[j])
+			moved[j] += GoblinBody.stretch(GoblinBody.PLAIN, SHAPES[i], model_points[j])
 		var shape: Array = []
 		shape.resize(Mesh.ARRAY_TANGENT + 1)
 		shape[Mesh.ARRAY_VERTEX] = moved
@@ -188,6 +197,62 @@ static func _shaped_arms(goblin: Goblin) -> ArrayMesh:
 	_arms_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes)
 	_arms_mesh.surface_set_material(0, source.surface_get_material(0))
 	return _arms_mesh
+
+
+## The model's hands are flat and spread, which fills the screen seen from their owner's eyes.
+## For that view they are made smaller and the fingers curled into a loose grip.
+static func _shape_hand(goblin: Goblin, side: String, arrays: Array) -> void:
+	var skin: Skin = goblin.body.skin
+	var bind := goblin.skeleton.find_bone(side + "_hand")
+	if skin != null:
+		for i in skin.get_bind_count():
+			if str(skin.get_bind_name(i)) == side + "_hand":
+				bind = i
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var stride: int = bones.size() / maxi(1, points.size())
+	var in_hand := PackedFloat32Array()
+	in_hand.resize(points.size())
+	var wrist := goblin.skeleton.get_bone_global_rest(goblin.skeleton.find_bone(side + "_hand")).origin
+	var middle := Vector3.ZERO
+	var total := 0.0
+	for v in points.size():
+		for k in stride:
+			if bones[v * stride + k] == bind:
+				in_hand[v] += weights[v * stride + k]
+		middle += points[v] * in_hand[v]
+		total += in_hand[v]
+	if total <= 0.0:
+		return
+	var along := (middle / total - wrist).normalized()  # Toward the finger tips.
+	var inward := Vector3(-signf(wrist.x) * 0.83, -0.34, 0.44)  # The palm, as this model holds it at rest.
+	inward = (inward - along * inward.dot(along)).normalized()
+	var hinge := along.cross(inward).normalized()
+	var length := 0.0
+	for v in points.size():
+		if in_hand[v] > 0.5:
+			length = maxf(length, (points[v] - wrist).dot(along))
+	var knuckle := length * 0.3
+	var radius := (length - knuckle) / FINGER_CURL
+	grips[side] = {"frame": Basis(along, inward, hinge), "centre": (along * knuckle + inward * radius * 1.3) * HAND_SIZE,
+			"thumb": signf(wrist.x)}
+	for v in points.size():
+		if in_hand[v] <= 0.0:
+			continue
+		var from := points[v] - wrist
+		var d := from.dot(along)
+		var shaped := from
+		var turn := 0.0
+		if d > knuckle:
+			var depth := from.dot(inward)
+			turn = (d - knuckle) / radius
+			shaped = along * knuckle + inward * radius + (inward * cos(turn) * -1.0 + along * sin(turn)) * (radius - depth) + hinge * from.dot(hinge)
+		points[v] = points[v].lerp(wrist + shaped * HAND_SIZE, in_hand[v])
+		normals[v] = normals[v].rotated(hinge, turn * in_hand[v])
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
 
 
 static func _material(kind: String) -> ShaderMaterial:

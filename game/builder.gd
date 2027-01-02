@@ -22,6 +22,15 @@ const TOOL_FEEL := {
 	"kettle": {"speed": 3.0, "lag": 1.3, "kick": 0.0, "shake": 0.0},
 	"build": {"speed": 3.4, "lag": 0.75, "kick": -1.1, "shake": 0.008},
 }
+# Tools in the first-person view, in camera space: where the right hand grips and where the head points.
+const HOLD_ONE: Array[Vector3] = [Vector3(0.30, -0.25, -0.64), Vector3(-0.16, 0.86, -0.46)]
+const HOLD_BOTH: Array[Vector3] = [Vector3(0.31, -0.22, -0.65), Vector3(0.58, 0.62, -0.53)]  # The long, heavy ones.
+const TWO_HANDED := ["dig", "fill", "axe", "level", "ramp"]
+const TOOL_SIZE := 0.85
+const TOOL_GIRTH := 0.72  # Slimmer than long, so that fingers close round the handle.
+const GRIP_UP := -0.06  # Where the right hand is on the handle, from the middle of it.
+const GRIP_APART := 0.17  # The left hand is this far nearer the end.
+const SWING_ABOUT := Vector3(0.27, -0.36, -0.40)  # A swing turns tool and hands about here.
 const PUSH_EVERY := 0.15  # Seconds between pushes while T is held.
 const MESSAGE_TIME := 5.0
 const TURNING := ["gear", "bevel", "shaft", "joint", "governor"]
@@ -31,13 +40,13 @@ const TOOLS := ["dig", "fill", "axe", "level", "ramp", "torch"]
 const Arms := preload("res://creatures/arms.gd")
 const ArmsModels := preload("res://creatures/arms_models.gd")
 const WEAPONS := ["skillet", "boot", "kettle", "jar"]  # On 7 to 0. Press 0 again for the keg.
-## Where each weapon sits in the hand, and how big it is there.
+## For each weapon: the point on it that the hand closes round, which way it is turned, and how big it is.
 const WEAPON_HOLD := {
-	"skillet": [Vector3(-0.05, -0.02, 0.0), Vector3(-8, 24, 14), 0.72],
-	"boot": [Vector3(-0.08, -0.12, 0.04), Vector3(0, 6, 4), 0.72],
-	"kettle": [Vector3(-0.06, -0.12, 0.04), Vector3(0, 10, 4), 0.72],
-	"jar": [Vector3(-0.07, -0.12, 0.0), Vector3(-10, 0, 8), 0.72],
-	"keg": [Vector3(-0.08, -0.16, 0.0), Vector3(-10, 30, 8), 0.72],
+	"skillet": [Vector3(0, -0.12, 0), Vector3(0, 24, 0), 0.62],
+	"boot": [Vector3(0, -0.08, 0.04), Vector3(0, 6, 0), 0.62],
+	"kettle": [Vector3(0, -0.10, 0), Vector3(0, 10, 0), 0.62],
+	"jar": [Vector3(0, 0.19, 0), Vector3(0, 0, 0), 0.62],
+	"keg": [Vector3(0.11, 0.12, 0), Vector3(0, 30, 0), 0.62],  # Too fat to close on. It sits against the palm.
 }
 const TOOL_NAMES := {"dig": "Pickaxe (Break Stone)", "fill": "Shovel (Move Dirt)", "axe": "Axe (Chop Oak)", "level": "Rake (Level)", "ramp": "Grader (Ramp)", "torch": "Scouting Torch (Toss Light)"}
 const ZOOP_KINDS := ["deck", "beam", "chute", "slat_belt", "guardrail", "ladder", "water_pipe"]
@@ -113,10 +122,11 @@ var _mark := StandardMaterial3D.new()
 var _sweep := StandardMaterial3D.new()
 var _arms := Node3D.new()
 var _fp_goblin: Goblin = null
-var _tool_socket := BoneAttachment3D.new()
-var _tool_pivot := Node3D.new()
 var _current_look: Dictionary = GoblinLook.plain()
 var _hand_tool := MeshInstance3D.new()
+var _hold_at := HOLD_ONE[0]  # Where the right hand is, which way the handle points, and how
+var _hold_axis := HOLD_ONE[1]  # far the left hand is on it too. All ease across from tool to tool.
+var _hold_both := 0.0
 var _hand_kind := ""
 var _swing := 0.0
 var _overshoot := 0.0  # 1 as a dig or fill lands, then down to 0: the hands slip a little too far.
@@ -1431,10 +1441,6 @@ func _update_hand_tool(delta: float) -> void:
 		if _hand_kind != mesh_key:
 			_hand_kind = mesh_key
 			_hand_tool.mesh = ArmsModels.mesh(mesh_key) if ArmsModels.has(mesh_key) else Models.tool(mesh_key)
-			var hold: Array = WEAPON_HOLD.get(mesh_key, [Vector3(0.0, 0.10, 0.0), Vector3.ZERO, 0.85])
-			_hand_tool.position = hold[0]
-			_hand_tool.rotation_degrees = hold[1]
-			_hand_tool.scale = Vector3.ONE * hold[2]
 	_arms.visible = not hud.is_open() and not player.frozen
 	_swing = maxf(0.0, _swing - delta * float(feel.speed))
 	if _pending_tool != "" and not _pending_fired and (1.0 - _swing) >= 0.36:
@@ -1514,20 +1520,91 @@ func _update_hand_tool(delta: float) -> void:
 		_fp_goblin.rotation.z = -_arm_lag.x * 0.9 + sin(_bob) * 0.012 * _stride
 		var sk: Skeleton3D = _fp_goblin.skeleton
 		var sw_rad: float = deg_to_rad(sw_pitch)
-		var pump: float = sin(_bob) * 0.075 * _stride + breathe * 0.012
-		# Flex downward-hanging arms forward (+X pitch) with palms facing inward (-X/+X).
-		_pose_arm_bone(sk, "right_arm", Vector3(1.12 - sw_rad * 0.55 + pump + climb, -0.35 + _arm_lag.x * 1.5 + sw_turn, -0.68))
-		_pose_arm_bone(sk, "right_forearm", Vector3(0.46 - sw_rad * 0.45 + sw_y * 1.5 - pump * 0.5 - climb * 0.4, 0.22, 0.16))
-		_pose_arm_bone(sk, "right_hand", Vector3(0.08 - sw_rad * 0.20 + slip * 0.22 + _arm_speed.y * 0.25, 0.05, slip * 0.38))
-		_pose_arm_bone(sk, "left_arm", Vector3(1.02 + sw_rad * 0.15 - pump - climb + lid_up * 0.30, 0.35 + _arm_lag.x * 1.4 + sw_turn * 0.5, 0.68 + lid_up * 0.40))
-		_pose_arm_bone(sk, "left_forearm", Vector3(0.48 + sw_rad * 0.10 + slip * 0.35 + pump * 0.5 + climb * 0.4 + lid_up * 0.35, -0.22 - slip * 0.2, -0.16))
-		_pose_arm_bone(sk, "left_hand", Vector3(0.10 + _arm_speed.y * 0.2, -0.08, 0.0))
+		var pump: float = sin(_bob) * 0.012 * _stride + breathe * 0.004
+
+		var two: bool = wanted in TWO_HANDED and not player.on_ladder
+		var ease := 1.0 - exp(-10.0 * delta)
+		var hold := HOLD_BOTH if wanted in TWO_HANDED else HOLD_ONE
+		_hold_at = _hold_at.lerp(hold[0], ease)
+		_hold_axis = _hold_axis.lerp(hold[1].normalized(), ease).normalized()
+		_hold_both = lerpf(_hold_both, 1.0 if two else 0.0, ease)
+		# The swing turns the handle and carries the grip round with it, so the hands never leave it.
+		var turn := Basis(Vector3.UP, sw_turn) * Basis(Vector3.RIGHT, sw_rad * 0.75)
+		var drift := Vector3(_arm_lag.x + across, _arm_lag.y + down + breathe * 0.004 + dip + pump, 0)
+		var at := SWING_ABOUT + turn * (_hold_at - SWING_ABOUT) + Vector3(0, sw_y, sw_z * 0.6) + drift
+		var axis := (turn * (Basis(Vector3.BACK, -_arm_lag.x * 1.6 + slip * 0.12) * _hold_axis)).normalized()
+		var back := (Vector3.BACK - axis * axis.z).normalized()
+		var tool_at := Transform3D(Basis(axis.cross(back), axis, back), at - axis * GRIP_UP * TOOL_SIZE)
+		if WEAPON_HOLD.has(_hand_kind):
+			var held: Array = WEAPON_HOLD[_hand_kind]
+			var turned := Basis.from_euler((held[1] as Vector3) * (PI / 180.0)) * Basis.from_scale(Vector3.ONE * float(held[2]))
+			_hand_tool.transform = Transform3D(tool_at.basis, at) * Transform3D(turned, -(turned * (held[0] as Vector3)))
+		else:
+			_hand_tool.transform = tool_at.scaled_local(Vector3(TOOL_GIRTH, TOOL_SIZE, TOOL_GIRTH))
+
+		var right := at
+		var spare := Vector3(-0.32, -0.42, -0.56) + Vector3(drift.x - across * 2.0, drift.y - pump * 2.0, 0)
+		spare = spare.lerp(at - axis * GRIP_APART, _hold_both)
+		var spare_axis := Vector3(0.25, 0.75, -0.6).normalized().lerp(axis, _hold_both).normalized()
+		# The pot lid comes up in front, held by the bar across its back.
+		spare = spare.lerp(Vector3(-0.27, -0.18, -0.54) + drift, lid_up)
+		spare_axis = spare_axis.lerp(Vector3.RIGHT, lid_up).normalized()
+		if player.on_ladder:
+			right.y += climb * 0.16
+			spare = Vector3(-0.22, -0.26 - climb * 0.16, -0.52)
+		_hold_with("right", right, axis, Vector3(0.15, 0.2, -1.0))
+		_hold_with("left", spare, spare_axis, Vector3(0.3, 0.2, -0.95))
 
 
-func _pose_arm_bone(sk: Skeleton3D, bone_name: String, euler: Vector3) -> void:
-	var bi: int = sk.find_bone(bone_name)
-	if bi >= 0:
-		sk.set_bone_pose_rotation(bi, Quaternion.from_euler(euler))
+## Reaches one arm out so that the curled hand closes on a handle at `at` running along `axis`,
+## with the knuckles facing as near `fingers` as that allows. All of it is in camera space.
+func _hold_with(side: String, at: Vector3, axis: Vector3, fingers: Vector3) -> void:
+	var sk: Skeleton3D = _fp_goblin.skeleton
+	var grip: Dictionary = GoblinLook.grips.get(side, {})
+	if grip.is_empty() or not sk.is_inside_tree():
+		return
+	var arm := sk.find_bone(side + "_arm")
+	var fore := sk.find_bone(side + "_forearm")
+	var hand := sk.find_bone(side + "_hand")
+	var into := sk.global_transform.affine_inverse() * _arms.global_transform
+	var target := into * at
+	var thumb := (into.basis * axis).normalized()
+	var along := into.basis * fingers
+	along = (along - thumb * along.dot(thumb)).normalized()
+	var hinge: Vector3 = thumb * float(grip.thumb)
+	var turned := (Basis(along, hinge.cross(along), hinge) * (grip.frame as Basis).inverse()).get_rotation_quaternion()
+	var wrist: Vector3 = target - turned * (grip.centre as Vector3)
+
+	var shoulder_rest := sk.get_bone_global_rest(arm)
+	var elbow_rest := sk.get_bone_global_rest(fore)
+	var wrist_rest := sk.get_bone_global_rest(hand)
+	var a := shoulder_rest.origin.distance_to(elbow_rest.origin)
+	var b := elbow_rest.origin.distance_to(wrist_rest.origin)
+	# The forearm leaves the picture by the nearest corner, and the rest of the arm stays out of it.
+	var side_way := signf(shoulder_rest.origin.x)
+	var elbow := wrist + (into.basis * Vector3(0.55 * side_way, -0.75, 0.36)).normalized() * b
+	var shoulder := elbow + (into.basis * Vector3(0.2 * side_way, -0.75, 0.6)).normalized() * a
+
+	var upper := Quaternion((elbow_rest.origin - shoulder_rest.origin).normalized(), (elbow - shoulder).normalized())
+	var bone_way := (upper * (wrist_rest.origin - elbow_rest.origin)).normalized()
+	var aim := (wrist - elbow).normalized()
+	var lower := Quaternion(bone_way, aim) * upper
+	# The forearm turns most of the way with the hand, or the wrist wrings like a cloth.
+	var wring := turned * lower.inverse()
+	var part := aim * aim.dot(Vector3(wring.x, wring.y, wring.z))
+	var twist := Quaternion(part.x, part.y, part.z, wring.w)
+	if twist.length_squared() > 0.0001:
+		lower = Quaternion.IDENTITY.slerp(twist.normalized(), 0.65) * lower
+
+	var parent := sk.get_bone_parent(arm)
+	var above := sk.get_bone_global_rest(parent)
+	var arm_turn := upper * shoulder_rest.basis.get_rotation_quaternion()
+	var fore_turn := lower * elbow_rest.basis.get_rotation_quaternion()
+	var hand_turn := turned * wrist_rest.basis.get_rotation_quaternion()
+	sk.set_bone_pose_position(arm, above.affine_inverse() * shoulder)
+	sk.set_bone_pose_rotation(arm, above.basis.get_rotation_quaternion().inverse() * arm_turn)
+	sk.set_bone_pose_rotation(fore, arm_turn.inverse() * fore_turn)
+	sk.set_bone_pose_rotation(hand, fore_turn.inverse() * hand_turn)
 
 
 func set_look(look: Dictionary) -> void:
@@ -1546,18 +1623,8 @@ func _build_arms() -> void:
 	_arms.add_child(_fp_goblin)
 	_fp_goblin.set_process(false)
 	GoblinLook.dress_arms(_fp_goblin, _current_look)
-	_tool_socket.name = "ToolSocket"
-	_tool_socket.bone_name = "right_hand"
-	_fp_goblin.skeleton.add_child(_tool_socket)
-	_tool_pivot.name = "ToolPivot"
-	# Palm mesh center in right_hand bone local space is approx (+0.035, -0.085, -0.015).
-	_tool_pivot.position = Vector3(0.035, -0.085, -0.015)
-	_tool_pivot.rotation_degrees = Vector3(-92.0, 0.0, 0.0)
-	_tool_socket.add_child(_tool_pivot)
 	_hand_tool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_tool.position = Vector3(0.0, 0.10, 0.0)
-	_hand_tool.scale = Vector3.ONE * 0.85
-	_tool_pivot.add_child(_hand_tool)
+	_arms.add_child(_hand_tool)
 	_update_hand_tool(0.016)
 
 
