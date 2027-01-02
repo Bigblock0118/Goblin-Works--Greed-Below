@@ -3,7 +3,8 @@
 # Godot, a software Vulkan driver, a virtual screen and the factory library. Safe to run again: it
 # only does what is missing, apart from the library build, which cargo skips when nothing changed.
 #
-#   sh tools/cloud-setup.sh
+#   sh tools/cloud-setup.sh             what the tests and pictures need
+#   sh tools/cloud-setup.sh --blender   also Blender without a screen (about 1 GB), for model scripts
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -61,6 +62,16 @@ if command -v cargo >/dev/null 2>&1; then
 else
 	echo "No cargo, so the factory library was not built. Install Rust from rustup.rs, then run this again."
 	exit 1
+fi
+
+# Blender as a Python module, in its own environment. Run a model script with the python it prints.
+if [ "${1:-}" = --blender ]; then
+	venv="$cache/blender"
+	if ! "$venv/bin/python" -c "import bpy" >/dev/null 2>&1; then
+		python3 -m venv "$venv"
+		"$venv/bin/pip" install -q bpy
+	fi
+	echo "Blender: $venv/bin/python your_script.py (import bpy)"
 fi
 
 echo "Ready. Godot $version is '$bin/godot'. Tests: GODOT=$godot tools/test-game.sh"
