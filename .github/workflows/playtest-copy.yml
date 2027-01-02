@@ -1,0 +1,80 @@
+name: Playtest copy
+
+# A Windows copy of the game that runs without Godot or Rust, with the benchmark. Download it from
+# the run's page under Artifacts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/playtest-copy.yml
+      - tools/playtest/**
+      - game/export_presets.cfg
+      - game/benchmark.gd
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playtest-copy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+  # Puts the C runtime inside the library, so that a player needs nothing installed.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "factory -> target"
+      - name: Build the factory library
+        shell: pwsh
+        run: ./factory/build.ps1
+      - name: Get Godot and its Windows export template
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          editor="Godot_v${GODOT_VERSION}_win64.exe.zip"
+          templates="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          from="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -sSfL --retry 3 -O "$from/$editor" -O "$from/$templates" -O "$from/SHA512-SUMS.txt"
+          grep -F -e "  $editor" -e "  $templates" SHA512-SUMS.txt | sha512sum --check --strict
+          unzip -q "$editor"
+          into="$(cygpath "$APPDATA")/Godot/export_templates/${GODOT_VERSION/-/.}"
+          mkdir -p "$into"
+          unzip -q -j "$templates" templates/windows_release_x86_64.exe -d "$into"
+      - name: Export the game
+        shell: bash
+        run: |
+          godot="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_win64_console.exe"
+          printf '{"version": "%s"}\n' "$(git log -1 --format='%h, %cs')" > game/build_info.json
+          "$godot" --headless --path game --import || true
+          mkdir -p playtest/Goblinworks
+          "$godot" --headless --path game --export-release Windows "$PWD/playtest/Goblinworks/Goblinworks.exe"
+          test -f playtest/Goblinworks/Goblinworks.exe
+          test -f playtest/Goblinworks/goblin_factory.dll
+          cp "tools/playtest/README.txt" "tools/playtest/Run benchmark.bat" playtest/Goblinworks/
+      # The exported game itself, on Windows: it has to get through the whole benchmark.
+      - name: Run the benchmark quickly, without a screen
+        shell: bash
+        run: |
+          cp -r playtest/Goblinworks "$RUNNER_TEMP/smoke"
+          cd "$RUNNER_TEMP/smoke"
+          timeout 600 ./Goblinworks.exe --headless --log-file smoke.log -- --benchmark --seconds=0.5
+          cat smoke.log
+          grep -q "Weakest place" smoke.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed loading resource" smoke.log
+          ls benchmark-results/*.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Goblinworks-playtest-windows
+          path: playtest
+          if-no-files-found: error
