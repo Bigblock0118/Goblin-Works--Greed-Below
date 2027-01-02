@@ -21,7 +21,7 @@ const ROOM := 3.0  # Metres that bushes keep off what players build.
 
 ## How much of the land has bushes, and its bushes' color, in the order of Biomes.NAMES. Alpha is frost.
 const BUSHY := [0.50, 0.70, 0.62, 0.42, 0.0, 0.42, 0.60, 0.55, 0.34, 0.22, 0.20, 0.26]
-const LEAVES := [Color(0.48, 0.50, 0.34, 0), Color(0.42, 0.47, 0.30, 0), Color(0.42, 0.44, 0.27, 0), Color(0.40, 0.43, 0.32, 0), Color(0, 0, 0, 0),
+const LEAVES := [Color(0.43, 0.43, 0.32, 0), Color(0.40, 0.43, 0.30, 0), Color(0.42, 0.44, 0.27, 0), Color(0.40, 0.43, 0.32, 0), Color(0, 0, 0, 0),
 	Color(0.38, 0.43, 0.36, 0), Color(0.33, 0.40, 0.28, 0), Color(0.46, 0.40, 0.33, 0), Color(0.62, 0.48, 0.30, 0), Color(0.22, 0.20, 0.18, 0),
 	Color(0.58, 0.53, 0.36, 0), Color(0.34, 0.38, 0.34, 0.85)]
 ## How much grass stands on it, and that grass's color as light.
