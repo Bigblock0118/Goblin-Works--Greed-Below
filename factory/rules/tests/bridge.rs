@@ -16,6 +16,7 @@ fn gorge() -> World {
         kind: 1,
         rough: 0.0,
         round: 0.1,
+        wander: 0.0,
     };
     let road = |from: f32, to: f32| Trail {
         from: [from, 0.0, 0.0],

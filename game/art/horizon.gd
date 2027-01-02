@@ -2,7 +2,7 @@ class_name Horizon
 ## What is seen beyond the land that can be walked: snow peaks past the valley walls and pine
 ## forest on their slopes. Only for looks, with nothing to bump into. World metres.
 
-const MIDDLE := Vector3(256, 0, 0)  # About the middle of the valley.
+const MIDDLE := Vector3(228, 0, 0)  # About the middle of the valley.
 
 static var _peaks: ArrayMesh
 static var _forest: MultiMesh
@@ -50,13 +50,13 @@ static func _mountains() -> ArrayMesh:
 		var way := Vector3(cos(turn), 0, sin(turn))
 		for j in rings + 1:
 			var f := float(j) / rings
-			var far := lerpf(620.0, 2100.0, pow(f, 1.25))
+			var far := lerpf(880.0, 2500.0, pow(f, 1.25))
 			var at := way * far
 			var ridge := ridges.get_noise_2d(at.x, at.z) * 0.5 + 0.5
 			var broad := swell.get_noise_2d(at.x, at.z) * 0.5 + 0.5
-			var hills := smoothstep(620.0, 760.0, far) * (45.0 + broad * 105.0 + ridge * 40.0)
-			var range_one := smoothstep(820.0, 1220.0, far) * (70.0 + pow(ridge, 1.5) * 400.0 * (0.45 + broad * 0.8))
-			var range_two := smoothstep(1450.0, 1900.0, far) * (120.0 + ridge * 260.0)
+			var hills := smoothstep(880.0, 1020.0, far) * (45.0 + broad * 105.0 + ridge * 40.0)
+			var range_one := smoothstep(1080.0, 1500.0, far) * (70.0 + pow(ridge, 1.5) * 400.0 * (0.45 + broad * 0.8))
+			var range_two := smoothstep(1800.0, 2260.0, far) * (120.0 + ridge * 260.0)
 			tool.add_vertex(at + Vector3.UP * (hills + range_one + range_two - 15.0))
 	for i in around:
 		for j in rings:
