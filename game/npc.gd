@@ -24,6 +24,25 @@ const BARKS := {
 	],
 }
 
+## What they say over supper: the things goblins hold to, and what each would rather not.
+const SUPPER := {
+	"grizzle": [
+		"\"Last spoon's for the deep. Go on, tip it.\"",
+		"\"Don't you count those ingots out loud.\"",
+		"\"I've had this pot a long time. Longer than some.\"",
+	],
+	"splinter": [
+		"\"Saved the last spoon. The deep likes mushroom.\"",
+		"\"Hat on. A bare head gets flattened.\"",
+		"\"Third tunnel on the left drips. Anyway. Good soup.\"",
+	],
+	"clank": [
+		"\"My own recipe. Entirely my own.\"",
+		"\"I wasn't counting. I was looking at them in order.\"",
+		"\"Last spoon, down it goes. Don't tell me it's waste.\"",
+	],
+}
+
 const FALL := 6.0  # Metres a second, when the ground goes from under it.
 const DROP := 0.6  # A fall further than this makes it look for a new way.
 const LOOKS := 200  # Places looked at in one frame for a way round things. Most ways take fewer.
@@ -33,6 +52,9 @@ var world  # The rules, for what is underfoot and the way round things. Null wal
 ## What each of the crew gets up to when it stops, one job to a stop in turn.
 const JOBS := {"grizzle": ["boss", "watch", "boss", "doze"], "splinter": ["dig", "watch", "dig", "ponder"], "clank": ["hammer", "ponder", "hammer", "wait"]}
 
+var routine := ""  # "supper" or "sleep" once the day is done, or "" for its rounds.
+var gather := Vector3.INF  # Where it sits of an evening. INF means its own spot.
+var pot := Vector3.INF  # The cauldron it sits by.
 var npc_id := ""
 var voice_role := ""
 var voices: Node = null
@@ -173,6 +195,19 @@ func _step_to(to: Vector3, speed: float, delta: float) -> void:
 	_pos = _pos.move_toward(Vector3(to.x, _pos.y, to.z), _speed * delta)
 
 
+## Goes to supper or to bed, and says what it does once there.
+func _evening(delta: float) -> String:
+	var spot := to_local(gather) if gather.is_finite() else Vector3.ZERO
+	if Vector2(spot.x - _pos.x, spot.z - _pos.z).length() >= CLOSE and _walk(spot, 1.4, delta):
+		return ""
+	_speed = 0.0
+	if gather.is_finite():  # Round the pot, facing it.
+		var way := to_local(pot) - _pos
+		_yaw = atan2(-way.x, -way.z)
+		goblin.face(_yaw)
+	return "doze" if routine == "sleep" else "sup" if gather.is_finite() else "wait"
+
+
 ## Backs off from someone walking into it, if there is room behind.
 func _make_way(toward: Vector3, delta: float) -> void:
 	var from := to_global(_pos)
@@ -255,6 +290,9 @@ func _process(delta: float) -> void:
 		if dist < 0.9:
 			_make_way(to_player / dist, delta)
 		goblin.go(_pos, _yaw)
+	elif routine != "":
+		job = _evening(delta)
+		goblin.go(_pos, _yaw)
 	else:
 		if _wait > 0.0:
 			_wait -= delta
@@ -288,10 +326,13 @@ func _process(delta: float) -> void:
 		v3d.position = goblin.position + Vector3(0, 1.2, 0)
 
 	# It mutters to itself, without a sound.
-	if dist < 6.5 and _talk_pause <= 0.0:
+	if job == "doze":
+		muttering = "Zzz..." if dist < 6.5 else ""
+		_bark_timer = 1.2
+	elif dist < 6.5 and _talk_pause <= 0.0:
 		_bark_timer -= delta
 		if _bark_timer <= 0.0:
-			var lines: Array = BARKS.get(npc_id, [])
+			var lines: Array = (SUPPER if routine == "supper" else BARKS).get(npc_id, [])
 			if not lines.is_empty():
 				muttering = lines[_bark_idx % lines.size()]
 				_bark_idx += 1
