@@ -8,6 +8,7 @@ extends RefCounted
 
 const World := preload("res://world.gd")
 const Npc := preload("res://npc.gd")
+const Feelings := preload("res://crew_feelings.gd")
 
 const SETTLE := 2.5  # Seconds a machine must be in trouble before anyone stirs. Much of it clears by itself.
 const SLOW_SETTLE := 20.0  # The same for one that is only full or out of fuel, which is often no trouble at all.
@@ -111,6 +112,33 @@ const CALM := {
 	"grizzle": "It's gone. Back to work.",
 }
 
+const IDEA_EVERY := 6.0  # Seconds between two thoughts of doing something other than their rounds.
+const IDEA_REST := 100.0  # Seconds on its rounds after one of those.
+const NAP := 25.0
+const VISIT := 14.0
+const PINE := 14.0
+const ROW := 9.0
+const NEAR_FOE := 7.0
+const VISIT_FROM := 35.0
+const WISHES := {
+	"clank": "I could eat the cauldron. I made the cauldron.",
+	"splinter": "Is it supper? Is it nearly supper?",
+	"grizzle": "A foreman can't shout on an empty belly.",
+}
+const GREETS := {
+	"clank": "Thought I'd see what you've broken.",
+	"splinter": "Brought you a rock! It's a good one.",
+	"grizzle": "Still in one piece, then. Good.",
+}
+## What each has against the others, in turns.
+const ROWS := {
+	"clank|grizzle": [["clank", "You sat on my blueprints!"], ["grizzle", "Best use they've had!"], ["clank", "Fine! FINE! Draw your own!"]],
+	"clank|splinter": [["clank", "Who had my good hammer?"], ["splinter", "It was like that when I found it!"], ["clank", "It was in two bits!"]],
+	"grizzle|splinter": [["grizzle", "You ate the last dumpling."], ["splinter", "You weren't looking at it!"], ["grizzle", "I was SAVING it!"]],
+}
+
+var feelings := Feelings.new()
+var pot := Vector3.INF  # The soup cauldron, if the site has one.
 var voices: Node  # For captions. Null says nothing out loud.
 
 var _troubles: Dictionary = {}  # Part id -> {at, why, size, age, seen, done (who has been)}
@@ -118,11 +146,13 @@ var _busy: Dictionary = {}  # Npc id -> what it is up to: {kind, id, stage, t}
 var _rested: Dictionary = {}  # Npc id -> seconds until it will run another errand.
 var _visited: Dictionary = {}  # Part id -> seconds until it is worth another look.
 var _said_at := -10.0
-var _next: Dictionary = {}  # The caption that waits its turn: {npc, line, from, until}.
+var _next: Dictionary = {}  # The caption that waits its turn: {npc, line, from, until, urgent}.
 var _now := 0.0
 var _count := 0
 var _alarm := false
 var _alarm_for := 0.0
+var _idea_in := IDEA_EVERY
+var _bored: Dictionary = {}  # Npc id -> seconds until it will leave its rounds again for its own reasons.
 var _heard: Dictionary = {}  # Npc id -> when the warning gets to it. Negative once it has.
 
 
@@ -133,6 +163,7 @@ func clear() -> void:
 	_rested.clear()
 	_visited.clear()
 	_heard.clear()
+	_bored.clear()
 	_next = {}
 	_alarm = false
 
@@ -169,7 +200,7 @@ func stuck(id: int, at: Vector3, status: String, size: float) -> void:
 ## Call each frame, after every `stuck`. `deep` is where something stirs below, or INF.
 func think(delta: float, npcs: Array, world: World, player: Vector3, deep: Vector3) -> void:
 	_now += delta
-	for timers: Dictionary in [_rested, _visited]:
+	for timers: Dictionary in [_rested, _visited, _bored]:
 		for key: Variant in timers.keys():
 			timers[key] -= delta
 			if timers[key] <= 0.0:
@@ -186,6 +217,9 @@ func think(delta: float, npcs: Array, world: World, player: Vector3, deep: Vecto
 			_carry_on(delta, npc, world)
 	if not _alarm or _alarm_for > SCARED:
 		_send(npcs, world)
+		_have_ideas(delta, npcs, world)
+	for npc: Npc in npcs:
+		npc.mood = feelings.words(npc.npc_id)
 	_speak_up(player)
 
 
@@ -216,7 +250,10 @@ func _send(npcs: Array, world: World) -> void:
 			var far: float = npc.feet().distance_to(trouble.at)
 			if far > (HEARS if first else SECOND_NEAR):
 				continue
-			far += float(RELUCTANT.get(npc.npc_id, 0.0)) if first else 0.0
+			if first:
+				far += RELUCTANT.get(npc.npc_id, 0.0) + (10.0 if feelings.is_tired(npc.npc_id) else 0.0)
+			elif feelings.bond(npc.npc_id, trouble.done[0]) <= Feelings.FOES:
+				continue  # Let them sort it out by themselves.
 			if best == null or far < least:
 				best = npc
 				least = far
@@ -258,9 +295,13 @@ func _walk_to(npc: Npc, trouble: Dictionary, world: World) -> void:
 		if absf(spot.y - at.y) > trouble.size + 1.2 or _taken(npc.npc_id, spot):
 			continue
 		task.spot = spot
-		npc.run_errand(spot, at, PACE.get(npc.npc_id, 2.0))
+		npc.run_errand(spot, at, _pace(npc.npc_id))
 		return
 	_no_way(npc, task)
+
+
+func _pace(who: String) -> float:
+	return PACE.get(who, 2.0) * (0.7 if feelings.is_tired(who) else 1.0)
 
 
 func _taken(who: String, spot: Vector3) -> bool:
@@ -284,6 +325,9 @@ func _carry_on(delta: float, npc: Npc, world: World) -> void:
 	if task.kind == "danger":
 		_cower(npc, task)
 		return
+	if task.kind != "trouble":
+		_follow_idea(npc, task)
+		return
 	if npc.routine != "":  # Nothing keeps a goblin from supper.
 		_done(npc)
 		return
@@ -303,6 +347,8 @@ func _carry_on(delta: float, npc: Npc, world: World) -> void:
 				task.stage = "stand"
 				task.t = 0.0
 				_say(npc, _verdict(who, task), TELLS)
+				if not task.first:
+					_give_opinion(who, task.id)
 			elif task.t > 40.0:
 				_done(npc)
 		"stand", "call":
@@ -316,7 +362,11 @@ func _carry_on(delta: float, npc: Npc, world: World) -> void:
 				npc.errand_job = ""
 				if task.first:
 					_say(npc, _turn(MENDED.get(who, [])), TELLS, true)
-			elif task.t > (STAYS if task.stage == "stand" else 4.0):
+				else:
+					for other: String in _busy:
+						if other != who and _busy[other].get("id", 0) == task.id:
+							feelings.warm(who, other, 0.15)  # They watched it start together.
+			elif task.t > (STAYS * (0.5 if feelings.is_hungry(who) else 1.0) if task.stage == "stand" else 4.0):
 				if task.stage == "stand" and task.first:
 					_say(npc, GIVES_UP.get(who, ""), TELLS)
 				_done(npc)
@@ -332,6 +382,14 @@ func _verdict(who: String, task: Dictionary) -> String:
 	return line % task.why.trim_prefix("jammed by ") if line.contains("%s") else line
 
 
+## Advice is welcome from a friend with a full belly.
+func _give_opinion(who: String, id: int) -> void:
+	for other: String in _busy:
+		if other != who and _busy[other].get("id", 0) == id:
+			var sour: bool = feelings.is_cross(who) or feelings.is_cross(other) or feelings.bond(who, other) < 0.0
+			feelings.warm(who, other, -0.2 if sour else 0.1)
+
+
 func _done(npc: Npc) -> void:
 	_busy.erase(npc.npc_id)
 	_rested[npc.npc_id] = REST
@@ -341,6 +399,107 @@ func _done(npc: Npc) -> void:
 func _turn(lines: Array) -> String:
 	_count += 1
 	return str(lines[_count % lines.size()]) if not lines.is_empty() else ""
+
+
+# ---------------------------------------------------------------- Their own ideas
+
+## Now and then one leaves its rounds for a reason of its own. What it needs most comes first.
+func _have_ideas(delta: float, npcs: Array, world: World) -> void:
+	_idea_in -= delta
+	if _idea_in > 0.0:
+		return
+	_idea_in = IDEA_EVERY
+	for npc: Npc in npcs:
+		var who := npc.npc_id
+		if not _free(npc) or _bored.has(who):
+			continue
+		if _start_row(npc, npcs):
+			return
+		if feelings.is_tired(who):
+			_begin(npc, {"kind": "nap"})
+			npc.run_errand(npc.feet(), npc.feet() - npc.goblin.global_basis.z, 0.0)
+			return
+		if feelings.is_hungry(who) and pot.is_finite() and npc.feet().distance_to(pot) < VISIT_FROM and _go_beside(npc, pot, 1.3, world, "pine"):
+			return
+		for other: Npc in npcs:
+			if other != npc and feelings.bond(who, other.npc_id) >= Feelings.FRIENDS and not _busy.has(other.npc_id) and other.routine == "":
+				if npc.feet().distance_to(other.feet()) < VISIT_FROM and _go_beside(npc, other.feet(), 1.4, world, "visit", other):
+					return
+
+
+func _begin(npc: Npc, task: Dictionary) -> void:
+	task.merge({"stage": "go", "t": 0.0})
+	_busy[npc.npc_id] = task
+	_bored[npc.npc_id] = IDEA_REST
+
+
+func _go_beside(npc: Npc, at: Vector3, out: float, world: World, kind: String, friend: Npc = null) -> bool:
+	var from := npc.feet() - at
+	from.y = 0.0
+	var spot := at + (from.normalized() if from.length() > 0.1 else Vector3.BACK) * out
+	spot.y = world.floor_under(spot + Vector3.UP * 0.4)
+	if absf(spot.y - at.y) > 1.2:
+		return false
+	_begin(npc, {"kind": kind, "friend": friend, "spot": spot})
+	npc.run_errand(spot, at, _pace(npc.npc_id))
+	return true
+
+
+## Two who have fallen out have it out when they meet, and it clears the air a little.
+func _start_row(npc: Npc, npcs: Array) -> bool:
+	for other: Npc in npcs:
+		if other == npc or feelings.bond(npc.npc_id, other.npc_id) > Feelings.FOES or not _free(other) or _bored.has(other.npc_id):
+			continue
+		if npc.feet().distance_to(other.feet()) > NEAR_FOE:
+			continue
+		for one: Array in [[npc, other], [other, npc]]:
+			_begin(one[0], {"kind": "row", "friend": one[1], "said": 0})
+			one[0].run_errand(one[0].feet(), one[1].feet(), 0.0)
+		return true
+	return false
+
+
+func _follow_idea(npc: Npc, task: Dictionary) -> void:
+	var who := npc.npc_id
+	if npc.routine != "" or npc.errand_lost() or task.stage == "go" and task.t > 40.0:
+		_done(npc)
+		return
+	if npc.spoken_to() or not npc.errand_there():
+		return
+	var friend: Npc = task.get("friend")
+	if task.stage == "go":
+		task.stage = "stand"
+		task.t = 0.0
+		match task.kind:
+			"pine": _say(npc, WISHES.get(who, ""), TELLS)
+			"visit": _say(npc, GREETS.get(who, ""), TELLS)
+	match task.kind:
+		"nap":
+			npc.errand_job = "doze"
+			if task.t > NAP:
+				feelings.rest(who, 0.25)
+				_done(npc)
+		"pine":
+			npc.errand_job = "ponder"
+			if task.t > PINE:
+				_done(npc)
+		"visit":
+			# They take it in turns to talk. The friend stays at what it was doing.
+			npc.errand_job = "chat" if fposmod(task.t, 5.0) < 2.5 else "listen"
+			if task.t > VISIT or friend.feet().distance_to(npc.feet()) > 4.0:
+				if task.t > 4.0:
+					feelings.warm(who, friend.npc_id, 0.08)
+				_done(npc)
+		"row":
+			var lines: Array = ROWS[Feelings.pair(who, friend.npc_id)]
+			npc.errand_job = "boss" if who == "grizzle" else "shrug"
+			if task.said < lines.size() and task.t >= task.said * 3.0:
+				if lines[task.said][0] == who:
+					_say(npc, lines[task.said][1], TELLS, true)
+				task.said += 1
+			if task.t > ROW:
+				feelings.warm(who, friend.npc_id, 0.15)  # Once for each of them.
+				_done(npc)
 
 
 # ---------------------------------------------------------------- Something below
@@ -382,6 +541,9 @@ func _listen(delta: float, npcs: Array, deep: Vector3) -> void:
 					_say(npc, CALM.get(npc.npc_id, ""), TELLS, true)
 					spoke = true
 				_done(npc)
+		for two: String in feelings.bonds:  # Nothing brings them together like a fright.
+			if npcs.size() > 1:
+				feelings.warm(two.get_slice("|", 0), two.get_slice("|", 1), 0.1)
 
 
 ## Grizzle keeps watch. The other two are not proud.
@@ -401,7 +563,7 @@ func _say(npc: Npc, line: String, heard_from: float, urgent := false) -> void:
 	npc.remark(line, 5.0)
 	if urgent:
 		_said_at = -QUIET
-	_next = {"npc": npc, "line": line, "from": heard_from, "until": _now + WAITS}
+	_next = {"npc": npc, "line": line, "from": heard_from, "until": _now + WAITS, "urgent": urgent}
 
 
 ## Captions come one at a time, and never over somebody's recorded line.
@@ -412,7 +574,7 @@ func _speak_up(player: Vector3) -> void:
 		_next = {}
 		return
 	var npc: Npc = _next.npc
-	if _now - _said_at < QUIET or voices.is_speaking() or npc.feet().distance_to(player) > _next.from:
+	if _now - _said_at < QUIET or voices.is_speaking() or not _next.urgent and not voices.has_gone_quiet() or npc.feet().distance_to(player) > _next.from:
 		return
 	_said_at = _now
 	npc.goblin.say("", 2.0 + _next.line.length() * 0.03)

@@ -80,6 +80,9 @@ static func _crew_keeps_up(suite: SceneTree) -> void:
 	await _until(suite, func() -> bool: return host.world.workers_list()[0].status == guest.world.workers_list()[0].status)
 	suite.check(host.world.workers_list()[0].status == "cranking" and guest.world.workers_list()[0].status == "cranking", "and what it is doing there")
 	suite.check(host.world.data.workers == host.world.workers_list(), "a save, or a guest who joins later, gets it where it is now")
+	host.view.crew.feelings.warm("clank", "splinter", -0.9)
+	await _until(suite, func() -> bool: return guest.view.crew.feelings.bond("clank", "splinter") < -0.5)
+	suite.check(guest.view.crew.feelings.bond("clank", "splinter") < -0.5, "a guest is told who has fallen out")
 	_end(suite, pair)
 
 
